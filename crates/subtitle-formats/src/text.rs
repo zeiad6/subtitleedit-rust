@@ -107,6 +107,11 @@ pub fn is_integer(text: &str) -> bool {
 /// `remove_drawing_tags` returns an empty string when what is left is only a
 /// drawing (`"m 0 0 l ..."`). `remove_comment_blocks` also removes every other
 /// closed `{...}` block; an unclosed `'{'` stays as text.
+///
+/// The drawing check runs over what is left *after* tag removal, and only on
+/// texts that reach it: a text with no `'{'` and no `'\'` is returned
+/// unchanged by the C# fast check first, so a tag-less drawing such as
+/// `"m 0 0 l 1 1"` is not removed.
 pub fn remove_ssa_tags(input: &str, remove_drawing_tags: bool, remove_comment_blocks: bool) -> String {
     if input.is_empty() {
         return input.to_string();

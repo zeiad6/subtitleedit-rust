@@ -58,9 +58,20 @@ struct TimeCodeLine {
     end_ms: i32,
     start_ms_digits: i32,
     end_ms_digits: i32,
-    /// Set when parsing failed but the line starts with a digit, holds a '>'
-    /// and at least three ':' - a damaged time code rather than a text line.
-    looks_like_time_code: bool,
+}
+
+/// The outcome of reading one line, the C# `TryParseTimeCodeLine`'s return
+/// value plus the `TimeCodeLine.LooksLikeTimeCode` the caller reads when the
+/// parse fails: a damaged time code line is still treated as a cue, a text
+/// line is not.
+enum TimeCodeLineResult {
+    /// The line parsed as "start --> end".
+    Parsed(TimeCodeLine),
+    /// The line did not parse, but it starts with a digit, holds a '>' and at
+    /// least three ':' - a damaged time code rather than a text line.
+    DamagedTimeCode,
+    /// The line is not a time code at all.
+    NotATimeCode,
 }
 
 impl TimeCodeLine {
@@ -72,7 +83,6 @@ impl TimeCodeLine {
             end_ms: 0,
             start_ms_digits: 0,
             end_ms_digits: 0,
-            looks_like_time_code: false,
         }
     }
 }
@@ -207,26 +217,8 @@ fn load_core(subtitle: &mut Subtitle, lines: &[String], file_name: &str) -> (Loa
 
     for i in 0..lines.len() {
         let line = &lines[i];
-        let parsed = try_parse_time_code_line(line);
-        let Some(tc) = parsed else {
-            let malformed_numbered_cue = recover_numbered_cues
-                && i > 0
-                && (i == 1 || is_blank_line(&lines[i - 2]))
-                && line.contains("-->")
-                && try_parse_number(&lines[i - 1]).is_some();
-            let looks_like = parsed_looks_like_time_code(line);
-            if looks_like || malformed_numbered_cue {
-                found_malformed_cue |= malformed_numbered_cue;
-                // Unreadable time code: the text below it belongs to no
-                // paragraph (and is counted as errors), as does its number
-                // line above it.
-                close_block(&mut state, subtitle, current, block_start, i);
-                state.add_error(ERROR_TIME_CODE, i, line);
-                current = None;
-                block_start = i + 1;
-            }
-            continue;
-        };
+        match try_parse_time_code_line(line) {
+            TimeCodeLineResult::Parsed(tc) => {
 
         let number = close_block(&mut state, subtitle, current, block_start, i);
 
@@ -255,6 +247,26 @@ fn load_core(subtitle: &mut Subtitle, lines: &[String], file_name: &str) -> (Loa
         }
 
         block_start = i + 1;
+            }
+            outcome => {
+                let malformed_numbered_cue = recover_numbered_cues
+                    && i > 0
+                    && (i == 1 || is_blank_line(&lines[i - 2]))
+                    && line.contains("-->")
+                    && try_parse_number(&lines[i - 1]).is_some();
+                let looks_like = matches!(outcome, TimeCodeLineResult::DamagedTimeCode);
+                if looks_like || malformed_numbered_cue {
+                    found_malformed_cue |= malformed_numbered_cue;
+                    // Unreadable time code: the text below it belongs to no
+                    // paragraph (and is counted as errors), as does its number
+                    // line above it.
+                    close_block(&mut state, subtitle, current, block_start, i);
+                    state.add_error(ERROR_TIME_CODE, i, line);
+                    current = None;
+                    block_start = i + 1;
+                }
+            }
+        }
     }
 
     close_block(&mut state, subtitle, current, block_start, lines.len());
@@ -270,7 +282,6 @@ fn load_core(subtitle: &mut Subtitle, lines: &[String], file_name: &str) -> (Loa
         }
     }
 
-    state.error_count = state.error_count;
     let report = LoadReport {
         error_count: state.error_count,
         errors: state.errors,
@@ -527,27 +538,8 @@ fn replace_wsrt_italics(text: &str) -> String {
     out
 }
 
-/// Whether a line that failed to parse looks like a damaged time code.
-fn parsed_looks_like_time_code(line: &str) -> bool {
-    let chars: Vec<char> = line.chars().collect();
-    let mut pos = 0;
-    while pos < chars.len() && is_space(chars[pos]) {
-        pos += 1;
-    }
-    let Some(&first) = chars.get(pos) else {
-        return false;
-    };
-    if first == '-' {
-        return false;
-    }
-    if !chars[pos..].contains(&'>') {
-        return false;
-    }
-    chars[pos..].iter().filter(|c| **c == ':').count() >= 3
-}
-
 /// The C# `SubRip.TryParseTimeCodeLine`.
-fn try_parse_time_code_line(line: &str) -> Option<TimeCodeLine> {
+fn try_parse_time_code_line(line: &str) -> TimeCodeLineResult {
     let chars: Vec<char> = line.chars().collect();
     let len = chars.len();
     let mut pos = 0;
@@ -555,24 +547,29 @@ fn try_parse_time_code_line(line: &str) -> Option<TimeCodeLine> {
         pos += 1;
     }
     if len - pos < 7 {
-        return None;
+        return TimeCodeLineResult::NotATimeCode;
     }
     let first = chars[pos];
     if !(first.is_ascii_digit() || first == '-') {
-        return None;
+        return TimeCodeLineResult::NotATimeCode;
     }
 
     let mut result = TimeCodeLine::default();
     if len - pos >= 29 && try_parse_canonical(&chars, pos, &mut result) {
-        return Some(result);
+        return TimeCodeLineResult::Parsed(result);
     }
     if try_parse_tolerant(&chars, pos, &mut result) {
-        return Some(result);
+        return TimeCodeLineResult::Parsed(result);
     }
 
-    result.looks_like_time_code =
-        first != '-' && chars[pos..].contains(&'>') && count_colons(&chars, pos) >= 3;
-    None
+    // The C# sets `TimeCodeLine.LooksLikeTimeCode` on its out parameter and
+    // returns false, and the caller reads it to tell a damaged time code from
+    // a text line - the same flag the two gates above refuse on.
+    if first != '-' && chars[pos..].contains(&'>') && count_colons(&chars, pos) >= 3 {
+        TimeCodeLineResult::DamagedTimeCode
+    } else {
+        TimeCodeLineResult::NotATimeCode
+    }
 }
 
 /// A damaged time code line has the colons of two time codes; text such as

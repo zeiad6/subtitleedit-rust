@@ -12,6 +12,7 @@ pub use core::{Paragraph, Subtitle, TimeCode};
 
 pub mod srt;
 pub mod text;
+pub mod vtt;
 
 use std::fmt;
 
@@ -102,9 +103,8 @@ pub mod formats {
     #[derive(Debug)]
     pub struct Ass;
 
-    /// WebVTT format skeleton.
-    #[derive(Debug)]
-    pub struct Vtt;
+    /// WebVTT — the real implementation lives in [`crate::vtt`].
+    pub use crate::vtt::Vtt;
 
     impl SubtitleFormat for Ass {
         fn extension(&self) -> &str {
@@ -141,43 +141,7 @@ pub mod formats {
         }
     }
 
-    impl SubtitleFormat for Vtt {
-        fn extension(&self) -> &str {
-            "vtt"
-        }
-
-        fn name(&self) -> &str {
-            "WebVTT"
-        }
-
-        fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
-            lines
-                .iter()
-                .any(|line| line.to_lowercase().starts_with("cue:"))
-        }
-
-        fn load_subtitle(
-            &self,
-            _subtitle: &mut Subtitle,
-            _lines: &[String],
-            _file_name: &str,
-        ) -> Result<(), FormatError> {
-            Err(FormatError::LoadFailed(
-                "WebVTT loading is not implemented yet".to_string(),
-            ))
-        }
-
-        fn to_text(
-            &self,
-            _subtitle: &Subtitle,
-            _title: String,
-        ) -> Result<String, FormatError> {
-            Err(FormatError::SerializeFailed(
-                "WebVTT serialization is not implemented yet".to_string(),
-            ))
-        }
     }
-}
 
 /// The formats that ship with the application, and the detection helpers over
 /// them. Mirrors the C# `FormatRegistry` (~330 instances, built once).

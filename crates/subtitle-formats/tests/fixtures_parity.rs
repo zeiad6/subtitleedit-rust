@@ -62,3 +62,25 @@ fn detection_claims_the_right_family_for_each_fixture() {
     assert!(!Ass.is_mine(&srt_lines, "test.srt"));
     assert!(!Vtt.is_mine(&srt_lines, "test.srt"));
 }
+
+#[test]
+fn seconv_fixture_test_vtt_round_trips() {
+    let (_text, lines) = read("test.vtt");
+    let vtt = Vtt;
+    let mut subtitle = Subtitle::empty();
+    vtt.load_subtitle(&mut subtitle, &lines, "test.vtt").unwrap();
+    assert_eq!(subtitle.len(), 3, "three cues in test.vtt");
+    assert_eq!(subtitle.get_paragraph(0).unwrap().text, "Hello, World!");
+    let rendered = vtt.to_text(&subtitle, String::new()).unwrap();
+    assert_eq!(rendered, "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nHello, World!\n\n00:00:05.000 --> 00:00:08.000\nThis is a test subtitle.\n\n00:00:10.000 --> 00:00:13.000\nTesting SeConv subtitle converter.");
+}
+
+#[test]
+fn seconv_fixture_test2_vtt_parses() {
+    let (_text, lines) = read("test2.vtt");
+    let vtt = Vtt;
+    let mut subtitle = Subtitle::empty();
+    vtt.load_subtitle(&mut subtitle, &lines, "test2.vtt").unwrap();
+    assert_eq!(subtitle.len(), 2, "two cues in test2.vtt");
+    assert_eq!(subtitle.get_paragraph(0).unwrap().text, "Second test file");
+}
