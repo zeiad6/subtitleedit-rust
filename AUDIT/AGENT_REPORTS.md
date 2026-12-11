@@ -29,6 +29,12 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
 - **MAIN verification**: all six files exist; all three TOMLs parse with tomllib; seed-file claims confirmed (sample_mcc_cea608_708.mcc, teletext_x26_enhancements.dvbttx, seconv Fixtures srt/ass/ssa/vtt exist). GPL deny-by-default with reviewed exceptions is the correct posture for an MIT product.
 - **Decision**: deliverable ACCEPTED. Two follow-ups at integration: (1) apply the baseline's `[workspace.lints]` snippet to the root Cargo.toml once Agent 02B completes (avoid concurrent edits); (2) its Wave-2 CI command list becomes Agent 11's workflow content.
 
+## Agent 08 — Translation/TTS/language (wave 1) — VERIFIED by MAIN
+
+- **Self-report**: AUDIT/TRANSLATION_TTS_DESIGN.md (448 lines, 18 UNVERIFIED); 27 IAutoTranslator impls + 28+4 UI-registered rows; 34 ITtsEngine; Arabic voice counts (Piper 3/189, Azure 32/487, Google 39/1,442); TranslationCueFormatter.cs at 26,388 B as the RTL crown jewel; pure-Rust Arabic pipeline decision with optional LGPL/GPL FFI only.
+- **MAIN verification**: 448 lines/18 UNVERIFIED markers exact; 27 `: IAutoTranslator` files under AutoTranslate/ exact; TranslationCueFormatter.cs 26,388 bytes exact; DeepLTranslate.cs "Arabic"/"ar" pair confirmed at the cited location. License flags (libvoikko GPL-2.0, edge-tts LGPL-3.0, Hunspell LGPL) are correct per its cited sources.
+- **Decision**: deliverable ACCEPTED. Its `TranslationProvider` trait spec is forwarded to Agent 05's provider architecture as input; Arabic pipeline lands in wave 3+ crates (se-arabic naming to be folded into the 26-crate mission layout at skeleton integration).
+
 ## Agent 07 — Media/OCR (wave 1) — VERIFIED by MAIN
 
 - **Self-report**: `AUDIT/MEDIA_PIPELINE_DESIGN.md` (460 lines); decisions: spawn system ffmpeg 9.0.2 via `Command` for decode/burn-in/mux (avoids GPL linking), symphonia as pure-Rust audio fallback, libmpv FFI for preview, tesseract FFI + ONNX Runtime (`ort`) for OCR, pure-Rust byte parsers for VobSub/BluRaySup/CDG/CEA-608/708, waveform/spectrogram via `spawn_blocking` with <1s/2h target, 10 acceptance criteria mapping C# test files to Rust targets.
