@@ -9,7 +9,7 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
 | 1 | Agent 02 Rust Core/Workspace | ses_d98f5039fffeRUXi2ZBmcRvlpS | crates/ + apps/ skeleton, CRATE_SKELETON.md | running |
 | 1 | Agent 04 ASR Evaluation | ses_d98f5eddcffe2RncmsDeIybLfE | ASR_ENGINE_EVALUATION.md | running |
 | 1 | Agent 05 AI Orchestration | ses_d98f5edb4ffeutI2ctmqaDANNX | AI_PROVIDER_ARCHITECTURE, LOCAL_AI_REPORT, CLOUD_AI_REPORT | running |
-| 1 | Agent 06 UI Evaluation | ses_d98f5ed5ffewRzyEn7QdbU5T8 | UI_FRAMEWORK_EVALUATION.md + prototypes/ui-eval/ | running |
+| 1 | Agent 06 UI Evaluation | ses_d98f5ed5ffewRzyEn7QdbU5T8 → ses_d98e73719ffeMoqSZwx5pPCYu | UI_FRAMEWORK_EVALUATION.md + prototypes/ui-eval/ | running (substituted: MiniMax M3.1 returned HTTP 429, reassigned to GLM-5.3-Flash per mission §03) |
 | 1 | Agent 07 Media/OCR | ses_d98f5039bffegd93v3900SsPqC | MEDIA_PIPELINE_DESIGN.md | running |
 | 1 | Agent 08 Translation/TTS | ses_d98f5edc3ffe7HD5xkmnVhmPdRZ | TRANSLATION_TTS_DESIGN.md | running |
 | 1 | Agent 09 Security | ses_d98f5edbdffeM9NDMim2YPPoZ2 | deny.toml, .gitleaks.toml, SECURITY.md, SECURITY_BASELINE, FUZZING_PLAN | running |

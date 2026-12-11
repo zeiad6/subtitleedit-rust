@@ -23,7 +23,7 @@ Verified via OpenCode model catalog on 2026-12-11. All candidates confirmed **ac
 | 03 Subtitle Formats | step-5-preview (coordinator-led) | `nvidia/stepfun-ai/step-5-preview` | active |
 | 04 Local ASR & Audio AI | nemotron-3.5-super-vl-120b-a12b | `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | active |
 | 05 AI Orchestration | minimax-m3.1-flash | `nvidia/minimaxai/minimax-m3.1-flash` | active |
-| 06 Desktop UI/UX | minimax-m3.1-flash | `nvidia/minimaxai/minimax-m3.1-flash` | active |
+| 06 Desktop UI/UX | minimax-m3.1-flash | `nvidia/z-ai/glm-5.3-flash` | active — SUBSTITUTED 2026-12-11: original `nvidia/minimaxai/minimax-m3.1-flash` returned HTTP 429 (rate limited); task reassigned per mission §03 |
 | 07 Video/OCR/Media | nemotron-3.5-lightning-30b-a3b | `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | active |
 | 08 Translation/TTS/Language | glm-5.3-flash | `nvidia/z-ai/glm-5.3-flash` | active |
 | 09 Security & Supply Chain | mistral-large-4 | `nvidia/mistralai/mistral-large-4-1t-a52b` | active |
