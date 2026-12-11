@@ -1,0 +1,49 @@
+# gitleaks configuration for the SubtitleRust workspace.
+# Owner: AGENT 09. Policy: NO real secret may ever be committed or pushed, and
+# the full-history scan stays red on any real finding (see AUDIT/SECURITY_AUDIT.md
+# SEC-1: one historical Google Lens API key still lives in the upstream git
+# history and must stay revoked; nothing here suppresses it).
+#
+# Run:  gitleaks protect --source . --redact --report-path gitleaks-report.json
+#       gitleaks protect --source . --redact --baseline-path <clean-base>  (full history)
+
+title = "gitleaks config — SubtitleRust"
+
+[allowlist]
+description = "Placeholder/example strings and non-secret fixtures only. Never add a real key pattern here."
+
+# Placeholder shapes used in docs, help text and tests. These are NOT valid
+# credentials, so matching them is a true negative.
+regexes = [
+    '''(?i)(your[_-]?api[_-]?key|your[_-]?token|your[_-]?secret|api[_-]?key[_-]?here)''',
+    '''(?i)(xxx+|xxxx|placeholder|dummy|example|sample|changeme|change-me|redacted)''',
+    '''<[^>]{0,40}(api[_-]?key|token|secret|password)[^>]{0,40}>''',
+    '''(?i)sk-(test|example|dummy)[0-9a-z_-]{8,}''',
+]
+
+# Paths that may legitimately contain synthetic credential-shaped strings.
+# Scoped as narrowly as possible; test fixtures and fuzz corpora only.
+paths = [
+    '''^src/tests/''',          # upstream C# test fixtures (read-only reference tree)
+    '''^fuzz/corpus/''',
+    '''^fuzz/seeds/''',
+    '''^fuzz/artifacts/''',
+    '''^AUDIT/results/''',
+    '''(?i)^SECURITY\.md$''',    # this policy document quotes placeholder shapes
+]
+
+# Explicitly NOT allowlisted (deliberate, per SEC-1):
+#   - rule "google-api-key" / "gcp-api-key" (AIza...): no allowlist entry, ever.
+#   - rule "aws-access-token" (AKIA...): no allowlist entry, ever.
+#   - rule "github-pat" / "github-fine-grained-pat": no allowlist entry, ever.
+#   - rule "huggingface-access-token" (hf_...): no allowlist entry, ever.
+# If gitleaks flags one of these outside the paths above, it is a real leak:
+# rotate the credential first, then remove it from history with the owner's
+# approval. Deleting the source line is not rotation.
+
+# Per-rule tightening: generic-api-key fires on many shapes; keep it on but
+# allow only the placeholder regexes above.
+[[rules.generic-api-key.allowlist]]
+regexes = [
+    '''(?i)(your[_-]?api[_-]?key|placeholder|dummy|example|changeme|xxx+)''',
+]

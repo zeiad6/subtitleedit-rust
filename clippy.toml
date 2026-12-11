@@ -1,0 +1,44 @@
+# clippy.toml — workspace-wide strict lint configuration for SubtitleRust.
+# Owner: AGENT 09 (security). Read together with the [workspace.lints] snippet
+# in AUDIT/SECURITY_BASELINE.md section 7, which Agent 02 puts into the root
+# Cargo.toml. CI runs: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+# Minimum supported Rust version. Placeholder until Agent 02 pins the
+# workspace MSRV; keep in sync with rust-version in the root Cargo.toml.
+msrv = "1.85.0"
+
+# Tests may unwrap/expect/print/dbg — production code may not (deny via lints).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+
+# Keep functions small; the subtitle parsers are the hot, risky code.
+too-many-arguments-threshold = 7
+too-many-lines-threshold = 100
+
+# Methods that must not be called directly in this workspace. Each entry needs
+# a reason; exceptions are made with #[allow(clippy::disallowed_methods)] plus
+# a comment naming the reviewer, and are audited in every security review.
+disallowed-methods = [
+    # Type-unsafe reinterpretation: use typed wrappers or safe conversions.
+    { path = "core::mem::transmute", reason = "prefer safe conversions; if truly needed, wrap in a audited safe fn with a safety comment (see SECURITY_BASELINE.md FFI rules)" },
+    # set_len without initialized memory is instant UB.
+    { path = "alloc::vec::Vec::set_len", reason = "use spare_capacity_mut + MaybeUninit writes, or extend_from_slice; never set_len on uninitialized memory" },
+    # Unbounded reads of untrusted files (subtitle/media/model files can be GBs).
+    { path = "std::fs::read", reason = "untrusted input must go through a size-capped reader; see FUZZING_PLAN.md input policy" },
+    { path = "std::fs::read_to_string", reason = "same: cap the read, detect encoding explicitly (port of DetectEncoding/EncodingTools.cs)" },
+    { path = "std::io::Read::read_to_end", reason = "same: cap total bytes read on untrusted streams" },
+    # Process-wide env mutation is unsafe in edition 2024 and racy in threads.
+    { path = "std::env::set_var", reason = "configure at construction; do not mutate process env (also keeps credentials out of the environment)" },
+    { path = "std::env::remove_var", reason = "same" },
+    # Library code must return Result; only the CLI binary's main may exit.
+    { path = "std::process::exit", reason = "parsers/FFI must never abort the process; return an error instead" },
+    # Never panic across an FFI boundary (UB); library code must not panic on untrusted input at all.
+    { path = "std::panic::panic_any", reason = "return Err on malformed input; panics in parsers are fuzz findings" },
+]
+
+# Parser crates should document every unsafe block (enforced additionally by
+# clippy::undocumented_unsafe_blocks = "deny" in [workspace.lints]).
+# unsafe code is allowed ONLY in the FFI shim modules listed in
+# SECURITY_BASELINE.md section 4; everywhere else `unsafe` is a review defect.

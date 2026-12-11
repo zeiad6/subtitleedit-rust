@@ -1,0 +1,118 @@
+# cargo-deny configuration for the SubtitleRust workspace.
+# Owner: AGENT 09 (security & supply chain). Applies once Agent 02 creates the
+# Cargo workspace skeleton at this root. Run in Wave 2 with:
+#   cargo deny check            # all checks
+#   cargo deny check advisories # RUSTSEC only
+#   cargo deny check bans licenses sources
+# No Cargo.lock exists yet, so nothing is executed now; see AUDIT/SECURITY_BASELINE.md.
+
+[graph]
+# Check every target we build, not just the host default.
+targets = [
+    { target = "x86_64-unknown-linux-gnu" },
+    { target = "x86_64-pc-windows-msvc" },
+    { target = "x86_64-apple-darwin" },
+    { target = "aarch64-apple-darwin" },
+]
+all-features = true
+
+# ---------------------------------------------------------------------------
+# Licenses
+#
+# Upstream Subtitle Edit is MIT (src/LICENSE). The Rust port is MIT too, so the
+# default allowlist is the permissive set only. Copyleft (GPL/LGPL/AGPL/MPL-2.0
+# and friends) is NOT in the allowlist: it is denied by default.
+#
+# GPL/LGPL handling policy: native media libraries (FFmpeg GPLv2+ builds,
+# libmpv) are linked at runtime, not shipped as crates, and any crate that
+# would pull a GPL/LGPL dependency must stay behind an off-by-default cargo
+# feature and may only be admitted through an explicit [[licenses.exceptions]]
+# entry below, with a written reason, a pointer to the source offer, and a
+# release sign-off. See AUDIT/DEPENDENCY_AUDIT.md section 2 for why the
+# upstream macOS/Windows bundles are not pure MIT. Exceptions are reviewed on
+# every dependency bump; a new copyleft crate without an exception fails CI.
+# ---------------------------------------------------------------------------
+[licenses]
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Unicode-3.0",      # unicode-ident, unicode-normalization and friends
+    "Zlib",
+    "ISC",
+    "CC0-1.0",
+    "0BSD",
+]
+deny = [
+    "GPL-2.0-only", "GPL-2.0-or-later",
+    "GPL-3.0-only", "GPL-3.0-or-later",
+    "LGPL-2.0-only", "LGPL-2.1-only", "LGPL-2.1-or-later",
+    "LGPL-3.0-only", "LGPL-3.0-or-later",
+    "AGPL-3.0-only", "AGPL-3.0-or-later",
+    "MPL-2.0",
+    "EPL-1.0", "EPL-2.0",
+    "CC-BY-3.0", "CC-BY-4.0",
+    "CC-BY-NC-3.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-3.0", "CC-BY-NC-SA-4.0",
+    "CC-BY-SA-3.0", "CC-BY-SA-4.0",
+    "BUSL-1.1",
+    "SSPL-1.0",
+]
+# Model weights downloaded at runtime are data, not crates, but their licences
+# (e.g. CC-BY-NC-4.0 in AUDIT/DEPENDENCY_AUDIT.md section 3) are enforced by
+# the model manifest checks in SECURITY.md, not by this file.
+unlicensed = "deny"
+confidence-threshold = 0.8
+
+# Exceptions template — copy, uncomment, and justify. Each exception needs a
+# named reviewer in the PR description and must be re-approved per release.
+# [[licenses.exceptions]]
+# crate = "crate-name"
+# allow = ["GPL-3.0-only"]          # only with an off-by-default feature
+# reason = "Why this copyleft dep is acceptable, where the source offer lives,
+#           and who approved it (release sign-off required)."
+
+# ---------------------------------------------------------------------------
+# Advisories (RUSTSEC) and yanked crates
+# ---------------------------------------------------------------------------
+[advisories]
+version = 2
+db-urls = ["https://github.com/RustSec/advisory-db"]
+# CI must run with a freshly updated advisory DB: cargo deny check advisories
+# after `cargo deny fetch` (or with the DB vendored in CI).
+yanked = "deny"
+unmaintained = "warn"
+unsound = "warn"
+# severity-threshold = "medium"   # uncomment in Wave 2 once the baseline is clean
+# Known-believed-safe advisories go here, one per line, each with a reason in
+# the PR that adds it. Do not blanket-ignore.
+ignore = []
+
+# ---------------------------------------------------------------------------
+# Bans: duplicate versions, wildcard deps, and denylisted crates
+# ---------------------------------------------------------------------------
+[bans]
+multiple-versions = "warn"   # deny once the tree is clean; warn during Wave 2 bring-up
+wildcards = "deny"           # no "*" or "x.y.*" version reqs; lockfile pins instead
+highlight = "all"
+# Crates that must never enter the tree (malware, unmaintained replacements,
+# crates with known malicious history). Add with a link to the advisory.
+# [bans.deny]
+# - { name = "example-bad-crate", reason = "https://rustsec.org/advisories/..." }
+# Version duplicates that are tolerated during bring-up; remove as they are fixed.
+# [bans.skip]
+# - { name = "some-crate", version = "1.2.3" }
+
+# ---------------------------------------------------------------------------
+# Sources: only crates.io; no git deps or unknown registries.
+# Native libraries (ffmpeg, mpv, whisper.cpp, llama.cpp, onnxruntime) are NOT
+# cargo dependencies: they are system/runtime-provided and governed by the
+# FFI rules in AUDIT/SECURITY_BASELINE.md, not by this file.
+# ---------------------------------------------------------------------------
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -23,6 +23,12 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
 - **Assessment**: self-reported success was not backed by any executed command. Rejected per mission §05 ("Do not accept an agent's self-reported success as sufficient evidence").
 - **Decision**: task reassigned to Agent 02B (session ses_d98d36c5affeBWXLvZKYOWuWz0) with the measured failure list as the brief. The 21 existing crates' structure was accepted as the base layout (crates/ + apps/ per mission §06); reconciliation with Agent 01's RUST_ARCHITECTURE.md is complete — target is exactly 26 crates matching mission §06.
 
+## Agent 09 — Security baseline (wave 1) — VERIFIED by MAIN
+
+- **Self-report**: deny.toml (GPL/LGPL/CC-BY-NC deny-by-default with exceptions), .gitleaks.toml (no suppression of real key types), clippy.toml (disallowed-methods for transmute/set_len/unbounded read/set_var/exit), SECURITY.md (disclosure, offline-by-default, keyring-only credentials, SHA-256 model verification), AUDIT/SECURITY_BASELINE.md (threat model T1–T11 with src/ paths cited, Miri plan, Wave-2 CI command list), AUDIT/FUZZING_PLAN.md (20+ cargo-fuzz targets, P0/P1/P2 parser priority, real seed files).
+- **MAIN verification**: all six files exist; all three TOMLs parse with tomllib; seed-file claims confirmed (sample_mcc_cea608_708.mcc, teletext_x26_enhancements.dvbttx, seconv Fixtures srt/ass/ssa/vtt exist). GPL deny-by-default with reviewed exceptions is the correct posture for an MIT product.
+- **Decision**: deliverable ACCEPTED. Two follow-ups at integration: (1) apply the baseline's `[workspace.lints]` snippet to the root Cargo.toml once Agent 02B completes (avoid concurrent edits); (2) its Wave-2 CI command list becomes Agent 11's workflow content.
+
 ## Agent 07 — Media/OCR (wave 1) — VERIFIED by MAIN
 
 - **Self-report**: `AUDIT/MEDIA_PIPELINE_DESIGN.md` (460 lines); decisions: spawn system ffmpeg 9.0.2 via `Command` for decode/burn-in/mux (avoids GPL linking), symphonia as pure-Rust audio fallback, libmpv FFI for preview, tesseract FFI + ONNX Runtime (`ort`) for OCR, pure-Rust byte parsers for VobSub/BluRaySup/CDG/CEA-608/708, waveform/spectrogram via `spawn_blocking` with <1s/2h target, 10 acceptance criteria mapping C# test files to Rust targets.
