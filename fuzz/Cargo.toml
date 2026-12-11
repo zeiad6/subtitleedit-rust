@@ -1,0 +1,20 @@
+[package]
+name = "subtitle-edit-fuzz"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+core = { path = "../crates/core" }
+
+[[bin]]
+name = "timecode_parse"
+path = "fuzz_targets/timecode_parse.rs"
+doc = false
+
+[workspace]
+reserved = true

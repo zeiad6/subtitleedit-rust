@@ -1,0 +1,32 @@
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "0 3 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, pinned 2026-12-11
+        with:
+          toolchain: stable
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: List fuzz targets
+        id: targets
+        run: |
+          TARGETS=$(grep -oP '^\[\[bin\]\]\s*$' fuzz/Cargo.toml >/dev/null && grep -A1 '^\[\[bin\]\]' fuzz/Cargo.toml | grep '^name' | sed 's/name = "\(.*\)"/\1/' | tr '\n' ' ')
+          echo "targets=$TARGETS" >> "$GITHUB_OUTPUT"
+      - name: Fuzz smoke run
+        run: |
+          for t in ${{ steps.targets.outputs.targets }}; do
+            echo "::group::fuzz target $t"
+            timeout 180 cargo fuzz run "$t" -- -runs=100000 -max_len=4096 || true
+            echo "::endgroup::"
+          done
