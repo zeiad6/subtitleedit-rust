@@ -1,0 +1,283 @@
+{
+  "model": "rumble-2-flash-q8_0",
+  "clips": 30,
+  "failed_clips": 0,
+  "failure_rate": 0.0,
+  "audio_seconds": 341.5,
+  "wall_seconds": 81.43651194400002,
+  "rtf_process_per_clip_sum": 0.23846709207613476,
+  "peak_max_rss_kib": 1208436,
+  "timing_scope": "One new crispasr process per clip; includes process/model initialization on every clip. Not a persistent-server throughput measurement.",
+  "rows": [
+    {
+      "id": "ar_eg-test-0001-8063018510254830531",
+      "audio_seconds": 18.6,
+      "wall_seconds": 5.1707109419999995,
+      "rtf_process_per_clip": 0.2779952119354838,
+      "max_rss_kib": 1208436,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0001-8063018510254830531"
+    },
+    {
+      "id": "ar_eg-test-0002-14191884865856198701",
+      "audio_seconds": 15.48,
+      "wall_seconds": 3.8882078120000045,
+      "rtf_process_per_clip": 0.25117621524547834,
+      "max_rss_kib": 1126432,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0002-14191884865856198701"
+    },
+    {
+      "id": "ar_eg-test-0003-18374334934488271994",
+      "audio_seconds": 5.88,
+      "wall_seconds": 1.5390343639999955,
+      "rtf_process_per_clip": 0.26174053809523734,
+      "max_rss_kib": 851016,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0003-18374334934488271994"
+    },
+    {
+      "id": "ar_eg-test-0004-7452292054103089878",
+      "audio_seconds": 5.7,
+      "wall_seconds": 1.577033022000002,
+      "rtf_process_per_clip": 0.27667246000000034,
+      "max_rss_kib": 849600,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0004-7452292054103089878"
+    },
+    {
+      "id": "ar_eg-test-0005-10931408018112302309",
+      "audio_seconds": 10.92,
+      "wall_seconds": 2.44296078,
+      "rtf_process_per_clip": 0.22371435714285715,
+      "max_rss_kib": 987484,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0005-10931408018112302309"
+    },
+    {
+      "id": "ar_eg-test-0006-8171018481717248665",
+      "audio_seconds": 8.22,
+      "wall_seconds": 2.0639920590000003,
+      "rtf_process_per_clip": 0.25109392445255474,
+      "max_rss_kib": 935224,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0006-8171018481717248665"
+    },
+    {
+      "id": "ar_eg-test-0007-6231850542888987417",
+      "audio_seconds": 18.0,
+      "wall_seconds": 3.9621773639999986,
+      "rtf_process_per_clip": 0.22012096466666659,
+      "max_rss_kib": 1177764,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0007-6231850542888987417"
+    },
+    {
+      "id": "ar_eg-test-0008-4236800387298798932",
+      "audio_seconds": 14.08,
+      "wall_seconds": 3.246794111,
+      "rtf_process_per_clip": 0.23059617265625,
+      "max_rss_kib": 1095668,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0008-4236800387298798932"
+    },
+    {
+      "id": "ar_eg-test-0009-13811922940508003061",
+      "audio_seconds": 11.0,
+      "wall_seconds": 2.50184007,
+      "rtf_process_per_clip": 0.22744000636363637,
+      "max_rss_kib": 989760,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0009-13811922940508003061"
+    },
+    {
+      "id": "ar_eg-test-0010-11965576615136843543",
+      "audio_seconds": 9.36,
+      "wall_seconds": 2.259479736000003,
+      "rtf_process_per_clip": 0.24139740769230802,
+      "max_rss_kib": 960680,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0010-11965576615136843543"
+    },
+    {
+      "id": "ar_eg-test-0011-7184341331931062441",
+      "audio_seconds": 11.22,
+      "wall_seconds": 2.5890621839999994,
+      "rtf_process_per_clip": 0.23075420534759353,
+      "max_rss_kib": 1015752,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0011-7184341331931062441"
+    },
+    {
+      "id": "ar_eg-test-0012-13076606421889139374",
+      "audio_seconds": 12.12,
+      "wall_seconds": 3.054282852,
+      "rtf_process_per_clip": 0.25200353564356437,
+      "max_rss_kib": 1041972,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0012-13076606421889139374"
+    },
+    {
+      "id": "ar_eg-test-0013-12689042148746602973",
+      "audio_seconds": 16.14,
+      "wall_seconds": 3.6814643750000045,
+      "rtf_process_per_clip": 0.22809568618339557,
+      "max_rss_kib": 1148820,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0013-12689042148746602973"
+    },
+    {
+      "id": "ar_eg-test-0014-3383052220914975538",
+      "audio_seconds": 5.22,
+      "wall_seconds": 1.492880876000001,
+      "rtf_process_per_clip": 0.2859925049808431,
+      "max_rss_kib": 848060,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0014-3383052220914975538"
+    },
+    {
+      "id": "ar_eg-test-0015-3171812361828831637",
+      "audio_seconds": 9.86,
+      "wall_seconds": 2.3500172650000053,
+      "rtf_process_per_clip": 0.23833846501014253,
+      "max_rss_kib": 962976,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0015-3171812361828831637"
+    },
+    {
+      "id": "ar_eg-test-0016-1420759361061420323",
+      "audio_seconds": 15.3,
+      "wall_seconds": 3.385907055000004,
+      "rtf_process_per_clip": 0.22130111470588262,
+      "max_rss_kib": 1122296,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0016-1420759361061420323"
+    },
+    {
+      "id": "ar_eg-test-0017-4954591548398649933",
+      "audio_seconds": 15.6,
+      "wall_seconds": 3.3873205689999963,
+      "rtf_process_per_clip": 0.21713593391025618,
+      "max_rss_kib": 1122608,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0017-4954591548398649933"
+    },
+    {
+      "id": "ar_eg-test-0018-17302192805096092625",
+      "audio_seconds": 12.44,
+      "wall_seconds": 2.9028945780000015,
+      "rtf_process_per_clip": 0.23335165418006443,
+      "max_rss_kib": 1042336,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0018-17302192805096092625"
+    },
+    {
+      "id": "ar_eg-test-0019-10427622000895658817",
+      "audio_seconds": 12.24,
+      "wall_seconds": 2.877073511000006,
+      "rtf_process_per_clip": 0.23505502540849724,
+      "max_rss_kib": 1042032,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0019-10427622000895658817"
+    },
+    {
+      "id": "ar_eg-test-0020-13121245795898949537",
+      "audio_seconds": 11.64,
+      "wall_seconds": 2.7756999639999975,
+      "rtf_process_per_clip": 0.23846219621993106,
+      "max_rss_kib": 1015356,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0020-13121245795898949537"
+    },
+    {
+      "id": "ar_eg-test-0021-14056245330983138797",
+      "audio_seconds": 5.7,
+      "wall_seconds": 1.453155874999993,
+      "rtf_process_per_clip": 0.25493962719298124,
+      "max_rss_kib": 848908,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0021-14056245330983138797"
+    },
+    {
+      "id": "ar_eg-test-0022-15569788045663018700",
+      "audio_seconds": 4.02,
+      "wall_seconds": 1.2321995420000036,
+      "rtf_process_per_clip": 0.30651729900497604,
+      "max_rss_kib": 823448,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0022-15569788045663018700"
+    },
+    {
+      "id": "ar_eg-test-0023-8408106628917097321",
+      "audio_seconds": 6.48,
+      "wall_seconds": 1.5802102560000009,
+      "rtf_process_per_clip": 0.24385960740740753,
+      "max_rss_kib": 877876,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0023-8408106628917097321"
+    },
+    {
+      "id": "ar_eg-test-0024-510120888053542034",
+      "audio_seconds": 12.02,
+      "wall_seconds": 2.852720241,
+      "rtf_process_per_clip": 0.23733113485856908,
+      "max_rss_kib": 1043744,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0024-510120888053542034"
+    },
+    {
+      "id": "ar_eg-test-0025-5073639608496322755",
+      "audio_seconds": 10.2,
+      "wall_seconds": 2.5748030080000035,
+      "rtf_process_per_clip": 0.2524316674509808,
+      "max_rss_kib": 987848,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0025-5073639608496322755"
+    },
+    {
+      "id": "ar_eg-test-0026-1260918510710584407",
+      "audio_seconds": 8.72,
+      "wall_seconds": 2.0495413019999944,
+      "rtf_process_per_clip": 0.235039140137614,
+      "max_rss_kib": 935028,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0026-1260918510710584407"
+    },
+    {
+      "id": "ar_eg-test-0027-14304916134126031185",
+      "audio_seconds": 11.08,
+      "wall_seconds": 2.5529831060000134,
+      "rtf_process_per_clip": 0.23041363772563297,
+      "max_rss_kib": 1013136,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0027-14304916134126031185"
+    },
+    {
+      "id": "ar_eg-test-0028-16702308927396950177",
+      "audio_seconds": 15.88,
+      "wall_seconds": 3.564703055999999,
+      "rtf_process_per_clip": 0.22447752241813596,
+      "max_rss_kib": 1125604,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0028-16702308927396950177"
+    },
+    {
+      "id": "ar_eg-test-0029-14219101187915533421",
+      "audio_seconds": 17.46,
+      "wall_seconds": 3.7814968679999907,
+      "rtf_process_per_clip": 0.21658057663230187,
+      "max_rss_kib": 1178644,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0029-14219101187915533421"
+    },
+    {
+      "id": "ar_eg-test-0030-10366294495925707527",
+      "audio_seconds": 10.92,
+      "wall_seconds": 2.6458652009999923,
+      "rtf_process_per_clip": 0.24229534807692238,
+      "max_rss_kib": 991208,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/rumble-2-flash-q8_0/ar_eg-test-0030-10366294495925707527"
+    }
+  ]
+}

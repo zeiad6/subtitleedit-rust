@@ -1,0 +1,37 @@
+{
+  "runs": {
+    "candidate-1": {
+      "artifacts_dir": "/tmp/se-ab/results/candidate-1",
+      "files": {
+        "results/candidate-1/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-20261211-060642.log": "8762d56e5d69b5e0777deaf8713d8c95b571a7988b0a5cb4ca877cb00c0b9978",
+        "results/candidate-1/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-default.md": "4109347b156a9bd27e886b6bacab2019f45acea2ba416f02ff3ceae7bd3f1131",
+        "results/candidate-1/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-full.json": "23f22873692ae16fa5da49b9fce78eede32dad0f314eeb6f62cb4b5c69bc1ca2",
+        "results/candidate-1/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-github.md": "b6d18852eea8bb95def78bf0aabb35b9eb8582060b27e9765a80016f825fd2a8",
+        "results/candidate-1/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report.csv": "a912f852bba0417b38986bc37aa018201f07dc3db695f5e50a129694216f96e8",
+        "results/candidate-1/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report.html": "8c12d37899b0514a54cecaeb29302580ff08ef709418287eb61e3196cde06f09"
+      }
+    },
+    "baseline": {
+      "artifacts_dir": "/tmp/se-ab/results/baseline",
+      "files": {
+        "results/baseline/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-20261211-060905.log": "f76a100ca7b2813782ed1c9908592fec3a09e38dd975256e1ba0e7e89c533a6f",
+        "results/baseline/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-default.md": "50d7738d3dee1378cc7a09191ae29bf53e60c5d95320ba6f7f4269fe6f6fa340",
+        "results/baseline/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-full.json": "9a18b7824f354e9294b6aa0f7fe7ba623ce95c52955b1509a7e304dcaa33654f",
+        "results/baseline/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-github.md": "4796d61f92e5349284efeefb7aff7216a59ccbbf8b355fb3739791d068092e65",
+        "results/baseline/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report.csv": "7b7eb258e6766051e205ae6011e350d5a096acfac3a1623cc8eae1073b956bd6",
+        "results/baseline/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report.html": "96753548cf2bd0ac6e48457ab26c99cd117687fdc83425b625f0c7cede9bbc51"
+      }
+    },
+    "candidate-2": {
+      "artifacts_dir": "/tmp/se-ab/results/candidate-2",
+      "files": {
+        "results/candidate-2/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-20261211-061127.log": "2b7d9a4d3374138940bb5e56f0f08c18d41d25c2cacf9c28e75f1f05f0dd0132",
+        "results/candidate-2/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-default.md": "8978e5d8b0a50cd7cb2d4693b0479899d19f3b3fb5557e9f09656961ad31226f",
+        "results/candidate-2/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-full.json": "7c1e0b01023923a5ec5692d4b7eebbe10e859a7b05c7742155ea5f1a85f1e35f",
+        "results/candidate-2/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report-github.md": "65fa204783c013b7f66f9913b0e6be5b3c2ccbb6575d73efb518f4536c857157",
+        "results/candidate-2/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report.csv": "aa6a12ebc9e8d99e8d40ab771966b37bef6497aa7884bf52f063774088361dd4",
+        "results/candidate-2/results/Nikse.SubtitleEdit.Benchmarks.SeConvEndToEndBenchmarks-report.html": "3609a1c59da0ffd07bd1d6824a7101b856f24a60ef5be0646b204a50c0784bb3"
+      }
+    }
+  }
+}

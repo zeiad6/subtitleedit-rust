@@ -1,0 +1,4 @@
+max_width = 100
+
+[unstable_features]
+future-integer-beyond = ["32-bit"]

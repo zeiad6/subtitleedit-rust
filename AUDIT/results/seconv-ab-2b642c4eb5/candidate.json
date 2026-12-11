@@ -1,0 +1,10 @@
+{
+  "tree": "candidate",
+  "commit": "2b642c4eb5b14d30454cbbb97a27402e2ee29373",
+  "worktree": "/home/runner/work/subtitleedit/subtitleedit",
+  "harness_files": {
+    "SeConvEndToEndBenchmarks.cs": "0d1cb440ae326e3d16b342cb198929ef100f8b0c7fc05984467b186aeb04538d",
+    "UiBenchmarks.csproj": "303c589a61e1ccd53c28b2f6f95c3fa2f8deb7af31ffbac7a6333372d25b75a4"
+  },
+  "recorded_at_utc": "2026-12-11T06:03:45.905998+00:00"
+}

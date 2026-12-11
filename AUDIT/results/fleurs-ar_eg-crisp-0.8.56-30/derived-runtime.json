@@ -1,0 +1,56 @@
+{
+  "interpretation": "One run over the first 30 ar_eg test rows. Lower errors/RTF in this sample do not establish universal model superiority or statistical significance.",
+  "models": {
+    "qwen3-asr-0.6b-q4_k": {
+      "aggregate_cpu_utilization_percent": 377.59123578207453,
+      "clips_with_cpu_data": 30,
+      "measurement_source": "/usr/bin/time -v fields in each clip stderr.log",
+      "system_cpu_seconds": 26.450000000000003,
+      "user_cpu_seconds": 332.0199999999999
+    },
+    "rumble-2-flash-q8_0": {
+      "aggregate_cpu_utilization_percent": 376.96850303596307,
+      "clips_with_cpu_data": 30,
+      "measurement_source": "/usr/bin/time -v fields in each clip stderr.log",
+      "system_cpu_seconds": 25.490000000000002,
+      "user_cpu_seconds": 281.5000000000001
+    }
+  },
+  "relative_differences": {
+    "normalized_cer": {
+      "percentage_point_difference_qwen_minus_rumble": 0.026548672566371674,
+      "qwen_rate": 0.07351940095302927,
+      "relative_reduction_percent": 36.11111111111111,
+      "rumble_rate": 0.04697072838665759
+    },
+    "normalized_wer": {
+      "percentage_point_difference_qwen_minus_rumble": 0.05782312925170069,
+      "qwen_rate": 0.1989795918367347,
+      "relative_reduction_percent": 29.059829059829063,
+      "rumble_rate": 0.141156462585034
+    },
+    "rtf": {
+      "qwen_rate": 0.2779970596427522,
+      "relative_reduction_percent": 14.219563191573501,
+      "rumble_rate": 0.23846709207613476
+    },
+    "strict_cer": {
+      "percentage_point_difference_qwen_minus_rumble": 0.02846858638743456,
+      "qwen_rate": 0.10013089005235602,
+      "relative_reduction_percent": 28.431372549019613,
+      "rumble_rate": 0.07166230366492146
+    },
+    "strict_wer": {
+      "percentage_point_difference_qwen_minus_rumble": 0.07118644067796609,
+      "qwen_rate": 0.30338983050847457,
+      "relative_reduction_percent": 23.463687150837988,
+      "rumble_rate": 0.23220338983050848
+    }
+  },
+  "source_run": {
+    "artifact_id": 16496449390,
+    "head_sha": "a3c2b35ffed9b5b152c0165a25e2fa4ec18adb0a",
+    "id": 48737091031,
+    "url": "https://github.com/zeiad6/subtitleedit/actions/runs/48737091031"
+  }
+}

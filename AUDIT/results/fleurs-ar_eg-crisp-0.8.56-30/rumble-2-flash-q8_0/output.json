@@ -1,0 +1,1640 @@
+{
+  "aggregate": {
+    "normalized": {
+      "cer": {
+        "deletions": 41,
+        "distance": 138,
+        "insertions": 30,
+        "rate": 0.04697072838665759,
+        "reference_length": 2938,
+        "substitutions": 67,
+        "undefined_reason": null,
+        "utterances_evaluated": 30,
+        "utterances_undefined": 0
+      },
+      "wer": {
+        "deletions": 2,
+        "distance": 83,
+        "insertions": 5,
+        "rate": 0.141156462585034,
+        "reference_length": 588,
+        "substitutions": 76,
+        "undefined_reason": null,
+        "utterances_evaluated": 30,
+        "utterances_undefined": 0
+      }
+    },
+    "strict": {
+      "cer": {
+        "deletions": 97,
+        "distance": 219,
+        "insertions": 40,
+        "rate": 0.07166230366492146,
+        "reference_length": 3056,
+        "substitutions": 82,
+        "undefined_reason": null,
+        "utterances_evaluated": 30,
+        "utterances_undefined": 0
+      },
+      "wer": {
+        "deletions": 4,
+        "distance": 137,
+        "insertions": 5,
+        "rate": 0.23220338983050848,
+        "reference_length": 590,
+        "substitutions": 128,
+        "undefined_reason": null,
+        "utterances_evaluated": 30,
+        "utterances_undefined": 0
+      }
+    }
+  },
+  "input": {
+    "dataset": {
+      "language": "ar",
+      "license": "cc-by-4.0",
+      "name": "google/fleurs ar_eg test",
+      "notes": "Raw reference transcription is TSV field 3. Clips are the first N rows, not a random sample.",
+      "source_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
+    },
+    "models": [
+      {
+        "hash": "sha256:a00f6ffc3b8db2ff32ae9d54b6f70bb90ba351937030f903b828543a751bf5bb",
+        "hash_source": "Hugging Face Git LFS metadata; verified after download",
+        "id": "rumble-2-flash-q8_0"
+      }
+    ],
+    "modes": [
+      "strict",
+      "normalized"
+    ],
+    "sha256": "2cf2d6b354b3ba7e7848deb5a90820d9e64220e90aaa654bc4e1fdc93757c879"
+  },
+  "schema_version": "1.0",
+  "tool": {
+    "name": "asr-eval",
+    "version": "0.1.0"
+  },
+  "utterances": [
+    {
+      "audio": {
+        "duration_seconds": 18.6,
+        "path": "8063018510254830531.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0001-8063018510254830531",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 4,
+            "distance": 13,
+            "insertions": 3,
+            "rate": 0.06914893617021277,
+            "reference_length": 188,
+            "substitutions": 6,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 6,
+            "insertions": 0,
+            "rate": 0.16666666666666666,
+            "reference_length": 36,
+            "substitutions": 6,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 5,
+            "distance": 16,
+            "insertions": 4,
+            "rate": 0.08247422680412371,
+            "reference_length": 194,
+            "substitutions": 7,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 8,
+            "insertions": 0,
+            "rate": 0.2222222222222222,
+            "reference_length": 36,
+            "substitutions": 8,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 15.48,
+        "path": "14191884865856198701.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0002-14191884865856198701",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 5,
+            "distance": 22,
+            "insertions": 4,
+            "rate": 0.11702127659574468,
+            "reference_length": 188,
+            "substitutions": 13,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 11,
+            "insertions": 0,
+            "rate": 0.3055555555555556,
+            "reference_length": 36,
+            "substitutions": 11,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 7,
+            "distance": 24,
+            "insertions": 4,
+            "rate": 0.12371134020618557,
+            "reference_length": 194,
+            "substitutions": 13,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 12,
+            "insertions": 0,
+            "rate": 0.3333333333333333,
+            "reference_length": 36,
+            "substitutions": 12,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 5.88,
+        "path": "18374334934488271994.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0003-18374334934488271994",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 1,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.04,
+            "reference_length": 50,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.1111111111111111,
+            "reference_length": 9,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 1,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.0392156862745098,
+            "reference_length": 51,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.1111111111111111,
+            "reference_length": 9,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 5.7,
+        "path": "7452292054103089878.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0004-7452292054103089878",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 2,
+            "distance": 6,
+            "insertions": 1,
+            "rate": 0.12,
+            "reference_length": 50,
+            "substitutions": 3,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.3333333333333333,
+            "reference_length": 9,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 8,
+            "insertions": 3,
+            "rate": 0.1568627450980392,
+            "reference_length": 51,
+            "substitutions": 3,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.3333333333333333,
+            "reference_length": 9,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 10.92,
+        "path": "10931408018112302309.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0005-10931408018112302309",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 3,
+            "rate": 0.037037037037037035,
+            "reference_length": 81,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.125,
+            "reference_length": 16,
+            "substitutions": 2,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 5,
+            "insertions": 3,
+            "rate": 0.05952380952380952,
+            "reference_length": 84,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.1875,
+            "reference_length": 16,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 8.22,
+        "path": "8171018481717248665.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0006-8171018481717248665",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 81,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 16,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.023809523809523808,
+            "reference_length": 84,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.0625,
+            "reference_length": 16,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 18.0,
+        "path": "6231850542888987417.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0007-6231850542888987417",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 14,
+            "insertions": 9,
+            "rate": 0.12727272727272726,
+            "reference_length": 110,
+            "substitutions": 5,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 1,
+            "rate": 0.16,
+            "reference_length": 25,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 3,
+            "distance": 17,
+            "insertions": 9,
+            "rate": 0.14782608695652175,
+            "reference_length": 115,
+            "substitutions": 5,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 6,
+            "insertions": 1,
+            "rate": 0.24,
+            "reference_length": 25,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 14.08,
+        "path": "4236800387298798932.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0008-4236800387298798932",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 124,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 23,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 1,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.015503875968992248,
+            "reference_length": 129,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 2,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.12,
+            "reference_length": 25,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 11.0,
+        "path": "13811922940508003061.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0009-13811922940508003061",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 84,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 20,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 4,
+            "insertions": 1,
+            "rate": 0.04597701149425287,
+            "reference_length": 87,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 0,
+            "rate": 0.2,
+            "reference_length": 20,
+            "substitutions": 4,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 9.36,
+        "path": "11965576615136843543.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0010-11965576615136843543",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 2,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.0641025641025641,
+            "reference_length": 78,
+            "substitutions": 3,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 1,
+            "rate": 0.2857142857142857,
+            "reference_length": 14,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 6,
+            "insertions": 1,
+            "rate": 0.075,
+            "reference_length": 80,
+            "substitutions": 3,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 1,
+            "rate": 0.2857142857142857,
+            "reference_length": 14,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 11.22,
+        "path": "7184341331931062441.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0011-7184341331931062441",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 1,
+            "rate": 0.02564102564102564,
+            "reference_length": 78,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 1,
+            "rate": 0.14285714285714285,
+            "reference_length": 14,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 2,
+            "rate": 0.0375,
+            "reference_length": 80,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 1,
+            "rate": 0.14285714285714285,
+            "reference_length": 14,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 12.12,
+        "path": "13076606421889139374.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0012-13076606421889139374",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 1,
+            "distance": 5,
+            "insertions": 2,
+            "rate": 0.03731343283582089,
+            "reference_length": 134,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.10344827586206896,
+            "reference_length": 29,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 6,
+            "insertions": 2,
+            "rate": 0.043795620437956206,
+            "reference_length": 137,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.10344827586206896,
+            "reference_length": 29,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 16.14,
+        "path": "12689042148746602973.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0013-12689042148746602973",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 134,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 29,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 1,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.0072992700729927005,
+            "reference_length": 137,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.034482758620689655,
+            "reference_length": 29,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 5.22,
+        "path": "3383052220914975538.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0014-3383052220914975538",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 6,
+            "insertions": 1,
+            "rate": 0.13043478260869565,
+            "reference_length": 46,
+            "substitutions": 5,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 0,
+            "rate": 0.36363636363636365,
+            "reference_length": 11,
+            "substitutions": 4,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 7,
+            "insertions": 1,
+            "rate": 0.14893617021276595,
+            "reference_length": 47,
+            "substitutions": 6,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.45454545454545453,
+            "reference_length": 11,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 9.86,
+        "path": "3171812361828831637.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0015-3171812361828831637",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 5,
+            "insertions": 1,
+            "rate": 0.06493506493506493,
+            "reference_length": 77,
+            "substitutions": 4,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 0,
+            "rate": 0.26666666666666666,
+            "reference_length": 15,
+            "substitutions": 4,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 7,
+            "insertions": 0,
+            "rate": 0.0875,
+            "reference_length": 80,
+            "substitutions": 7,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 0,
+            "rate": 0.26666666666666666,
+            "reference_length": 15,
+            "substitutions": 4,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 15.3,
+        "path": "1420759361061420323.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0016-1420759361061420323",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 7,
+            "distance": 8,
+            "insertions": 0,
+            "rate": 0.06060606060606061,
+            "reference_length": 132,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 1,
+            "distance": 6,
+            "insertions": 0,
+            "rate": 0.25,
+            "reference_length": 24,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 7,
+            "distance": 9,
+            "insertions": 0,
+            "rate": 0.06716417910447761,
+            "reference_length": 134,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 1,
+            "distance": 6,
+            "insertions": 0,
+            "rate": 0.25,
+            "reference_length": 24,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 15.6,
+        "path": "4954591548398649933.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0017-4954591548398649933",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 4,
+            "distance": 8,
+            "insertions": 0,
+            "rate": 0.06060606060606061,
+            "reference_length": 132,
+            "substitutions": 4,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 1,
+            "distance": 4,
+            "insertions": 0,
+            "rate": 0.16666666666666666,
+            "reference_length": 24,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 4,
+            "distance": 9,
+            "insertions": 0,
+            "rate": 0.06716417910447761,
+            "reference_length": 134,
+            "substitutions": 5,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 1,
+            "distance": 4,
+            "insertions": 0,
+            "rate": 0.16666666666666666,
+            "reference_length": 24,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 12.44,
+        "path": "17302192805096092625.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0018-17302192805096092625",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 2,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.02912621359223301,
+            "reference_length": 103,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.047619047619047616,
+            "reference_length": 21,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 6,
+            "distance": 8,
+            "insertions": 1,
+            "rate": 0.07339449541284404,
+            "reference_length": 109,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.23809523809523808,
+            "reference_length": 21,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 12.24,
+        "path": "10427622000895658817.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0019-10427622000895658817",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 2,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.04854368932038835,
+            "reference_length": 103,
+            "substitutions": 3,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.09523809523809523,
+            "reference_length": 21,
+            "substitutions": 2,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 6,
+            "distance": 10,
+            "insertions": 1,
+            "rate": 0.09174311926605505,
+            "reference_length": 109,
+            "substitutions": 3,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 6,
+            "insertions": 0,
+            "rate": 0.2857142857142857,
+            "reference_length": 21,
+            "substitutions": 6,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 11.64,
+        "path": "13121245795898949537.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0020-13121245795898949537",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 103,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 21,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 4,
+            "distance": 5,
+            "insertions": 1,
+            "rate": 0.045871559633027525,
+            "reference_length": 109,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.23809523809523808,
+            "reference_length": 21,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 5.7,
+        "path": "14056245330983138797.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0021-14056245330983138797",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 48,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 10,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.0392156862745098,
+            "reference_length": 51,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.2,
+            "reference_length": 10,
+            "substitutions": 2,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 4.02,
+        "path": "15569788045663018700.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0022-15569788045663018700",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 1,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.0625,
+            "reference_length": 48,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.3,
+            "reference_length": 10,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 3,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.09803921568627451,
+            "reference_length": 51,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.3,
+            "reference_length": 10,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 6.48,
+        "path": "8408106628917097321.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0023-8408106628917097321",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 36,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 0,
+            "insertions": 0,
+            "rate": 0.0,
+            "reference_length": 7,
+            "substitutions": 0,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 5,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.11904761904761904,
+            "reference_length": 42,
+            "substitutions": 0,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.42857142857142855,
+            "reference_length": 7,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 12.02,
+        "path": "510120888053542034.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0024-510120888053542034",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 2,
+            "distance": 4,
+            "insertions": 1,
+            "rate": 0.03669724770642202,
+            "reference_length": 109,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.13043478260869565,
+            "reference_length": 23,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 3,
+            "distance": 5,
+            "insertions": 1,
+            "rate": 0.04424778761061947,
+            "reference_length": 113,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 0,
+            "rate": 0.17391304347826086,
+            "reference_length": 23,
+            "substitutions": 4,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 10.2,
+        "path": "5073639608496322755.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0025-5073639608496322755",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 1,
+            "distance": 3,
+            "insertions": 1,
+            "rate": 0.027522935779816515,
+            "reference_length": 109,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.13043478260869565,
+            "reference_length": 23,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 2,
+            "distance": 5,
+            "insertions": 2,
+            "rate": 0.04424778761061947,
+            "reference_length": 113,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.21739130434782608,
+            "reference_length": 23,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 8.72,
+        "path": "1260918510710584407.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0026-1260918510710584407",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.01818181818181818,
+            "reference_length": 55,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.08333333333333333,
+            "reference_length": 12,
+            "substitutions": 1,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 2,
+            "rate": 0.05263157894736842,
+            "reference_length": 57,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.25,
+            "reference_length": 12,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 11.08,
+        "path": "14304916134126031185.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0027-14304916134126031185",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 0,
+            "distance": 1,
+            "insertions": 0,
+            "rate": 0.012987012987012988,
+            "reference_length": 77,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 2,
+            "rate": 0.25,
+            "reference_length": 16,
+            "substitutions": 2,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 1,
+            "distance": 2,
+            "insertions": 0,
+            "rate": 0.025,
+            "reference_length": 80,
+            "substitutions": 1,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 5,
+            "insertions": 2,
+            "rate": 0.3125,
+            "reference_length": 16,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 15.88,
+        "path": "16702308927396950177.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0028-16702308927396950177",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 1,
+            "distance": 4,
+            "insertions": 1,
+            "rate": 0.028985507246376812,
+            "reference_length": 138,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 3,
+            "insertions": 0,
+            "rate": 0.11538461538461539,
+            "reference_length": 26,
+            "substitutions": 3,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 3,
+            "distance": 8,
+            "insertions": 1,
+            "rate": 0.056338028169014086,
+            "reference_length": 142,
+            "substitutions": 4,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.19230769230769232,
+            "reference_length": 26,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 17.46,
+        "path": "14219101187915533421.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0029-14219101187915533421",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 2,
+            "distance": 5,
+            "insertions": 1,
+            "rate": 0.036231884057971016,
+            "reference_length": 138,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 4,
+            "insertions": 0,
+            "rate": 0.15384615384615385,
+            "reference_length": 26,
+            "substitutions": 4,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 5,
+            "distance": 8,
+            "insertions": 1,
+            "rate": 0.056338028169014086,
+            "reference_length": 142,
+            "substitutions": 2,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 6,
+            "insertions": 0,
+            "rate": 0.23076923076923078,
+            "reference_length": 26,
+            "substitutions": 6,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    },
+    {
+      "audio": {
+        "duration_seconds": 10.92,
+        "path": "10366294495925707527.wav",
+        "sample_rate_hz": 16000
+      },
+      "diarization": null,
+      "id": "ar_eg-test-0030-10366294495925707527",
+      "text": {
+        "normalized": {
+          "cer": {
+            "deletions": 4,
+            "distance": 10,
+            "insertions": 1,
+            "rate": 0.09615384615384616,
+            "reference_length": 104,
+            "substitutions": 5,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 5,
+            "insertions": 0,
+            "rate": 0.22727272727272727,
+            "reference_length": 22,
+            "substitutions": 5,
+            "undefined_reason": null
+          }
+        },
+        "strict": {
+          "cer": {
+            "deletions": 16,
+            "distance": 25,
+            "insertions": 0,
+            "rate": 0.20833333333333334,
+            "reference_length": 120,
+            "substitutions": 9,
+            "undefined_reason": null
+          },
+          "wer": {
+            "deletions": 0,
+            "distance": 15,
+            "insertions": 0,
+            "rate": 0.6818181818181818,
+            "reference_length": 22,
+            "substitutions": 15,
+            "undefined_reason": null
+          }
+        }
+      },
+      "timestamps": null
+    }
+  ]
+}

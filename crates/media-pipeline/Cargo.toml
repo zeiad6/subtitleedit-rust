@@ -1,0 +1,9 @@
+[package]
+name = "media-pipeline"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+core = { path = "../core" }
+audio-engine = { path = "../audio-engine" }
+video-engine = { path = "../video-engine" }

@@ -1,0 +1,12 @@
+=== build info ===
+  version       : 0.8.56
+  git sha       : bfc68cef
+  git date      : 2026-12-05T01:25:27+01:00
+  git subject   : release-_bump_VERSION_to_0.8.56
+  build date    : 2026-12-05T00:56:07Z
+  build type    : Release
+  compiler      : gcc 11.4.0
+  os            : linux
+  arch          : x86_64
+  ggml backends : cpu
+

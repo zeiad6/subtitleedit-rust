@@ -1,0 +1,283 @@
+{
+  "model": "qwen3-asr-0.6b-q4_k",
+  "clips": 30,
+  "failed_clips": 0,
+  "failure_rate": 0.0,
+  "audio_seconds": 341.5,
+  "wall_seconds": 94.93599586799986,
+  "rtf_process_per_clip_sum": 0.2779970596427522,
+  "peak_max_rss_kib": 1207300,
+  "timing_scope": "One new crispasr process per clip; includes process/model initialization on every clip. Not a persistent-server throughput measurement.",
+  "rows": [
+    {
+      "id": "ar_eg-test-0001-8063018510254830531",
+      "audio_seconds": 18.6,
+      "wall_seconds": 5.393303839000012,
+      "rtf_process_per_clip": 0.28996257198924796,
+      "max_rss_kib": 1207300,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0001-8063018510254830531"
+    },
+    {
+      "id": "ar_eg-test-0002-14191884865856198701",
+      "audio_seconds": 15.48,
+      "wall_seconds": 4.531941957000015,
+      "rtf_process_per_clip": 0.2927611083333343,
+      "max_rss_kib": 1123068,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0002-14191884865856198701"
+    },
+    {
+      "id": "ar_eg-test-0003-18374334934488271994",
+      "audio_seconds": 5.88,
+      "wall_seconds": 1.803145741999998,
+      "rtf_process_per_clip": 0.30665743911564597,
+      "max_rss_kib": 837904,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0003-18374334934488271994"
+    },
+    {
+      "id": "ar_eg-test-0004-7452292054103089878",
+      "audio_seconds": 5.7,
+      "wall_seconds": 1.8324634929999775,
+      "rtf_process_per_clip": 0.3214848233333294,
+      "max_rss_kib": 835744,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0004-7452292054103089878"
+    },
+    {
+      "id": "ar_eg-test-0005-10931408018112302309",
+      "audio_seconds": 10.92,
+      "wall_seconds": 2.841968663999978,
+      "rtf_process_per_clip": 0.26025354065933864,
+      "max_rss_kib": 976684,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0005-10931408018112302309"
+    },
+    {
+      "id": "ar_eg-test-0006-8171018481717248665",
+      "audio_seconds": 8.22,
+      "wall_seconds": 2.427102029999986,
+      "rtf_process_per_clip": 0.29526788686131217,
+      "max_rss_kib": 918280,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0006-8171018481717248665"
+    },
+    {
+      "id": "ar_eg-test-0007-6231850542888987417",
+      "audio_seconds": 18.0,
+      "wall_seconds": 4.723063625999998,
+      "rtf_process_per_clip": 0.2623924236666666,
+      "max_rss_kib": 1177844,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0007-6231850542888987417"
+    },
+    {
+      "id": "ar_eg-test-0008-4236800387298798932",
+      "audio_seconds": 14.08,
+      "wall_seconds": 3.7408621029999836,
+      "rtf_process_per_clip": 0.2656862289062488,
+      "max_rss_kib": 1088900,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0008-4236800387298798932"
+    },
+    {
+      "id": "ar_eg-test-0009-13811922940508003061",
+      "audio_seconds": 11.0,
+      "wall_seconds": 2.889693049999977,
+      "rtf_process_per_clip": 0.2626993681818161,
+      "max_rss_kib": 977000,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0009-13811922940508003061"
+    },
+    {
+      "id": "ar_eg-test-0010-11965576615136843543",
+      "audio_seconds": 9.36,
+      "wall_seconds": 2.693801451999974,
+      "rtf_process_per_clip": 0.2877993004273477,
+      "max_rss_kib": 946588,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0010-11965576615136843543"
+    },
+    {
+      "id": "ar_eg-test-0011-7184341331931062441",
+      "audio_seconds": 11.22,
+      "wall_seconds": 3.0347906199999954,
+      "rtf_process_per_clip": 0.27048044741532934,
+      "max_rss_kib": 1003316,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0011-7184341331931062441"
+    },
+    {
+      "id": "ar_eg-test-0012-13076606421889139374",
+      "audio_seconds": 12.12,
+      "wall_seconds": 3.651138137999993,
+      "rtf_process_per_clip": 0.30124902128712816,
+      "max_rss_kib": 1035820,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0012-13076606421889139374"
+    },
+    {
+      "id": "ar_eg-test-0013-12689042148746602973",
+      "audio_seconds": 16.14,
+      "wall_seconds": 4.404233720999997,
+      "rtf_process_per_clip": 0.2728769343866169,
+      "max_rss_kib": 1144504,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0013-12689042148746602973"
+    },
+    {
+      "id": "ar_eg-test-0014-3383052220914975538",
+      "audio_seconds": 5.22,
+      "wall_seconds": 1.7170599369999877,
+      "rtf_process_per_clip": 0.3289386852490398,
+      "max_rss_kib": 835112,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0014-3383052220914975538"
+    },
+    {
+      "id": "ar_eg-test-0015-3171812361828831637",
+      "audio_seconds": 9.86,
+      "wall_seconds": 2.71322012600001,
+      "rtf_process_per_clip": 0.2751744549695751,
+      "max_rss_kib": 949004,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0015-3171812361828831637"
+    },
+    {
+      "id": "ar_eg-test-0016-1420759361061420323",
+      "audio_seconds": 15.3,
+      "wall_seconds": 3.9489443189999918,
+      "rtf_process_per_clip": 0.2581009358823524,
+      "max_rss_kib": 1118384,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0016-1420759361061420323"
+    },
+    {
+      "id": "ar_eg-test-0017-4954591548398649933",
+      "audio_seconds": 15.6,
+      "wall_seconds": 3.9492840040000203,
+      "rtf_process_per_clip": 0.25315923102564236,
+      "max_rss_kib": 1116356,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0017-4954591548398649933"
+    },
+    {
+      "id": "ar_eg-test-0018-17302192805096092625",
+      "audio_seconds": 12.44,
+      "wall_seconds": 3.35897847199999,
+      "rtf_process_per_clip": 0.2700143466237934,
+      "max_rss_kib": 1035892,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0018-17302192805096092625"
+    },
+    {
+      "id": "ar_eg-test-0019-10427622000895658817",
+      "audio_seconds": 12.24,
+      "wall_seconds": 3.3976892749999763,
+      "rtf_process_per_clip": 0.2775889930555536,
+      "max_rss_kib": 1033676,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0019-10427622000895658817"
+    },
+    {
+      "id": "ar_eg-test-0020-13121245795898949537",
+      "audio_seconds": 11.64,
+      "wall_seconds": 3.242824872,
+      "rtf_process_per_clip": 0.27859320206185567,
+      "max_rss_kib": 1006056,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0020-13121245795898949537"
+    },
+    {
+      "id": "ar_eg-test-0021-14056245330983138797",
+      "audio_seconds": 5.7,
+      "wall_seconds": 1.7208345829999985,
+      "rtf_process_per_clip": 0.30190080403508746,
+      "max_rss_kib": 835212,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0021-14056245330983138797"
+    },
+    {
+      "id": "ar_eg-test-0022-15569788045663018700",
+      "audio_seconds": 4.02,
+      "wall_seconds": 1.4989393930000006,
+      "rtf_process_per_clip": 0.37287049577114445,
+      "max_rss_kib": 804956,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0022-15569788045663018700"
+    },
+    {
+      "id": "ar_eg-test-0023-8408106628917097321",
+      "audio_seconds": 6.48,
+      "wall_seconds": 1.8934672700000021,
+      "rtf_process_per_clip": 0.2922017391975312,
+      "max_rss_kib": 861532,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0023-8408106628917097321"
+    },
+    {
+      "id": "ar_eg-test-0024-510120888053542034",
+      "audio_seconds": 12.02,
+      "wall_seconds": 3.3751221089999888,
+      "rtf_process_per_clip": 0.28079218876871787,
+      "max_rss_kib": 1031392,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0024-510120888053542034"
+    },
+    {
+      "id": "ar_eg-test-0025-5073639608496322755",
+      "audio_seconds": 10.2,
+      "wall_seconds": 3.0223797049999916,
+      "rtf_process_per_clip": 0.2963117357843129,
+      "max_rss_kib": 978724,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0025-5073639608496322755"
+    },
+    {
+      "id": "ar_eg-test-0026-1260918510710584407",
+      "audio_seconds": 8.72,
+      "wall_seconds": 2.4105946319999987,
+      "rtf_process_per_clip": 0.2764443385321099,
+      "max_rss_kib": 919604,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0026-1260918510710584407"
+    },
+    {
+      "id": "ar_eg-test-0027-14304916134126031185",
+      "audio_seconds": 11.08,
+      "wall_seconds": 2.9641428270000176,
+      "rtf_process_per_clip": 0.2675219157942254,
+      "max_rss_kib": 1002684,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0027-14304916134126031185"
+    },
+    {
+      "id": "ar_eg-test-0028-16702308927396950177",
+      "audio_seconds": 15.88,
+      "wall_seconds": 4.1453174090000005,
+      "rtf_process_per_clip": 0.2610401391057935,
+      "max_rss_kib": 1119252,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0028-16702308927396950177"
+    },
+    {
+      "id": "ar_eg-test-0029-14219101187915533421",
+      "audio_seconds": 17.46,
+      "wall_seconds": 4.461525695000006,
+      "rtf_process_per_clip": 0.25552839032073343,
+      "max_rss_kib": 1173472,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0029-14219101187915533421"
+    },
+    {
+      "id": "ar_eg-test-0030-10366294495925707527",
+      "audio_seconds": 10.92,
+      "wall_seconds": 3.1481628049999983,
+      "rtf_process_per_clip": 0.288293297161172,
+      "max_rss_kib": 979680,
+      "failure": null,
+      "log_dir": "/home/runner/work/subtitleedit/subtitleedit/asr-fleurs-results/qwen3-asr-0.6b-q4_k/ar_eg-test-0030-10366294495925707527"
+    }
+  ]
+}

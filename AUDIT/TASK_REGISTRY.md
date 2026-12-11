@@ -15,7 +15,7 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED.
 | 4.1 | ASR engine evaluation | Agent 04 | IN_PROGRESS | AUDIT/ASR_ENGINE_EVALUATION.md |
 | 5.1 | AI provider abstraction design | Agent 05 | IN_PROGRESS | traits + local/cloud/hybrid modes |
 | 6.1 | UI framework evaluation | Agent 06 | IN_PROGRESS | Slint vs egui vs iced with measurements |
-| 7.1 | Media pipeline design | Agent 07 | IN_PROGRESS | AUDIT/MEDIA_PIPELINE_DESIGN.md |
+| 7.1 | Media pipeline design | Agent 07 | COMPLETED | VERIFIED: spawn-ffmpeg strategy, OCR plan, UNVERIFIED lists honest |
 | 8.1 | Translation/TTS design | Agent 08 | IN_PROGRESS | AUDIT/TRANSLATION_TTS_DESIGN.md |
 | 9.1 | Security baseline | Agent 09 | IN_PROGRESS | deny.toml, gitleaks, threat model |
 | 10.1 | Test harness | Agent 10 | NOT_STARTED | after 2.1 |

@@ -1,0 +1,128 @@
+{
+  "qwen3-asr-0.6b-q4_k": {
+    "aggregate": {
+      "normalized": {
+        "cer": {
+          "deletions": 86,
+          "distance": 216,
+          "insertions": 34,
+          "rate": 0.07351940095302927,
+          "reference_length": 2938,
+          "substitutions": 96,
+          "undefined_reason": null,
+          "utterances_evaluated": 30,
+          "utterances_undefined": 0
+        },
+        "wer": {
+          "deletions": 4,
+          "distance": 117,
+          "insertions": 4,
+          "rate": 0.1989795918367347,
+          "reference_length": 588,
+          "substitutions": 109,
+          "undefined_reason": null,
+          "utterances_evaluated": 30,
+          "utterances_undefined": 0
+        }
+      },
+      "strict": {
+        "cer": {
+          "deletions": 160,
+          "distance": 306,
+          "insertions": 36,
+          "rate": 0.10013089005235602,
+          "reference_length": 3056,
+          "substitutions": 110,
+          "undefined_reason": null,
+          "utterances_evaluated": 30,
+          "utterances_undefined": 0
+        },
+        "wer": {
+          "deletions": 6,
+          "distance": 179,
+          "insertions": 4,
+          "rate": 0.30338983050847457,
+          "reference_length": 590,
+          "substitutions": 169,
+          "undefined_reason": null,
+          "utterances_evaluated": 30,
+          "utterances_undefined": 0
+        }
+      }
+    },
+    "runtime": {
+      "audio_seconds": 341.5,
+      "clips": 30,
+      "failed_clips": 0,
+      "failure_rate": 0.0,
+      "model": "qwen3-asr-0.6b-q4_k",
+      "peak_max_rss_kib": 1207300,
+      "rtf_process_per_clip_sum": 0.2779970596427522,
+      "timing_scope": "One new crispasr process per clip; includes process/model initialization on every clip. Not a persistent-server throughput measurement.",
+      "wall_seconds": 94.93599586799986
+    }
+  },
+  "rumble-2-flash-q8_0": {
+    "aggregate": {
+      "normalized": {
+        "cer": {
+          "deletions": 41,
+          "distance": 138,
+          "insertions": 30,
+          "rate": 0.04697072838665759,
+          "reference_length": 2938,
+          "substitutions": 67,
+          "undefined_reason": null,
+          "utterances_evaluated": 30,
+          "utterances_undefined": 0
+        },
+        "wer": {
+          "deletions": 2,
+          "distance": 83,
+          "insertions": 5,
+          "rate": 0.141156462585034,
+          "reference_length": 588,
+          "substitutions": 76,
+          "undefined_reason": null,
+          "utterances_evaluated": 30,
+          "utterances_undefined": 0
+        }
+      },
+      "strict": {
+        "cer": {
+          "deletions": 97,
+          "distance": 219,
+          "insertions": 40,
+          "rate": 0.07166230366492146,
+          "reference_length": 3056,
+          "substitutions": 82,
+          "undefined_reason": null,
+          "utterances_evaluated": 30,
+          "utterances_undefined": 0
+        },
+        "wer": {
+          "deletions": 4,
+          "distance": 137,
+          "insertions": 5,
+          "rate": 0.23220338983050848,
+          "reference_length": 590,
+          "substitutions": 128,
+          "undefined_reason": null,
+          "utterances_evaluated": 30,
+          "utterances_undefined": 0
+        }
+      }
+    },
+    "runtime": {
+      "audio_seconds": 341.5,
+      "clips": 30,
+      "failed_clips": 0,
+      "failure_rate": 0.0,
+      "model": "rumble-2-flash-q8_0",
+      "peak_max_rss_kib": 1208436,
+      "rtf_process_per_clip_sum": 0.23846709207613476,
+      "timing_scope": "One new crispasr process per clip; includes process/model initialization on every clip. Not a persistent-server throughput measurement.",
+      "wall_seconds": 81.43651194400002
+    }
+  }
+}

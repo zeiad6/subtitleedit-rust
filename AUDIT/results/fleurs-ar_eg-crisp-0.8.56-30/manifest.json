@@ -1,0 +1,39 @@
+{
+  "created_at_utc": "2026-12-11T07:35:23.876654+00:00",
+  "dataset": {
+    "name": "google/fleurs",
+    "config": "ar_eg",
+    "split": "test",
+    "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "license": "cc-by-4.0",
+    "tsv_sha256": "af9b9aa3f99c39f90e7f8417f10f2f45a7f783441c6a27abfc2c1bededed4af1",
+    "audio_archive_sha256": "787dc348725c0924ff58c8e379d4ef41a7e488dc2ab2990a0eba4a063856edb1",
+    "audio_archive_size": 243532527,
+    "selection": "first N TSV rows",
+    "clips": 30
+  },
+  "engine": {
+    "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.56/crispasr-linux-x86_64.tar.gz",
+    "sha256": "d753528f250c7b17194067caa76b086fbed42331d7c06628671cf25be9155107"
+  },
+  "models": [
+    {
+      "id": "rumble-2-flash-q8_0",
+      "backend": "qwen3",
+      "url": "https://huggingface.co/cstr/rumble-2-flash-GGUF/resolve/main/rumble-2-flash-q8_0.gguf",
+      "filename": "rumble-2-flash-q8_0.gguf",
+      "sha256": "a00f6ffc3b8db2ff32ae9d54b6f70bb90ba351937030f903b828543a751bf5bb",
+      "size": 657019392,
+      "license": "apache-2.0"
+    },
+    {
+      "id": "qwen3-asr-0.6b-q4_k",
+      "backend": "qwen3",
+      "url": "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b-q4_k.gguf",
+      "filename": "qwen3-asr-0.6b-q4_k.gguf",
+      "sha256": "968e5695eaa8a6cafa2da1e080869072fdba8f3509c4b8dc1f489d519629bc91",
+      "size": 669367968,
+      "license": "apache-2.0"
+    }
+  ]
+}
