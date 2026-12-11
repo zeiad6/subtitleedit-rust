@@ -10,8 +10,10 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED.
 | 1.2 | Feature parity matrix | Agent 01 | COMPLETED | VERIFIED: 429 formats enumerated, 27/34/33 engines confirmed |
 | 1.3 | Rust architecture | Agent 01 | COMPLETED | VERIFIED: 28-crate contract; reconcile with Agent 02 skeleton |
 | 1.4 | Migration plan | Agent 01 | COMPLETED | VERIFIED: 4 phases + risk register |
-| 2.1 | Rust workspace skeleton | Agent 02 → 02B | IN_PROGRESS | REJECTED at verification: workspace did not compile (core stray `!`), no toolchain pin, CLI package never built, 5 crates missing; 02B reassigned |
-| 3.1 | Subtitle format engine | Agent 03 | NOT_STARTED | Wave 3 after 2.1; SRT first |
+| 2.1 | Rust workspace skeleton | Agent 02 → 02B | COMPLETED | VERIFIED: check+tests green (121 passed), 26 crates, CLI runs, toolchain pinned; `core`-shadowing workaround documented, risk accepted |
+| 2.2 | SRT/VTT/ASS format engine | Agent 03 | IN_PROGRESS | wave 2 launch: fixture-based parity tests vs C# spec |
+| 2.3 | Test harness + CI wiring | Agents 10/11 | NOT_STARTED | after 2.1 |
+| 3.1 | Subtitle format engine (all families) | Agent 03 | IN_PROGRESS | after SRT/VTT/ASS land: TTML/EBU/binary formats per FEATURE_PARITY priorities |
 | 4.1 | ASR engine evaluation | Agent 04 | COMPLETED | VERIFIED vs benchmark JSON + model cards; CC-BY-NC Canary claim confirmed |
 | 5.1 | AI provider abstraction design | Agent 05 | IN_PROGRESS | traits + local/cloud/hybrid modes |
 | 6.1 | UI framework evaluation | Agent 06 | IN_PROGRESS | Slint vs egui vs iced with measurements |

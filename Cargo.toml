@@ -3,22 +3,22 @@ resolver = "3"
 members = ["crates/*", "apps/*"]
 
 [workspace.package]
-name = "subtitle-rust"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 authors = ["SubtitleRust Team"]
-
-[lints]
-unsafe_code = "deny"
+rust-version = "1.100.0"
 
 [workspace.dependencies]
-tokio = { version = "1", features = ["rt-multi-thread"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-thiserror = "1"
-anyhow = "1"
-tracing = "1"
-tracing-subscriber = "3"
-clap = { version = "4", features = ["derive"] }
-camino = "1.6"
+tokio = "1.54.1"
+serde = "1.0.230"
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+clap = "4.6.10"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

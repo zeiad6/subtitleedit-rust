@@ -1,0 +1,13 @@
+[package]
+name = "ui-components"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+core = { path = "../core" }

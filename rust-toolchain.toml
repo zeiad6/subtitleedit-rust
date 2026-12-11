@@ -1,2 +1,2 @@
-rust-toolchain = "stable"
-rust-version = "1.100.0"
+[toolchain]
+channel = "1.100.0"

@@ -1,0 +1,18 @@
+[package]
+name = "subtitle-edit-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "subtitle-edit-cli"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+subtitle-formats = { path = "../../crates/subtitle-formats" }
