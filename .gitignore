@@ -1,0 +1,11 @@
+# Rust build artifacts
+/target
+target/
+**/target/
+
+# Reference clone of the original C# tree (has its own git repo, not part of this one)
+/src/
+
+# Node/editor noise
+node_modules/
+.DS_Store
