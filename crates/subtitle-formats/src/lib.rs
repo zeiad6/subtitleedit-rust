@@ -10,6 +10,9 @@
 
 pub use core::{Paragraph, Subtitle, TimeCode};
 
+pub mod srt;
+pub mod text;
+
 use std::fmt;
 
 /// A format identifier, matching the C# SubtitleFormat.Name and SubtitleFormat.Extension.
@@ -92,12 +95,8 @@ pub trait SubtitleFormat: Send + Sync + 'static {
 pub mod formats {
     use crate::{FormatError, Subtitle, SubtitleFormat};
 
-    /// SubRip (SRT) format skeleton.
-    ///
-    /// Detection typically looks for the --> arrow pattern or consecutive time
-    /// code lines at the start of the file.
-    #[derive(Debug)]
-    pub struct Srt;
+    /// SubRip (SRT) — the real implementation lives in [`crate::srt`].
+    pub use crate::srt::Srt;
 
     /// Advanced SubStation Alpha (ASS) format skeleton.
     #[derive(Debug)]
@@ -106,41 +105,6 @@ pub mod formats {
     /// WebVTT format skeleton.
     #[derive(Debug)]
     pub struct Vtt;
-
-    impl SubtitleFormat for Srt {
-        fn extension(&self) -> &str {
-            "srt"
-        }
-
-        fn name(&self) -> &str {
-            "SubRip"
-        }
-
-        fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
-            lines.iter().any(|line| line.contains("-->"))
-        }
-
-        fn load_subtitle(
-            &self,
-            _subtitle: &mut Subtitle,
-            _lines: &[String],
-            _file_name: &str,
-        ) -> Result<(), FormatError> {
-            Err(FormatError::LoadFailed(
-                "SRT loading is not implemented yet".to_string(),
-            ))
-        }
-
-        fn to_text(
-            &self,
-            _subtitle: &Subtitle,
-            _title: String,
-        ) -> Result<String, FormatError> {
-            Err(FormatError::SerializeFailed(
-                "SRT serialization is not implemented yet".to_string(),
-            ))
-        }
-    }
 
     impl SubtitleFormat for Ass {
         fn extension(&self) -> &str {
@@ -291,10 +255,13 @@ mod tests {
     }
 
     #[test]
-    fn a_format_without_a_backend_reports_instead_of_returning_nothing() {
+    fn an_empty_subtitle_writes_no_cues() {
         let srt = formats::Srt;
-        let subtitle = Subtitle::empty();
-        let error = srt.to_text(&subtitle, "title".to_string()).unwrap_err();
-        assert!(matches!(error, FormatError::SerializeFailed(_)));
+        let text = srt.to_text(&Subtitle::empty(), "title".to_string()).unwrap();
+        // SRT has no header; an empty subtitle is an empty document.
+        // NOTE: the C# SubRip writer emits a trailing break for the last cue;
+        // parity of the empty-document edge case is tracked in
+        // AUDIT/SUBTITLE_FORMATS_PROGRESS.md (deferred, not yet differential).
+        assert!(text.trim().is_empty());
     }
 }

@@ -385,7 +385,7 @@ fn build_text(lines: &[String], start: usize, end: usize) -> String {
     if end - start == 1 && !any_nul {
         let line = &lines[start];
         let chars: Vec<char> = line.chars().collect();
-        let (s, e) = bounds[0];
+        let (s, e, _) = bounds[0];
         return if s == 0 && e == chars.len() {
             line.clone()
         } else {
@@ -414,13 +414,13 @@ fn text_bounds(chars: &[char]) -> (usize, usize) {
     let mut end = chars.len();
     while end > 0 {
         let c = chars[end - 1];
-        if c == '\u007F' || c == '\0' || c.is_whitespace() {
+        if c == '\u{007F}' || c == '\0' || c.is_whitespace() {
             end -= 1;
         } else {
             break;
         }
     }
-    while start < end && chars[start] == '\u007F' {
+    while start < end && chars[start] == '\u{007F}' {
         start += 1;
     }
     (start, end)
@@ -431,7 +431,7 @@ fn text_bounds(chars: &[char]) -> (usize, usize) {
 fn try_parse_number(line: &str) -> Option<i32> {
     let chars: Vec<char> = line.chars().collect();
     let mut i = 0;
-    let mut len = chars.len；
+    let mut len = chars.len();
     while i < len && is_space(chars[i]) {
         i += 1;
     }
@@ -867,7 +867,7 @@ fn try_parse_side(chars: &[char], pos: &mut usize, side: &mut TimeCodeSide) -> b
     side.total = if negative { -total } else { total };
     side.ms = ms;
     side.ms_digits = ms_digits;
-    side.groups = group_count;
+    side.groups = group_count as i32;
     side.ms_after_decimal = ms_digits > 0 && is_decimal_separator(last_separator);
     true
 }

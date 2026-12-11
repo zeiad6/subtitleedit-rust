@@ -1,0 +1,64 @@
+//! Fixture parity tests: the original repository's own sample files, parsed and
+//! round-tripped by the Rust engine. These are the first end of the C#-suite
+//! conversion described in `AUDIT/TESTING_PLAN.md`.
+
+use std::fs;
+
+use subtitle_formats::text::decode;
+use subtitle_formats::{Subtitle, SubtitleFormat};
+use subtitle_formats::formats::{Ass, Srt, Vtt};
+
+fn read(name: &str) -> (String, Vec<String>) {
+    let bytes = fs::read(format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), name)).unwrap();
+    let (text, _encoding) = decode(&bytes);
+    let lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+    (text, lines)
+}
+
+#[test]
+fn seconv_fixture_test_srt_round_trips() {
+    let (text, lines) = read("test.srt");
+    let srt = Srt;
+    let mut subtitle = Subtitle::empty();
+    srt.load_subtitle(&mut subtitle, &lines, "test.srt").unwrap();
+    assert_eq!(subtitle.len(), 3, "three cues in test.srt");
+    assert_eq!(subtitle.get_paragraph(0).unwrap().text, "Hello, World!");
+    assert_eq!(
+        subtitle.get_paragraph(2).unwrap().text,
+        "Testing SeConv subtitle converter."
+    );
+    let rendered = srt.to_text(&subtitle, String::new()).unwrap();
+    // The fixture's own bytes, modulo line-ending and BOM normalization.
+    let normalized: String = text.replace("\r\n", "\n").replace('\u{FEFF}', "");
+    assert_eq!(rendered.trim(), normalized.trim());
+}
+
+#[test]
+fn seconv_fixture_test2_srt_parses() {
+    let (_text, lines) = read("test2.srt");
+    let srt = Srt;
+    let mut subtitle = Subtitle::empty();
+    srt.load_subtitle(&mut subtitle, &lines, "test2.srt").unwrap();
+    assert!(subtitle.len() >= 1, "test2.srt has at least one cue");
+}
+
+#[test]
+fn cp1251_sample_survives_decoding_with_a_known_gap() {
+    // KNOWN GAP (tracked in AUDIT/SUBTITLE_FORMATS_PROGRESS.md): the fixture is
+    // windows-1251. The current decoder handles UTF-8/UTF-16 only, so the
+    // high bytes become replacement characters; structure must still survive.
+    // The C# builds this via libse/DetectEncoding — porting it is a wave-3 item.
+    let (text, _encoding) = decode(
+        &fs::read(format!("{}/tests/fixtures/auto_detect_windows-1251.srt", env!("CARGO_MANIFEST_DIR"))).unwrap(),
+    );
+    assert!(text.contains("-->"), "time code lines survive decoding");
+    assert!(text.contains("www.titlovi.com"), "ASCII content survives decoding");
+}
+
+#[test]
+fn detection_claims_the_right_family_for_each_fixture() {
+    let (_t, srt_lines) = read("test.srt");
+    assert!(Srt.is_mine(&srt_lines, "test.srt"));
+    assert!(!Ass.is_mine(&srt_lines, "test.srt"));
+    assert!(!Vtt.is_mine(&srt_lines, "test.srt"));
+}

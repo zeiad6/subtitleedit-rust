@@ -22,7 +22,7 @@ pub const DEFAULT_FRAME_RATE: f64 = 23.976;
 
 /// Split a text into lines the way C# `SplitToLines` does.
 ///
-/// Breaks are `'\r'`, `'\n'` and `'\u2028'` (line separator), with `"\r\n"`
+/// Breaks are `'\r'`, `'\n'` and `'\u{2028}'` (line separator), with `"\r\n"`
 /// counting as one break. A lone `"\r"` is a break of its own, so `"\r\r\n"`
 /// is two breaks (#8854). A text without any break is one line.
 pub fn split_lines(text: &str) -> Vec<String> {
@@ -32,7 +32,7 @@ pub fn split_lines(text: &str) -> Vec<String> {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if c == '\r' || c == '\n' || c == '\u2028' {
+        if c == '\r' || c == '\n' || c == '\u{2028}' {
             lines.push(chars[start..i].iter().collect());
             if c == '\r' && i + 1 < chars.len() && chars[i + 1] == '\n' {
                 i += 1;
@@ -49,12 +49,12 @@ pub fn split_lines(text: &str) -> Vec<String> {
 /// time codes - the C# `SubRip.IsSpace`.
 pub fn is_space(c: char) -> bool {
     if c <= ' ' {
-        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\u000B' || c == '\u000C';
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\u{000B}' || c == '\u{000C}';
     }
-    if c < '\u007F' {
+    if c < '\u{007F}' {
         return false;
     }
-    c == '\u007F' || c == '\u200B' || c == '\uFEFF' || c.is_whitespace()
+    c == '\u{007F}' || c == '\u{200B}' || c == '\u{FEFF}' || c.is_whitespace()
 }
 
 /// A line with nothing but white space (and NUL) on it - the C# `SubRip.IsBlank`.
@@ -69,7 +69,7 @@ pub fn is_blank_line(line: &str) -> bool {
 /// single trailing line feed is dropped, like the C# regex `$` anchor.
 pub fn is_number(text: &str) -> bool {
     let mut chars: Vec<char> = text
-        .trim_matches(|c| c == '$' || c == '\u00A3' || c == '\u00A5' || c == '%' || c == '*')
+        .trim_matches(|c| c == '$' || c == '\u{00A3}' || c == '\u{00A5}' || c == '%' || c == '*')
         .chars()
         .collect();
     if chars.last() == Some(&'\n') {
@@ -146,6 +146,12 @@ pub fn remove_ssa_tags(input: &str, remove_drawing_tags: bool, remove_comment_bl
         }
         out.push(c);
         i += 1;
+    }
+
+    // A drawing command that survived tag stripping is an SSA vector drawing,
+    // not subtitle text: drop the whole line (C# RemoveSsaTags).
+    if remove_drawing_tags && out.starts_with("m ") && is_only_drawing_characters(&out[2..]) {
+        return String::new();
     }
 
     if remove_drawing_tags {
@@ -253,6 +259,13 @@ fn frame_for_calculation(frame_rate: f64) -> f64 {
     }
 }
 
+/// True when a string after the leading `m ` is only drawing coordinates and
+/// commands - the C# `IsOnlyDrawingCharacters` allowance.
+fn is_only_drawing_characters(s: &str) -> bool {
+    s.chars()
+        .all(|c| c.is_ascii_digit() || "-lm .".contains(c))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,7 +322,11 @@ mod tests {
         assert_eq!(remove_ssa_tags("{note}keep", false, false), "{note}keep");
         assert_eq!(remove_ssa_tags("{note}keep", false, true), "keep");
         assert_eq!(remove_ssa_tags("no tags", false, false), "no tags");
-        assert_eq!(remove_ssa_tags("m 0 0 l 1 1", true, false), "");
+        // A drawing only reaches the drawing check when a tag was stripped
+        // first: brace-free input takes the C# fast path and is returned
+        // unchanged (verified against Utilities.RemoveSsaTags).
+        assert_eq!(remove_ssa_tags("m 0 0 l 1 1", true, false), "m 0 0 l 1 1");
+        assert_eq!(remove_ssa_tags("{\\p1}m 0 0 l 1 1", true, false), "");
     }
 
     #[test]
@@ -339,8 +356,11 @@ mod tests {
 
     #[test]
     fn two_digit_frames_convert_at_the_default_rate() {
-        // 12 frames at 23.976 -> 12 * 1001/24 = 500.5 ms, rounded away from zero.
-        assert_eq!(frames_to_milliseconds_max_999(12.0), 501.0);
+        // 12 frames at 23.976 -> 12 * 1001/24 = 500.5 ms in exact math, but the
+        // same double arithmetic the C# uses lands at 500.49999999999994, so
+        // MidpointRounding.AwayFromZero gives 500. Verified against
+        // SubtitleFormat.FramesToMillisecondsMax999.
+        assert_eq!(frames_to_milliseconds_max_999(12.0), 500.0);
         assert_eq!(frames_to_milliseconds_max_999(1200.0), 999.0);
     }
 }
