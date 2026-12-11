@@ -23,6 +23,15 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
 - **Assessment**: self-reported success was not backed by any executed command. Rejected per mission §05 ("Do not accept an agent's self-reported success as sufficient evidence").
 - **Decision**: task reassigned to Agent 02B (session ses_d98d36c5affeBWXLvZKYOWuWz0) with the measured failure list as the brief. The 21 existing crates' structure was accepted as the base layout (crates/ + apps/ per mission §06); reconciliation with Agent 01's RUST_ARCHITECTURE.md is complete — target is exactly 26 crates matching mission §06.
 
+## Agent 02B — Skeleton rebuild (wave 1) — VERIFIED by MAIN
+
+- **Self-report**: check green, 121 tests pass, 26 crates, CLI runs, toolchain pinned; fixed ~20 mangled files incl. real latent bugs (TimeCode Display rounding, Eq-over-f64, orphan impl, non-dyn RPITIT); documented the `core`-name-shadowing workaround; asked for two decisions.
+- **MAIN verification** (independently re-run): `cargo check --workspace` Finished; `cargo test --workspace` = 121 passed / 0 failed; `cargo run -p subtitle-edit-cli -- --version/formats` correct; 26 crates; rust-toolchain.toml `channel = "1.100.0"`; serde+thiserror derives in dependents compile under the shadow (empirically covered).
+- **MAIN decisions on its two asks**: (1) `[workspace.package] name` left removed — a warning-free manifest wins; (2) the `.rustfmt.toml` unknown-key fix was applied by MAIN (`future-integer-beyond` removed; rustfmt itself is not installed for this toolchain — CI must install it).
+- **Accepted residual risk**: a crate named `core` shadows std's `core` in dependents' extern prelude; the documented re-export workaround covers derives in use today. Gate recorded: any future `core::`-path compile error must first check the re-export list in `crates/core/src/lib.rs`; renaming to `subtitle-core` remains the fallback if exotic paths appear.
+- **Note**: `dotnet` 6.0.400 exists but the original targets net10.0 — differential execution of the C# code is NOT possible here; parity testing stays fixture + spec based (recorded for Agent 10).
+- **Decision**: deliverable ACCEPTED and committed. Wave 2 launched: Agent 03 (SRT/VTT/ASS on coordinator model per mission §04), Agent 10 (testdata + testing crate + plan), Agent 11 (.github workflows).
+
 ## Agent 09 — Security baseline (wave 1) — VERIFIED by MAIN
 
 - **Self-report**: deny.toml (GPL/LGPL/CC-BY-NC deny-by-default with exceptions), .gitleaks.toml (no suppression of real key types), clippy.toml (disallowed-methods for transmute/set_len/unbounded read/set_var/exit), SECURITY.md (disclosure, offline-by-default, keyring-only credentials, SHA-256 model verification), AUDIT/SECURITY_BASELINE.md (threat model T1–T11 with src/ paths cited, Miri plan, Wave-2 CI command list), AUDIT/FUZZING_PLAN.md (20+ cargo-fuzz targets, P0/P1/P2 parser priority, real seed files).
