@@ -1,0 +1,346 @@
+//! Shared text helpers: line splitting, blank/number tests, ASSA tag removal,
+//! encoding detection and frame-rate conversion.
+//!
+//! These are the Rust ports of the C# helpers the format readers lean on:
+//! `StringExtensions.SplitToLines`, `Utilities.IsNumber`, `Utilities.IsInteger`,
+//! `Utilities.RemoveSsaTags` and `SubtitleFormat.FramesToMillisecondsMax999`.
+
+use std::fmt;
+
+/// The line break the writers emit.
+///
+/// The C# code writes `Environment.NewLine`. On the platforms the C# test
+/// suite runs on that is `"\n"`, and every fixture round-trip in this crate is
+/// built for it, so the Rust writers emit `"\n"` everywhere rather than
+/// following the host platform.
+pub const NEWLINE: &str = "\n";
+
+/// The frame rate the C# `Configuration.Settings.General` starts with
+/// (`DefaultFrameRate = 23.976`). Two-digit SubRip milliseconds are read as
+/// frames against it (see [`frames_to_milliseconds_max_999`]).
+pub const DEFAULT_FRAME_RATE: f64 = 23.976;
+
+/// Split a text into lines the way C# `SplitToLines` does.
+///
+/// Breaks are `'\r'`, `'\n'` and `'\u2028'` (line separator), with `"\r\n"`
+/// counting as one break. A lone `"\r"` is a break of its own, so `"\r\r\n"`
+/// is two breaks (#8854). A text without any break is one line.
+pub fn split_lines(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\r' || c == '\n' || c == '\u2028' {
+            lines.push(chars[start..i].iter().collect());
+            if c == '\r' && i + 1 < chars.len() && chars[i + 1] == '\n' {
+                i += 1;
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    lines.push(chars[start..].iter().collect());
+    lines
+}
+
+/// White space plus the zero-width characters and DEL that turn up around
+/// time codes - the C# `SubRip.IsSpace`.
+pub fn is_space(c: char) -> bool {
+    if c <= ' ' {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\u000B' || c == '\u000C';
+    }
+    if c < '\u007F' {
+        return false;
+    }
+    c == '\u007F' || c == '\u200B' || c == '\uFEFF' || c.is_whitespace()
+}
+
+/// A line with nothing but white space (and NUL) on it - the C# `SubRip.IsBlank`.
+pub fn is_blank_line(line: &str) -> bool {
+    line.chars().all(|c| is_space(c) || c == '\0')
+}
+
+/// True when the text is `^\d+$` or `^\d+x\d+$` - the C# `Utilities.IsNumber`.
+///
+/// Digits are decimal digits (`char.IsDigit`), the trim set is `$ £ ¥ % *`
+/// only - white space is not part of it, so `" 42"` is not a number - and a
+/// single trailing line feed is dropped, like the C# regex `$` anchor.
+pub fn is_number(text: &str) -> bool {
+    let mut chars: Vec<char> = text
+        .trim_matches(|c| c == '$' || c == '\u00A3' || c == '\u00A5' || c == '%' || c == '*')
+        .chars()
+        .collect();
+    if chars.last() == Some(&'\n') {
+        chars.pop();
+    }
+    if chars.is_empty() {
+        return false;
+    }
+    let mut separator: Option<usize> = None;
+    for (index, &c) in chars.iter().enumerate() {
+        if c.to_digit(10).is_some() {
+            continue;
+        }
+        if c == 'x' && separator.is_none() {
+            separator = Some(index);
+            continue;
+        }
+        return false;
+    }
+    match separator {
+        None => true,
+        // A single 'x' needs at least one digit on either side.
+        Some(index) => index > 0 && index < chars.len() - 1,
+    }
+}
+
+/// True when the text parses as a 32-bit integer - the C# `Utilities.IsInteger`.
+pub fn is_integer(text: &str) -> bool {
+    text.trim().parse::<i32>().is_ok()
+}
+
+/// Remove ASSA override blocks, `\N`, `\n` and `\h` - the C#
+/// `Utilities.RemoveSsaTags`.
+///
+/// `remove_drawing_tags` returns an empty string when what is left is only a
+/// drawing (`"m 0 0 l ..."`). `remove_comment_blocks` also removes every other
+/// closed `{...}` block; an unclosed `'{'` stays as text.
+pub fn remove_ssa_tags(input: &str, remove_drawing_tags: bool, remove_comment_blocks: bool) -> String {
+    if input.is_empty() {
+        return input.to_string();
+    }
+    if !input.contains('{') && !input.contains('\\') {
+        return input.to_string();
+    }
+
+    let mut out = String::with_capacity(input.len() + NEWLINE.len());
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '{' {
+            if let Some(offset) = chars.iter().skip(i + 1).position(|c| *c == '}') {
+                let end = i + 1 + offset;
+                let is_tag = chars.get(i + 1) == Some(&'\\');
+                let block: String = chars[i..=end].iter().collect();
+                let is_kara = block.starts_with("{Kara Effector");
+                if remove_comment_blocks || is_tag || is_kara {
+                    i = end + 1;
+                    continue;
+                }
+            }
+        } else if c == '\\' && i + 1 < chars.len() {
+            let next = chars[i + 1];
+            if next == 'n' || next == 'N' {
+                out.push_str(NEWLINE);
+                i += 2;
+                continue;
+            }
+            if next == 'h' {
+                out.push(' ');
+                i += 2;
+                continue;
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+
+    if remove_drawing_tags {
+        if let Some(rest) = out.strip_prefix("m ") {
+            if rest.chars().all(|c| c.to_digit(10).is_some() || "-lm .".contains(c)) {
+                return String::new();
+            }
+        }
+    }
+    out
+}
+
+/// The text encoding a byte slice was read with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Encoding {
+    /// No BOM (or a UTF-8 BOM): UTF-8, invalid bytes replaced.
+    Utf8,
+    /// UTF-16 little endian BOM.
+    Utf16Le,
+    /// UTF-16 big endian BOM.
+    Utf16Be,
+}
+
+impl fmt::Display for Encoding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The names .NET's `Encoding.WebName` reports, which is what
+        // `Subtitle.OriginalEncoding` carries in the C# code.
+        let name = match self {
+            Encoding::Utf8 => "utf-8",
+            Encoding::Utf16Le | Encoding::Utf16Be => "utf-16",
+        };
+        f.write_str(name)
+    }
+}
+
+/// Decode subtitle bytes into text and report the encoding used.
+///
+/// The byte-order mark decides: UTF-8, UTF-16 LE and UTF-16 BE are honoured
+/// (the BOM itself is dropped), anything else is read as UTF-8 with invalid
+/// bytes replaced - the same result `File.ReadAllText(path, Encoding.UTF8)`
+/// gives. The windows-125x code pages are a documented follow-up: without a
+/// code page table they would decode as UTF-8 replacements.
+pub fn decode(bytes: &[u8]) -> (String, Encoding) {
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        return (decode_utf8(&bytes[3..]), Encoding::Utf8);
+    }
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        return (decode_utf16(&bytes[2..], true), Encoding::Utf16Le);
+    }
+    if bytes.starts_with(&[0xFE, 0xFF]) {
+        return (decode_utf16(&bytes[2..], false), Encoding::Utf16Be);
+    }
+    (decode_utf8(bytes), Encoding::Utf8)
+}
+
+/// Decode subtitle bytes into the lines a format reader takes.
+pub fn decode_lines(bytes: &[u8]) -> (Vec<String>, Encoding) {
+    let (text, encoding) = decode(bytes);
+    (split_lines(&text), encoding)
+}
+
+fn decode_utf8(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|pair| {
+            if little_endian {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        })
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// Convert frames to milliseconds and cap the result at 999 - the C#
+/// `SubtitleFormat.FramesToMillisecondsMax999` at the default frame rate.
+///
+/// Rounds half away from zero, like the C# `MidpointRounding.AwayFromZero`.
+pub fn frames_to_milliseconds_max_999(frames: f64) -> f64 {
+    frames_to_milliseconds_max_999_at(frames, DEFAULT_FRAME_RATE)
+}
+
+/// [`frames_to_milliseconds_max_999`] at an explicit frame rate.
+pub fn frames_to_milliseconds_max_999_at(frames: f64, frame_rate: f64) -> f64 {
+    let rate = frame_for_calculation(frame_rate);
+    (frames * (core::TimeCode::BASE_UNIT / rate)).round().min(999.0)
+}
+
+/// The exact NTSC rate the C# `GetFrameForCalculation` uses for 23.976,
+/// 29.97 and 59.94, the frame rate itself otherwise.
+fn frame_for_calculation(frame_rate: f64) -> f64 {
+    if (frame_rate - 23.976).abs() < 0.001 {
+        24000.0 / 1001.0
+    } else if (frame_rate - 29.97).abs() < 0.001 {
+        30000.0 / 1001.0
+    } else if (frame_rate - 59.94).abs() < 0.001 {
+        60000.0 / 1001.0
+    } else {
+        frame_rate
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_on_every_line_break_and_keeps_a_trailing_line() {
+        assert_eq!(split_lines("a\nb"), vec!["a", "b"]);
+        assert_eq!(split_lines("a\r\nb"), vec!["a", "b"]);
+        assert_eq!(split_lines("a\rb"), vec!["a", "b"]);
+        assert_eq!(split_lines("a\n"), vec!["a", ""]);
+        assert_eq!(split_lines("a\u{2028}b"), vec!["a", "b"]);
+        assert_eq!(split_lines(""), vec![""]);
+    }
+
+    #[test]
+    fn a_carriage_return_pair_is_two_breaks() {
+        assert_eq!(split_lines("a\r\r\nb"), vec!["a", "", "b"]);
+    }
+
+    #[test]
+    fn blank_lines_are_whitespace_and_nul_only() {
+        assert!(is_blank_line("  \t "));
+        assert!(is_blank_line("\0"));
+        assert!(!is_blank_line(" x"));
+    }
+
+    #[test]
+    fn numbers_are_digits_or_a_dimension_without_space() {
+        assert!(is_number("42"));
+        assert!(is_number("42\n"));
+        assert!(is_number("640x480"));
+        assert!(is_number("42%"));
+        assert!(is_number("0000"));
+        assert!(!is_number(" 42 "));
+        assert!(!is_number("42a"));
+        assert!(!is_number("x480"));
+        assert!(!is_number("640x"));
+        assert!(!is_number(""));
+    }
+
+    #[test]
+    fn integers_accept_a_sign_and_surrounding_space() {
+        assert!(is_integer(" 10 "));
+        assert!(is_integer("-10"));
+        assert!(!is_integer("10.5"));
+        assert!(!is_integer(""));
+    }
+
+    #[test]
+    fn ssa_tags_line_breaks_and_hard_spaces_are_rewritten() {
+        assert_eq!(remove_ssa_tags("{\\i1}Hello", false, false), "Hello");
+        assert_eq!(remove_ssa_tags("a\\Nb", false, false), format!("a{NEWLINE}b"));
+        assert_eq!(remove_ssa_tags("a\\hb", false, false), "a b");
+        assert_eq!(remove_ssa_tags("{note}keep", false, false), "{note}keep");
+        assert_eq!(remove_ssa_tags("{note}keep", false, true), "keep");
+        assert_eq!(remove_ssa_tags("no tags", false, false), "no tags");
+        assert_eq!(remove_ssa_tags("m 0 0 l 1 1", true, false), "");
+    }
+
+    #[test]
+    fn a_bom_selects_the_encoding_and_is_dropped() {
+        let (text, encoding) = decode(b"1\nHi");
+        assert_eq!(text, "1\nHi");
+        assert_eq!(encoding, Encoding::Utf8);
+        assert_eq!(encoding.to_string(), "utf-8");
+
+        let utf8_bom = [0xEF, 0xBB, 0xBF, b'1', b'\n', b'H', b'i'];
+        assert_eq!(decode(&utf8_bom), ("1\nHi".to_string(), Encoding::Utf8));
+
+        let utf16_le = [0xFF, 0xFE, b'1', 0, b'\n', 0];
+        assert_eq!(decode(&utf16_le).1, Encoding::Utf16Le);
+        assert_eq!(decode(&utf16_le).0, "1\n");
+
+        let utf16_be = [0xFE, 0xFF, 0, b'1', 0, b'\n'];
+        assert_eq!(decode(&utf16_be).1, Encoding::Utf16Be);
+        assert_eq!(decode(&utf16_be).0, "1\n");
+    }
+
+    #[test]
+    fn invalid_utf8_is_replaced_not_fatal() {
+        let (text, _) = decode(&[b'a', 0xFF, b'b']);
+        assert_eq!(text, "a\u{FFFD}b");
+    }
+
+    #[test]
+    fn two_digit_frames_convert_at_the_default_rate() {
+        // 12 frames at 23.976 -> 12 * 1001/24 = 500.5 ms, rounded away from zero.
+        assert_eq!(frames_to_milliseconds_max_999(12.0), 501.0);
+        assert_eq!(frames_to_milliseconds_max_999(1200.0), 999.0);
+    }
+}
