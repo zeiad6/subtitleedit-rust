@@ -38,3 +38,11 @@ What is *not* shown, so the picture is not read as more than it is:
 The same run is a CI job: `.github/workflows/ci.yml` builds the shell, opens
 the 1,000-row fixture under `xvfb-run`, and fails if the shell exits early or
 logs a panic. The screenshot is the human-readable version of that check.
+
+That job caught a real environment gap on its first run: winit's X11 backend
+loads `libxkbcommon-x11.so` at *run* time, and installing `libxkbcommon-dev`
+alone does not provide it. The shell panicked with the library's name, the job
+reported the early exit, and the package list now includes
+`libxkbcommon-x11-dev` plus the font stack. The lesson is the one this
+repository keeps teaching: a screenshot from one machine is not evidence about
+another machine, and the job that re-runs it is what makes it evidence.
