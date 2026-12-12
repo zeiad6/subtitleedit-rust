@@ -24,7 +24,7 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED.
 | 7.1 | Media pipeline design | Agent 07 | COMPLETED | VERIFIED: spawn-ffmpeg strategy, OCR plan, UNVERIFIED lists honest |
 | 8.1 | Translation/TTS design | Agent 08 | COMPLETED | VERIFIED: engine counts + cited bytes/lines exact |
 | 9.1 | Security baseline | Agent 09 | COMPLETED | VERIFIED: TOMLs parse, seeds exist; lints snippet to apply at skeleton integration |
-| 9.2 | Model store: digest verification, atomic install, storage | MAIN | IN_PROGRESS | `2da7fff`: streaming SHA-256 (validated against the published "abc" vector), verified-then-rename installation, digest-conflict refusal, free-space/RAM/VRAM checks against caller-supplied measurements, DownloadControl seam (pause/resume/cancel, cancelled and finished final). 15 tests. Next: the HTTP download path behind the seam, then the catalog UI surface |
+| 9.2 | Model store: digest verification, atomic install, storage | MAIN | IN_PROGRESS | `2da7fff`: streaming SHA-256 (validated against the published "abc" vector), verified-then-rename installation, digest-conflict refusal, free-space/RAM/VRAM checks against caller-supplied measurements. `bcf9583`: the download path behind the seam - resume (the partial file's length is the offset), pause (keeps the partial; a chunk fetched after the pause is dropped, not written), cancel (discards), truncation refused in flight. 23 tests. Next: the HTTP `Range` source, then the catalog surface |
 | 10.1 | Test harness | Agent 10 | NOT_STARTED | after 2.1 |
 | 11.1 | CI/CD pipeline | Agent 11 | IN_PROGRESS | four workflows on disk (ci/fuzz/security/release) from earlier MAIN takeover; none executed locally and no git remote is configured |
 
