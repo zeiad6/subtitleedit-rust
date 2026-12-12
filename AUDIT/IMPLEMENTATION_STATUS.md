@@ -35,11 +35,11 @@ means no measurement exists and none is inferred.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Provider traits | Done | all eight, dyn-compatible, contract-tested |
-| Privacy gate and modes | Done | local-only/cloud-only/hybrid; typed denials; 12 tests |
-| Gated invoker | Done | a denial never reaches the provider; 9 tests |
-| Router | Done | §10.2 failure classes; denial ends the walk; 9 tests |
-| OpenAI-compatible adapter | Done | translate + generate + stream, tested against a loopback server |
-| Model lifecycle | Done | SHA-256 verify, atomic install, resume/pause/cancel, HTTP Range |
+| Privacy gate and modes | Done, contract open | local-only/cloud-only/hybrid; typed denials; 12 tests. **Not enforced below the invoker**: an adapter's methods can be called directly, and the profile the gate approves is not the provider the closure runs (review §9, §10) |
+| Gated invoker | Done, contract open | a denial never reaches the provider; 9 tests. **The approval is of a caller-supplied closure**, not of the executing provider |
+| Router | Done, contract open | §10.2 failure classes; denial ends the walk; 9 tests. **Its `call_timeout` is unread, negotiation is unbounded, and no jitter is applied** |
+| OpenAI-compatible adapter | Done, contract open | translate + generate + stream, tested against a loopback server. **No TLS backend is configured and redirects are followed by default** (review §11) |
+| Model lifecycle | Done, contract open | SHA-256 verify, atomic install, resume/pause/cancel, HTTP Range. **The index is in-memory and does not survive a restart**, and the downloader's channel is unbounded (review §13, §14) |
 | Local inference | **Not run** | no adapter talks to a local runtime; FAST/BALANCED/MAXIMUM are configured, not executed |
 | Cloud inference against a real provider | **Not run** | the adapter is tested against this crate's own loopback server, not a commercial endpoint |
 | Arabic ASR quality | **Not run** | the measured figures in `ASR_ENGINE_EVALUATION.md` are from the original repo's artifacts, not from this Rust build |

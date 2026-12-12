@@ -168,7 +168,13 @@ impl Downloader {
         loop {
             // A pause, a cancel and a finish are all noticed between chunks.
             match self.control.state() {
-                DownloadState::Paused | DownloadState::Cancelled => {
+                DownloadState::Cancelled => {
+                    drop(stream);
+                    drop(file);
+                    self.discard_partial()?;
+                    return Ok(self.progress);
+                }
+                DownloadState::Paused => {
                     return Ok(self.progress);
                 }
                 DownloadState::Finished => {
@@ -179,16 +185,35 @@ impl Downloader {
                 DownloadState::Running => {}
             }
 
+            // Cancellation is not only a state flag: it discards what was
+            // transferred, because there is nothing to resume into.
+            if self.control.state() == DownloadState::Cancelled {
+                drop(stream);
+                drop(file);
+                self.discard_partial()?;
+                return Ok(self.progress);
+            }
+
             let (remaining, chunk) = stream.next().await;
             stream = remaining;
             let Some(chunk) = chunk else {
                 break;
             };
-            // The pause may have landed while this chunk was in flight: a
-            // chunk fetched after the user pressed pause is dropped, not
-            // written, so stopping is prompt rather than one chunk late.
-            if self.control.state() != DownloadState::Running {
-                return Ok(self.progress);
+            // The pause or the cancel may have landed while this chunk was in
+            // flight: a chunk fetched after the user pressed either is dropped,
+            // not written, so stopping is prompt rather than one chunk late -
+            // and a cancel discards what had already arrived.
+            match self.control.state() {
+                DownloadState::Cancelled => {
+                    drop(stream);
+                    drop(file);
+                    self.discard_partial()?;
+                    return Ok(self.progress);
+                }
+                DownloadState::Running => {}
+                DownloadState::Paused | DownloadState::Finished => {
+                    return Ok(self.progress);
+                }
             }
             let chunk = chunk?;
             std::io::Write::write_all(&mut file, &chunk).map_err(io_error)?;
@@ -488,12 +513,97 @@ mod tests {
 
             downloader.run().await.expect("it stops at the cancel");
             assert_eq!(control.state(), DownloadState::Cancelled);
-            downloader.discard_partial().expect("discarded");
+            // `run` discards it, because a caller should not have to remember:
+            // the module documents that a cancel leaves nothing to resume.
             assert!(
                 !partial.exists(),
-                "a cancelled download leaves nothing to resume"
+                "a cancelled download leaves nothing behind"
             );
         });
+    }
+
+    #[test]
+    fn a_cancel_that_lands_mid_transfer_discards_what_arrived() {
+        block_on(async {
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("model.partial");
+            let control = DownloadControl::new();
+            // A source that cancels itself after two chunks, so the
+            // cancellation lands after bytes are already on disk.
+            let cancelling = Arc::new(CancellingSource {
+                inner: MemorySource::new(vec![9u8; 200_000]),
+                chunks_before_cancel: 2,
+                control: control.clone(),
+            });
+
+            let mut downloader = Downloader::new(cancelling, control.clone(), &partial);
+            downloader.run().await.expect("it stops at the cancel");
+
+            assert_eq!(control.state(), DownloadState::Cancelled);
+            assert!(
+                !partial.exists(),
+                "bytes that arrived before the cancel are discarded too"
+            );
+        });
+    }
+
+    /// A source that asks the download's own control to cancel after a fixed
+    /// number of chunks.
+    struct CancellingSource {
+        inner: MemorySource,
+        chunks_before_cancel: usize,
+        control: DownloadControl,
+    }
+
+    impl ByteSource for CancellingSource {
+        fn length(&self) -> SourceFuture<Result<Option<u64>, DownloadError>> {
+            self.inner.length()
+        }
+
+        fn bytes_from(
+            &self,
+            offset: u64,
+        ) -> SourceFuture<Result<Box<dyn ByteChunks>, DownloadError>> {
+            let inner = self.inner.bytes_from(offset);
+            let chunks_before_cancel = self.chunks_before_cancel;
+            let control = self.control.clone();
+            Box::pin(async move {
+                let chunks = inner.await?;
+                Ok(Box::new(CancellingChunks {
+                    chunks,
+                    chunks_before_cancel,
+                    control,
+                }) as Box<dyn ByteChunks>)
+            })
+        }
+    }
+
+    struct CancellingChunks {
+        chunks: Box<dyn ByteChunks>,
+        chunks_before_cancel: usize,
+        control: DownloadControl,
+    }
+
+    impl ByteChunks for CancellingChunks {
+        fn next(self: Box<Self>) -> SourceFuture<ChunkStep> {
+            let mut this = *self;
+            if this.chunks_before_cancel == 0 {
+                this.control.cancel();
+            } else {
+                this.chunks_before_cancel -= 1;
+            }
+            let inner = std::mem::replace(
+                &mut this.chunks,
+                Box::new(VecChunks {
+                    remaining: Vec::new(),
+                }),
+            );
+            Box::pin(async move {
+                let (chunks, chunk) = inner.next().await;
+                this.chunks = chunks;
+                (Box::new(this) as Box<dyn ByteChunks>, chunk)
+            })
+        }
     }
 
     #[test]

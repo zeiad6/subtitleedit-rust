@@ -83,8 +83,8 @@ pub enum ProviderLocation {
 pub enum Destination {
     /// No network destination at all: an in-process or FFI adapter.
     InProcess,
-    /// A literal loopback address, or `localhost` (which the transport pins
-    /// to loopback for the connection).
+    /// A literal loopback address, or `localhost` once the transport has
+    /// resolved and pinned it to loopback.
     Loopback { host: String },
     /// A wildcard address. It is not a client destination and is refused.
     Wildcard { host: String },
@@ -93,6 +93,14 @@ pub enum Destination {
     /// about the provider's declared location, not about the host, and it is
     /// answered in [`PrivacyGate::authorize`].
     Remote { host: String },
+    /// An endpoint that could not be understood.
+    ///
+    /// **This is deliberately treated as remote.** A malformed, unusual or
+    /// unknown destination must fail closed: an endpoint spelled with an
+    /// uppercase scheme, an unsupported scheme or an unparseable authority is
+    /// refused in local-only mode rather than assumed to be on this machine.
+    /// Assuming local is how a gate becomes decoration.
+    Unknown { endpoint: String },
 }
 
 impl fmt::Display for Destination {
@@ -102,6 +110,7 @@ impl fmt::Display for Destination {
             Destination::Loopback { host } => write!(f, "loopback {host}"),
             Destination::Wildcard { host } => write!(f, "wildcard {host}"),
             Destination::Remote { host } => write!(f, "remote {host}"),
+            Destination::Unknown { endpoint } => write!(f, "unrecognised endpoint {endpoint}"),
         }
     }
 }
@@ -311,10 +320,20 @@ impl PrivacyGate {
                         destination: destination.to_string(),
                     });
                 }
-                if destination.is_remote() && !inputs.policy_acknowledged {
-                    return Err(PrivacyDenial::PolicyNotAcknowledged {
-                        provider: profile.id.clone(),
-                    });
+                if destination.is_remote() {
+                    // Cloud-only mode is not an override of the category's
+                    // consent: a category that has not opted in to cloud does
+                    // not get cloud because the mode is cloud-only.
+                    if !inputs.category_allows_cloud {
+                        return Err(PrivacyDenial::CategoryCloudDisabled {
+                            category: inputs.intent.category,
+                        });
+                    }
+                    if !inputs.policy_acknowledged {
+                        return Err(PrivacyDenial::PolicyNotAcknowledged {
+                            provider: profile.id.clone(),
+                        });
+                    }
                 }
             }
             ExecutionMode::Hybrid => {
@@ -351,8 +370,11 @@ impl PrivacyGate {
 
 impl Destination {
     /// True when the destination leaves the machine.
+    ///
+    /// An unrecognised endpoint counts as remote: it is refused rather than
+    /// assumed local.
     pub fn is_remote(&self) -> bool {
-        matches!(self, Destination::Remote { .. })
+        matches!(self, Destination::Remote { .. } | Destination::Unknown { .. })
     }
 
     /// True when inference happens on this machine.
@@ -379,13 +401,21 @@ pub fn classify_destination(endpoint: Option<&str>, loopback_verified: bool) -> 
         return Destination::InProcess;
     };
 
-    if is_loopback_literal(&host) || host == "localhost" {
+    if is_loopback_literal(&host) {
         return Destination::Loopback { host };
     }
     if is_wildcard(&host) {
         return Destination::Wildcard { host };
     }
+    // `localhost` is a name, not a literal address: it is loopback only once
+    // the transport has resolved and pinned it, because a name that resolves
+    // somewhere else is not loopback.
+    if loopback_verified && host == "localhost" {
+        return Destination::Loopback { host };
+    }
     if loopback_verified {
+        // The transport verified this hostname resolves to loopback for this
+        // connection. The gate takes that verification and nothing else.
         return Destination::Loopback { host };
     }
     Destination::Remote { host }
@@ -405,11 +435,13 @@ pub fn location_agrees(
         (ProviderLocation::LocalProcess, Destination::InProcess) => Ok(()),
         (ProviderLocation::Loopback, Destination::Loopback { .. }) => Ok(()),
         (ProviderLocation::Remote, Destination::Remote { .. }) => Ok(()),
-        // A remote adapter with no endpoint has no destination to refuse.
-        (ProviderLocation::Remote, Destination::InProcess) => Ok(()),
         (ProviderLocation::Loopback, Destination::Wildcard { host }) => {
             Err(PrivacyDenial::WildcardDestination { host: host.clone() })
         }
+        // A remote provider with no endpoint, or one nobody could parse, is a
+        // misconfiguration: there is nothing to check, so it is refused.
+        // Accepting "remote but local-looking" is how a gate is talked out of
+        // its own decision.
         (location, destination) => Err(PrivacyDenial::LocationMismatch {
             declared: location,
             destination: destination.to_string(),
@@ -424,6 +456,9 @@ pub fn location_agrees(
 fn endpoint_host(endpoint: &str) -> Option<String> {
     let after_scheme = match endpoint.split_once("://") {
         Some((scheme, rest)) => {
+            // The scheme is matched case-insensitively: a gate that only
+            // understands lowercase is a gate an uppercase URL walks through.
+            let scheme = scheme.to_ascii_lowercase();
             if scheme != "http" && scheme != "https" {
                 return None;
             }
@@ -466,18 +501,22 @@ fn endpoint_host(endpoint: &str) -> Option<String> {
 }
 
 /// A literal loopback address: `127.0.0.0/8` or `::1`.
+///
+/// Parsed as an address, not as a string prefix: `127.` followed by anything
+/// is not an address, and only a real one is loopback.
 fn is_loopback_literal(host: &str) -> bool {
-    if let Some(rest) = host.strip_prefix("127.") {
-        return rest
-            .split('.')
-            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    match host.parse::<std::net::IpAddr>() {
+        Ok(address) => address.is_loopback(),
+        Err(_) => false,
     }
-    host == "::1"
 }
 
 /// A wildcard address is not a client destination.
 fn is_wildcard(host: &str) -> bool {
-    host == "0.0.0.0" || host == "::"
+    match host.parse::<std::net::IpAddr>() {
+        Ok(address) => address.is_unspecified(),
+        Err(_) => false,
+    }
 }
 
 #[cfg(test)]
@@ -761,11 +800,20 @@ mod tests {
             },
             "the bracketed IPv6 loopback address is loopback"
         );
+        // `localhost` is a name, not a literal address: it is loopback only
+        // once the transport has resolved and pinned it.
         assert_eq!(
             classify_destination(Some("http://localhost:11434"), false),
-            Destination::Loopback {
+            Destination::Remote {
                 host: "localhost".to_string()
             }
+        );
+        assert_eq!(
+            classify_destination(Some("http://localhost:11434"), true),
+            Destination::Loopback {
+                host: "localhost".to_string()
+            },
+            "with the transport's verification, localhost is loopback"
         );
         assert_eq!(
             classify_destination(Some("http://0.0.0.0:8080"), false),

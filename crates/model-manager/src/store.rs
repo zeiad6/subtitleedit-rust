@@ -95,6 +95,9 @@ pub enum StoreError {
     #[error("{id} is already installed with this digest")]
     AlreadyInstalled { id: String },
 
+    #[error("the model's {label} cannot be used in a path: {value:?}")]
+    InvalidPath { label: String, value: String },
+
     #[error("the publisher states no digest for {id}, so it cannot be installed")]
     NoDigest { id: String },
 
@@ -393,7 +396,7 @@ impl ModelStore {
             });
         }
 
-        let target = self.model_path(&descriptor.id, &descriptor.version);
+        let target = self.model_path(&descriptor.id, &descriptor.version)?;
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -427,8 +430,29 @@ impl ModelStore {
     }
 
     /// Where a model's file lives under the root.
-    pub fn model_path(&self, id: &str, version: &str) -> PathBuf {
-        self.root.join(format!("{id}-{version}"))
+    ///
+    /// An id or version carrying a path separator or a parent component would
+    /// escape the store root - a catalog entry is data, and a publisher's id
+    /// is not to be trusted with a path. Both are validated, and an invalid
+    /// pair is refused rather than sanitised into something the publisher did
+    /// not say.
+    pub fn model_path(&self, id: &str, version: &str) -> Result<PathBuf, StoreError> {
+        for (label, component) in [("id", id), ("version", version)] {
+            if component.is_empty()
+                || component == "."
+                || component == ".."
+                || component.contains('/')
+                || component.contains('\\')
+                || component.contains('\0')
+                || Path::new(component).is_absolute()
+            {
+                return Err(StoreError::InvalidPath {
+                    label: label.to_string(),
+                    value: component.to_string(),
+                });
+            }
+        }
+        Ok(self.root.join(format!("{id}-{version}")))
     }
 }
 
@@ -726,6 +750,31 @@ mod tests {
 
         // Removing again is not an error: the store is already in that state.
         store.remove("whisper-tiny").expect("idempotent");
+    }
+
+    #[test]
+    fn a_model_id_cannot_escape_the_store_root() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let store = ModelStore::open(dir.path().join("models")).expect("a store");
+
+        for (id, version) in [
+            ("../evil", "1"),
+            ("..", "1"),
+            ("nested/../../evil", "1"),
+            ("/absolute", "1"),
+            ("ok", "../.."),
+            ("ok", ""),
+        ] {
+            let error = store.model_path(id, version).unwrap_err();
+            assert!(
+                matches!(error, StoreError::InvalidPath { .. }),
+                "{id}/{version} must be refused, got {error:?}"
+            );
+        }
+
+        // And a well-formed pair still resolves under the root.
+        let path = store.model_path("whisper-tiny", "1").expect("a valid pair");
+        assert!(path.starts_with(store.root()), "the path stays under the root");
     }
 
     #[test]

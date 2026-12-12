@@ -1,8 +1,13 @@
 # UI Framework Decision — Subtitle Edit Rust Edition
 
-**Status:** decision taken on measured evidence, with the evidence's limits
-recorded. The evaluation itself is `AUDIT/UI_FRAMEWORK_EVALUATION.md`; this
-document is the decision and what it rests on.
+**Status:** PROVISIONAL. The independent architecture review
+(`AUDIT/ARCHITECTURE_REVIEW.md` §16) found that this document declared a
+selection the evaluation's own gate said was open: the evaluation states the
+decision stays open until scroll latency is measured or a GPU host is
+authorized, and Slint was never measured at all. The decision below therefore
+stands as the working choice for the shell now being built, and it is not a
+claim that iced was proven superior. It is revisited when the evaluation's §8
+conditions are met.
 
 ## 1. The candidates, corrected
 
@@ -26,7 +31,9 @@ virtual framebuffer.
 
 ## 3. The decision: iced
 
-**iced is selected for the production desktop application.**
+**iced is the working choice for the production desktop application**, adopted
+so the shell can be built now, and marked provisional until the evaluation's
+missing measurements exist.
 
 The reasons, in the order the selection criteria rank them:
 
