@@ -9,10 +9,12 @@
 //! - Provide model metadata (name, version, capabilities)
 //! - [`store`]: digest-verified, atomic installation and storage accounting
 //! - [`download`]: resume, pause and cancel, with truncation caught in flight
+//! - [`http_source`]: the `Range` request path a real download takes
 
 use std::collections::HashMap;
 
 pub mod download;
+pub mod http_source;
 pub mod store;
 
 use ai_orchestrator::{AiError, AiOperation, AiRuntime, AiStatus};

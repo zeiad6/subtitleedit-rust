@@ -32,6 +32,10 @@ const CHUNK_SIZE: usize = 64 * 1024;
 /// [`ai_orchestrator::providers`] does it.
 pub type SourceFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
+/// One step of a byte stream: the stream to ask next time, and the chunk that
+/// arrived.
+pub type ChunkStep = (Box<dyn ByteChunks>, Option<Result<Vec<u8>, DownloadError>>);
+
 /// What a download writes into, so the byte source is not tied to HTTP.
 ///
 /// The real implementation speaks HTTP with a `Range` header; the test one
@@ -47,9 +51,13 @@ pub trait ByteSource: Send + Sync + 'static {
 
 /// A byte stream, pulled one chunk at a time so a pause is noticed between
 /// chunks rather than after the whole body has arrived.
+///
+/// `next` takes the box and hands it back: that is what lets the future own
+/// the receiver (or the response) it is reading from, while the caller holds a
+/// handle it can drop to stop the transfer.
 pub trait ByteChunks: Send + 'static {
-    /// The next chunk, or `None` at the end of the stream.
-    fn next(&mut self) -> SourceFuture<Option<Result<Vec<u8>, DownloadError>>>;
+    /// The next chunk, the stream to ask next time, and `None` at the end.
+    fn next(self: Box<Self>) -> SourceFuture<ChunkStep>;
 }
 
 /// What went wrong with a download.
@@ -171,7 +179,9 @@ impl Downloader {
                 DownloadState::Running => {}
             }
 
-            let Some(chunk) = stream.next().await else {
+            let (remaining, chunk) = stream.next().await;
+            stream = remaining;
+            let Some(chunk) = chunk else {
                 break;
             };
             // The pause may have landed while this chunk was in flight: a
@@ -282,13 +292,21 @@ struct VecChunks {
 }
 
 impl ByteChunks for VecChunks {
-    fn next(&mut self) -> SourceFuture<Option<Result<Vec<u8>, DownloadError>>> {
-        if self.remaining.is_empty() {
-            return Box::pin(async { None });
+    fn next(self: Box<Self>) -> SourceFuture<ChunkStep> {
+        let mut this = *self;
+        if this.remaining.is_empty() {
+            return Box::pin(async {
+                (
+                    Box::new(VecChunks {
+                        remaining: Vec::new(),
+                    }) as Box<dyn ByteChunks>,
+                    None,
+                )
+            });
         }
-        let take = self.remaining.len().min(CHUNK_SIZE);
-        let chunk: Vec<u8> = self.remaining.drain(..take).collect();
-        Box::pin(async move { Some(Ok(chunk)) })
+        let take = this.remaining.len().min(CHUNK_SIZE);
+        let chunk: Vec<u8> = this.remaining.drain(..take).collect();
+        Box::pin(async move { (Box::new(this) as Box<dyn ByteChunks>, Some(Ok(chunk))) })
     }
 }
 
@@ -435,13 +453,26 @@ mod tests {
     }
 
     impl ByteChunks for PausingChunks {
-        fn next(&mut self) -> SourceFuture<Option<Result<Vec<u8>, DownloadError>>> {
-            if self.chunks_before_pause == 0 {
-                self.control.pause();
+        fn next(self: Box<Self>) -> SourceFuture<ChunkStep> {
+            let mut this = *self;
+            if this.chunks_before_pause == 0 {
+                this.control.pause();
             } else {
-                self.chunks_before_pause -= 1;
+                this.chunks_before_pause -= 1;
             }
-            self.chunks.next()
+            // The wrapper hands itself back each time: returning the inner
+            // stream's box would drop the pause counter after one chunk.
+            let inner = std::mem::replace(
+                &mut this.chunks,
+                Box::new(VecChunks {
+                    remaining: Vec::new(),
+                }),
+            );
+            Box::pin(async move {
+                let (chunks, chunk) = inner.next().await;
+                this.chunks = chunks;
+                (Box::new(this) as Box<dyn ByteChunks>, chunk)
+            })
         }
     }
 

@@ -679,6 +679,7 @@ dependencies = [
  "ai-orchestrator",
  "core",
  "hex",
+ "reqwest",
  "sha2",
  "tempfile",
  "thiserror",
