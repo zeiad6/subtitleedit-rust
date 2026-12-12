@@ -49,16 +49,13 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED.
 5. **Open:** the two dependabot PRs on `origin` (rust-cache, codeql-action
    bumps) fail CI; they are not merged and do not block `main`, but their
    failure must be resolved or closed before the release gate.
-6. **BLOCKED — GitHub Actions billing.** Run `48906749942` on commit `a9baa14`
-   failed all ten jobs at start-up with the check-run annotation *"The job was
-   not started because recent account payments have failed or your spending
-   limit needs to be increased"*. The code is not at fault: `cargo fmt --check
-   --all`, `cargo check --workspace --all-targets --locked`, `cargo clippy
-   --workspace --all-targets --locked -- -D warnings` and `cargo test
-   --workspace` (182 green) all pass locally on that commit. Resolving this
-   needs the account owner: top up the spending limit or fix the payment
-   method on the `zeiad6` account. `zeiad6/subtitleedit` still runs workflows,
-   so the block is on the Rust repo's account billing, not the organization.
+6. **RESOLVED — GitHub Actions billing.** Runs `48906749942`/`48907301516`
+   failed all ten jobs at start-up with a check-run annotation about failed
+   payments or a spending limit; a rerun failed the same way. The block
+   cleared on its own after the owner's account action, and run
+   `48909374119` on `4e9e7df` then passed **all ten jobs** (fmt, check,
+   clippy, test on ubuntu/windows/macos). Local and remote now agree: 191
+   tests green.
 
 ## Component ownership (file-level, to prevent collisions)
 
