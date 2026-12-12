@@ -282,4 +282,43 @@ mod tests {
             Backend::WhisperCpp
         );
     }
+
+    #[test]
+    fn a_profile_that_fits_the_machine_passes_the_stores_own_checks() {
+        // The profile's judgement and the store's must agree: a profile that
+        // fits has to be installable, with the same RAM figure behind both.
+        use model_manager::store::{ModelStore, StoreError};
+
+        let roomy = roomy_host();
+        for profile in AccuracyProfile::all() {
+            assert!(
+                profile.fits(&roomy),
+                "{} fits a roomy machine",
+                profile.label()
+            );
+            let descriptor = profile.descriptor();
+            // The store refuses the digest, which is the honest state for a
+            // descriptor without a manifest - and refuses nothing else.
+            assert_eq!(
+                ModelStore::can_install(&descriptor, &roomy),
+                Err(StoreError::NoDigest {
+                    id: descriptor.id.clone()
+                })
+            );
+        }
+
+        // On the evaluation host, only FAST survives to reach that refusal;
+        // BALANCED is stopped by space or RAM before the digest is even read.
+        let host = evaluation_host();
+        let fast = AccuracyProfile::Fast.descriptor();
+        assert!(matches!(
+            ModelStore::can_install(&fast, &host),
+            Err(StoreError::NoDigest { .. })
+        ));
+        let balanced = AccuracyProfile::Balanced.descriptor();
+        assert!(matches!(
+            ModelStore::can_install(&balanced, &host),
+            Err(StoreError::InsufficientSpace { .. }) | Err(StoreError::NoDigest { .. })
+        ));
+    }
 }

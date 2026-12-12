@@ -304,10 +304,20 @@ impl ModelStore {
     }
 
     /// Whether the machine can take this model.
+    ///
+    /// This is the check a UI calls *before* a download starts, so every
+    /// refusal that is knowable in advance belongs here: a model with no
+    /// published digest can never be installed, and downloading it would
+    /// spend the user's bandwidth on a file the store will refuse.
     pub fn can_install(
         descriptor: &ModelDescriptor,
         machine: &MachineCapabilities,
     ) -> Result<(), StoreError> {
+        if descriptor.sha256.is_empty() {
+            return Err(StoreError::NoDigest {
+                id: descriptor.id.clone(),
+            });
+        }
         if descriptor.size_bytes > machine.free_bytes {
             return Err(StoreError::InsufficientSpace {
                 id: descriptor.id.clone(),
@@ -354,6 +364,9 @@ impl ModelStore {
         staged: &Path,
         machine: &MachineCapabilities,
     ) -> Result<InstalledModel, StoreError> {
+        // The digest is checked here as well as in `can_install`, because an
+        // install must not depend on the caller having run the pre-flight
+        // check first.
         if descriptor.sha256.is_empty() {
             return Err(StoreError::NoDigest {
                 id: descriptor.id.clone(),
