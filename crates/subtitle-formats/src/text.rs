@@ -49,7 +49,12 @@ pub fn split_lines(text: &str) -> Vec<String> {
 /// time codes - the C# `SubRip.IsSpace`.
 pub fn is_space(c: char) -> bool {
     if c <= ' ' {
-        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\u{000B}' || c == '\u{000C}';
+        return c == ' '
+            || c == '\t'
+            || c == '\r'
+            || c == '\n'
+            || c == '\u{000B}'
+            || c == '\u{000C}';
     }
     if c < '\u{007F}' {
         return false;
@@ -80,7 +85,7 @@ pub fn is_number(text: &str) -> bool {
     }
     let mut separator: Option<usize> = None;
     for (index, &c) in chars.iter().enumerate() {
-        if c.to_digit(10).is_some() {
+        if c.is_ascii_digit() {
             continue;
         }
         if c == 'x' && separator.is_none() {
@@ -112,7 +117,11 @@ pub fn is_integer(text: &str) -> bool {
 /// texts that reach it: a text with no `'{'` and no `'\'` is returned
 /// unchanged by the C# fast check first, so a tag-less drawing such as
 /// `"m 0 0 l 1 1"` is not removed.
-pub fn remove_ssa_tags(input: &str, remove_drawing_tags: bool, remove_comment_blocks: bool) -> String {
+pub fn remove_ssa_tags(
+    input: &str,
+    remove_drawing_tags: bool,
+    remove_comment_blocks: bool,
+) -> String {
     if input.is_empty() {
         return input.to_string();
     }
@@ -159,12 +168,13 @@ pub fn remove_ssa_tags(input: &str, remove_drawing_tags: bool, remove_comment_bl
         return String::new();
     }
 
-    if remove_drawing_tags {
-        if let Some(rest) = out.strip_prefix("m ") {
-            if rest.chars().all(|c| c.to_digit(10).is_some() || "-lm .".contains(c)) {
-                return String::new();
-            }
-        }
+    if remove_drawing_tags
+        && let Some(rest) = out.strip_prefix("m ")
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_digit() || "-lm .".contains(c))
+    {
+        return String::new();
     }
     out
 }
@@ -223,8 +233,9 @@ fn decode_utf8(bytes: &[u8]) -> String {
 }
 
 fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
-    let units: Vec<u16> = bytes
-        .chunks_exact(2)
+    let (pairs, _remainder) = bytes.as_chunks::<2usize>();
+    let units: Vec<u16> = pairs
+        .iter()
         .map(|pair| {
             if little_endian {
                 u16::from_le_bytes([pair[0], pair[1]])
@@ -247,7 +258,9 @@ pub fn frames_to_milliseconds_max_999(frames: f64) -> f64 {
 /// [`frames_to_milliseconds_max_999`] at an explicit frame rate.
 pub fn frames_to_milliseconds_max_999_at(frames: f64, frame_rate: f64) -> f64 {
     let rate = frame_for_calculation(frame_rate);
-    (frames * (core::TimeCode::BASE_UNIT / rate)).round().min(999.0)
+    (frames * (core::TimeCode::BASE_UNIT / rate))
+        .round()
+        .min(999.0)
 }
 
 /// The exact NTSC rate the C# `GetFrameForCalculation` uses for 23.976,
@@ -267,8 +280,7 @@ fn frame_for_calculation(frame_rate: f64) -> f64 {
 /// True when a string after the leading `m ` is only drawing coordinates and
 /// commands - the C# `IsOnlyDrawingCharacters` allowance.
 fn is_only_drawing_characters(s: &str) -> bool {
-    s.chars()
-        .all(|c| c.is_ascii_digit() || "-lm .".contains(c))
+    s.chars().all(|c| c.is_ascii_digit() || "-lm .".contains(c))
 }
 
 #[cfg(test)]
@@ -322,7 +334,10 @@ mod tests {
     #[test]
     fn ssa_tags_line_breaks_and_hard_spaces_are_rewritten() {
         assert_eq!(remove_ssa_tags("{\\i1}Hello", false, false), "Hello");
-        assert_eq!(remove_ssa_tags("a\\Nb", false, false), format!("a{NEWLINE}b"));
+        assert_eq!(
+            remove_ssa_tags("a\\Nb", false, false),
+            format!("a{NEWLINE}b")
+        );
         assert_eq!(remove_ssa_tags("a\\hb", false, false), "a b");
         assert_eq!(remove_ssa_tags("{note}keep", false, false), "{note}keep");
         assert_eq!(remove_ssa_tags("{note}keep", false, true), "keep");

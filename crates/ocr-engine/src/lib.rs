@@ -70,7 +70,7 @@ pub fn regions_to_subtitle(regions: &[OcrRegion]) -> Subtitle {
 /// # Arguments
 /// - `image_path`: path to the image file (PNG, JPEG, BMP, etc.)
 /// - `language`: optional BCP-47 language code (e.g. "en", "zh", "fr"). If `None`,
-/// the engine uses its default language.
+///   the engine uses its default language.
 ///
 /// No OCR backend is registered in this build, so the call reports that instead
 /// of returning an empty result that would read as "the image holds no text".

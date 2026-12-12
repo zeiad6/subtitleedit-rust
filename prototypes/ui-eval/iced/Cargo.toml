@@ -1,0 +1,27 @@
+[package]
+name = "ui-eval-iced"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+# iced 0.14.0 (latest stable as of 2026-12-11, published 2025-12-07).
+# Deviation from default features: default enables "wgpu"; this box has no GPU,
+# 1.9 GB free disk and ~1.4 GB available RAM, so the wgpu backend could neither
+# be built nor run here. We keep the other defaults that matter for a desktop
+# app (tiny-skia software renderer, crisp mode, x11 + wayland windowing,
+# thread-pool executor) and drop wgpu + linux-theme-detection. wgpu numbers are
+# marked UNVERIFIED in the evaluation report for this reason.
+[dependencies]
+iced = { version = "=0.14.0", default-features = false, features = [
+    "tiny-skia",
+    "crisp",
+    "x11",
+    "wayland",
+    "thread-pool",
+] }
+
+[workspace]
+
+[profile.release]
+opt-level = 3

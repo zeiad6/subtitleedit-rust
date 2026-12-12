@@ -15,9 +15,7 @@
 
 use core::{Paragraph, Subtitle, TimeCode};
 
-use crate::text::{
-    self, frames_to_milliseconds_max_999, is_blank_line, is_space, NEWLINE,
-};
+use crate::text::{NEWLINE, frames_to_milliseconds_max_999, is_blank_line, is_space};
 use crate::{FormatError, SubtitleFormat};
 
 /// The C# `TimeCode.MaxSupportedTotalMilliseconds`: 9999:59:59,999, about
@@ -111,7 +109,8 @@ impl LoadState<'_> {
     fn add_error(&mut self, message: &str, line_index: usize, line: &str) {
         self.error_count += 1;
         if self.errors.len() < MAX_ERRORS_LENGTH {
-            self.errors.push_str(&message.replace("{0}", &(line_index + 1).to_string()));
+            self.errors
+                .push_str(&message.replace("{0}", &(line_index + 1).to_string()));
             self.errors.push('\n');
             let _ = line; // kept in the signature for parity with the C# helper
         }
@@ -199,8 +198,7 @@ impl SubtitleFormat for Srt {
 /// Returns the load report and the `foundMalformedCue` flag detection needs.
 fn load_core(subtitle: &mut Subtitle, lines: &[String], file_name: &str) -> (LoadReport, bool) {
     let is_wsrt = file_name.to_lowercase().ends_with(".wsrt");
-    let recover_numbered_cues =
-        is_wsrt || file_name.to_lowercase().ends_with(".srt");
+    let recover_numbered_cues = is_wsrt || file_name.to_lowercase().ends_with(".srt");
     subtitle.paragraphs.clear();
 
     let mut state = LoadState {
@@ -219,34 +217,34 @@ fn load_core(subtitle: &mut Subtitle, lines: &[String], file_name: &str) -> (Loa
         let line = &lines[i];
         match try_parse_time_code_line(line) {
             TimeCodeLineResult::Parsed(tc) => {
+                let number = close_block(&mut state, subtitle, current, block_start, i);
 
-        let number = close_block(&mut state, subtitle, current, block_start, i);
+                // Two-digit "milliseconds" no higher than 30 everywhere means they
+                // are frames.
+                if is_not_frames(tc.start_ms_digits, tc.start_ms)
+                    || is_not_frames(tc.end_ms_digits, tc.end_ms)
+                {
+                    state.is_ms_frames = false;
+                }
 
-        // Two-digit "milliseconds" no higher than 30 everywhere means they
-        // are frames.
-        if is_not_frames(tc.start_ms_digits, tc.start_ms) || is_not_frames(tc.end_ms_digits, tc.end_ms)
-        {
-            state.is_ms_frames = false;
-        }
+                let paragraph = Paragraph::new(
+                    0,
+                    "",
+                    TimeCode::new(tc.start_total as f64),
+                    TimeCode::new(tc.end_total as f64),
+                );
+                current = Some(subtitle.paragraphs.len());
+                if number >= 0 {
+                    subtitle.paragraphs.push(Paragraph {
+                        number,
+                        ..paragraph
+                    });
+                } else {
+                    renumber = true;
+                    subtitle.paragraphs.push(paragraph);
+                }
 
-        let paragraph = Paragraph::new(
-            0,
-            "",
-            TimeCode::new(tc.start_total as f64),
-            TimeCode::new(tc.end_total as f64),
-        );
-        current = Some(subtitle.paragraphs.len());
-        if number >= 0 {
-            subtitle.paragraphs.push(Paragraph {
-                number,
-                ..paragraph
-            });
-        } else {
-            renumber = true;
-            subtitle.paragraphs.push(paragraph);
-        }
-
-        block_start = i + 1;
+                block_start = i + 1;
             }
             outcome => {
                 let malformed_numbered_cue = recover_numbered_cues
@@ -331,17 +329,17 @@ fn close_block(
     // it from the text - a paragraph whose only text is a number ("1999")
     // keeps it.
     let mut number = -1;
-    if end > from {
-        if let Some(n) = try_parse_number(&lines[end - 1]) {
-            let dangling_is_number = to < lines.len()
-                || paragraph.is_none()
-                || (end - 1 > from && is_blank_line(&lines[end - 2]));
-            if dangling_is_number {
-                number = n;
+    if end > from
+        && let Some(n) = try_parse_number(&lines[end - 1])
+    {
+        let dangling_is_number = to < lines.len()
+            || paragraph.is_none()
+            || (end - 1 > from && is_blank_line(&lines[end - 2]));
+        if dangling_is_number {
+            number = n;
+            end -= 1;
+            while end > from && is_blank_line(&lines[end - 1]) {
                 end -= 1;
-                while end > from && is_blank_line(&lines[end - 1]) {
-                    end -= 1;
-                }
             }
         }
     }
@@ -357,9 +355,9 @@ fn close_block(
 
     match paragraph {
         None => {
-            for i in start..end {
-                if !is_blank_line(&lines[i]) {
-                    state.add_error(ERROR_NUMBER, i, &lines[i]);
+            for (i, line) in lines.iter().enumerate().take(end).skip(start) {
+                if !is_blank_line(line) {
+                    state.add_error(ERROR_NUMBER, i, line);
                 }
             }
             number
@@ -495,11 +493,13 @@ fn format_time_code_with_sign(time_code: &TimeCode) -> String {
     let total = (time_code.total_milliseconds * 10000.0).round() / 10000.0;
     let sign = if total < 0.0 { "-" } else { "" };
     let total = total.abs().trunc();
-    format!("{sign}{:02}:{:02}:{:02},{:03}",
+    format!(
+        "{sign}{:02}:{:02}:{:02},{:03}",
         (total / 3600000.0) as i64,
         (total / 60000.0).rem_euclid(60.0) as i64,
         (total / 1000.0).rem_euclid(60.0) as i64,
-        total.rem_euclid(1000.0) as i64)
+        total.rem_euclid(1000.0) as i64
+    )
 }
 
 /// Replace the `.wsrt` italic markers `<3x>`/`</3x>` with `<i>`/`</i>`.
@@ -509,11 +509,14 @@ fn replace_wsrt_italics(text: &str) -> String {
     let mut i = 0;
     while i < chars.len() {
         let matched = if chars[i] == '<' {
-            let start = chars[i..]
-                .starts_with(&['<', '3'])
-                .then(|| chars.get(i + 2).is_some_and(|c| c.is_ascii_digit()) && chars.get(i + 3) == Some(&'>'));
-            let end = chars[i..].starts_with(&['<', '/', '3'])
-                .then(|| chars.get(i + 3).is_some_and(|c| c.is_ascii_digit()) && chars.get(i + 4) == Some(&'>'));
+            let start = chars[i..].starts_with(&['<', '3']).then(|| {
+                chars.get(i + 2).is_some_and(|c| c.is_ascii_digit())
+                    && chars.get(i + 3) == Some(&'>')
+            });
+            let end = chars[i..].starts_with(&['<', '/', '3']).then(|| {
+                chars.get(i + 3).is_some_and(|c| c.is_ascii_digit())
+                    && chars.get(i + 4) == Some(&'>')
+            });
             match (start, end) {
                 (Some(true), _) => {
                     out.push_str("<i>");
@@ -606,15 +609,17 @@ fn try_parse_canonical(chars: &[char], p: usize, result: &mut TimeCodeLine) -> b
     let end_m = digits2(chars, p + 20);
     let end_s = digits2(chars, p + 23);
     let end_ms = digits3(chars, p + 26);
-    if [start_h, start_m, start_s, start_ms, end_h, end_m, end_s, end_ms]
-        .iter()
-        .any(|v| *v < 0)
+    if [
+        start_h, start_m, start_s, start_ms, end_h, end_m, end_s, end_ms,
+    ]
+    .iter()
+    .any(|v| *v < 0)
     {
         return false;
     }
 
-    result.start_total = ((start_h as i64 * 60 + start_m as i64) * 60 + start_s as i64) * 1000
-        + start_ms as i64;
+    result.start_total =
+        ((start_h as i64 * 60 + start_m as i64) * 60 + start_s as i64) * 1000 + start_ms as i64;
     result.end_total =
         ((end_h as i64 * 60 + end_m as i64) * 60 + end_s as i64) * 1000 + end_ms as i64;
     result.start_ms = start_ms;
@@ -664,10 +669,7 @@ fn try_parse_tolerant(chars: &[char], pos: usize, result: &mut TimeCodeLine) -> 
         if c == '>' {
             has_greater_than = true;
         } else if c == '-' || c == '\u{2013}' || c == '\u{2014}' || c == '=' || c == '~' {
-            if has_greater_than
-                && pos + 1 < len
-                && chars[pos + 1].to_digit(10).is_some()
-            {
+            if has_greater_than && pos + 1 < len && chars[pos + 1].is_ascii_digit() {
                 break;
             }
         } else if !is_space(c) {
@@ -730,10 +732,7 @@ fn is_valid_tail(chars: &[char], pos: usize, allow_any_after_space: bool) -> boo
     if i >= len {
         return true;
     }
-    if (chars[i] == 'X' || chars[i] == 'x')
-        && i + 1 < len
-        && chars[i + 1].to_digit(10).is_some()
-    {
+    if (chars[i] == 'X' || chars[i] == 'x') && i + 1 < len && chars[i + 1].is_ascii_digit() {
         return true;
     }
     allow_any_after_space && chars[pos] == ' '
@@ -775,7 +774,7 @@ fn try_parse_side(chars: &[char], pos: &mut usize, side: &mut TimeCodeSide) -> b
 
     let mut groups = [0i32; 4];
     let mut group_count = 0;
-    let mut last_digits = 0;
+    let mut last_digits; // assigned on every iteration that can reach the break
     let mut last_separator = '\0';
     loop {
         let mut value: i32 = 0;
@@ -783,7 +782,7 @@ fn try_parse_side(chars: &[char], pos: &mut usize, side: &mut TimeCodeSide) -> b
         let mut real_digits = 0;
         while *pos < len {
             let c = chars[*pos];
-            let d = if c.to_digit(10).is_some() {
+            let d = if c.is_ascii_digit() {
                 real_digits += 1;
                 c.to_digit(10).unwrap() as i32
             } else if c == 'O' || c == 'o' {
@@ -820,11 +819,7 @@ fn try_parse_side(chars: &[char], pos: &mut usize, side: &mut TimeCodeSide) -> b
         while p < len && chars[p] == ' ' {
             p += 1;
         }
-        if p >= len
-            || (chars[p].to_digit(10).is_none()
-                && chars[p] != 'O'
-                && chars[p] != 'o')
-        {
+        if p >= len || (chars[p].to_digit(10).is_none() && chars[p] != 'O' && chars[p] != 'o') {
             break; // e.g. a trailing '.', leave it
         }
 
@@ -833,9 +828,7 @@ fn try_parse_side(chars: &[char], pos: &mut usize, side: &mut TimeCodeSide) -> b
     }
 
     let (h, m, sec, mut ms, mut ms_digits) = match group_count {
-        4 => (
-            groups[0], groups[1], groups[2], groups[3], last_digits,
-        ),
+        4 => (groups[0], groups[1], groups[2], groups[3], last_digits),
         3 => {
             if is_decimal_separator(last_separator) || last_digits == 3 {
                 (0, groups[0], groups[1], groups[2], last_digits) // missing hours

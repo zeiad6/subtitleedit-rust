@@ -48,22 +48,19 @@ pub fn apply_turns(subtitle: &mut Subtitle, result: &DiarizationResult) {
 
 /// Build a subtitle out of word segments, labelling each paragraph with the
 /// speaker the segments were diarized into.
-pub fn subtitle_from_segments(
-    segments: &[WordSegment],
-    turns: &[SpeakerTurn],
-) -> Subtitle {
+pub fn subtitle_from_segments(segments: &[WordSegment], turns: &[SpeakerTurn]) -> Subtitle {
     let mut subtitle = Subtitle::empty();
     let mut number = 1;
     let mut current: Vec<&WordSegment> = Vec::new();
 
     for segment in segments {
         let speaker = speaker_at(turns, segment.start_ms);
-        if let Some(previous) = current.last() {
-            if speaker.as_deref() != speaker_at(turns, previous.start_ms).as_deref() {
-                subtitle.add_paragraph(paragraph(number, &current));
-                number += 1;
-                current.clear();
-            }
+        if let Some(previous) = current.last()
+            && speaker.as_deref() != speaker_at(turns, previous.start_ms).as_deref()
+        {
+            subtitle.add_paragraph(paragraph(number, &current));
+            number += 1;
+            current.clear();
         }
         current.push(segment);
     }
@@ -168,7 +165,10 @@ mod tests {
         )]);
         let result = DiarizationResult {
             sample_rate: 16000,
-            turns: vec![turn("Speaker A", 0.0, 1000.0), turn("Speaker B", 1000.0, 2000.0)],
+            turns: vec![
+                turn("Speaker A", 0.0, 1000.0),
+                turn("Speaker B", 1000.0, 2000.0),
+            ],
         };
 
         apply_turns(&mut subtitle, &result);
@@ -199,7 +199,10 @@ mod tests {
             word("there", 200.0),
             word("world", 1200.0),
         ];
-        let turns = vec![turn("Speaker A", 0.0, 1000.0), turn("Speaker B", 1000.0, 2000.0)];
+        let turns = vec![
+            turn("Speaker A", 0.0, 1000.0),
+            turn("Speaker B", 1000.0, 2000.0),
+        ];
 
         let subtitle = subtitle_from_segments(&segments, &turns);
         assert_eq!(subtitle.len(), 2);

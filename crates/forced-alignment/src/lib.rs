@@ -14,10 +14,7 @@ use std::path::Path;
 
 /// Build a subtitle out of aligned word segments, breaking a line at
 /// `max_chars_per_line` and never crossing a sentence end.
-pub fn paragraphs_from_segments(
-    segments: &[WordSegment],
-    max_chars_per_line: usize,
-) -> Subtitle {
+pub fn paragraphs_from_segments(segments: &[WordSegment], max_chars_per_line: usize) -> Subtitle {
     let mut subtitle = Subtitle::empty();
     let mut number = 1;
     let mut current: Vec<&WordSegment> = Vec::new();
@@ -204,6 +201,9 @@ mod tests {
     fn a_language_must_be_given() {
         let dir = std::env::temp_dir();
         let error = align(&dir, "hello", " ").expect_err("no language");
-        assert!(matches!(error, forced_alignment_error::Error::UnsupportedLanguage(_)));
+        assert!(matches!(
+            error,
+            forced_alignment_error::Error::UnsupportedLanguage(_)
+        ));
     }
 }

@@ -1,0 +1,31 @@
+[package]
+name = "ui-eval-slint"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+build = "build.rs"
+publish = false
+
+# slint 1.19.1 (latest stable as of 2026-12-11, published 2026-11-24).
+# Features mirror the crate default feature set minus "system-tray" (unused):
+# std, winit backend (X11 + Wayland), femtovg (GL) + software renderers,
+# accessibility (AccessKit), compat-1-2. Both renderers are kept so the app
+# can fall back to pure-software rendering on the no-GPU evaluation box via
+# SLINT_BACKEND=winit-software.
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-femtovg",
+    "renderer-software",
+    "accessibility",
+    "compat-1-2",
+] }
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[workspace]
+
+[profile.release]
+opt-level = 3

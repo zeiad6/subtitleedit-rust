@@ -31,7 +31,12 @@ impl Resolution {
 
 impl fmt::Display for Resolution {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{width}x{height}", width = self.width, height = self.height)
+        write!(
+            f,
+            "{width}x{height}",
+            width = self.width,
+            height = self.height
+        )
     }
 }
 
@@ -41,7 +46,10 @@ pub fn parse_resolution(s: &str) -> Option<Resolution> {
     if parts.len() == 2 {
         let w = parts[0].parse::<u32>().ok()?;
         let h = parts[1].parse::<u32>().ok()?;
-        Some(Resolution { width: w, height: h })
+        Some(Resolution {
+            width: w,
+            height: h,
+        })
     } else {
         None
     }
@@ -93,7 +101,12 @@ mod tests {
 
     #[test]
     fn a_paragraph_is_centred_at_the_bottom_by_default() {
-        let paragraph = core::Paragraph::new(1, "text", core::TimeCode::new(0.0), core::TimeCode::new(0.0));
+        let paragraph = core::Paragraph::new(
+            1,
+            "text",
+            core::TimeCode::new(0.0),
+            core::TimeCode::new(0.0),
+        );
         let resolution = Resolution::new(1920, 1080);
 
         let (x, y) = position_paragraph(&paragraph, &resolution);
@@ -103,7 +116,12 @@ mod tests {
 
     #[test]
     fn a_stated_margin_moves_the_paragraph() {
-        let mut paragraph = core::Paragraph::new(1, "text", core::TimeCode::new(0.0), core::TimeCode::new(0.0));
+        let mut paragraph = core::Paragraph::new(
+            1,
+            "text",
+            core::TimeCode::new(0.0),
+            core::TimeCode::new(0.0),
+        );
         paragraph.margin_v = "40".to_string();
         let resolution = Resolution::new(1920, 1080);
 
@@ -112,7 +130,12 @@ mod tests {
 
     #[test]
     fn a_margin_past_the_frame_is_clamped() {
-        let mut paragraph = core::Paragraph::new(1, "text", core::TimeCode::new(0.0), core::TimeCode::new(0.0));
+        let mut paragraph = core::Paragraph::new(
+            1,
+            "text",
+            core::TimeCode::new(0.0),
+            core::TimeCode::new(0.0),
+        );
         paragraph.margin_v = "9999".to_string();
         let resolution = Resolution::new(1920, 1080);
 

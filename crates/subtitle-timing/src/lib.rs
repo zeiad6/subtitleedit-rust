@@ -54,7 +54,8 @@ pub fn change_frame_rate(subtitle: &mut Subtitle, old_frame_rate: f64, new_frame
         return;
     }
 
-    let factor = get_frame_for_calculation(old_frame_rate) / get_frame_for_calculation(new_frame_rate);
+    let factor =
+        get_frame_for_calculation(old_frame_rate) / get_frame_for_calculation(new_frame_rate);
 
     // Snapshot the original spans: the loop below writes the new times while
     // still needing the original start of each paragraph.
@@ -116,7 +117,12 @@ mod tests {
     use core::Paragraph;
 
     fn paragraph(number: i32, start_ms: f64, end_ms: f64) -> Paragraph {
-        Paragraph::new(number, "text", TimeCode::new(start_ms), TimeCode::new(end_ms))
+        Paragraph::new(
+            number,
+            "text",
+            TimeCode::new(start_ms),
+            TimeCode::new(end_ms),
+        )
     }
 
     #[test]
@@ -164,7 +170,10 @@ mod tests {
 
     #[test]
     fn an_offset_moves_every_paragraph_by_the_same_amount() {
-        let mut subtitle = Subtitle::new(vec![paragraph(1, 1000.0, 2000.0), paragraph(2, 3000.0, 4000.0)]);
+        let mut subtitle = Subtitle::new(vec![
+            paragraph(1, 1000.0, 2000.0),
+            paragraph(2, 3000.0, 4000.0),
+        ]);
         offset_subtitle(&mut subtitle, 500.0);
 
         assert_eq!(subtitle.paragraphs[0].start_time.total_milliseconds, 1500.0);

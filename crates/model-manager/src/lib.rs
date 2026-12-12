@@ -132,8 +132,9 @@ mod tests {
             &self,
             _operation: &AiOperation,
             _input: &Subtitle,
-        ) -> Pin<Box<dyn Future<Output = Result<AiStatus, ai_orchestrator::AiError>> + Send + 'static>>
-        {
+        ) -> Pin<
+            Box<dyn Future<Output = Result<AiStatus, ai_orchestrator::AiError>> + Send + 'static>,
+        > {
             let status = self.status.clone();
             Box::pin(async move { Ok(status) })
         }

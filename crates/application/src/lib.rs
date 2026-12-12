@@ -220,7 +220,10 @@ mod tests {
 
     fn settings_file(name: &str) -> std::path::PathBuf {
         let mut path = std::env::temp_dir();
-        path.push(format!("subtitle-rust-application-{}-{name}.json", std::process::id()));
+        path.push(format!(
+            "subtitle-rust-application-{}-{name}.json",
+            std::process::id()
+        ));
         path
     }
 

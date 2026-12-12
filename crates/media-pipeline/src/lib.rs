@@ -8,8 +8,8 @@
 //! - Error handling through `core::error`.
 
 use audio_engine::align_to_audio;
-use core::{error, Subtitle};
-use video_engine::{position_paragraph, Resolution};
+use core::{Subtitle, error};
+use video_engine::{Resolution, position_paragraph};
 
 /// A stage in the media pipeline, representing a step from load to output.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +71,8 @@ impl MediaPipeline {
     ///
     /// Delegates to `audio_engine::align_to_audio`.
     pub fn align_to_audio(&mut self, audio_path: &std::path::Path) -> Result<(), error::Error> {
-        align_to_audio(&mut self.subtitle, audio_path).map_err(|e| error::Error::Io(e.to_string()))?;
+        align_to_audio(&mut self.subtitle, audio_path)
+            .map_err(|e| error::Error::Io(e.to_string()))?;
         self.next_stage();
         Ok(())
     }

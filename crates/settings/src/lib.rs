@@ -157,11 +157,21 @@ impl Settings {
     /// A file that exists but cannot be parsed is an error: silently resetting
     /// would throw away the user's configuration.
     pub fn load(path: &std::path::Path) -> Result<Self, SettingsError> {
-        match std::fs::read_to_string(path) {
-            Ok(json) => Self::from_json(&json),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(SettingsError::Io(e.to_string())),
-        }
+        // Settings are user-owned, but the read is still capped: a corrupt or
+        // oversized config file must not exhaust memory (see deny/clippy input
+        // policy). Unbounded fs::read_to_string is disallowed by clippy.toml.
+        const MAX_SETTINGS_BYTES: u64 = 4 * 1024 * 1024;
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(SettingsError::Io(e.to_string())),
+        };
+        use std::io::Read;
+        let mut json = String::new();
+        file.take(MAX_SETTINGS_BYTES)
+            .read_to_string(&mut json)
+            .map_err(|e| SettingsError::Io(e.to_string()))?;
+        Self::from_json(&json)
     }
 
     /// Read the settings from `path`, falling back to the defaults on any error.

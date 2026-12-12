@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn the_fallback_is_a_plain_data_type() {
         let backend = CpuFallbackBackend;
-        assert_eq!(backend.name(), CpuFallbackBackend::default().name());
+        assert_eq!(backend.name(), CpuFallbackBackend.name());
         assert_eq!(format!("{:?}", GpuVendor::Nvidia), "Nvidia");
     }
 }

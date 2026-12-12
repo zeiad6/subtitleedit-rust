@@ -107,6 +107,10 @@ mod tests {
         let stub = Stub;
         assert_eq!(stub.id(), "stub");
         assert!(!stub.exists(Path::new("/nonexistent-cue.srt")));
-        assert!(stub.download(Path::new("a.srt")).expect("the stub answers").is_empty());
+        assert!(
+            stub.download(Path::new("a.srt"))
+                .expect("the stub answers")
+                .is_empty()
+        );
     }
 }

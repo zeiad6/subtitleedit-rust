@@ -26,19 +26,19 @@ pub struct Database {
 impl Database {
     /// Open (creating when needed) the database at `path` and migrate it.
     pub fn open(path: &Path) -> Result<Self, database_error::Error> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(|e| {
-                    database_error::Error::Open(format!(
-                        "cannot create database directory {}: {e}",
-                        parent.display()
-                    ))
-                })?;
-            }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                database_error::Error::Open(format!(
+                    "cannot create database directory {}: {e}",
+                    parent.display()
+                ))
+            })?;
         }
 
-        let connection = Connection::open(path)
-            .map_err(|e| database_error::Error::Open(e.to_string()))?;
+        let connection =
+            Connection::open(path).map_err(|e| database_error::Error::Open(e.to_string()))?;
         let database = Self { connection };
         database.migrate()?;
         Ok(database)
@@ -186,7 +186,12 @@ impl Database {
             .query_row(
                 "SELECT size_bytes, sha256 FROM models WHERE id = ?1",
                 rusqlite::params![id],
-                |row| Ok((row.get::<_, i64>(0)?.max(0) as u64, row.get::<_, String>(1)?)),
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?.max(0) as u64,
+                        row.get::<_, String>(1)?,
+                    ))
+                },
             )
             .optional()
             .map_err(|e| database_error::Error::Read(e.to_string()))
@@ -236,15 +241,15 @@ mod tests {
     fn recorded_paragraphs_are_counted_and_listed() {
         let database = database();
         let written = database
-            .record_paragraphs(
-                "a.srt",
-                &[paragraph(1, "one"), paragraph(2, "two")],
-            )
+            .record_paragraphs("a.srt", &[paragraph(1, "one"), paragraph(2, "two")])
             .expect("write");
 
         assert_eq!(written, 2);
         assert_eq!(database.paragraph_count().expect("count"), 2);
-        assert_eq!(database.indexed_files().expect("files"), vec!["a.srt".to_string()]);
+        assert_eq!(
+            database.indexed_files().expect("files"),
+            vec!["a.srt".to_string()]
+        );
     }
 
     #[test]

@@ -8,7 +8,7 @@
 //! - Test fixtures (sample subtitle data)
 //! - Harness integration for `cargo test` and `cargo run`
 
-use core::{error, Guid, Paragraph, Subtitle, TimeCode};
+use core::{Guid, Paragraph, Subtitle, TimeCode, error};
 use std::path::Path;
 
 /// A minimal subtitle file in SRT format for use in tests.

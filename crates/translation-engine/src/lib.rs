@@ -104,7 +104,10 @@ mod tests {
     struct StubLocal;
 
     impl local_providers::LocalAsr for StubLocal {
-        fn transcribe(&self, _audio_path: &Path) -> Result<Vec<Paragraph>, local_providers::local_error::Error> {
+        fn transcribe(
+            &self,
+            _audio_path: &Path,
+        ) -> Result<Vec<Paragraph>, local_providers::local_error::Error> {
             Ok(Vec::new())
         }
 
@@ -150,7 +153,10 @@ mod tests {
         missing.target = "  ".to_string();
         let error = translate_subtitle(&subtitle(), &missing, &StubLocal, &StubCloud)
             .expect_err("no target language");
-        assert!(matches!(error, translation_error::Error::LocalUnsupported(_)));
+        assert!(matches!(
+            error,
+            translation_error::Error::LocalUnsupported(_)
+        ));
     }
 
     #[test]

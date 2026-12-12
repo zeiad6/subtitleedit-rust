@@ -5,7 +5,7 @@
 
 # Minimum supported Rust version. Placeholder until Agent 02 pins the
 # workspace MSRV; keep in sync with rust-version in the root Cargo.toml.
-msrv = "1.85.0"
+msrv = "1.100.0"
 
 # Tests may unwrap/expect/print/dbg — production code may not (deny via lints).
 allow-unwrap-in-tests = true

@@ -85,10 +85,7 @@ impl fmt::Display for TimeCodeDisplay {
         write!(
             f,
             "{:02}:{:02}:{:02},{:03}",
-            hours as i64,
-            min as i64,
-            sec as i64,
-            ms as i64
+            hours as i64, min as i64, sec as i64, ms as i64
         )
     }
 }
@@ -138,7 +135,10 @@ mod tests {
     fn a_time_code_display_matches_the_core_format() {
         let display = TimeCodeDisplay::from_time_code(&TimeCode::new(3_599_999.0));
         assert_eq!(display.to_string(), "00:59:59,999");
-        assert_eq!(TimeCodeDisplay::from_time_code(&TimeCode::new(1000.0)).to_string(), "00:00:01,000");
+        assert_eq!(
+            TimeCodeDisplay::from_time_code(&TimeCode::new(1000.0)).to_string(),
+            "00:00:01,000"
+        );
     }
 
     #[test]

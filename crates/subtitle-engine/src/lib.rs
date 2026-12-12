@@ -23,9 +23,8 @@ pub fn split_paragraph(paragraph: &Paragraph, char_index: usize) -> Option<(Para
 
     let left: String = chars[..char_index].iter().collect();
     let right: String = chars[char_index..].iter().collect();
-    let total = (paragraph.end_time.total_milliseconds
-        - paragraph.start_time.total_milliseconds)
-        .max(0.0);
+    let total =
+        (paragraph.end_time.total_milliseconds - paragraph.start_time.total_milliseconds).max(0.0);
     let share = if left.is_empty() || right.is_empty() {
         0.0
     } else {
@@ -130,7 +129,10 @@ pub fn assa_text(paragraph: &Paragraph) -> String {
         format!("{}{}", alignment_tag(paragraph), paragraph.effect)
     };
 
-    format!("{overrides}{paragraph_text}", paragraph_text = paragraph.text)
+    format!(
+        "{overrides}{paragraph_text}",
+        paragraph_text = paragraph.text
+    )
 }
 
 /// The format that claims the given lines, if any registered format does.
@@ -164,7 +166,12 @@ mod tests {
     use core::TimeCode;
 
     fn paragraph() -> Paragraph {
-        let mut paragraph = Paragraph::new(1, "Hello there", TimeCode::new(1000.0), TimeCode::new(3000.0));
+        let mut paragraph = Paragraph::new(
+            1,
+            "Hello there",
+            TimeCode::new(1000.0),
+            TimeCode::new(3000.0),
+        );
         paragraph.style = "Default".to_string();
         paragraph
     }
@@ -198,7 +205,10 @@ mod tests {
 
         assert_eq!(first.text, "abcde");
         assert_eq!(second.text, "fghij");
-        assert_eq!(first.end_time.total_milliseconds, second.start_time.total_milliseconds);
+        assert_eq!(
+            first.end_time.total_milliseconds,
+            second.start_time.total_milliseconds
+        );
         assert_eq!(second.end_time.total_milliseconds, 10_000.0);
     }
 

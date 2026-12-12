@@ -71,10 +71,7 @@ fn is_plugin_file(path: &Path) -> bool {
     let Some(extension) = path.extension().and_then(|e| e.to_str()) else {
         return false;
     };
-    matches!(
-        extension,
-        "so" | "dll" | "dylib" | "rlib" | "wasm"
-    ) && path.is_file()
+    matches!(extension, "so" | "dll" | "dylib" | "rlib" | "wasm") && path.is_file()
 }
 #[cfg(test)]
 mod tests {
@@ -83,7 +80,11 @@ mod tests {
     /// A plugin directory that exists and is emptied again by the test.
     fn plugin_dir(name: &str) -> PathBuf {
         let mut dir = std::env::temp_dir();
-        dir.push(format!("subtitle-rust-plugins-{}-{}", std::process::id(), name));
+        dir.push(format!(
+            "subtitle-rust-plugins-{}-{}",
+            std::process::id(),
+            name
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create the plugin directory");
         dir

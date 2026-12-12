@@ -120,8 +120,8 @@ mod tests {
 
     #[test]
     fn synthesis_reports_a_missing_backend() {
-        let error = synthesize("hello", &voice(), &output_dir().join("out.wav"))
-            .expect_err("no backend");
+        let error =
+            synthesize("hello", &voice(), &output_dir().join("out.wav")).expect_err("no backend");
         assert!(matches!(error, tts_error::Error::Synthesis(_)));
     }
 

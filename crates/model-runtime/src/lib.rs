@@ -71,21 +71,13 @@ mod tests {
     /// The stub futures never yield, so a `Pending` result is a bug rather than
     /// something to wait for.
     fn block_on<F: std::future::Future>(future: F) -> F::Output {
-        struct NoopWake;
-
-        impl std::task::Wake for NoopWake {
-            fn wake(self: std::sync::Arc<Self>) {}
-        }
-
-        let waker = std::task::Waker::from(std::sync::Arc::new(NoopWake));
-        let mut context = std::task::Context::from_waker(&waker);
+        let waker = std::task::Waker::noop();
+        let mut context = std::task::Context::from_waker(waker);
         let mut future = Box::pin(future);
 
-        loop {
-            match future.as_mut().poll(&mut context) {
-                std::task::Poll::Ready(output) => return output,
-                std::task::Poll::Pending => panic!("the stub runtime never yields"),
-            }
+        match future.as_mut().poll(&mut context) {
+            std::task::Poll::Ready(output) => output,
+            std::task::Poll::Pending => panic!("the stub runtime never yields"),
         }
     }
 

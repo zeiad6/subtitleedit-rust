@@ -1,0 +1,31 @@
+[package]
+name = "ui-eval-egui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+# Standalone crate: opt out of the SubtitleRust workspace (we must not modify
+# the workspace root manifest; prototypes are evaluated in isolation).
+[workspace]
+
+# eframe 0.38.0 (latest stable as of 2026-12-11, published 2026-12-01).
+# Deviation from default features: default enables "wgpu"; this box has no GPU,
+# 1.9 GB free disk and ~1.4 GB available RAM, so the wgpu backend could neither
+# be built nor run here. We keep every other default feature (accesskit,
+# clipboard, default_fonts, system_fonts, wayland, x11) and use the maintained
+# "glow" (OpenGL) renderer instead. wgpu numbers are marked UNVERIFIED in the
+# evaluation report for this reason.
+[dependencies]
+eframe = { version = "=0.38.0", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "system_fonts",
+    "wayland",
+    "x11",
+] }
+
+[profile.release]
+opt-level = 3

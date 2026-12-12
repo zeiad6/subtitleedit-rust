@@ -18,8 +18,8 @@ pub use std::{
     time, write,
 };
 
-use thiserror::Error as ThiserrorError;
 use std::sync::atomic::{AtomicU64, Ordering};
+use thiserror::Error as ThiserrorError;
 
 /// Process-wide counter backing paragraph ids.
 ///
@@ -58,7 +58,9 @@ impl TimeCode {
 
     /// Construct from a std::time::TimeSpan equivalent.
     pub fn from_millis(millis: f64) -> Self {
-        Self { total_milliseconds: millis }
+        Self {
+            total_milliseconds: millis,
+        }
     }
 
     /// Total milliseconds.
@@ -90,10 +92,7 @@ impl fmt::Display for TimeCode {
         write!(
             f,
             "{:02}:{:02}:{:02},{:03}",
-            hours as i64,
-            min as i64,
-            sec as i64,
-            ms as i64
+            hours as i64, min as i64, sec as i64, ms as i64
         )
     }
 }
@@ -166,7 +165,12 @@ pub struct Paragraph {
 impl Paragraph {
     /// Create a paragraph with the given text and time span, filling every
     /// other field with an empty default and a fresh `Guid`.
-    pub fn new(number: i32, text: impl Into<String>, start_time: TimeCode, end_time: TimeCode) -> Self {
+    pub fn new(
+        number: i32,
+        text: impl Into<String>,
+        start_time: TimeCode,
+        end_time: TimeCode,
+    ) -> Self {
         Self {
             number,
             text: text.into(),
@@ -193,7 +197,9 @@ impl Paragraph {
     /// Returns true if the paragraph text consists only of control characters
     /// or whitespace.
     fn is_only_whitespace_or_control(&self) -> bool {
-        self.text.chars().all(|c| c.is_whitespace() || c.is_control())
+        self.text
+            .chars()
+            .all(|c| c.is_whitespace() || c.is_control())
     }
 }
 
@@ -202,9 +208,7 @@ impl fmt::Display for Paragraph {
         write!(
             f,
             "{} --> {} {{{}}}",
-            self.start_time,
-            self.end_time,
-            self.text
+            self.start_time, self.end_time, self.text
         )
     }
 }
@@ -319,9 +323,9 @@ impl Subtitle {
     /// Remove paragraphs that contain only control characters/whitespace.
     pub fn remove_empty_lines(&mut self) -> usize {
         let count = self.paragraphs.len();
-        self.paragraphs.retain(|p| !p.is_only_whitespace_or_control());
-        let removed = count - self.paragraphs.len();
-        removed
+        self.paragraphs
+            .retain(|p| !p.is_only_whitespace_or_control());
+        count - self.paragraphs.len()
     }
 
     /// Check if all paragraphs have zero-duration time codes and empty text.
@@ -487,13 +491,15 @@ mod tests {
     #[test]
     fn an_empty_subtitle_is_the_default() {
         assert!(Subtitle::empty().is_default());
-        assert!(!Subtitle::new(vec![Paragraph::new(
-            1,
-            "text",
-            TimeCode::new(0.0),
-            TimeCode::new(1000.0)
-        )])
-        .is_default());
+        assert!(
+            !Subtitle::new(vec![Paragraph::new(
+                1,
+                "text",
+                TimeCode::new(0.0),
+                TimeCode::new(1000.0)
+            )])
+            .is_default()
+        );
     }
 
     #[test]
@@ -505,8 +511,14 @@ mod tests {
             TimeCode::new(2000.0),
         )]);
 
-        assert_eq!(subtitle.fast_hash_code("seed"), subtitle.fast_hash_code("seed"));
-        assert_ne!(subtitle.fast_hash_code("seed"), subtitle.fast_hash_code("other"));
+        assert_eq!(
+            subtitle.fast_hash_code("seed"),
+            subtitle.fast_hash_code("seed")
+        );
+        assert_ne!(
+            subtitle.fast_hash_code("seed"),
+            subtitle.fast_hash_code("other")
+        );
     }
 
     #[test]

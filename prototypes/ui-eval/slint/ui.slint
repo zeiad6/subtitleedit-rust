@@ -1,0 +1,128 @@
+// UI framework evaluation prototype — Slint 1.19 (.slint markup).
+//
+// Demonstrates: 10,000-row virtualized ListView, dark/light theme toggle
+// (Palette.color-scheme), Arabic text input (LineEdit), status bar.
+
+import { VerticalLayout, HorizontalLayout, ListView, LineEdit, Button, Palette } from "std-widgets.slint";
+
+export struct RowData {
+    index: int,
+    text: string,
+}
+
+export component MainWindow inherits Window {
+    title: "UI Eval — Slint";
+    preferredWidth: 1000px;
+    preferredHeight: 640px;
+    background: dark ? #1e1e1e : #ffffff;
+
+    in-out property <bool> dark: true;
+    in property <[RowData]> rows;
+    in-out property <string> arabicText: "مرحبا بالعالم — هذا نص تجربة للترجمة العربية";
+    in-out property <int> selected: -1;
+
+    property <color> textColor: dark ? #e0e0e0 : #202020;
+    property <color> statusBg: dark ? #161616 : #f0f0f0;
+    property <color> statusFg: dark ? #bbbbbb : #444444;
+
+    callback toggleTheme();
+    callback rowSelected(int);
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+
+            Button {
+                text: dark ? "Switch to Light" : "Switch to Dark";
+                clicked => { toggleTheme(); }
+            }
+
+            Text {
+                text: rows.length + " rows (virtualized ListView)";
+                color: textColor;
+                verticalAlignment: center;
+            }
+        }
+
+        LineEdit {
+            text <=> arabicText;
+            placeholderText: "Arabic subtitle text…";
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-width: 1px;
+            border-color: dark ? #444444 : #cccccc;
+
+            ListView {
+                for row in rows: Rectangle {
+                    height: 28px;
+                    background: selected == row.index
+                        ? (dark ? #2d5a88 : #cfe4ff)
+                        : transparent;
+
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+
+                        Text {
+                            text: row.text;
+                            color: textColor;
+                            verticalAlignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => { rowSelected(row.index); }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 26px;
+            background: statusBg;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 12px;
+                alignment: start;
+
+                Text {
+                    text: "Ready";
+                    color: statusFg;
+                    fontSize: 11px;
+                    verticalAlignment: center;
+                }
+
+                Text {
+                    text: selected >= 0 ? "selected row: " + selected : "no selection";
+                    color: statusFg;
+                    fontSize: 11px;
+                    verticalAlignment: center;
+                }
+
+                Text {
+                    text: dark ? "theme: dark" : "theme: light";
+                    color: statusFg;
+                    fontSize: 11px;
+                    verticalAlignment: center;
+                }
+
+                Text {
+                    text: "Slint 1.19 — 10,000-row virtualized ListView";
+                    color: statusFg;
+                    fontSize: 11px;
+                    verticalAlignment: center;
+                    horizontalAlignment: right;
+                }
+            }
+        }
+    }
+}

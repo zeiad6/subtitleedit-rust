@@ -130,18 +130,13 @@ pub mod formats {
             ))
         }
 
-        fn to_text(
-            &self,
-            _subtitle: &Subtitle,
-            _title: String,
-        ) -> Result<String, FormatError> {
+        fn to_text(&self, _subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
             Err(FormatError::SerializeFailed(
                 "ASS serialization is not implemented yet".to_string(),
             ))
         }
     }
-
-    }
+}
 
 /// The formats that ship with the application, and the detection helpers over
 /// them. Mirrors the C# `FormatRegistry` (~330 instances, built once).
@@ -164,9 +159,7 @@ impl FormatRegistry {
     pub fn format_ids() -> Vec<FormatId> {
         Self::all()
             .iter()
-            .map(|format| {
-                FormatId::new(format.name().to_string(), format.extension().to_string())
-            })
+            .map(|format| FormatId::new(format.name().to_string(), format.extension().to_string()))
             .collect()
     }
 
@@ -175,7 +168,9 @@ impl FormatRegistry {
     /// Returns `None` when no registered format matches; the caller then decides
     /// whether to fall back to a plain-text dump or report `FormatError::NotDetected`.
     pub fn detect_best(lines: &[String], file_name: &str) -> Option<Box<dyn SubtitleFormat>> {
-        Self::all().into_iter().find(|f| f.is_mine(lines, file_name))
+        Self::all()
+            .into_iter()
+            .find(|f| f.is_mine(lines, file_name))
     }
 }
 #[cfg(test)]
@@ -214,14 +209,17 @@ mod tests {
     #[test]
     fn detection_picks_the_first_claiming_format() {
         let lines = vec![line("00:00:01,000 --> 00:00:04,000"), line("Hello")];
-        let detected = FormatRegistry::detect_best(&lines, "a.srt").expect("a format claims the file");
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.srt").expect("a format claims the file");
         assert_eq!(detected.name(), "SubRip");
     }
 
     #[test]
     fn an_empty_subtitle_writes_no_cues() {
         let srt = formats::Srt;
-        let text = srt.to_text(&Subtitle::empty(), "title".to_string()).unwrap();
+        let text = srt
+            .to_text(&Subtitle::empty(), "title".to_string())
+            .unwrap();
         // SRT has no header; an empty subtitle is an empty document.
         // NOTE: the C# SubRip writer emits a trailing break for the last cue;
         // parity of the empty-document edge case is tracked in

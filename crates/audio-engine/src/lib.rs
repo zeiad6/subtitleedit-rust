@@ -73,10 +73,10 @@ pub fn detect_silence(
         }
     }
 
-    if let Some(silence_start) = start {
-        if energy.len() - silence_start >= min_silent_frames {
-            silences.push((silence_start, energy.len()));
-        }
+    if let Some(silence_start) = start
+        && energy.len() - silence_start >= min_silent_frames
+    {
+        silences.push((silence_start, energy.len()));
     }
 
     silences
@@ -123,7 +123,10 @@ mod tests {
 
         assert_eq!(energy.len(), 10);
         for value in &energy {
-            assert!((value - 1.0).abs() < 0.001, "a constant signal has constant energy");
+            assert!(
+                (value - 1.0).abs() < 0.001,
+                "a constant signal has constant energy"
+            );
         }
     }
 
@@ -135,9 +138,9 @@ mod tests {
     #[test]
     fn silence_is_a_run_of_frames_below_the_threshold() {
         let mut energy = Vec::new();
-        energy.extend(std::iter::repeat(1.0).take(10));
-        energy.extend(std::iter::repeat(0.0).take(5));
-        energy.extend(std::iter::repeat(1.0).take(10));
+        energy.extend(std::iter::repeat_n(1.0, 10));
+        energy.extend(std::iter::repeat_n(0.0, 5));
+        energy.extend(std::iter::repeat_n(1.0, 10));
 
         assert_eq!(detect_silence(&energy, 0.5, 5), vec![(10, 15)]);
     }
@@ -145,9 +148,9 @@ mod tests {
     #[test]
     fn a_run_shorter_than_the_minimum_is_not_a_silence() {
         let mut energy = Vec::new();
-        energy.extend(std::iter::repeat(1.0).take(3));
-        energy.extend(std::iter::repeat(0.0).take(2));
-        energy.extend(std::iter::repeat(1.0).take(3));
+        energy.extend(std::iter::repeat_n(1.0, 3));
+        energy.extend(std::iter::repeat_n(0.0, 2));
+        energy.extend(std::iter::repeat_n(1.0, 3));
 
         assert!(detect_silence(&energy, 0.5, 3).is_empty());
     }

@@ -39,12 +39,12 @@ pub fn align_to_subtitle(
     let mut number = 1;
 
     for segment in segments {
-        if let Some(previous) = current.last() {
-            if segment.start_ms - previous.end_ms > gap_ms {
-                subtitle.add_paragraph(paragraph_from_segments(number, &current));
-                number += 1;
-                current.clear();
-            }
+        if let Some(previous) = current.last()
+            && segment.start_ms - previous.end_ms > gap_ms
+        {
+            subtitle.add_paragraph(paragraph_from_segments(number, &current));
+            number += 1;
+            current.clear();
         }
         current.push(segment);
     }
@@ -126,7 +126,10 @@ mod tests {
 
     #[test]
     fn no_segments_make_an_empty_subtitle() {
-        assert_eq!(align_to_subtitle(&[], 500.0).expect("no segments"), Subtitle::empty());
+        assert_eq!(
+            align_to_subtitle(&[], 500.0).expect("no segments"),
+            Subtitle::empty()
+        );
     }
 
     #[test]
