@@ -26,6 +26,7 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED.
 | 9.1 | Security baseline | Agent 09 | COMPLETED | VERIFIED: TOMLs parse, seeds exist; lints snippet to apply at skeleton integration |
 | 9.2 | Model store: digest verification, atomic install, storage | MAIN | COMPLETED (core) | `2da7fff` (store), `bcf9583` (download path), `3a6fb81` (HTTP Range source, resumed against a loopback server over a real socket). 27 tests. The whole §09 lifecycle except the catalog UI surface and signed manifests. `cargo audit` clean on the dependency tree |
 | 10.1 | Test harness | Agent 10 | NOT_STARTED | after 2.1 |
+| 10.2 | FAST/BALANCED/MAXIMUM ACCURACY profiles | MAIN | COMPLETED | `41616a5`: the profiles as code, carrying the measured Arabic evidence and the evaluation host's RAM constraint; `strongest_for` returns None when even FAST does not fit; a cross-crate test proves the profile and the store agree, which exposed the `can_install` digest gap (`5b068a0`) |
 | 11.1 | CI/CD pipeline | Agent 11 | IN_PROGRESS | four workflows on disk (ci/fuzz/security/release) from earlier MAIN takeover; none executed locally and no git remote is configured |
 
 ## Coordination notes (MAIN, 2026-12-11)
