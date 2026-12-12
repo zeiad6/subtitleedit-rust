@@ -1,12 +1,15 @@
 //! # AI orchestrator
 //!
 //! Coordinates AI-driven operations (translation, summarization, caption generation)
-//! within the subtitle editing workflow.
+//! within the subtitle editing workflow, and owns the privacy contract that
+//! decides which provider may see which user data.
 //!
 //! ## Interface contract
 //! - Model lifecycle management (load/unload)
 //! - Job submission to model runtimes
 //! - Orchestrates batch operations across multiple models
+//! - [`privacy`]: execution modes and the gate every request passes before a
+//!   credential is retrieved or a file is opened
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -14,6 +17,14 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use core::Subtitle;
+
+pub mod privacy;
+
+pub use privacy::{
+    DataClass, Destination, ExecutionMode, GateInputs, PrivacyDenial, PrivacyGate,
+    ProviderLocation, ProviderProfile, RequestIntent, TaskCategory, classify_destination,
+    location_agrees,
+};
 
 /// How long one runtime gets to answer before the orchestrator gives up on it.
 ///
@@ -192,9 +203,6 @@ mod tests {
         };
         assert!(format!("{operation:?}").contains("es"));
         assert_eq!(AiStatus::Queued, AiStatus::Queued);
-        assert_eq!(
-            AiError::NoRuntime.to_string(),
-            "No runtime available"
-        );
+        assert_eq!(AiError::NoRuntime.to_string(), "No runtime available");
     }
 }

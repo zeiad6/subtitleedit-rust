@@ -1,0 +1,783 @@
+//! Execution modes and the privacy gate - the `LOCAL DATA NEVER LEAVES THIS
+//! DEVICE` contract of `AUDIT/AI_PROVIDER_ARCHITECTURE.md` section 9.
+//!
+//! The gate runs before a credential is retrieved, before an adapter opens a
+//! subtitle, audio, or image file, and before a socket or a local provider
+//! process is started. A denial is a typed result naming the reason and the
+//! destination, never a timeout.
+//!
+//! Two tiers live here, and they are deliberately separable:
+//!
+//! - [`classify_destination`] and [`location_agrees`] are pure functions over
+//!   configuration: they decide what a destination *is* and whether a
+//!   provider's declared location can agree with its endpoint. They run at
+//!   registration time.
+//! - [`PrivacyGate::authorize`] decides whether one request may use one
+//!   candidate. It is pure over its inputs so it can be reasoned about and
+//!   tested without I/O.
+//!
+//! What is *not* here yet: the transport that pins a resolved address to
+//! loopback for the connection, and the redirect re-gating that follows from
+//! it. Both need the network layer, and both are named as follow-ups.
+
+use std::fmt;
+
+/// How the application is allowed to run AI work.
+///
+/// The mode is an application setting, never a label inferred from an
+/// endpoint: a remote endpoint does not make the mode cloud, and a loopback
+/// endpoint does not make it local.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExecutionMode {
+    /// Models run on the user's hardware. No AI task path opens an external
+    /// connection: every remote destination is blocked, including a redirect
+    /// to one.
+    LocalOnly,
+    /// The user supplies and authorizes their own cloud credentials. Local AI
+    /// providers are not candidates for AI tasks unless explicitly requested.
+    CloudOnly,
+    /// Local models do the default work; cloud models are used only for task
+    /// categories the user enabled, and only where the gate approves.
+    Hybrid,
+}
+
+/// The kind of AI work a request performs. Each category carries its own
+/// cloud opt-in: no category inherits another's consent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskCategory {
+    SpeechRecognition,
+    Translation,
+    Ocr,
+    TextGeneration,
+    TextToSpeech,
+    Embedding,
+}
+
+/// What a request would put on the wire. A provider is approved per class;
+/// derived text is not an exception, because a paraphrase still discloses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DataClass {
+    SubtitleText,
+    Audio,
+    Image,
+    DerivedText,
+    ProviderMetadata,
+}
+
+/// Where a provider's inference actually happens.
+///
+/// The value is constrained by the adapter and the endpoint together: a user
+/// cannot mark a remote endpoint as loopback by editing configuration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProviderLocation {
+    /// A child process or an FFI call on this machine.
+    LocalProcess,
+    /// A local server, on a destination verified to be loopback.
+    Loopback,
+    /// A remote service.
+    Remote,
+}
+
+/// A destination classified before any socket is opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Destination {
+    /// No network destination at all: an in-process or FFI adapter.
+    InProcess,
+    /// A literal loopback address, or `localhost` (which the transport pins
+    /// to loopback for the connection).
+    Loopback { host: String },
+    /// A wildcard address. It is not a client destination and is refused.
+    Wildcard { host: String },
+    /// A remote endpoint: any host that is not a loopback literal and not a
+    /// wildcard. Whether a remote hostname is *used as* loopback is a question
+    /// about the provider's declared location, not about the host, and it is
+    /// answered in [`PrivacyGate::authorize`].
+    Remote { host: String },
+}
+
+impl fmt::Display for Destination {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Destination::InProcess => write!(f, "in-process"),
+            Destination::Loopback { host } => write!(f, "loopback {host}"),
+            Destination::Wildcard { host } => write!(f, "wildcard {host}"),
+            Destination::Remote { host } => write!(f, "remote {host}"),
+        }
+    }
+}
+
+/// Why a request may not use a candidate.
+///
+/// Every variant names the destination or the category it refused, so the
+/// caller can show the user what was blocked and why.
+#[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
+pub enum PrivacyDenial {
+    /// The mode forbids a remote destination on an AI task path.
+    #[error("mode {mode:?} forbids the remote destination {destination}")]
+    ModeForbidsRemote {
+        mode: ExecutionMode,
+        destination: String,
+    },
+
+    /// A wildcard address was offered as a client destination.
+    #[error("wildcard address {host} is not a client destination")]
+    WildcardDestination { host: String },
+
+    /// A hostname was offered as a loopback destination without verification.
+    #[error("hostname {host} is not a verified loopback destination")]
+    UnverifiedHostname { host: String },
+
+    /// The category has not opted in to cloud use.
+    #[error("category {category:?} has not opted in to cloud use")]
+    CategoryCloudDisabled { category: TaskCategory },
+
+    /// The provider's first-use disclosure for this account and policy
+    /// version has not been acknowledged.
+    #[error("provider {provider} has no acknowledged data-handling disclosure")]
+    PolicyNotAcknowledged { provider: String },
+
+    /// The request carries a data class the provider is not approved for.
+    #[error("provider {provider} is not approved for data class {data_class:?}")]
+    DataClassNotApproved {
+        provider: String,
+        data_class: DataClass,
+    },
+
+    /// The offline switch denies the destination.
+    #[error("offline: the destination {destination} is not reachable")]
+    Offline { destination: String },
+
+    /// The provider's declared location cannot hold its endpoint.
+    #[error("provider declared {declared:?} but its destination is {destination}")]
+    LocationMismatch {
+        declared: ProviderLocation,
+        destination: String,
+    },
+}
+
+/// The non-secret profile of one provider, as registered by the user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderProfile {
+    /// Stable local identifier. Never a key or a user name.
+    pub id: String,
+    /// Where inference happens, constrained by the adapter.
+    pub location: ProviderLocation,
+    /// Canonical base URL, or `None` for an in-process or FFI adapter.
+    pub endpoint: Option<String>,
+    /// The data classes this provider may be given.
+    pub approved_data_classes: Vec<DataClass>,
+}
+
+impl ProviderProfile {
+    /// A profile for an in-process or FFI provider.
+    pub fn local_process(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            location: ProviderLocation::LocalProcess,
+            endpoint: None,
+            approved_data_classes: vec![
+                DataClass::SubtitleText,
+                DataClass::Audio,
+                DataClass::Image,
+                DataClass::DerivedText,
+            ],
+        }
+    }
+
+    /// A profile for a local server on a verified loopback endpoint.
+    pub fn loopback(id: impl Into<String>, endpoint: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            location: ProviderLocation::Loopback,
+            endpoint: Some(endpoint.into()),
+            approved_data_classes: vec![
+                DataClass::SubtitleText,
+                DataClass::Audio,
+                DataClass::Image,
+                DataClass::DerivedText,
+            ],
+        }
+    }
+
+    /// A profile for a remote provider that handles text.
+    ///
+    /// The approval list is user configuration: it says what this provider is
+    /// allowed to see, and the gate never widens it. A remote audio, image, or
+    /// embedding provider is configured with its own list.
+    pub fn remote(id: impl Into<String>, endpoint: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            location: ProviderLocation::Remote,
+            endpoint: Some(endpoint.into()),
+            approved_data_classes: vec![
+                DataClass::SubtitleText,
+                DataClass::DerivedText,
+                DataClass::ProviderMetadata,
+            ],
+        }
+    }
+}
+
+/// What one request would send, as references and metadata.
+///
+/// The request never carries bytes: an adapter may materialize a file only
+/// after the gate has approved the candidate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RequestIntent {
+    pub category: TaskCategory,
+    pub data_classes: Vec<DataClass>,
+    /// True when the user picked this candidate themselves, rather than the
+    /// router offering it as a fallback.
+    pub explicitly_requested: bool,
+}
+
+/// Everything the gate weighs for one request against one candidate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GateInputs<'a> {
+    pub mode: ExecutionMode,
+    /// The application-wide offline switch.
+    pub offline: bool,
+    /// Whether this task category may use cloud providers at all.
+    pub category_allows_cloud: bool,
+    /// Whether the provider's data-handling disclosure was acknowledged for
+    /// the current account and policy version.
+    pub policy_acknowledged: bool,
+    /// True once a hostname destination has been resolved and pinned to
+    /// loopback for this connection.
+    pub loopback_verified: bool,
+    pub intent: &'a RequestIntent,
+}
+
+/// The gate. It holds no state of its own: every input arrives with the
+/// request, so a decision can be replayed and audited.
+pub struct PrivacyGate;
+
+impl PrivacyGate {
+    /// Decide whether `profile` may serve `inputs.intent`, and return the
+    /// classified destination the transport must use.
+    ///
+    /// A denial never depends on the caller: the same inputs always refuse the
+    /// same candidate, so a fallback list cannot talk the gate into a route
+    /// it refused for the original candidate.
+    pub fn authorize(
+        profile: &ProviderProfile,
+        inputs: &GateInputs<'_>,
+    ) -> Result<Destination, PrivacyDenial> {
+        let destination =
+            classify_destination(profile.endpoint.as_deref(), inputs.loopback_verified);
+
+        // A provider declared loopback whose endpoint is a remote hostname is
+        // loopback only once the transport has resolved and pinned it there.
+        // The gate trusts that verification and nothing else: a hostname is
+        // not loopback because it contains "local", and a remote endpoint is
+        // not loopback because the configuration says so.
+        let destination = match (profile.location, &destination) {
+            (ProviderLocation::Loopback, Destination::Remote { host }) => {
+                if inputs.loopback_verified {
+                    Destination::Loopback { host: host.clone() }
+                } else {
+                    return Err(PrivacyDenial::UnverifiedHostname { host: host.clone() });
+                }
+            }
+            _ => destination,
+        };
+
+        // The declared location and the endpoint must agree; a remote
+        // endpoint registered as loopback is a configuration error, not a
+        // routing decision.
+        location_agrees(profile, &destination)?;
+
+        if inputs.offline && destination != Destination::InProcess {
+            return Err(PrivacyDenial::Offline {
+                destination: destination.to_string(),
+            });
+        }
+
+        match inputs.mode {
+            ExecutionMode::LocalOnly => {
+                if destination.is_remote() {
+                    return Err(PrivacyDenial::ModeForbidsRemote {
+                        mode: inputs.mode,
+                        destination: destination.to_string(),
+                    });
+                }
+            }
+            ExecutionMode::CloudOnly => {
+                if destination.is_local() && !inputs.intent.explicitly_requested {
+                    // Local providers are not fallback candidates for AI
+                    // tasks in cloud mode; an explicit pick still works.
+                    return Err(PrivacyDenial::ModeForbidsRemote {
+                        mode: inputs.mode,
+                        destination: destination.to_string(),
+                    });
+                }
+                if destination.is_remote() && !inputs.policy_acknowledged {
+                    return Err(PrivacyDenial::PolicyNotAcknowledged {
+                        provider: profile.id.clone(),
+                    });
+                }
+            }
+            ExecutionMode::Hybrid => {
+                if destination.is_remote() {
+                    if !inputs.category_allows_cloud {
+                        return Err(PrivacyDenial::CategoryCloudDisabled {
+                            category: inputs.intent.category,
+                        });
+                    }
+                    if !inputs.policy_acknowledged {
+                        return Err(PrivacyDenial::PolicyNotAcknowledged {
+                            provider: profile.id.clone(),
+                        });
+                    }
+                }
+            }
+        }
+
+        for data_class in &inputs.intent.data_classes {
+            if *data_class == DataClass::ProviderMetadata {
+                continue;
+            }
+            if !profile.approved_data_classes.contains(data_class) {
+                return Err(PrivacyDenial::DataClassNotApproved {
+                    provider: profile.id.clone(),
+                    data_class: *data_class,
+                });
+            }
+        }
+
+        Ok(destination)
+    }
+}
+
+impl Destination {
+    /// True when the destination leaves the machine.
+    pub fn is_remote(&self) -> bool {
+        matches!(self, Destination::Remote { .. })
+    }
+
+    /// True when inference happens on this machine.
+    pub fn is_local(&self) -> bool {
+        matches!(
+            self,
+            Destination::InProcess | Destination::Loopback { .. } | Destination::Wildcard { .. }
+        )
+    }
+}
+
+/// Classify the endpoint of a provider before any socket exists.
+///
+/// Classification reads the endpoint alone. A hostname is remote: whether it
+/// may stand in for loopback is decided against the provider's declared
+/// location, and only with the transport's verification behind it.
+pub fn classify_destination(endpoint: Option<&str>, loopback_verified: bool) -> Destination {
+    let Some(endpoint) = endpoint else {
+        return Destination::InProcess;
+    };
+    let Some(host) = endpoint_host(endpoint) else {
+        // A path, a unix socket, or anything without a host: the adapter runs
+        // on this machine.
+        return Destination::InProcess;
+    };
+
+    if is_loopback_literal(&host) || host == "localhost" {
+        return Destination::Loopback { host };
+    }
+    if is_wildcard(&host) {
+        return Destination::Wildcard { host };
+    }
+    if loopback_verified {
+        return Destination::Loopback { host };
+    }
+    Destination::Remote { host }
+}
+
+/// The declared location and the classified destination must agree.
+///
+/// This is what stops a remote endpoint from being registered as loopback:
+/// the location field is not the user's to set freely, it is checked against
+/// the endpoint. A hostname endpoint has already been promoted or refused by
+/// [`PrivacyGate::authorize`] before this runs.
+pub fn location_agrees(
+    profile: &ProviderProfile,
+    destination: &Destination,
+) -> Result<(), PrivacyDenial> {
+    match (profile.location, destination) {
+        (ProviderLocation::LocalProcess, Destination::InProcess) => Ok(()),
+        (ProviderLocation::Loopback, Destination::Loopback { .. }) => Ok(()),
+        (ProviderLocation::Remote, Destination::Remote { .. }) => Ok(()),
+        // A remote adapter with no endpoint has no destination to refuse.
+        (ProviderLocation::Remote, Destination::InProcess) => Ok(()),
+        (ProviderLocation::Loopback, Destination::Wildcard { host }) => {
+            Err(PrivacyDenial::WildcardDestination { host: host.clone() })
+        }
+        (location, destination) => Err(PrivacyDenial::LocationMismatch {
+            declared: location,
+            destination: destination.to_string(),
+        }),
+    }
+}
+
+/// The host of an endpoint, without scheme, port, or brackets.
+///
+/// Returns `None` when there is no host to speak of: a local adapter's
+/// endpoint is a path or absent, not a URL.
+fn endpoint_host(endpoint: &str) -> Option<String> {
+    let after_scheme = match endpoint.split_once("://") {
+        Some((scheme, rest)) => {
+            if scheme != "http" && scheme != "https" {
+                return None;
+            }
+            rest
+        }
+        None => endpoint,
+    };
+    let authority = after_scheme.split(['/', '?', '#']).next()?;
+    // Userinfo is not part of a destination; drop it.
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    if authority.is_empty() {
+        return None;
+    }
+    // A bracketed IPv6 literal, with an optional port after the bracket.
+    if let Some(rest) = authority.strip_prefix('[') {
+        let end = rest.find(']')?;
+        let host = &rest[..end];
+        return if host.is_empty() {
+            None
+        } else {
+            Some(host.to_string())
+        };
+    }
+    // A trailing ":port" is not part of the host; an unbracketed IPv6 literal
+    // keeps its own colons.
+    let host = match authority.rsplit_once(':') {
+        Some((host, port))
+            if !port.is_empty()
+                && port.chars().all(|c| c.is_ascii_digit())
+                && !host.contains(':') =>
+        {
+            host
+        }
+        _ => authority,
+    };
+    if host.is_empty() {
+        return None;
+    }
+    Some(host.to_string())
+}
+
+/// A literal loopback address: `127.0.0.0/8` or `::1`.
+fn is_loopback_literal(host: &str) -> bool {
+    if let Some(rest) = host.strip_prefix("127.") {
+        return rest
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    }
+    host == "::1"
+}
+
+/// A wildcard address is not a client destination.
+fn is_wildcard(host: &str) -> bool {
+    host == "0.0.0.0" || host == "::"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn remote_inputs<'a>(intent: &'a RequestIntent) -> GateInputs<'a> {
+        GateInputs {
+            mode: ExecutionMode::Hybrid,
+            offline: false,
+            category_allows_cloud: true,
+            policy_acknowledged: true,
+            loopback_verified: false,
+            intent,
+        }
+    }
+
+    fn translation_intent() -> RequestIntent {
+        RequestIntent {
+            category: TaskCategory::Translation,
+            data_classes: vec![DataClass::SubtitleText],
+            explicitly_requested: false,
+        }
+    }
+
+    #[test]
+    fn local_only_blocks_every_remote_destination() {
+        let profile = ProviderProfile::remote("openai", "https://api.openai.com/v1");
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            mode: ExecutionMode::LocalOnly,
+            ..remote_inputs(&intent)
+        };
+
+        let denial = PrivacyGate::authorize(&profile, &inputs).unwrap_err();
+        assert_eq!(
+            denial,
+            PrivacyDenial::ModeForbidsRemote {
+                mode: ExecutionMode::LocalOnly,
+                destination: "remote api.openai.com".to_string(),
+            }
+        );
+    }
+
+    #[test]
+    fn local_only_allows_a_local_process_and_verified_loopback() {
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            mode: ExecutionMode::LocalOnly,
+            ..remote_inputs(&intent)
+        };
+
+        let local = PrivacyGate::authorize(&ProviderProfile::local_process("llama-cpp"), &inputs)
+            .expect("a local process runs in local-only mode");
+        assert_eq!(local, Destination::InProcess);
+
+        let loopback = PrivacyGate::authorize(
+            &ProviderProfile::loopback("ollama", "http://127.0.0.1:11434"),
+            &inputs,
+        )
+        .expect("a literal loopback endpoint runs in local-only mode");
+        assert_eq!(
+            loopback,
+            Destination::Loopback {
+                host: "127.0.0.1".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn hybrid_denies_a_remote_category_that_has_not_opted_in() {
+        let profile = ProviderProfile::remote("openai", "https://api.openai.com/v1");
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            category_allows_cloud: false,
+            ..remote_inputs(&intent)
+        };
+
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &inputs).unwrap_err(),
+            PrivacyDenial::CategoryCloudDisabled {
+                category: TaskCategory::Translation
+            }
+        );
+    }
+
+    #[test]
+    fn hybrid_allows_an_opted_in_acknowledged_remote_route() {
+        let profile = ProviderProfile::remote("openai", "https://api.openai.com/v1");
+        let intent = translation_intent();
+        let inputs = remote_inputs(&intent);
+
+        let destination = PrivacyGate::authorize(&profile, &inputs)
+            .expect("an opted-in, acknowledged remote route is allowed");
+        assert_eq!(
+            destination,
+            Destination::Remote {
+                host: "api.openai.com".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_remote_route_needs_the_disclosure_acknowledged() {
+        let profile = ProviderProfile::remote("openai", "https://api.openai.com/v1");
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            policy_acknowledged: false,
+            ..remote_inputs(&intent)
+        };
+
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &inputs).unwrap_err(),
+            PrivacyDenial::PolicyNotAcknowledged {
+                provider: "openai".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_wildcard_address_is_not_a_client_destination() {
+        let profile = ProviderProfile::loopback("server", "http://0.0.0.0:8080");
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            mode: ExecutionMode::LocalOnly,
+            ..remote_inputs(&intent)
+        };
+
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &inputs).unwrap_err(),
+            PrivacyDenial::WildcardDestination {
+                host: "0.0.0.0".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_custom_hostname_is_not_loopback_until_verified() {
+        let profile = ProviderProfile::loopback("server", "http://whisper.local:8080");
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            mode: ExecutionMode::LocalOnly,
+            ..remote_inputs(&intent)
+        };
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &inputs).unwrap_err(),
+            PrivacyDenial::UnverifiedHostname {
+                host: "whisper.local".to_string()
+            }
+        );
+
+        let verified = GateInputs {
+            loopback_verified: true,
+            ..inputs
+        };
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &verified).unwrap(),
+            Destination::Loopback {
+                host: "whisper.local".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_remote_endpoint_cannot_be_registered_as_loopback() {
+        let mut profile = ProviderProfile::remote("sneaky", "https://api.example.com/v1");
+        profile.location = ProviderLocation::Loopback;
+
+        let intent = translation_intent();
+        let inputs = remote_inputs(&intent);
+        // The configuration says loopback; the endpoint says otherwise, and
+        // the transport has verified nothing, so the refusal names the host.
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &inputs).unwrap_err(),
+            PrivacyDenial::UnverifiedHostname {
+                host: "api.example.com".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn the_offline_switch_denies_every_destination_that_leaves_the_machine() {
+        let profile = ProviderProfile::remote("openai", "https://api.openai.com/v1");
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            offline: true,
+            ..remote_inputs(&intent)
+        };
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &inputs).unwrap_err(),
+            PrivacyDenial::Offline {
+                destination: "remote api.openai.com".to_string()
+            }
+        );
+
+        let local = GateInputs {
+            offline: true,
+            mode: ExecutionMode::LocalOnly,
+            intent: &intent,
+            category_allows_cloud: false,
+            policy_acknowledged: false,
+            loopback_verified: false,
+        };
+        assert_eq!(
+            PrivacyGate::authorize(&ProviderProfile::local_process("llama-cpp"), &local).unwrap(),
+            Destination::InProcess
+        );
+    }
+
+    #[test]
+    fn cloud_only_does_not_offer_local_providers_as_fallbacks() {
+        let not_requested = RequestIntent {
+            explicitly_requested: false,
+            ..translation_intent()
+        };
+        let inputs = GateInputs {
+            mode: ExecutionMode::CloudOnly,
+            ..remote_inputs(&not_requested)
+        };
+        assert!(
+            PrivacyGate::authorize(&ProviderProfile::local_process("llama-cpp"), &inputs).is_err()
+        );
+
+        let requested = RequestIntent {
+            explicitly_requested: true,
+            ..translation_intent()
+        };
+        let inputs = GateInputs {
+            mode: ExecutionMode::CloudOnly,
+            ..remote_inputs(&requested)
+        };
+        assert_eq!(
+            PrivacyGate::authorize(&ProviderProfile::local_process("llama-cpp"), &inputs).unwrap(),
+            Destination::InProcess
+        );
+    }
+
+    #[test]
+    fn a_provider_must_be_approved_for_the_data_it_would_carry() {
+        let mut profile = ProviderProfile::remote("text-only", "https://api.example.com/v1");
+        profile.approved_data_classes = vec![DataClass::ProviderMetadata];
+        let intent = RequestIntent {
+            category: TaskCategory::Translation,
+            data_classes: vec![DataClass::SubtitleText],
+            explicitly_requested: false,
+        };
+        let inputs = remote_inputs(&intent);
+
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &inputs).unwrap_err(),
+            PrivacyDenial::DataClassNotApproved {
+                provider: "text-only".to_string(),
+                data_class: DataClass::SubtitleText,
+            }
+        );
+    }
+
+    #[test]
+    fn endpoints_are_classified_by_their_host() {
+        assert_eq!(
+            classify_destination(None, false),
+            Destination::InProcess,
+            "an adapter with no endpoint runs in this process"
+        );
+        assert_eq!(
+            classify_destination(Some("/opt/models"), false),
+            Destination::InProcess,
+            "a path is not a destination"
+        );
+        assert_eq!(
+            classify_destination(Some("http://127.8.0.1:8080/v1"), false),
+            Destination::Loopback {
+                host: "127.8.0.1".to_string()
+            },
+            "any 127.x is a literal loopback address"
+        );
+        assert_eq!(
+            classify_destination(Some("http://[::1]:8080/v1"), false),
+            Destination::Loopback {
+                host: "::1".to_string()
+            },
+            "the bracketed IPv6 loopback address is loopback"
+        );
+        assert_eq!(
+            classify_destination(Some("http://localhost:11434"), false),
+            Destination::Loopback {
+                host: "localhost".to_string()
+            }
+        );
+        assert_eq!(
+            classify_destination(Some("http://0.0.0.0:8080"), false),
+            Destination::Wildcard {
+                host: "0.0.0.0".to_string()
+            }
+        );
+        assert_eq!(
+            classify_destination(Some("https://api.openai.com/v1"), false),
+            Destination::Remote {
+                host: "api.openai.com".to_string()
+            }
+        );
+    }
+}
