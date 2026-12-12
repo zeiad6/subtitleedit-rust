@@ -19,7 +19,7 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED.
 | 5.2 | Provider contracts in ai-orchestrator | Agent 05 (cont.) | COMPLETED | 8 traits + contract tests committed by agent, verified in CI |
 | 3.1 | Subtitle format engine (all families) | Agent 03 | NOT_STARTED | after wave 2: TTML/EBU/binary formats per FEATURE_PARITY priorities |
 | 4.1 | ASR engine evaluation | Agent 04 | COMPLETED | VERIFIED vs benchmark JSON + model cards; CC-BY-NC Canary claim confirmed |
-| 5.1 | AI provider abstraction | Agent 05 → MAIN | IN_PROGRESS | Agent 05 stream dead (no crate writes after 18:03); MAIN implemented the privacy gate and modes (`ee6d7e3`, 12 tests) and the eight provider contracts with contract tests (`9951ea6`, 9 tests). Next: the invoker that wires the gate to a call, then concrete local/cloud adapters |
+| 5.1 | AI provider abstraction | Agent 05 → MAIN | IN_PROGRESS | Agent 05 stream dead (no crate writes after 18:03); MAIN implemented the privacy gate and modes (`ee6d7e3`), the eight provider contracts (`9951ea6`), the gated invoker (`a9baa14`) and the router with the §10.2 failure classes. 42 tests green in the crate. Next: a concrete local adapter, then the 32-entry translation-provider mapping |
 | 6.1 | UI framework evaluation | Agent 06 | IN_PROGRESS | Slint vs egui vs iced with measurements |
 | 7.1 | Media pipeline design | Agent 07 | COMPLETED | VERIFIED: spawn-ffmpeg strategy, OCR plan, UNVERIFIED lists honest |
 | 8.1 | Translation/TTS design | Agent 08 | COMPLETED | VERIFIED: engine counts + cited bytes/lines exact |

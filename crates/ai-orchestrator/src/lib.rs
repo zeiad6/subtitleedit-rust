@@ -12,6 +12,9 @@
 //!   credential is retrieved or a file is opened
 //! - [`providers`]: the eight adapter contracts every local and cloud
 //!   provider implements, and the typed errors between them
+//! - [`invoker`]: the one path a request takes through the gate to a provider
+//! - [`router`]: the ordered walk over candidates, and what each failure
+//!   class means for the next one
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -23,6 +26,7 @@ use core::Subtitle;
 pub mod invoker;
 pub mod privacy;
 pub mod providers;
+pub mod router;
 
 pub use invoker::{
     GatePolicy, Invoker, ProviderRegistry, RegistryEntry, RouteOutcome, RouteRecord,
