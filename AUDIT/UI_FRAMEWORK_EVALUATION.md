@@ -25,6 +25,8 @@ run at all, and it decides what the numbers mean. A software-rendered frame
 rate on this box is not a prediction for a GPU machine, which is why every
 renderer-specific figure below is labelled with the renderer it came from.
 
+---
+
 ## 2. The candidates
 
 Three prototypes, all in `prototypes/ui-eval/`, each a **standalone crate**
@@ -60,16 +62,20 @@ while Slint's stops at the first event-loop tick, which can precede a painted
 frame. The distinction is recorded here so the numbers are not read as more
 than they are.
 
+---
+
 ## 3. What has been measured
 
-Each prototype is built in release, then run under `xvfb-run` with a fixed
-virtual display. The measurements are:
+Each prototype is built in release, then run under `Xvfb` with a fixed virtual
+display. The measurements are:
 
-- **build time and binary size** — `cargo build --release` under `time`;
-- **`FIRST_FRAME_MS`** — printed by the prototype itself;
-- **peak RSS** — `/usr/bin/time -v` on the headless run;
-- **scroll of the 10,000-row list** — the prototype's own instrumentation,
-  where it exists.
+- **binary size** — `stat` on the built executable;
+- **startup** — the prototype's own printed metric, from the first line of
+  `main()`;
+- **peak RSS** — sampled from `/proc/<pid>/status` `VmHWM` at 200 ms intervals,
+  because `/usr/bin/time` is not installed on this box;
+- **paint rate** — the prototype's own frame counter, with the driver each
+  framework needs stated in §6a.
 
 | Framework | Build (s) | Binary (MiB) | Startup metric (ms) | Peak RSS (MiB) | Paint rate (fps) |
 |---|---|---|---|---|---|
@@ -103,6 +109,8 @@ while iced runs the `tiny-skia` software renderer. **This is a renderer
 comparison as much as a framework comparison**, and the report does not claim
 otherwise.
 
+---
+
 ## 4. What this evaluation must not claim
 
 - **No frame-rate claim for a GPU renderer.** No GPU exists here, so `wgpu`
@@ -114,6 +122,8 @@ otherwise.
   to be chosen "using real measurements"; until the columns above have values,
   §12's decision is open.
 
+---
+
 ## 5. Blocked and why
 
 | Item | State | Reason |
@@ -123,6 +133,8 @@ otherwise.
 | GPU renderer figures | UNVERIFIED | no GPU on this box |
 | Interactive/a11y behaviour | UNVERIFIED | a headless run can measure startup and RSS; it cannot measure focus order, screen-reader output, or drag behaviour |
 | Frame rate under scroll | **MEASURED, with a caveat** | see §6a: both frameworks idle without input, so each needed a driver, and each driver's bound is stated |
+
+---
 
 ## 6. What the headless numbers do and do not mean
 
@@ -136,6 +148,8 @@ the same four capabilities. What they are not:
 - **not a GPU prediction.** None of these renderers used a GPU.
 - **not a full build cost.** The egui figure is the final crate's own build
   with the dependency tree already compiled here.
+
+---
 
 ## 6a. How the paint rates were measured, and what they are
 
@@ -161,6 +175,8 @@ synthetic `XSendEvent` wheel events are not delivered to an iced window under
 Xvfb without a window manager. The real thing a user feels (scroll latency
 under a trackpad flick) remains unmeasured, and is listed as such in §5.
 
+---
+
 ## 7. Selection criteria (fixed before the numbers, so they cannot be fitted)
 
 In priority order, from the mission's §12:
@@ -177,6 +193,8 @@ In priority order, from the mission's §12:
 
 ---
 
+---
+
 ## 8. What a selection would still need
 
 The criteria in §7 of this report are fixed, and two of them cannot be
@@ -189,53 +207,7 @@ prefers.
 
 ---
 
-## 10. Reproduce every number
-
-```sh
-# egui: build, then a 10 s headless run. It requests a repaint every frame,
-# so the counter in the prototype reports its own paint rate.
-cd prototypes/ui-eval/egui && cargo build --release
-Xvfb :99 -screen 0 1280x800x24 &
-DISPLAY=:99 timeout 10 ./target/release/ui-eval-egui
-# -> FIRST_FRAME_MS=... and PAINT_FRAMES=... every 60 frames
-
-# iced: build, then a 12 s headless run. Its subscription pumps one message
-# per millisecond, and it reports the rate itself after a 5 s window.
-cd prototypes/ui-eval/iced && cargo build --release
-Xvfb :99 -screen 0 1280x800x24 &
-DISPLAY=:99 timeout 12 ./target/release/ui-eval-iced
-# -> FIRST_VIEW_MS=..., then FRAMES=<n> ELAPSED_MS=5000 PAINT_RATE_PER_S=<rate>
-
-# Peak RSS for either: sample VmHWM while it runs.
-awk '/VmHWM/{print $2}' /proc/<pid>/status
-```
-
-The instrumentation is in the prototypes themselves (`src/main.rs` of each),
-so what is being measured is visible where it is measured.
-
-## 10. Reproduce every number
-
-```sh
-# egui: build, then a 10 s headless run. It requests a repaint every frame,
-# so the counter in the prototype reports its own paint rate.
-cd prototypes/ui-eval/egui && cargo build --release
-Xvfb :99 -screen 0 1280x800x24 &
-DISPLAY=:99 timeout 10 ./target/release/ui-eval-egui
-# -> FIRST_FRAME_MS=... and PAINT_FRAMES=... every 60 frames
-
-# iced: build, then a 12 s headless run. Its subscription pumps one message
-# per millisecond, and it reports the rate itself after a 5 s window.
-cd prototypes/ui-eval/iced && cargo build --release
-Xvfb :99 -screen 0 1280x800x24 &
-DISPLAY=:99 timeout 12 ./target/release/ui-eval-iced
-# -> FIRST_VIEW_MS=..., then FRAMES=<n> ELAPSED_MS=5000 PAINT_RATE_PER_S=<rate>
-
-# Peak RSS for either: sample VmHWM while it runs.
-awk '/VmHWM/{print $2}' /proc/<pid>/status
-```
-
-The instrumentation is in the prototypes themselves (`src/main.rs` of each),
-so what is being measured is visible where it is measured.
+---
 
 ## 9. What the delivered prototypes actually were
 
@@ -259,3 +231,29 @@ artifact where a report claimed one.
 ---
 
 
+
+---
+
+## 10. Reproduce every number
+
+```sh
+# egui: build, then a 10 s headless run. It requests a repaint every frame,
+# so the counter in the prototype reports its own paint rate.
+cd prototypes/ui-eval/egui && cargo build --release
+Xvfb :99 -screen 0 1280x800x24 &
+DISPLAY=:99 timeout 10 ./target/release/ui-eval-egui
+# -> FIRST_FRAME_MS=... and PAINT_FRAMES=... every 60 frames
+
+# iced: build, then a 12 s headless run. Its subscription pumps one message
+# per millisecond, and it reports the rate itself after a 5 s window.
+cd prototypes/ui-eval/iced && cargo build --release
+Xvfb :99 -screen 0 1280x800x24 &
+DISPLAY=:99 timeout 12 ./target/release/ui-eval-iced
+# -> FIRST_VIEW_MS=..., then FRAMES=<n> ELAPSED_MS=5000 PAINT_RATE_PER_S=<rate>
+
+# Peak RSS for either: sample VmHWM while it runs.
+awk '/VmHWM/{print $2}' /proc/<pid>/status
+```
+
+The instrumentation is in the prototypes themselves (`src/main.rs` of each),
+so what is being measured is visible where it is measured.
