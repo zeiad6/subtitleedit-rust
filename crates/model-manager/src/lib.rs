@@ -7,8 +7,11 @@
 //! - Load/unload models on demand
 //! - Cache model runtimes for the `ai-orchestrator`
 //! - Provide model metadata (name, version, capabilities)
+//! - [`store`]: digest-verified, atomic installation and storage accounting
 
 use std::collections::HashMap;
+
+pub mod store;
 
 use ai_orchestrator::{AiError, AiOperation, AiRuntime, AiStatus};
 use core::Subtitle;
