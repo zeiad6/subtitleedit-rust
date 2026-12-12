@@ -33,9 +33,36 @@ the original repository's own files (`src/tests/seconv/Fixtures/test.srt`,
 `test2.srt`, `src/tests/libse/Files/auto_detect_windows-1251.srt`), copied under
 `crates/subtitle-formats/tests/fixtures/`.
 
-### WebVTT (.vtt) and SubStation Alpha (.ass/.ssa)
+### WebVTT (.vtt) — parse + emit, COMPLETE for wave 2 scope
 
-Registry entries exist; implementations are stubs. NEXT IN QUEUE.
+Port of `WebVTT.cs` (practical subset, documented in the module header):
+`WEBVTT` magic, header metadata, `NOTE`/`STYLE`/`REGION` blocks before the
+first cue, optional cue identifiers (skipped on load and not re-emitted, which
+matches the C# writer), timing lines in `HH:MM:SS.mmm` and short `MM:SS.mmm`
+forms, cue settings preserved for round-trip, `<c...>` class and inline
+`<timestamp>` tag stripping on load, `X-TIMESTAMP-MAP` parsed-but-ignored
+(settings-gated in C#).
+
+Tests: 8 unit tests + 3 fixture-parity tests (fixtures are the original's
+`test.vtt`/`test2.vtt`).
+
+### SubStation Alpha (.ass/.ssa) — parse + emit, COMPLETE for wave 2 scope
+
+Port of `AdvancedSubStationAlpha.cs` (practical subset, documented in the
+module header): section tracking (`[Script Info]`, `[V4+ Styles]`, `[V4 Styles]`,
+`[Events]`, `[Fonts]`, `[Graphics]`), `Format:` field-order parsing with the
+trailing-text comma walk (text commas survive) and a full-split fallback for
+nonstandard orders, clipboard-style bare event lines, text normalization
+(`\N`/`\n` → line breaks, `\h` → space), verbatim header carry-over (comments
+and blank lines survive the round trip), `[Fonts]`/`[Graphics]` footer, and
+`H:MM:SS.cc` time codes.
+
+Tests: 7 unit tests + 1 fixture-parity test (the original's `test.ass`,
+byte-stable round trip).
+
+Note: the C# defaults the field indices to Layer/Start/End/Style/Name/...
+before the `Format:` line is seen; the Rust port does the same (this was a real
+defect found by the integration tests).
 
 ## Verified defects found during integration (agent self-report vs measured)
 

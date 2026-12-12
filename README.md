@@ -6,16 +6,23 @@ desktop application with an integrated local/cloud/hybrid AI ecosystem.
 
 ## Status: engineering in progress
 
-This repository is under active multi-agent engineering. What exists today:
+What exists today, verified by CI (ubuntu + windows + macos, all jobs green):
 
-- `AUDIT/` — the engineering record: repository audit, feature parity matrix, target architecture,
-  migration plan, provider/AI design documents, and the benchmark evidence carried over from the
-  original tree. Start with `AUDIT/REPOSITORY_AUDIT.md`.
+- **Rust workspace** — 26 crates + CLI + desktop stub, toolchain pinned, 173 tests green.
+  `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` pass.
+- **Subtitle formats** — SubRip (.srt), WebVTT (.vtt) and SubStation Alpha (.ass/.ssa)
+  parse + emit, ported from the C# implementation and round-tripped against the original
+  repository's own fixtures. 423 of 429 formats remain (see `AUDIT/FEATURE_PARITY.md`).
+- **AI runtime** — the eight provider traits and the privacy gate (local-only / cloud-only /
+  hybrid routing with a hard offline block) exist with contract tests; no inference runtime
+  is wired yet.
+- **CI/CD** — fmt/clippy/test/check on three OSes, security scans (gitleaks, cargo-audit,
+  cargo-deny, CodeQL, SBOM), fuzz smoke, release automation; actions pinned to verified SHAs.
+- `AUDIT/` — the engineering record. Start with `AUDIT/REPOSITORY_AUDIT.md`; the honest
+  status of what is *not* done is in `AUDIT/FINAL_ENGINEERING_REPORT.md`.
 - `src/` — the original C# implementation, kept as the read-only functional specification.
-- `crates/`, `apps/` — the Rust workspace (being built).
 
-Nothing in this README claims parity or performance that is not backed by measured results in
-`AUDIT/`. See `AUDIT/IMPLEMENTATION_STATUS.md` for what is verified and what is not.
+No benchmark or accuracy claim is made that is not backed by a measured result in `AUDIT/`.
 
 ## What the finished product must be
 
