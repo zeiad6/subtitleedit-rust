@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 core = { path = "../core" }
 ai-orchestrator = { path = "../ai-orchestrator" }
+tokio = { workspace = true, features = ["rt", "macros"] }
 thiserror = { workspace = true }
 sha2 = "0.10.9"
 hex = "0.4.3"

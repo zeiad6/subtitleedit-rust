@@ -8,9 +8,11 @@
 //! - Cache model runtimes for the `ai-orchestrator`
 //! - Provide model metadata (name, version, capabilities)
 //! - [`store`]: digest-verified, atomic installation and storage accounting
+//! - [`download`]: resume, pause and cancel, with truncation caught in flight
 
 use std::collections::HashMap;
 
+pub mod download;
 pub mod store;
 
 use ai_orchestrator::{AiError, AiOperation, AiRuntime, AiStatus};
