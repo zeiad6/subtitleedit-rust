@@ -62,10 +62,92 @@ impl CredentialSource for FixedToken {
 ///
 /// Cloning shares the endpoint's client and credential source: a registry
 /// entry and the caller's own handle are the same provider, not two.
+///
+/// The type is deliberately **not** exported. A caller that can name the
+/// adapter can construct one and call `translate` on it with no gate at all,
+/// which is the bypass the review found. What a caller can hold is a
+/// [`ProviderSpec`], and what comes back is a registry entry whose task
+/// adapters only the invoker can reach.
 #[derive(Clone)]
-pub struct OpenAiCompatibleProvider {
+pub(crate) struct OpenAiCompatibleProvider {
     descriptor: ProviderDescriptor,
     endpoint: Endpoint,
+}
+
+/// What a user configures for one OpenAI-compatible provider.
+///
+/// A spec carries no secret: the endpoint, the id, and a *reference* to the
+/// credential the OS store holds. The adapter is built from it inside this
+/// crate, which is why a spec is the only thing a caller can hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProviderSpec {
+    pub id: String,
+    pub endpoint: String,
+    /// The keyring account reference, or `None` for an endpoint that needs no
+    /// key, such as a local server.
+    pub credential_ref: Option<String>,
+}
+
+impl ProviderSpec {
+    pub fn new(id: impl Into<String>, endpoint: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            endpoint: endpoint.into(),
+            credential_ref: None,
+        }
+    }
+
+    /// A spec whose credential lives in the OS store under this reference.
+    pub fn with_credential_ref(mut self, reference: impl Into<String>) -> Self {
+        self.credential_ref = Some(reference.into());
+        self
+    }
+}
+
+/// Build a registry entry from a spec.
+///
+/// The entry carries the adapters it can run, so a caller holding it can hand
+/// it to the invoker and nothing else: the task methods are not reachable from
+/// here.
+pub fn registry_entry(
+    spec: ProviderSpec,
+    credentials: Arc<dyn CredentialSource>,
+) -> ai_orchestrator::invoker::RegistryEntry {
+    let provider = match &spec.credential_ref {
+        Some(reference) => OpenAiCompatibleProvider::new(
+            spec.id.clone(),
+            spec.endpoint.clone(),
+            reference.clone(),
+            credentials,
+        ),
+        None => OpenAiCompatibleProvider::anonymous(spec.id.clone(), spec.endpoint.clone()),
+    };
+
+    // The endpoint decides the location, not the configuration: the gate
+    // re-derives the destination and refuses a mismatch, so declaring what the
+    // endpoint says keeps the two in agreement from the start.
+    let location = match ai_orchestrator::privacy::classify_destination(Some(&spec.endpoint), false)
+    {
+        ai_orchestrator::privacy::Destination::Loopback { .. } => {
+            ai_orchestrator::privacy::ProviderLocation::Loopback
+        }
+        ai_orchestrator::privacy::Destination::InProcess => {
+            ai_orchestrator::privacy::ProviderLocation::LocalProcess
+        }
+        _ => ai_orchestrator::privacy::ProviderLocation::Remote,
+    };
+    let mut profile = ai_orchestrator::privacy::ProviderProfile::local_process(spec.id.clone());
+    profile.location = location;
+    profile.endpoint = Some(spec.endpoint);
+    profile.approved_data_classes = vec![
+        ai_orchestrator::privacy::DataClass::SubtitleText,
+        ai_orchestrator::privacy::DataClass::DerivedText,
+        ai_orchestrator::privacy::DataClass::ProviderMetadata,
+    ];
+
+    ai_orchestrator::invoker::RegistryEntry::new(profile, Box::new(provider.clone()))
+        .with_translation(Box::new(provider.clone()))
+        .with_generation(Box::new(provider))
 }
 
 /// The owned pieces one call needs, cloned out of the provider so the future
@@ -152,7 +234,7 @@ impl Endpoint {
 
 impl OpenAiCompatibleProvider {
     /// A provider for an endpoint that requires a bearer token.
-    pub fn new(
+    pub(crate) fn new(
         id: impl Into<String>,
         endpoint: impl Into<String>,
         credential_ref: impl Into<String>,
@@ -162,7 +244,7 @@ impl OpenAiCompatibleProvider {
     }
 
     /// A provider for an endpoint that needs no key, such as a local server.
-    pub fn anonymous(id: impl Into<String>, endpoint: impl Into<String>) -> Self {
+    pub(crate) fn anonymous(id: impl Into<String>, endpoint: impl Into<String>) -> Self {
         Self::build(id, endpoint, None, Arc::new(FixedToken(String::new())))
     }
 
@@ -1018,5 +1100,56 @@ mod tests {
             provider.descriptor().endpoint.as_deref(),
             Some("https://api.example.com/v1")
         );
+    }
+
+    #[test]
+    fn a_registry_entry_declares_the_location_its_endpoint_says() {
+        use ai_orchestrator::privacy::{Destination, ProviderLocation};
+
+        // A remote endpoint is declared remote.
+        let remote = registry_entry(
+            ProviderSpec::new("compat", "https://api.example.com/v1"),
+            token_source("k"),
+        );
+        assert_eq!(remote.profile.location, ProviderLocation::Remote);
+
+        // A loopback endpoint is declared loopback, because the endpoint - not
+        // the configuration - decides the destination.
+        let loopback = registry_entry(
+            ProviderSpec::new("local", "http://127.0.0.1:8080/v1"),
+            token_source("k"),
+        );
+        assert_eq!(loopback.profile.location, ProviderLocation::Loopback);
+        assert_eq!(
+            ai_orchestrator::privacy::classify_destination(
+                loopback.profile.endpoint.as_deref(),
+                false
+            ),
+            Destination::Loopback {
+                host: "127.0.0.1".to_string()
+            }
+        );
+
+        // And the entry carries the adapters it can run, so a caller holding it
+        // can hand it to the invoker and nothing else.
+        assert!(loopback.tasks().translation.is_some());
+        assert!(loopback.tasks().text_generation.is_some());
+        assert!(
+            loopback.tasks().speech.is_none(),
+            "this adapter does not do speech"
+        );
+    }
+
+    #[test]
+    fn a_spec_carries_a_credential_reference_and_never_a_secret() {
+        let spec = ProviderSpec::new("compat", "https://api.example.com/v1")
+            .with_credential_ref("provider/compat/default");
+        assert_eq!(
+            spec.credential_ref.as_deref(),
+            Some("provider/compat/default")
+        );
+        // The rendered spec has nowhere to keep a key.
+        let rendered = format!("{spec:?}");
+        assert!(!rendered.contains("sk-"), "no secret can appear in a spec");
     }
 }
