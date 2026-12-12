@@ -45,6 +45,7 @@ fn subtitle_row(i: usize) -> String {
 struct SubtitleApp {
     start: Instant,
     printed: bool,
+    frames: u64,
     dark: bool,
     rows: Vec<String>,
     arabic: String,
@@ -56,6 +57,7 @@ impl SubtitleApp {
         Self {
             start,
             printed: false,
+            frames: 0,
             dark: true,
             rows: (0..N_ROWS).map(subtitle_row).collect(),
             arabic: ARABIC_SAMPLE.to_string(),
@@ -71,7 +73,18 @@ impl eframe::App for SubtitleApp {
             println!("FIRST_FRAME_MS={}", self.start.elapsed().as_millis());
             let _ = std::io::stdout().flush();
         }
+        // egui does NOT repaint an idle window: with no input and nothing
+        // animating, a headless run painted once and stopped. So the paint
+        // rate is measured by asking for a repaint every frame, which is the
+        // framework's ceiling for this UI - the rate a continuously-animating
+        // surface (a playing video's timeline, a live waveform) would get.
+        self.frames += 1;
+        if self.frames % 60 == 0 {
+            println!("PAINT_FRAMES={}", self.frames);
+            let _ = std::io::stdout().flush();
+        }
         let ctx = ui.ctx().clone();
+        ctx.request_repaint();
 
         egui::Panel::top("toolbar").show(ui, |ui| {
             ui.add_space(4.0);

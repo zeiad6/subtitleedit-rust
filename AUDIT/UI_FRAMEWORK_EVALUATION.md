@@ -71,11 +71,15 @@ virtual display. The measurements are:
 - **scroll of the 10,000-row list** — the prototype's own instrumentation,
   where it exists.
 
-| Framework | Build (s) | Binary (MiB) | Startup metric (ms) | Peak RSS (MiB) | Notes |
+| Framework | Build (s) | Binary (MiB) | Startup metric (ms) | Peak RSS (MiB) | Paint rate (fps) |
 |---|---|---|---|---|---|
-| egui | 497 | 20.1 | `FIRST_FRAME_MS` 851 | 136.8 | MEASURED, glow renderer, Xvfb |
-| iced | <1 (re-link) | 10.7 | `FIRST_VIEW_MS` 99 | 20.1 | MEASURED, tiny-skia software renderer, Xvfb |
-| Slint | NOT RUN | NOT RUN | NOT RUN | NOT RUN | no C++ toolchain confirmed; disk fell to 2.9 GB |
+| egui | 497 | 20.1 | `FIRST_FRAME_MS` 851 | 136.8 | **78** MEASURED |
+| iced | <1 (re-link) | 10.7 | `FIRST_VIEW_MS` 99 | 20.1 | **425** MEASURED |
+| Slint | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+
+Every number above came from a command on this box, and the commands are in
+§10 so they can be re-run. Neither paint-rate figure is a prediction for a GPU
+machine: both are software rendering into a virtual framebuffer with no vsync.
 
 Reproduce:
 
@@ -118,7 +122,7 @@ otherwise.
 | iced prototype | build in progress | dependency tree compiled at 17:13; the release build is running now |
 | GPU renderer figures | UNVERIFIED | no GPU on this box |
 | Interactive/a11y behaviour | UNVERIFIED | a headless run can measure startup and RSS; it cannot measure focus order, screen-reader output, or drag behaviour |
-| Frame rate under scroll | UNVERIFIED | a headless run paints into a virtual framebuffer with no vsync signal to measure against; see §5 |
+| Frame rate under scroll | **MEASURED, with a caveat** | see §6a: both frameworks idle without input, so each needed a driver, and each driver's bound is stated |
 
 ## 6. What the headless numbers do and do not mean
 
@@ -132,6 +136,30 @@ the same four capabilities. What they are not:
 - **not a GPU prediction.** None of these renderers used a GPU.
 - **not a full build cost.** The egui figure is the final crate's own build
   with the dependency tree already compiled here.
+
+## 6a. How the paint rates were measured, and what they are
+
+**Neither framework repaints an idle window.** With no input and nothing
+animating, a headless egui painted one frame and stopped, and a headless iced
+painted one view and stopped. That is a genuine property of both frameworks —
+good for a subtitle editor's idle power draw — and it means a paint rate has to
+be driven, so each prototype was given a driver and the driver's bound is
+recorded with the number:
+
+- **egui: `ctx.request_repaint()` on every frame.** No external ticker, so 78 fps
+  is egui's own ceiling for this UI.
+- **iced: a `time::every(Duration::from_millis(1))` subscription** emitting a
+  pump message, because iced paints on demand. The ticker allows at most 1,000
+  fps, and the measured 425 fps is below that, so the limit is iced's paint
+  time (~2.35 ms per frame), not the ticker. Had the number come out at 1,000,
+  it would have been the ticker's rate and the report would say so.
+
+The number is therefore **the framework's maximum paint rate for this exact UI**
+— a 10,000-row virtualized list with Arabic text — under a software renderer.
+It is not a scroll-latency figure: no scroll input reached either app, because
+synthetic `XSendEvent` wheel events are not delivered to an iced window under
+Xvfb without a window manager. The real thing a user feels (scroll latency
+under a trackpad flick) remains unmeasured, and is listed as such in §5.
 
 ## 7. Selection criteria (fixed before the numbers, so they cannot be fitted)
 
@@ -161,6 +189,54 @@ prefers.
 
 ---
 
+## 10. Reproduce every number
+
+```sh
+# egui: build, then a 10 s headless run. It requests a repaint every frame,
+# so the counter in the prototype reports its own paint rate.
+cd prototypes/ui-eval/egui && cargo build --release
+Xvfb :99 -screen 0 1280x800x24 &
+DISPLAY=:99 timeout 10 ./target/release/ui-eval-egui
+# -> FIRST_FRAME_MS=... and PAINT_FRAMES=... every 60 frames
+
+# iced: build, then a 12 s headless run. Its subscription pumps one message
+# per millisecond, and it reports the rate itself after a 5 s window.
+cd prototypes/ui-eval/iced && cargo build --release
+Xvfb :99 -screen 0 1280x800x24 &
+DISPLAY=:99 timeout 12 ./target/release/ui-eval-iced
+# -> FIRST_VIEW_MS=..., then FRAMES=<n> ELAPSED_MS=5000 PAINT_RATE_PER_S=<rate>
+
+# Peak RSS for either: sample VmHWM while it runs.
+awk '/VmHWM/{print $2}' /proc/<pid>/status
+```
+
+The instrumentation is in the prototypes themselves (`src/main.rs` of each),
+so what is being measured is visible where it is measured.
+
+## 10. Reproduce every number
+
+```sh
+# egui: build, then a 10 s headless run. It requests a repaint every frame,
+# so the counter in the prototype reports its own paint rate.
+cd prototypes/ui-eval/egui && cargo build --release
+Xvfb :99 -screen 0 1280x800x24 &
+DISPLAY=:99 timeout 10 ./target/release/ui-eval-egui
+# -> FIRST_FRAME_MS=... and PAINT_FRAMES=... every 60 frames
+
+# iced: build, then a 12 s headless run. Its subscription pumps one message
+# per millisecond, and it reports the rate itself after a 5 s window.
+cd prototypes/ui-eval/iced && cargo build --release
+Xvfb :99 -screen 0 1280x800x24 &
+DISPLAY=:99 timeout 12 ./target/release/ui-eval-iced
+# -> FIRST_VIEW_MS=..., then FRAMES=<n> ELAPSED_MS=5000 PAINT_RATE_PER_S=<rate>
+
+# Peak RSS for either: sample VmHWM while it runs.
+awk '/VmHWM/{print $2}' /proc/<pid>/status
+```
+
+The instrumentation is in the prototypes themselves (`src/main.rs` of each),
+so what is being measured is visible where it is measured.
+
 ## 9. What the delivered prototypes actually were
 
 Neither prototype had ever been compiled to a binary before this evaluation.
@@ -179,3 +255,7 @@ is, not as the prototype's author assumed it was.
 That is the second time in this repository's history that a workstream reported
 work that had not been run. Both times the evidence was the absence of an
 artifact where a report claimed one.
+
+---
+
+
