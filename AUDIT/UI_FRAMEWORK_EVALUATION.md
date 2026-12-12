@@ -44,9 +44,21 @@ the app:
 | iced | 0.14.0, pinned `=` | `tiny-skia` (software) | same |
 | Slint | 1.19.1, pinned `=` | femtovg (GL) with a software fallback | `SLINT_BACKEND=winit-software` |
 
-Versions were the latest stable on 2026-12-11. Each prototype prints
-`FIRST_FRAME_MS` from the first line of `main()` to the first frame drawn, so
-startup is measured the same way in all three.
+Versions were the latest stable on 2026-12-11. Each prototype prints its own
+startup metric from the first line of `main()`, and the names differ because
+the frameworks differ in when a first frame exists:
+
+| Framework | Metric printed | When |
+|---|---|---|
+| egui | `FIRST_FRAME_MS` | the first `App::ui` call, i.e. the first frame drawn |
+| iced | `FIRST_VIEW_MS` | the first `view` call |
+| Slint | `EVENT_LOOP_FIRST_TICK_MS` | the first event-loop tick |
+
+They are comparable as "time to something on screen", and they are not
+identical measurements: egui's includes building the first frame's widgets,
+while Slint's stops at the first event-loop tick, which can precede a painted
+frame. The distinction is recorded here so the numbers are not read as more
+than they are.
 
 ## 3. What has been measured
 
