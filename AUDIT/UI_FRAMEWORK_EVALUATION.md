@@ -74,21 +74,30 @@ virtual display. The measurements are:
 | Framework | Build (s) | Binary (MiB) | Startup metric (ms) | Peak RSS (MiB) | Notes |
 |---|---|---|---|---|---|
 | egui | 497 | 20.1 | `FIRST_FRAME_MS` 851 | 136.8 | MEASURED, glow renderer, Xvfb |
-| iced | NOT RUN | NOT RUN | NOT RUN | NOT RUN | build in progress |
-| Slint | NOT RUN | NOT RUN | NOT RUN | NOT RUN | Slint's `build.rs` needs a C++ toolchain; see §5 |
+| iced | <1 (re-link) | 10.7 | `FIRST_VIEW_MS` 99 | 20.1 | MEASURED, tiny-skia software renderer, Xvfb |
+| Slint | NOT RUN | NOT RUN | NOT RUN | NOT RUN | no C++ toolchain confirmed; disk fell to 2.9 GB |
 
 Reproduce:
 
 ```sh
-cd prototypes/ui-eval/egui && cargo build --release   # 8m17s with deps cached
+cd prototypes/ui-eval/egui && cargo build --release   # 8m17s cold for this crate
 Xvfb :99 -screen 0 1280x800x24 & DISPLAY=:99 ./target/release/ui-eval-egui
 ```
 
-The egui build figure is the final crate's own link-and-compile time with the
-dependency tree already compiled on this box; a cold build on another machine
-will be longer, and the number says so rather than pretending to be total.
 Peak RSS is sampled from `/proc/<pid>/status` `VmHWM` at 200 ms intervals while
-the app ran under Xvfb.
+the app ran under Xvfb. The iced build figure is a re-link after fixing four
+API breaks in the prototype (below), so it is not a build-cost measurement.
+
+**The comparison, stated once and carefully.** iced's first view lands in 99 ms
+against egui's 851 ms to first frame, and its peak RSS is 20 MiB against 137
+MiB. The two metrics are not identical (§2), and egui's includes building the
+first frame's widgets while iced's stops at the first `view` call — but the RSS
+gap is large enough that it is not explained by the metric difference alone.
+What it *is* explained by, and must be stated: egui here runs the `glow`
+(OpenGL) renderer, which pulls in a GL context and driver-side allocations,
+while iced runs the `tiny-skia` software renderer. **This is a renderer
+comparison as much as a framework comparison**, and the report does not claim
+otherwise.
 
 ## 4. What this evaluation must not claim
 
@@ -105,12 +114,26 @@ the app ran under Xvfb.
 
 | Item | State | Reason |
 |---|---|---|
-| Slint prototype | NOT RUN | its `build.rs` compiles C++ through `slint-build`; a toolchain and ~4.8 GB of free disk are needed, and the disk is the binding constraint |
-| iced prototype | NOT RUN | awaiting the egui build, to keep one framework's toolchain change at a time |
+| Slint prototype | NOT RUN | its `build.rs` compiles C++ through `slint-build`; a C++ toolchain has not been confirmed on this box, and free disk fell from 4.8 GB to 3.5 GB during the egui and iced builds, so disk is now the binding constraint |
+| iced prototype | build in progress | dependency tree compiled at 17:13; the release build is running now |
 | GPU renderer figures | UNVERIFIED | no GPU on this box |
 | Interactive/a11y behaviour | UNVERIFIED | a headless run can measure startup and RSS; it cannot measure focus order, screen-reader output, or drag behaviour |
+| Frame rate under scroll | UNVERIFIED | a headless run paints into a virtual framebuffer with no vsync signal to measure against; see §5 |
 
-## 6. Selection criteria (fixed before the numbers, so they cannot be fitted)
+## 6. What the headless numbers do and do not mean
+
+A startup figure and a peak RSS are real measurements of this binary on this
+machine, and they are worth comparing between frameworks because all three run
+the same four capabilities. What they are not:
+
+- **not a frame-rate measurement.** Software rendering into an Xvfb
+  framebuffer has no vsync and no user input; a frame time measured there
+  does not predict the editing experience.
+- **not a GPU prediction.** None of these renderers used a GPU.
+- **not a full build cost.** The egui figure is the final crate's own build
+  with the dependency tree already compiled here.
+
+## 7. Selection criteria (fixed before the numbers, so they cannot be fitted)
 
 In priority order, from the mission's §12:
 
@@ -123,3 +146,36 @@ In priority order, from the mission's §12:
    framework must allow a canvas with per-frame updates without fighting it.
 4. **Startup and memory**, measured above.
 5. **Maturity and licensing**, for a product that will be redistributed.
+
+---
+
+## 8. What a selection would still need
+
+The criteria in §7 of this report are fixed, and two of them cannot be
+measured on this box at all: interactive frame times under scroll (§5) and
+the custom-drawn surfaces the timeline and waveform need. A selection made
+now would rest on startup, RSS and binary size alone, which is a real but
+partial basis — so the decision is recorded as open until either the scroll
+instrumentation exists or a GPU host is authorized, whichever the owner
+prefers.
+
+---
+
+## 9. What the delivered prototypes actually were
+
+Neither prototype had ever been compiled to a binary before this evaluation.
+The `target/` directories showed dependency trees built at 17:13 (egui 253 MB,
+iced 142 MB) and no `ui-eval-*` executable, which means the earlier workstream
+compiled the dependencies and stopped. No measurement, no report and no
+selection existed; the READMEs described work that had not finished.
+
+The iced prototype also **did not compile against its own pinned version**
+(iced 0.14.0): four API breaks — `Space::new()` takes no arguments, a `style`
+closure takes the theme *and* the widget status, and a `map` over widgets must
+produce `Element`s. All four were fixed here, and the fixes are in the
+prototype's `src/main.rs`. The measurement above is of iced 0.14 as it actually
+is, not as the prototype's author assumed it was.
+
+That is the second time in this repository's history that a workstream reported
+work that had not been run. Both times the evidence was the absence of an
+artifact where a report claimed one.

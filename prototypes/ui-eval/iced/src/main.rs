@@ -108,31 +108,38 @@ fn view(state: &App) -> Element<'_, Message> {
             .map(|(n, row_text)| {
                 let i = start_idx + n;
                 let selected = state.selected == Some(i);
+                // iced 0.14's `style` closure takes the theme and the widget
+                // status; the row's own background comes from the theme only.
                 button(
                     container(text(row_text.clone()).size(13))
                         .width(Length::Fill)
                         .height(Length::Fixed(ROW_HEIGHT))
                         .align_y(Alignment::Center),
                 )
-                .style(move |theme: &Theme| Style {
+                .style(move |theme: &Theme, _status| button::Style {
                     background: Some(if selected {
                         theme.palette().primary.into()
                     } else {
                         Color::TRANSPARENT.into()
                     }),
-                    ..Style::default()
+                    ..button::Style::default()
                 })
                 .on_press(Message::RowClicked(i))
                 .width(Length::Fill)
+                .into()
             }),
     )
     .width(Length::Fill);
 
     let list = scrollable(
         column![
-            Space::new(Length::Fill, Length::Fixed(start_idx as f32 * ROW_HEIGHT)),
+            Space::new()
+                .width(Length::Fill)
+                .height(Length::Fixed(start_idx as f32 * ROW_HEIGHT)),
             rows_column,
-            Space::new(Length::Fill, Length::Fixed((N_ROWS - end_idx) as f32 * ROW_HEIGHT)),
+            Space::new()
+                .width(Length::Fill)
+                .height(Length::Fixed((N_ROWS - end_idx) as f32 * ROW_HEIGHT)),
         ]
         .width(Length::Fill),
     )
