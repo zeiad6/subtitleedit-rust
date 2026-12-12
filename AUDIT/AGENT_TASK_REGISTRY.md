@@ -25,8 +25,9 @@ reading the code or running a command, not by reading a report.
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
 | F | Independent architecture review (Kimi K3.1 Pro) | Kimi | IN_PROGRESS | running now; findings land in `AUDIT/ARCHITECTURE_REVIEW.md` |
-| W1 | Desktop shell on iced | MAIN | IN_PROGRESS | unblocked by 0.3 |
-| 9.1 | CI-06 security gates | Agent 09 | IN_PROGRESS | cargo-audit green; cargo-deny not installed; two dependabot PRs fail CI |
+| W1 | Desktop shell on iced | MAIN | TESTING | shell written; acceptance run in progress: opens a 1,000-row Arabic SRT headless and paints |
+| 9.1 | CI-06 security gates | Agent 09 | IN_PROGRESS | cargo-audit green; cargo-deny not installed; the input policy (capped reads) is enforced and caught two of this session's own unbounded reads |
+| W2 | Core editing workflows | MAIN | NOT_STARTED | the document model's edit operations are done and tested (insert/delete/split/undo/redo); search/replace and bulk retiming are next |
 | 2.1 | Format parity, P0 batch | Agent 03 | NOT_STARTED | 426 of 429 unported; the parallel session owns this crate |
 
 ## Not started, with what unblocks each

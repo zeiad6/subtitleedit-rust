@@ -1,43 +1,39 @@
-//! # Desktop binary
+//! # Subtitle Edit Rust — desktop binary
 //!
-//! The desktop shell: the window that owns the event loop and forwards user
-//! actions to the application service layer. No GUI framework is chosen yet, so
-//! the binary starts a session and reports it; the widgets and view models land
-//! with the framework decision.
+//! The production desktop shell, built on iced after the framework decision in
+//! `AUDIT/UI_FRAMEWORK_DECISION.md`.
+//!
+//! Two ways in:
+//!
+//! - with no arguments, it opens the empty editor;
+//! - with `SUBTITLE_RUST_OPEN_FILE=<path>`, it opens that subtitle file, which
+//!   is what a smoke test and a file-association launch both need.
 
-use anyhow::Context;
-use application::Application;
-use settings::Settings;
+mod app;
+mod document;
 
-fn main() -> anyhow::Result<()> {
-    let application = match settings_path() {
-        Some(path) => {
-            let settings = Settings::load(&path)
-                .with_context(|| format!("reading settings from {}", path.display()))?;
-            Application::with_settings(settings)
-        }
-        None => Application::new(),
-    };
+use app::{DesktopApp, Message};
 
-    println!(
-        "{} {} (session with {} paragraphs, offline mode {})",
-        application.name(),
-        application.version(),
-        application.paragraph_count(),
-        if application.is_offline() {
-            "on"
-        } else {
-            "off"
-        }
-    );
+fn main() -> iced::Result {
+    let open_file = std::env::var_os("SUBTITLE_RUST_OPEN_FILE").map(std::path::PathBuf::from);
 
-    Ok(())
+    iced::application(
+        move || DesktopApp::boot(open_file.clone()),
+        DesktopApp::update,
+        DesktopApp::view,
+    )
+    .title(DesktopApp::title)
+    .theme(DesktopApp::theme)
+    .window_size(iced::Size::new(1280.0, 820.0))
+    .antialiasing(true)
+    .run()
 }
 
-/// Where the settings file lives, when the user pointed the shell at one.
+/// The shell's subscription: nothing yet.
 ///
-/// The settings directory is not relocated, matching the C# behaviour; without
-/// the variable the session runs on defaults and writes nothing to disk.
-fn settings_path() -> Option<std::path::PathBuf> {
-    std::env::var_os("SUBTITLE_RUST_SETTINGS").map(std::path::PathBuf::from)
+/// The AI panels will need one (download and transcription progress), and the
+/// media engine will need another (playback position); the shell reserves the
+/// shape rather than adding it before there is something to stream.
+fn _reserved_for_subscriptions() -> iced::Subscription<Message> {
+    iced::Subscription::none()
 }

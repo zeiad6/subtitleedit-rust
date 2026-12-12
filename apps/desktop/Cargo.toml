@@ -14,6 +14,19 @@ name = "subtitle-edit-desktop"
 path = "src/main.rs"
 
 [dependencies]
-anyhow = { workspace = true }
-application = { path = "../../crates/application" }
-settings = { path = "../../crates/settings" }
+core = { path = "../../crates/core" }
+subtitle-engine = { path = "../../crates/subtitle-engine" }
+subtitle-formats = { path = "../../crates/subtitle-formats" }
+thiserror = { workspace = true }
+rfd = "0.18.0"
+iced = { version = "=0.14.0", default-features = false, features = [
+    "tiny-skia",
+    "crisp",
+    "x11",
+    "wayland",
+    "thread-pool",
+    "tokio",
+] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

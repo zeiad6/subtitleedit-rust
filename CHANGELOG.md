@@ -22,6 +22,23 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   gate (destination classification, offline hard-block, loopback exemption).
 - `database`, `settings`, `gpu-runtime`, `subtitle-engine`, `application`
   crate skeletons.
+- `ai-orchestrator`: the gated invoker (a denial never reaches the provider),
+  the router (the failure classes of the design's §10.2, with a privacy denial
+  ending the walk), and an OpenAI-compatible cloud adapter - translation,
+  generation and streaming - tested against a loopback server this repo starts
+  itself.
+- `model-manager`: the model store - SHA-256 verification streamed against the
+  published vector, verified-then-rename installation, digest-conflict refusal,
+  free-space/RAM/VRAM checks against caller-supplied measurements - plus the
+  download path with resume, pause, cancel and truncation refused in flight,
+  and the HTTP `Range` source a real download takes.
+- `asr-engine`: the FAST/BALANCED/MAXIMUM ACCURACY profiles as code, carrying
+  the Arabic evidence measured in this repository rather than a model card.
+- Migration mappings for the original's providers: the 32 translation entries
+  and the 35 STT identifiers, each fact read from the C# sources.
+- Desktop application: the production shell on iced, with open/save/new,
+  insert/delete/split, undo/redo, a virtualized 10,000-row grid and a text
+  editor, all driving a document model that is tested without a window.
 
 ### Fixed
 - Workspace passes `cargo clippy --workspace --all-targets -- -D warnings`,
