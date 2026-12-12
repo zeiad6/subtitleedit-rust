@@ -71,11 +71,24 @@ virtual display. The measurements are:
 - **scroll of the 10,000-row list** — the prototype's own instrumentation,
   where it exists.
 
-| Framework | Build (s) | Binary (MiB) | FIRST_FRAME_MS | Peak RSS (MiB) | Notes |
+| Framework | Build (s) | Binary (MiB) | Startup metric (ms) | Peak RSS (MiB) | Notes |
 |---|---|---|---|---|---|
-| egui | NOT RUN | NOT RUN | NOT RUN | NOT RUN | dependency build in progress |
-| iced | NOT RUN | NOT RUN | NOT RUN | NOT RUN | |
+| egui | 497 | 20.1 | `FIRST_FRAME_MS` 851 | 136.8 | MEASURED, glow renderer, Xvfb |
+| iced | NOT RUN | NOT RUN | NOT RUN | NOT RUN | build in progress |
 | Slint | NOT RUN | NOT RUN | NOT RUN | NOT RUN | Slint's `build.rs` needs a C++ toolchain; see §5 |
+
+Reproduce:
+
+```sh
+cd prototypes/ui-eval/egui && cargo build --release   # 8m17s with deps cached
+Xvfb :99 -screen 0 1280x800x24 & DISPLAY=:99 ./target/release/ui-eval-egui
+```
+
+The egui build figure is the final crate's own link-and-compile time with the
+dependency tree already compiled on this box; a cold build on another machine
+will be longer, and the number says so rather than pretending to be total.
+Peak RSS is sampled from `/proc/<pid>/status` `VmHWM` at 200 ms intervals while
+the app ran under Xvfb.
 
 ## 4. What this evaluation must not claim
 

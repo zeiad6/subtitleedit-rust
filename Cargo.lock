@@ -82,6 +82,7 @@ version = "0.1.0"
 dependencies = [
  "ai-orchestrator",
  "core",
+ "model-manager",
  "thiserror",
 ]
 

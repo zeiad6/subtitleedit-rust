@@ -13,6 +13,7 @@ use core::{Paragraph, Subtitle, TimeCode};
 use std::path::Path;
 
 pub mod migration;
+pub mod profiles;
 
 /// A word-level segment returned by an ASR system.
 #[derive(Clone, Debug, PartialEq)]
