@@ -86,10 +86,17 @@ jobs:
           toolchain: 1.100.0
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       - name: Install the windowing libraries iced needs
+        # winit's X11 backend loads libxkbcommon's X11 integration library at
+        # run time, and the -dev package alone does not provide it: the shell
+        # panics with "Library libxkbcommon-x11.so could not be loaded". The
+        # font stack is here so the Arabic rows render rather than fall back to
+        # nothing.
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
-            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            fontconfig fonts-dejavu-core \
             xvfb
       - name: Build the shell
         run: cargo build --release -p subtitle-edit-desktop --locked
