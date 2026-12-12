@@ -109,3 +109,26 @@ fn seconv_fixture_test2_vtt_parses() {
     assert_eq!(subtitle.len(), 2, "two cues in test2.vtt");
     assert_eq!(subtitle.get_paragraph(0).unwrap().text, "Second test file");
 }
+
+#[test]
+fn seconv_fixture_test_ass_round_trips() {
+    let (text, lines) = read("test.ass");
+    let ass = Ass;
+    let mut subtitle = Subtitle::empty();
+    ass.load_subtitle(&mut subtitle, &lines, "test.ass")
+        .unwrap();
+    assert_eq!(subtitle.len(), 3, "three cues in test.ass");
+    assert_eq!(subtitle.get_paragraph(0).unwrap().text, "Hello, World!");
+    assert_eq!(subtitle.get_paragraph(0).unwrap().extra, "Default");
+    let rendered = ass.to_text(&subtitle, "test".to_string()).unwrap();
+    // The header (styles included) survives; the dialogue lines re-emit in the
+    // standard field order.
+    assert!(rendered.contains("[V4+ Styles]"), "{rendered}");
+    assert!(rendered.contains("Style: Default,Arial,20,&H00FFFFFF"));
+    assert!(
+        rendered.contains("Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Hello, World!"),
+        "{rendered}"
+    );
+    let normalized: String = text.replace("\r\n", "\n").replace('\u{FEFF}', "");
+    assert_eq!(rendered.trim(), normalized.trim());
+}

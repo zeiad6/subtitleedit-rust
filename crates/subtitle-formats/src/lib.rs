@@ -10,6 +10,7 @@
 
 pub use core::{Paragraph, Subtitle, TimeCode};
 
+pub mod assa;
 pub mod srt;
 pub mod text;
 pub mod vtt;
@@ -94,48 +95,14 @@ pub trait SubtitleFormat: Send + Sync + 'static {
 
 /// A module containing the format skeletons that ship with this build.
 pub mod formats {
-    use crate::{FormatError, Subtitle, SubtitleFormat};
-
     /// SubRip (SRT) — the real implementation lives in [`crate::srt`].
     pub use crate::srt::Srt;
 
-    /// Advanced SubStation Alpha (ASS) format skeleton.
-    #[derive(Debug)]
-    pub struct Ass;
+    /// Advanced SubStation Alpha (ASS) — the real implementation lives in [`crate::assa`].
+    pub use crate::assa::Ass;
 
     /// WebVTT — the real implementation lives in [`crate::vtt`].
     pub use crate::vtt::Vtt;
-
-    impl SubtitleFormat for Ass {
-        fn extension(&self) -> &str {
-            "ass"
-        }
-
-        fn name(&self) -> &str {
-            "Advanced SubStation Alpha"
-        }
-
-        fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
-            lines.iter().any(|line| line.starts_with("Style:"))
-        }
-
-        fn load_subtitle(
-            &self,
-            _subtitle: &mut Subtitle,
-            _lines: &[String],
-            _file_name: &str,
-        ) -> Result<(), FormatError> {
-            Err(FormatError::LoadFailed(
-                "ASS loading is not implemented yet".to_string(),
-            ))
-        }
-
-        fn to_text(&self, _subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
-            Err(FormatError::SerializeFailed(
-                "ASS serialization is not implemented yet".to_string(),
-            ))
-        }
-    }
 }
 
 /// The formats that ship with the application, and the detection helpers over
