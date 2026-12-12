@@ -10,6 +10,8 @@
 //! - Orchestrates batch operations across multiple models
 //! - [`privacy`]: execution modes and the gate every request passes before a
 //!   credential is retrieved or a file is opened
+//! - [`providers`]: the eight adapter contracts every local and cloud
+//!   provider implements, and the typed errors between them
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -19,11 +21,22 @@ use std::time::Duration;
 use core::Subtitle;
 
 pub mod privacy;
+pub mod providers;
 
 pub use privacy::{
     DataClass, Destination, ExecutionMode, GateInputs, PrivacyDenial, PrivacyGate,
     ProviderLocation, ProviderProfile, RequestIntent, TaskCategory, classify_destination,
     location_agrees,
+};
+pub use providers::{
+    AudioArtifact, EmbeddingBatch, EmbeddingProvider, EmbeddingRequest, GenerationEvent,
+    HealthCheckOptions, HealthReport, HealthState, LanguagePair, Modality, ModelId, ModelProvider,
+    NegotiatedCapabilities, OcrProvider, OcrRegion, OcrRequest, OcrResult, PROVIDER_CALL_TIMEOUT,
+    ProviderCapabilities, ProviderDescriptor, ProviderError, ProviderFuture, ProviderId,
+    RequestedCapabilities, SpeechRecognitionProvider, SpeechRecognitionRequest, SynthesisRequest,
+    TextGenerationProvider, TextGenerationRequest, TextGenerationResult, TextToSpeechProvider,
+    Transcript, TranscriptAlternative, TranscriptSegment, TranscriptWord, TranslationProvider,
+    TranslationRequest, TranslationResult, VoiceDescriptor,
 };
 
 /// How long one runtime gets to answer before the orchestrator gives up on it.

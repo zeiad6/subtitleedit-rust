@@ -12,4 +12,4 @@ workspace = true
 [dependencies]
 core = { path = "../core" }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
