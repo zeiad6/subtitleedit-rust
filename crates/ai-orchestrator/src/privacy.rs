@@ -374,7 +374,10 @@ impl Destination {
     /// An unrecognised endpoint counts as remote: it is refused rather than
     /// assumed local.
     pub fn is_remote(&self) -> bool {
-        matches!(self, Destination::Remote { .. } | Destination::Unknown { .. })
+        matches!(
+            self,
+            Destination::Remote { .. } | Destination::Unknown { .. }
+        )
     }
 
     /// True when inference happens on this machine.

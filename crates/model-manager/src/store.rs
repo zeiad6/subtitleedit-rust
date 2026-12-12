@@ -774,7 +774,10 @@ mod tests {
 
         // And a well-formed pair still resolves under the root.
         let path = store.model_path("whisper-tiny", "1").expect("a valid pair");
-        assert!(path.starts_with(store.root()), "the path stays under the root");
+        assert!(
+            path.starts_with(store.root()),
+            "the path stays under the root"
+        );
     }
 
     #[test]
