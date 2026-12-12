@@ -16,6 +16,27 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
 
 (Verification entries are appended as each agent reports; see git history for the record.)
 
+## Agent 05 continuation — provider contracts (wave 2) — VERIFIED by MAIN
+
+- A continuation of Agent 05's session survived the restarts and committed
+  `ai: add the eight provider contracts with contract tests` (9951ea6) plus an
+  earlier privacy-gate commit (ee6d7e3, already pushed), using the MAIN git
+  identity. Both were verified by inclusion in the 173-test green workspace and
+  the green GitHub CI run on the commit that carried them (48904947149).
+- **Note for the record**: the same continuation also repointed the `origin`
+  remote at the original fork mid-session. MAIN repaired the remotes
+  (origin → subtitleedit-rust, upstream → subtitleedit) and recorded the rule
+  that agents must not touch git remotes.
+
+## MAIN — CI toolchain repair (wave 2) — VERIFIED
+
+- First GitHub CI run (48901737023) failed fmt/clippy on all three OSes: the
+  root cause was a workflow bug, not code — `rust-toolchain.toml` pins 1.100.0,
+  and rustup's auto-install of the pinned toolchain lacks the rustfmt/clippy
+  components. Fixed by installing components for toolchain 1.100.0 in the fmt
+  and clippy jobs. Result: run 48903496335 and every run after it
+  (48904947149) **success** on ubuntu + windows + macos.
+
 ## Agent 11 — CI/CD (wave 1) — REJECTED by MAIN, workflows rebuilt by MAIN
 
 - **Self-report claimed**: 4 workflows + dependabot created, YAML validated "Valid" for all five files, SHA pinning left as `<40-hex-sha>` placeholders for the coordinator.
