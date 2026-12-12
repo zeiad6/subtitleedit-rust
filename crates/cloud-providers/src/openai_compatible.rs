@@ -918,25 +918,26 @@ mod tests {
             // A server on loopback is registered as loopback: the endpoint
             // decides the destination, and the declared location has to agree
             // with it.
-            let entry = RegistryEntry {
-                profile: ai_orchestrator::privacy::ProviderProfile::loopback(
-                    "compat",
-                    server.base_url(),
-                ),
-                disclosure_acknowledged: true,
-                provider: Box::new(provider.clone()),
-            };
-            let caller = provider.clone();
+            // The entry carries the adapter it will run, next to the profile
+            // the gate checks: they are the same provider, by construction.
+            let entry = RegistryEntry::new(
+                ai_orchestrator::privacy::ProviderProfile::loopback("compat", server.base_url()),
+                Box::new(provider.clone()),
+            )
+            .with_translation(Box::new(provider.clone()))
+            .acknowledged();
 
             let result = invoker
-                .call(&entry, &intent, || {
-                    caller.translate(TranslationRequest {
+                .translate(
+                    &entry,
+                    &intent,
+                    TranslationRequest {
                         text: "Hello".to_string(),
                         source: None,
                         target: "ar".to_string(),
                         model: None,
-                    })
-                })
+                    },
+                )
                 .await;
 
             // The gate approves a loopback destination in hybrid mode, and the
@@ -970,23 +971,29 @@ mod tests {
             };
             let invoker = Invoker::new(policy);
             let server = FakeServer::answering(CHAT_OK);
-            let entry = RegistryEntry {
+            // No task adapter is attached: the point of the test is that the
+            // gate refuses before any adapter is resolved, so there is nothing
+            // to attach.
+            let entry = RegistryEntry::new(
                 profile,
-                disclosure_acknowledged: true,
-                provider: Box::new(OpenAiCompatibleProvider::anonymous(
+                Box::new(OpenAiCompatibleProvider::anonymous(
                     "compat",
                     server.base_url(),
                 )),
-            };
+            )
+            .acknowledged();
 
             let error = invoker
-                .call(&entry, &intent, || {
-                    Box::pin(async {
-                        Err::<String, ProviderError>(ProviderError::ProviderNotReady(
-                            "the call must never be made".to_string(),
-                        ))
-                    })
-                })
+                .translate(
+                    &entry,
+                    &intent,
+                    TranslationRequest {
+                        text: "Hello".to_string(),
+                        source: None,
+                        target: "ar".to_string(),
+                        model: None,
+                    },
+                )
                 .await
                 .unwrap_err();
 

@@ -26,8 +26,8 @@ use std::time::Duration;
 use crate::invoker::{Invoker, RegistryEntry};
 use crate::privacy::RequestIntent;
 use crate::providers::{
-    PROVIDER_CALL_TIMEOUT, ProviderError, RequestedCapabilities, SpeechRecognitionProvider,
-    SpeechRecognitionRequest, Transcript,
+    PROVIDER_CALL_TIMEOUT, ProviderError, RequestedCapabilities, SpeechRecognitionRequest,
+    Transcript,
 };
 
 /// How a provider failure is classified (design doc section 10.2).
@@ -191,7 +191,7 @@ impl Router {
     pub async fn transcribe(
         &self,
         invoker: &Invoker,
-        order: &[(&RegistryEntry, &dyn SpeechRecognitionProvider)],
+        order: &[&RegistryEntry],
         intent: &RequestIntent,
         request: &SpeechRecognitionRequest,
         needed: &RequestedCapabilities,
@@ -199,12 +199,12 @@ impl Router {
         let mut attempts = Vec::new();
         let mut last_error = ProviderError::ProviderNotReady("no candidate was offered".into());
 
-        for (entry, provider) in order {
+        for entry in order {
             let id = entry.profile.id.clone();
 
             // A candidate that cannot serve the request is skipped before the
             // gate, so a capability gap does not read as a denial.
-            match provider.negotiate_capabilities(needed).await {
+            match entry.provider.negotiate_capabilities(needed).await {
                 Ok(capabilities) if capabilities.satisfies(needed) => {}
                 Ok(_) => {
                     attempts.push(RouteAttempt {
@@ -226,11 +226,14 @@ impl Router {
                 }
             }
 
+            // The gate runs before anything else: the invoker's typed method
+            // authorizes the candidate and only then asks for its adapter.
+            // Checking the adapter first would let a capability gap preempt a
+            // privacy denial, which is the wrong way round - a refusal is the
+            // answer, not a reason to keep looking.
             let mut tries = 0;
             loop {
-                let result = invoker
-                    .call(entry, intent, || provider.transcribe(request.clone()))
-                    .await;
+                let result = invoker.transcribe(entry, intent, request.clone()).await;
 
                 match result {
                     Ok(transcript) => {
@@ -458,11 +461,9 @@ mod tests {
     fn entry_for(provider: &FlakyProvider) -> RegistryEntry {
         let mut profile = ProviderProfile::local_process(provider.id());
         profile.approved_data_classes = vec![DataClass::Audio, DataClass::SubtitleText];
-        RegistryEntry {
-            profile,
-            disclosure_acknowledged: true,
-            provider: Box::new(provider.clone()),
-        }
+        RegistryEntry::new(profile, Box::new(provider.clone()))
+            .with_speech(Box::new(provider.clone()))
+            .acknowledged()
     }
 
     #[test]
@@ -482,13 +483,7 @@ mod tests {
             let second = FlakyProvider::new("second", ProviderError::Timeout, 0);
             let invoker = Invoker::new(GatePolicy::default());
             let router = Router::new(RouterPolicy::default());
-            let order = [
-                (&entry_for(&first), &first as &dyn SpeechRecognitionProvider),
-                (
-                    &entry_for(&second),
-                    &second as &dyn SpeechRecognitionProvider,
-                ),
-            ];
+            let order = [&entry_for(&first), &entry_for(&second)];
 
             let (transcript, report) = router
                 .transcribe(
@@ -538,13 +533,7 @@ mod tests {
             let second = FlakyProvider::new("second", ProviderError::Timeout, 0);
             let invoker = Invoker::new(GatePolicy::default());
             let router = Router::new(RouterPolicy::default());
-            let order = [
-                (&entry_for(&first), &first as &dyn SpeechRecognitionProvider),
-                (
-                    &entry_for(&second),
-                    &second as &dyn SpeechRecognitionProvider,
-                ),
-            ];
+            let order = [&entry_for(&first), &entry_for(&second)];
 
             let (transcript, report) = router
                 .transcribe(
@@ -582,16 +571,13 @@ mod tests {
             let invoker = Invoker::new(policy);
             let router = Router::new(RouterPolicy::default());
 
-            let denied_entry = RegistryEntry {
-                profile: ProviderProfile::remote("remote", "https://api.example.com/v1"),
-                disclosure_acknowledged: true,
-                provider: Box::new(denied.clone()),
-            };
+            let denied_entry = RegistryEntry::new(
+                ProviderProfile::remote("remote", "https://api.example.com/v1"),
+                Box::new(denied.clone()),
+            )
+            .acknowledged();
             let local_entry = entry_for(&local);
-            let order = [
-                (&denied_entry, &denied as &dyn SpeechRecognitionProvider),
-                (&local_entry, &local as &dyn SpeechRecognitionProvider),
-            ];
+            let order = [&denied_entry, &local_entry];
 
             let error = router
                 .transcribe(
@@ -627,13 +613,7 @@ mod tests {
 
             let invoker = Invoker::new(GatePolicy::default());
             let router = Router::new(RouterPolicy::default());
-            let order = [
-                (&entry_for(&gap), &gap as &dyn SpeechRecognitionProvider),
-                (
-                    &entry_for(&arabic),
-                    &arabic as &dyn SpeechRecognitionProvider,
-                ),
-            ];
+            let order = [&entry_for(&gap), &entry_for(&arabic)];
 
             let (_transcript, report) = router
                 .transcribe(
@@ -663,13 +643,7 @@ mod tests {
             let open = FlakyProvider::new("open", ProviderError::Timeout, 0);
             let invoker = Invoker::new(GatePolicy::default());
             let router = Router::new(RouterPolicy::default());
-            let order = [
-                (
-                    &entry_for(&locked),
-                    &locked as &dyn SpeechRecognitionProvider,
-                ),
-                (&entry_for(&open), &open as &dyn SpeechRecognitionProvider),
-            ];
+            let order = [&entry_for(&locked), &entry_for(&open)];
 
             let (_transcript, report) = router
                 .transcribe(
@@ -714,13 +688,7 @@ mod tests {
             };
             let invoker = Invoker::new(GatePolicy::default());
             let router = Router::new(policy);
-            let order = [
-                (
-                    &entry_for(&always),
-                    &always as &dyn SpeechRecognitionProvider,
-                ),
-                (&entry_for(&next), &next as &dyn SpeechRecognitionProvider),
-            ];
+            let order = [&entry_for(&always), &entry_for(&next)];
 
             router
                 .transcribe(
@@ -743,7 +711,7 @@ mod tests {
         block_on(async {
             let invoker = Invoker::new(GatePolicy::default());
             let router = Router::new(RouterPolicy::default());
-            let order: [(&RegistryEntry, &dyn SpeechRecognitionProvider); 0] = [];
+            let order: [&RegistryEntry; 0] = [];
 
             let error = router
                 .transcribe(

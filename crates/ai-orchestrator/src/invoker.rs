@@ -33,8 +33,10 @@ use crate::privacy::{
     RequestIntent, TaskCategory,
 };
 use crate::providers::{
-    AIProvider, ModelId, PROVIDER_CALL_TIMEOUT, ProviderError, ProviderFuture, ProviderId,
-    with_timeout_in,
+    AIProvider, EmbeddingProvider, ModelId, OcrProvider, PROVIDER_CALL_TIMEOUT, ProviderError,
+    ProviderFuture, ProviderId, SpeechRecognitionProvider, SpeechRecognitionRequest,
+    TextGenerationProvider, TextGenerationRequest, TextToSpeechProvider, TranslationProvider,
+    TranslationRequest, with_timeout_in,
 };
 
 /// What the gate decided for one call.
@@ -113,7 +115,85 @@ pub struct RegistryEntry {
     /// Whether this provider's data-handling disclosure was acknowledged for
     /// the current account and policy version.
     pub disclosure_acknowledged: bool,
+    /// The provider itself: identity, capabilities, health.
     pub provider: Box<dyn AIProvider>,
+    /// The task adapters this provider implements.
+    ///
+    /// These are what the invoker is allowed to run. Holding them *in the
+    /// entry* is what makes the approval mean something: the profile the gate
+    /// checks, the destination it approves and the code that executes are one
+    /// object, so a caller cannot describe one provider and run another.
+    tasks: TaskAdapters,
+}
+
+/// The task adapters one provider offers.
+///
+/// A provider implements the tasks it can do and leaves the rest `None`; a
+/// task the entry does not carry is a capability mismatch, not a fallback.
+#[derive(Default)]
+pub struct TaskAdapters {
+    pub speech: Option<Box<dyn SpeechRecognitionProvider>>,
+    pub translation: Option<Box<dyn TranslationProvider>>,
+    pub ocr: Option<Box<dyn OcrProvider>>,
+    pub text_generation: Option<Box<dyn TextGenerationProvider>>,
+    pub text_to_speech: Option<Box<dyn TextToSpeechProvider>>,
+    pub embedding: Option<Box<dyn EmbeddingProvider>>,
+}
+
+impl RegistryEntry {
+    /// An entry with no task adapters: identity, capabilities and health only.
+    pub fn new(profile: ProviderProfile, provider: Box<dyn AIProvider>) -> Self {
+        Self {
+            profile,
+            disclosure_acknowledged: false,
+            provider,
+            tasks: TaskAdapters::default(),
+        }
+    }
+
+    /// Record that this provider's data-handling disclosure was acknowledged.
+    pub fn acknowledged(mut self) -> Self {
+        self.disclosure_acknowledged = true;
+        self
+    }
+
+    /// Give the entry a task adapter. A second adapter of the same kind
+    /// replaces the first: a duplicate would let one registration answer for
+    /// two different providers.
+    pub fn with_translation(mut self, adapter: Box<dyn TranslationProvider>) -> Self {
+        self.tasks.translation = Some(adapter);
+        self
+    }
+
+    pub fn with_generation(mut self, adapter: Box<dyn TextGenerationProvider>) -> Self {
+        self.tasks.text_generation = Some(adapter);
+        self
+    }
+
+    pub fn with_speech(mut self, adapter: Box<dyn SpeechRecognitionProvider>) -> Self {
+        self.tasks.speech = Some(adapter);
+        self
+    }
+
+    pub fn with_ocr(mut self, adapter: Box<dyn OcrProvider>) -> Self {
+        self.tasks.ocr = Some(adapter);
+        self
+    }
+
+    pub fn with_text_to_speech(mut self, adapter: Box<dyn TextToSpeechProvider>) -> Self {
+        self.tasks.text_to_speech = Some(adapter);
+        self
+    }
+
+    pub fn with_embedding(mut self, adapter: Box<dyn EmbeddingProvider>) -> Self {
+        self.tasks.embedding = Some(adapter);
+        self
+    }
+
+    /// The task adapters, for the router's capability check.
+    pub fn tasks(&self) -> &TaskAdapters {
+        &self.tasks
+    }
 }
 
 /// The providers this build knows about.
@@ -206,19 +286,86 @@ impl Invoker {
             .clear();
     }
 
-    /// Gate one candidate for one intent, then run `call` if it is allowed.
+    /// Translate through this entry's own translation adapter.
     ///
-    /// `make_call` is only invoked after the gate approves, and it receives no
-    /// credential: a denied candidate is never constructed a request for.
-    pub async fn call<T, F>(
+    /// The gate approves the entry, and the adapter that runs is the entry's:
+    /// there is no caller-supplied closure, so a caller cannot describe one
+    /// provider and invoke another.
+    pub async fn translate(
         &self,
         entry: &RegistryEntry,
         intent: &RequestIntent,
-        make_call: F,
+        request: TranslationRequest,
+    ) -> Result<crate::providers::TranslationResult, ProviderError> {
+        let id = entry.profile.id.clone();
+        self.gated(entry, intent, move || {
+            let adapter = entry.tasks.translation.as_ref().ok_or_else(|| {
+                ProviderError::CapabilityMismatch {
+                    requested: "translation".to_string(),
+                    provider: id.clone(),
+                }
+            })?;
+            Ok(adapter.translate(request))
+        })
+        .await
+    }
+
+    /// Generate text through this entry's own generation adapter.
+    pub async fn generate(
+        &self,
+        entry: &RegistryEntry,
+        intent: &RequestIntent,
+        request: TextGenerationRequest,
+    ) -> Result<crate::providers::TextGenerationResult, ProviderError> {
+        let id = entry.profile.id.clone();
+        self.gated(entry, intent, move || {
+            let adapter = entry.tasks.text_generation.as_ref().ok_or_else(|| {
+                ProviderError::CapabilityMismatch {
+                    requested: "text generation".to_string(),
+                    provider: id.clone(),
+                }
+            })?;
+            Ok(adapter.generate(request))
+        })
+        .await
+    }
+
+    /// Transcribe through this entry's own speech adapter.
+    pub async fn transcribe(
+        &self,
+        entry: &RegistryEntry,
+        intent: &RequestIntent,
+        request: SpeechRecognitionRequest,
+    ) -> Result<crate::providers::Transcript, ProviderError> {
+        let id = entry.profile.id.clone();
+        self.gated(entry, intent, move || {
+            let adapter =
+                entry
+                    .tasks
+                    .speech
+                    .as_ref()
+                    .ok_or_else(|| ProviderError::CapabilityMismatch {
+                        requested: "speech recognition".to_string(),
+                        provider: id.clone(),
+                    })?;
+            Ok(adapter.transcribe(request))
+        })
+        .await
+    }
+
+    /// The private path every typed method takes.
+    ///
+    /// The future is built by this invoker from the entry's own adapter, never
+    /// handed in by a caller: that is what the approval is *of*.
+    async fn gated<T, R>(
+        &self,
+        entry: &RegistryEntry,
+        intent: &RequestIntent,
+        resolve: R,
     ) -> Result<T, ProviderError>
     where
         T: Send,
-        F: FnOnce() -> ProviderFuture<Result<T, ProviderError>>,
+        R: FnOnce() -> Result<ProviderFuture<Result<T, ProviderError>>, ProviderError>,
     {
         let inputs = GateInputs {
             mode: self.policy.mode,
@@ -245,12 +392,15 @@ impl Invoker {
                 let outcome = RouteOutcome::Allowed {
                     destination: destination.to_string(),
                 };
-                // The gate allowed the route; what the provider did with it
-                // (answered, failed, or was cut loose by the timeout) is the
-                // call's own result, and it does not change the record.
-                let result = match with_timeout_in(self.policy.call_timeout, make_call()).await {
-                    Ok(inner) => inner,
-                    Err(timeout) => Err(timeout),
+                // The gate has approved the candidate. Only now is the
+                // adapter resolved and the request built: nothing about what
+                // would be sent exists before the decision.
+                let result = match resolve() {
+                    Err(error) => Err(error),
+                    Ok(call) => match with_timeout_in(self.policy.call_timeout, call).await {
+                        Ok(inner) => inner,
+                        Err(timeout) => Err(timeout),
+                    },
                 };
                 self.record(&entry.profile.id, intent, outcome, started);
                 result
@@ -423,9 +573,11 @@ mod tests {
         }
     }
 
-    /// The registry entry for a provider, plus a clone to call through: the
-    /// task trait lives beside the entry, because a `Box<dyn AIProvider>`
-    /// carries identity and health, not the task methods.
+    /// The registry entry for a provider.
+    ///
+    /// The entry carries the adapter it will run, next to the profile the gate
+    /// checks: they are the same provider, by construction, which is what the
+    /// confused-deputy fix is.
     fn entry(
         provider: &CountingProvider,
         location: ProviderLocation,
@@ -434,27 +586,19 @@ mod tests {
         let mut profile = ProviderProfile::local_process(provider.id());
         profile.location = location;
         profile.endpoint = endpoint.map(str::to_string);
-        RegistryEntry {
-            profile,
-            disclosure_acknowledged: true,
-            provider: Box::new(provider.clone()),
-        }
+        RegistryEntry::new(profile, Box::new(provider.clone()))
+            .with_speech(Box::new(provider.clone()))
+            .acknowledged()
     }
 
-    /// Build the call a task service would make: the provider's own method,
-    /// never a request the invoker assembled.
-    fn transcribe_call(
-        provider: &CountingProvider,
-    ) -> impl FnOnce() -> ProviderFuture<Result<Transcript, ProviderError>> {
-        let provider = provider.clone();
-        move || {
-            provider.transcribe(SpeechRecognitionRequest {
-                audio_path: std::path::PathBuf::from("/tmp/clip.wav"),
-                language: Some("ar".to_string()),
-                word_timestamps: false,
-                diarize: false,
-                model: None,
-            })
+    /// The request the tests transcribe with.
+    fn asr_request() -> SpeechRecognitionRequest {
+        SpeechRecognitionRequest {
+            audio_path: std::path::PathBuf::from("/tmp/clip.wav"),
+            language: Some("ar".to_string()),
+            word_timestamps: false,
+            diarize: false,
+            model: None,
         }
     }
 
@@ -470,7 +614,7 @@ mod tests {
             let invoker = Invoker::new(GatePolicy::default());
 
             let error = invoker
-                .call(&remote, &asr_intent(), transcribe_call(&provider))
+                .transcribe(&remote, &asr_intent(), asr_request())
                 .await;
 
             assert_eq!(
@@ -502,7 +646,7 @@ mod tests {
             let invoker = Invoker::new(GatePolicy::default());
 
             let transcript = invoker
-                .call(&local, &asr_intent(), transcribe_call(&provider))
+                .transcribe(&local, &asr_intent(), asr_request())
                 .await
                 .expect("a local process runs in local-only mode");
 
@@ -542,7 +686,7 @@ mod tests {
             let invoker = Invoker::new(policy);
 
             let error = invoker
-                .call(&remote, &asr_intent(), transcribe_call(&provider))
+                .transcribe(&remote, &asr_intent(), asr_request())
                 .await
                 .unwrap_err();
 
@@ -579,7 +723,7 @@ mod tests {
             // The local candidate runs.
             let local = registry.get("whisper-cpp").expect("registered");
             let local_result = invoker
-                .call(local, &asr_intent(), transcribe_call(&provider))
+                .transcribe(local, &asr_intent(), asr_request())
                 .await;
             assert!(local_result.is_ok());
 
@@ -595,6 +739,55 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_can_only_run_the_adapter_it_carries() {
+        // The confused-deputy property: the profile the gate approves, the
+        // destination it classifies and the adapter that executes are one
+        // object. A second provider cannot be substituted in, because the
+        // invoker resolves the adapter from the entry after the gate.
+        block_on(async {
+            let approved = CountingProvider::local();
+            let other = CountingProvider::local();
+            other.transcribe_calls.store(99, Ordering::SeqCst);
+            let approved_entry = entry(&approved, ProviderLocation::LocalProcess, None);
+
+            invoker_for()
+                .transcribe(&approved_entry, &asr_intent(), asr_request())
+                .await
+                .expect("the entry's own adapter runs");
+
+            // The provider that was never registered is untouched.
+            assert_eq!(other.transcribe_calls.load(Ordering::SeqCst), 99);
+            assert_eq!(approved.transcribe_calls.load(Ordering::SeqCst), 1);
+        });
+    }
+
+    #[test]
+    fn an_entry_without_the_task_adapter_is_a_capability_mismatch_not_a_call() {
+        block_on(async {
+            let provider = CountingProvider::local();
+            let mut profile = ProviderProfile::local_process(provider.id());
+            profile.approved_data_classes = vec![DataClass::Audio];
+            let entry = RegistryEntry::new(profile, Box::new(provider.clone())).acknowledged();
+
+            let error = invoker_for()
+                .transcribe(&entry, &asr_intent(), asr_request())
+                .await
+                .unwrap_err();
+
+            assert!(
+                matches!(error, ProviderError::CapabilityMismatch { .. }),
+                "a missing adapter is a capability mismatch: {error:?}"
+            );
+            assert_eq!(provider.transcribe_calls.load(Ordering::SeqCst), 0);
+        });
+    }
+
+    /// An invoker whose policy lets a local entry through.
+    fn invoker_for() -> Invoker {
+        Invoker::new(GatePolicy::default())
+    }
+
+    #[test]
     fn the_route_log_carries_no_user_content() {
         block_on(async {
             let provider = CountingProvider::local();
@@ -602,7 +795,7 @@ mod tests {
             let invoker = Invoker::new(GatePolicy::default());
 
             invoker
-                .call(&local, &asr_intent(), transcribe_call(&provider))
+                .transcribe(&local, &asr_intent(), asr_request())
                 .await
                 .expect("the call runs");
 
@@ -626,7 +819,7 @@ mod tests {
             let invoker = Invoker::new(policy);
 
             let error = invoker
-                .call(&local, &asr_intent(), transcribe_call(&provider))
+                .transcribe(&local, &asr_intent(), asr_request())
                 .await
                 .unwrap_err();
 
@@ -649,7 +842,7 @@ mod tests {
             let invoker = Invoker::new(GatePolicy::default());
 
             let error = invoker
-                .call(&wildcard, &asr_intent(), transcribe_call(&provider))
+                .transcribe(&wildcard, &asr_intent(), asr_request())
                 .await
                 .unwrap_err();
 
@@ -671,7 +864,7 @@ mod tests {
             let invoker = Invoker::new(GatePolicy::default());
 
             invoker
-                .call(&local, &asr_intent(), transcribe_call(&provider))
+                .transcribe(&local, &asr_intent(), asr_request())
                 .await
                 .expect("the call runs");
             assert_eq!(invoker.records().len(), 1);

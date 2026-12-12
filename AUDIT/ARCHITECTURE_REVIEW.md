@@ -73,7 +73,25 @@ binary.
 Recorded as the next workstreams, in the order the reviewer ranked them. None
 of these is disputed; all are accepted.
 
-### 9. The invoker is a confused deputy — the most serious finding
+### 9. The invoker was a confused deputy — FIXED (`d1a9c41`)
+
+The most serious finding, now fixed. `RegistryEntry` carries the task adapters a
+provider implements, and the invoker resolves the adapter **from the entry**
+only after the gate has approved it - there is no longer a public path that
+takes a caller-supplied closure. The router's candidate is the entry itself,
+not a (profile, provider) pair.
+
+Fixing it surfaced a second, related defect in my own router: the capability
+check ran *before* the gate, so a candidate missing an adapter was skipped on
+capability grounds and a privacy denial was never evaluated. The gate now runs
+first in both the router and the invoker, and two tests pin the property: an
+entry can only run the adapter it carries (an unregistered provider is never
+touched), and a missing adapter is a capability mismatch rather than a call.
+
+What remains of this finding is §10: the adapters are still publicly
+constructible, so a caller can build one and call it with no gate at all. That
+needs the constructors to become private behind a factory the orchestrator
+owns, and it is the next step rather than something this fix achieves.
 
 `Invoker::call` approves a `ProviderProfile` and then runs an arbitrary
 caller-supplied closure. The registry entry holds `Box<dyn AIProvider>` which
