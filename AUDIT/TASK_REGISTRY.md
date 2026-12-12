@@ -13,11 +13,13 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED.
 | 1.3 | Rust architecture | Agent 01 | COMPLETED | VERIFIED: 28-crate contract; reconcile with Agent 02 skeleton |
 | 1.4 | Migration plan | Agent 01 | COMPLETED | VERIFIED: 4 phases + risk register |
 | 2.1 | Rust workspace skeleton | Agent 02 → 02B | COMPLETED | VERIFIED: check+tests green (121 passed), 26 crates, CLI runs, toolchain pinned; `core`-shadowing workaround documented, risk accepted |
-| 2.2 | SRT/VTT/ASS format engine | Agent 03 | IN_PROGRESS | SRT+WebVTT landed (b7939cc → 6314b9f → 1e5e172; 144 workspace tests green at 18:57). At 19:0x two VTT round-trip tests fail in the working tree: the in-flight writer omits the blank line after `WEBVTT` and between cues, which the C# `WebVTT.ToText` writes (WebVTT.cs:122-145) and their own fixture test demands. ASS/SSA next in queue |
-| 2.3 | Test harness + CI wiring | Agents 10/11 | NOT_STARTED | after 2.1 |
-| 3.1 | Subtitle format engine (all families) | Agent 03 | IN_PROGRESS | after SRT/VTT/ASS land: TTML/EBU/binary formats per FEATURE_PARITY priorities |
+| 2.2 | SRT/VTT/ASS format engine | Agent 03 → MAIN | COMPLETED | SRT+VTT+ASS all landed; VTT writer blank-line defect repaired; ASS/SSA complete; 173 tests green, CI green on GitHub |
+| 2.3 | CI wiring | Agent 11 → MAIN | COMPLETED | action SHAs API-verified; first GitHub CI run green |
+| 2.4 | Testdata corpus + testing helpers | Agent 10 | NOT_STARTED | restarts killed the agent; picked up as wave 3 |
+| 5.2 | Provider contracts in ai-orchestrator | Agent 05 (cont.) | COMPLETED | 8 traits + contract tests committed by agent, verified in CI |
+| 3.1 | Subtitle format engine (all families) | Agent 03 | NOT_STARTED | after wave 2: TTML/EBU/binary formats per FEATURE_PARITY priorities |
 | 4.1 | ASR engine evaluation | Agent 04 | COMPLETED | VERIFIED vs benchmark JSON + model cards; CC-BY-NC Canary claim confirmed |
-| 5.1 | AI provider abstraction design | Agent 05 → MAIN | IN_PROGRESS | Agent 05 stream dead (no crate writes after 18:03); MAIN implemented privacy gate + modes in `ai-orchestrator/src/privacy.rs` (12 tests); provider traits not yet built |
+| 5.1 | AI provider abstraction | Agent 05 → MAIN | IN_PROGRESS | Agent 05 stream dead (no crate writes after 18:03); MAIN implemented the privacy gate and modes (`ee6d7e3`, 12 tests) and the eight provider contracts with contract tests (`9951ea6`, 9 tests). Next: the invoker that wires the gate to a call, then concrete local/cloud adapters |
 | 6.1 | UI framework evaluation | Agent 06 | IN_PROGRESS | Slint vs egui vs iced with measurements |
 | 7.1 | Media pipeline design | Agent 07 | COMPLETED | VERIFIED: spawn-ffmpeg strategy, OCR plan, UNVERIFIED lists honest |
 | 8.1 | Translation/TTS design | Agent 08 | COMPLETED | VERIFIED: engine counts + cited bytes/lines exact |
@@ -39,6 +41,14 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED.
 3. **Commit `b7939cc` claimed "compiles, 4 tests green" while the tree did not
    compile.** The same repairs are recorded in `AUDIT/SUBTITLE_FORMATS_PROGRESS.md`
    with the measured truth; keep that table as the pattern for agent claims.
+4. **Remote layout (verified).** `origin` is `zeiad6/subtitleedit-rust` and local
+   `main` tracks it; `upstream` is `zeiad6/subtitleedit` (the original C# tree,
+   whose history shares no ancestor with ours, so a push to its `main` would be
+   non-fast-forward and was not attempted). Remote CI (`CI` workflow) passed on
+   `main` at `1db7c07` in 1m13s (run 48904947149).
+5. **Open:** the two dependabot PRs on `origin` (rust-cache, codeql-action
+   bumps) fail CI; they are not merged and do not block `main`, but their
+   failure must be resolved or closed before the release gate.
 
 ## Component ownership (file-level, to prevent collisions)
 
