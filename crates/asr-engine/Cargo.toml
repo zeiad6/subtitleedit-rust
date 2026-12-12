@@ -11,4 +11,5 @@ workspace = true
 
 [dependencies]
 core = { path = "../core" }
+ai-orchestrator = { path = "../ai-orchestrator" }
 thiserror = { workspace = true }

@@ -6,9 +6,13 @@
 //! - Transcribe audio to text via an ASR provider
 //! - Output segments compatible with `core::Subtitle` / `core::Paragraph`
 //! - Diarization support (speaker separation)
+//! - [`migration`]: the mapping from the original's 35 STT identifiers to Rust
+//!   provider descriptors
 
 use core::{Paragraph, Subtitle, TimeCode};
 use std::path::Path;
+
+pub mod migration;
 
 /// A word-level segment returned by an ASR system.
 #[derive(Clone, Debug, PartialEq)]
