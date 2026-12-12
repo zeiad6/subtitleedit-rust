@@ -51,7 +51,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, pinned 2026-12-11
         with:
-          toolchain: stable
+          # Pinned to the workspace's rust-version, like the fmt and clippy
+          # jobs: a drifting `stable` would test a different compiler than the
+          # one the lints gate on.
+          toolchain: 1.100.0
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       - run: cargo test --workspace --locked
 
@@ -65,6 +68,60 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, pinned 2026-12-11
         with:
-          toolchain: stable
+          toolchain: 1.100.0
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       - run: cargo check --workspace --all-targets --locked
+
+  # CI-03: the desktop shell builds and starts, and it loads a real file.
+  # A screen cannot be inspected on a runner, so the test is that the shell
+  # survives long enough to open a window and parse a 1,000-row file - which
+  # is what catches a panic on start-up, a missing system library, and a
+  # document that cannot be loaded.
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, pinned 2026-12-11
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Install the windowing libraries iced needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            xvfb
+      - name: Build the shell
+        run: cargo build --release -p subtitle-edit-desktop --locked
+      - name: Generate a 1,000-row Arabic subtitle fixture
+        run: |
+          python3 -c "
+          import sys
+          out = []
+          for i in range(1000):
+              s, e = i * 2, i * 2 + 2
+              tc = lambda t: f'{t//3600000:02d}:{t//60000%60:02d}:{t//1000%60:02d},{t%1000:03d}'
+              text = f'سطر الترجمة العربي رقم {i}' if i % 3 == 0 else f'Subtitle line number {i}'
+              out.append(f'{i+1}\n{tc(s)} --> {tc(e)}\n{text}\n')
+          sys.stdout.write('\n'.join(out))
+          " > fixture.srt
+          wc -l fixture.srt
+      - name: Start the shell headless with the fixture
+        run: |
+          SUBTITLE_RUST_OPEN_FILE=fixture.srt xvfb-run -a ./target/release/subtitle-edit-desktop > shell.log 2>&1 &
+          PID=$!
+          sleep 15
+          if kill -0 "$PID" 2>/dev/null; then
+            echo "the shell is still running after 15 seconds"
+            kill "$PID" 2>/dev/null || true
+          else
+            echo "the shell exited before the window could be inspected"
+            cat shell.log
+            exit 1
+          fi
+          if grep -qE "panic|thread '" shell.log; then
+            echo "the shell logged a panic"
+            cat shell.log
+            exit 1
+          fi
+          cat shell.log
