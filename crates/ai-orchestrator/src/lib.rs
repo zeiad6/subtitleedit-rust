@@ -20,9 +20,13 @@ use std::time::Duration;
 
 use core::Subtitle;
 
+pub mod invoker;
 pub mod privacy;
 pub mod providers;
 
+pub use invoker::{
+    GatePolicy, Invoker, ProviderRegistry, RegistryEntry, RouteOutcome, RouteRecord,
+};
 pub use privacy::{
     DataClass, Destination, ExecutionMode, GateInputs, PrivacyDenial, PrivacyGate,
     ProviderLocation, ProviderProfile, RequestIntent, TaskCategory, classify_destination,

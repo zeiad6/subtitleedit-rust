@@ -43,7 +43,7 @@ pub enum ExecutionMode {
 
 /// The kind of AI work a request performs. Each category carries its own
 /// cloud opt-in: no category inherits another's consent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TaskCategory {
     SpeechRecognition,
     Translation,
