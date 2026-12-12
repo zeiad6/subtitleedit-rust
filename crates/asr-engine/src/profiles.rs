@@ -15,6 +15,11 @@
 //!   [`AccuracyProfile::strongest_for`] refuses to recommend a model the
 //!   machine cannot hold, because a swap-death transcription is worse than a
 //!   slower one.
+//!
+//! The evaluation states RAM as ranges (`~2–3 GB`, `~3–4 GB`). A "fits" check
+//! uses the **top** of each range: a profile is recommended only when the
+//! machine can hold the worst case, because a transcription that starts
+//! swapping is worse than one that runs a profile down.
 
 use model_manager::store::MachineCapabilities;
 
