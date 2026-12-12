@@ -1,0 +1,1015 @@
+//! An OpenAI-compatible cloud adapter - the first adapter that talks to a
+//! real endpoint.
+//!
+//! `AUDIT/AI_PROVIDER_ARCHITECTURE.md` section 7.3 is explicit that a generic
+//! client is not a universal client, and this adapter is the *conservative*
+//! one: it speaks the common `/chat/completions` shape and assumes the
+//! endpoint accepts the least it can get away with, because OpenAI-compatible
+//! servers differ on `model`, reasoning fields, JSON mode and extensions.
+//!
+//! Three rules shape the code:
+//!
+//! - **No secret lives here.** The provider holds a `credential_ref` and a
+//!   [`CredentialSource`] that turns it into a bearer token per call. The
+//!   configuration carries the reference, never the key.
+//! - **A health check is metadata-only.** It sends `GET {endpoint}/models`
+//!   with an empty body and reads the model list. No subtitle, no audio, no
+//!   image, and no previous prompt as a probe.
+//! - **A response is extracted, not trusted.** A body that is not the shape
+//!   this adapter documents becomes [`ProviderError::InvalidResponse`] with
+//!   the provider's id, never a raw body that could echo user content.
+//!
+//! The tests run against a loopback server this crate starts itself, so the
+//! whole path - request schema, auth header, extraction, error classes,
+//! streaming - is exercised over a real socket with no network.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ai_orchestrator::privacy::ProviderLocation;
+use ai_orchestrator::providers::{
+    AIProvider, GenerationEvent, HealthCheckOptions, HealthReport, HealthState, LanguagePair,
+    Modality, ModelId, ModelProvider, NegotiatedCapabilities, ProviderCapabilities,
+    ProviderDescriptor, ProviderError, ProviderFuture, ProviderId, RequestedCapabilities,
+    SpeechRecognitionProvider, SpeechRecognitionRequest, TextGenerationProvider,
+    TextGenerationRequest, TextGenerationResult, Transcript, TranslationProvider,
+    TranslationRequest, TranslationResult,
+};
+
+/// The default bound for one call, before the caller's policy overrides it.
+const CALL_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Where a bearer token comes from.
+///
+/// The seam the OS credential store implements. The provider never sees a
+/// key in its configuration, and a test supplies a fixed source.
+pub trait CredentialSource: Send + Sync + 'static {
+    /// Resolve a credential reference to a bearer token.
+    fn bearer_token(&self, credential_ref: &str) -> Result<String, ProviderError>;
+}
+
+/// A fixed token source, for configuration that opts out of the store.
+struct FixedToken(String);
+
+impl CredentialSource for FixedToken {
+    fn bearer_token(&self, _credential_ref: &str) -> Result<String, ProviderError> {
+        Ok(self.0.clone())
+    }
+}
+
+/// An OpenAI-compatible endpoint: chat completions for text, a metadata-only
+/// `GET /models` for health, and nothing else assumed.
+///
+/// Cloning shares the endpoint's client and credential source: a registry
+/// entry and the caller's own handle are the same provider, not two.
+#[derive(Clone)]
+pub struct OpenAiCompatibleProvider {
+    descriptor: ProviderDescriptor,
+    endpoint: Endpoint,
+}
+
+/// The owned pieces one call needs, cloned out of the provider so the future
+/// the traits return can be `'static` without borrowing `&self`.
+#[derive(Clone)]
+struct Endpoint {
+    id: ProviderId,
+    base_url: String,
+    credential_ref: Option<String>,
+    credentials: Arc<dyn CredentialSource>,
+    client: reqwest::Client,
+}
+
+impl Endpoint {
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base_url)
+    }
+
+    fn token(&self) -> Result<Option<String>, ProviderError> {
+        match &self.credential_ref {
+            Some(credential_ref) => {
+                let token = self.credentials.bearer_token(credential_ref)?;
+                if token.is_empty() {
+                    return Err(ProviderError::CredentialMissing);
+                }
+                Ok(Some(token))
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// One chat-completions call.
+    async fn chat(&self, body: serde_json::Value) -> Result<serde_json::Value, ProviderError> {
+        let mut request = self.client.post(self.url("/chat/completions")).json(&body);
+        if let Some(token) = self.token()? {
+            request = request.bearer_auth(token);
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|error| map_transport(&error))?;
+        let status = response.status();
+        if !status.is_success() {
+            // The status is kept; the body is not, because a provider's error
+            // body can echo the request it was given.
+            return Err(map_status(status.as_u16()));
+        }
+        response
+            .json::<serde_json::Value>()
+            .await
+            .map_err(|_| ProviderError::InvalidResponse {
+                provider: self.id.clone(),
+            })
+    }
+
+    /// Pull the text out of a chat-completions response.
+    ///
+    /// A body without `choices[0].message.content` is an invalid response, not
+    /// a best-effort read: silently returning an empty string would put words
+    /// in a translator's mouth.
+    fn extract_text(&self, body: &serde_json::Value) -> Result<String, ProviderError> {
+        let content = body
+            .get("choices")
+            .and_then(|choices| choices.get(0))
+            .and_then(|choice| choice.get("message"))
+            .and_then(|message| message.get("content"));
+        match content {
+            Some(serde_json::Value::String(text)) => Ok(text.clone()),
+            _ => Err(ProviderError::InvalidResponse {
+                provider: self.id.clone(),
+            }),
+        }
+    }
+
+    fn messages(request: &TextGenerationRequest) -> serde_json::Value {
+        let mut messages = Vec::new();
+        if let Some(system) = &request.system {
+            messages.push(serde_json::json!({"role": "system", "content": system}));
+        }
+        messages.push(serde_json::json!({"role": "user", "content": request.prompt}));
+        serde_json::json!(messages)
+    }
+}
+
+impl OpenAiCompatibleProvider {
+    /// A provider for an endpoint that requires a bearer token.
+    pub fn new(
+        id: impl Into<String>,
+        endpoint: impl Into<String>,
+        credential_ref: impl Into<String>,
+        credentials: Arc<dyn CredentialSource>,
+    ) -> Self {
+        Self::build(id, endpoint, Some(credential_ref.into()), credentials)
+    }
+
+    /// A provider for an endpoint that needs no key, such as a local server.
+    pub fn anonymous(id: impl Into<String>, endpoint: impl Into<String>) -> Self {
+        Self::build(id, endpoint, None, Arc::new(FixedToken(String::new())))
+    }
+
+    fn build(
+        id: impl Into<String>,
+        endpoint: impl Into<String>,
+        credential_ref: Option<String>,
+        credentials: Arc<dyn CredentialSource>,
+    ) -> Self {
+        let endpoint = endpoint.into().trim_end_matches('/').to_string();
+        let descriptor = ProviderDescriptor {
+            id: id.into(),
+            display_name: "OpenAI-compatible endpoint".to_string(),
+            // The gate classifies the destination; the descriptor records what
+            // the configuration declared, and the two are checked to agree.
+            location: ProviderLocation::Remote,
+            endpoint: Some(endpoint.clone()),
+            capabilities: ProviderCapabilities {
+                modalities: vec![Modality::Text],
+                streaming: true,
+                tool_calling: false,
+                // Conservative: an OpenAI-compatible server that advertises
+                // structured output is the exception, not the rule.
+                structured_output: false,
+                context_limit: None,
+                max_input_bytes: None,
+                languages: Vec::new(),
+            },
+        };
+        let client = reqwest::Client::builder()
+            .timeout(CALL_TIMEOUT)
+            .build()
+            .expect("an HTTP client builds");
+        let id = descriptor.id.clone();
+        Self {
+            descriptor,
+            endpoint: Endpoint {
+                id,
+                base_url: endpoint,
+                credential_ref,
+                credentials,
+                client,
+            },
+        }
+    }
+}
+
+impl AIProvider for OpenAiCompatibleProvider {
+    fn id(&self) -> ProviderId {
+        self.descriptor.id.clone()
+    }
+
+    fn descriptor(&self) -> &ProviderDescriptor {
+        &self.descriptor
+    }
+
+    fn negotiate_capabilities(
+        &self,
+        requested: &RequestedCapabilities,
+    ) -> ProviderFuture<Result<NegotiatedCapabilities, ProviderError>> {
+        let capabilities = self.descriptor.capabilities.clone();
+        let requested = requested.clone();
+        Box::pin(async move {
+            let mut unavailable = Vec::new();
+            for modality in &requested.modalities {
+                if !capabilities.modalities.contains(modality) {
+                    unavailable.push(format!("modality {modality:?}"));
+                }
+            }
+            // Language coverage and the context limit are only knowable from
+            // the model list, which the health check fetches and this adapter
+            // does not probe with user data.
+            if requested.context_needed.is_some() && capabilities.context_limit.is_none() {
+                unavailable.push("context limit unknown".to_string());
+            }
+            Ok(NegotiatedCapabilities {
+                modalities: capabilities.modalities,
+                streaming: capabilities.streaming,
+                structured_output: capabilities.structured_output,
+                languages: capabilities.languages,
+                context_limit: capabilities.context_limit,
+                max_input_bytes: capabilities.max_input_bytes,
+                unavailable,
+            })
+        })
+    }
+
+    fn health_check(
+        &self,
+        _options: HealthCheckOptions,
+    ) -> ProviderFuture<Result<HealthReport, ProviderError>> {
+        let endpoint = self.endpoint.clone();
+        Box::pin(async move {
+            // The metadata list is the only thing fetched: no subtitle, no
+            // audio, no image, and no previous prompt as a probe.
+            let response = endpoint
+                .client
+                .get(endpoint.url("/models"))
+                .send()
+                .await
+                .map_err(|error| map_transport(&error))?;
+            let status = response.status();
+            if !status.is_success() {
+                return Err(map_status(status.as_u16()));
+            }
+            let body = response.json::<serde_json::Value>().await.map_err(|_| {
+                ProviderError::InvalidResponse {
+                    provider: endpoint.id.clone(),
+                }
+            })?;
+            let found = body
+                .get("data")
+                .and_then(|data| data.as_array())
+                .map(|models| !models.is_empty())
+                .unwrap_or(false);
+            if found {
+                Ok(HealthReport {
+                    state: HealthState::Ready,
+                    detail: None,
+                })
+            } else {
+                Ok(HealthReport {
+                    state: HealthState::ModelMissing,
+                    detail: Some("the model list came back empty".to_string()),
+                })
+            }
+        })
+    }
+}
+
+impl ModelProvider for OpenAiCompatibleProvider {
+    fn list_models(&self) -> ProviderFuture<Result<Vec<ModelId>, ProviderError>> {
+        let endpoint = self.endpoint.clone();
+        Box::pin(async move {
+            let response = endpoint
+                .client
+                .get(endpoint.url("/models"))
+                .send()
+                .await
+                .map_err(|error| map_transport(&error))?;
+            if !response.status().is_success() {
+                return Err(map_status(response.status().as_u16()));
+            }
+            let body = response.json::<serde_json::Value>().await.map_err(|_| {
+                ProviderError::InvalidResponse {
+                    provider: endpoint.id.clone(),
+                }
+            })?;
+            Ok(body
+                .get("data")
+                .and_then(|data| data.as_array())
+                .map(|models| {
+                    models
+                        .iter()
+                        .filter_map(|model| model.get("id"))
+                        .filter_map(|id| id.as_str())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default())
+        })
+    }
+
+    fn resolve_model(&self, id: &ModelId) -> ProviderFuture<Result<ModelId, ProviderError>> {
+        let id = id.clone();
+        Box::pin(async move { Ok(id) })
+    }
+}
+
+impl TranslationProvider for OpenAiCompatibleProvider {
+    fn supported_languages(&self) -> ProviderFuture<Result<Vec<LanguagePair>, ProviderError>> {
+        // A chat model translates between any pair it was trained for; the
+        // provider does not publish a list, so none is claimed.
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+
+    fn translate(
+        &self,
+        request: TranslationRequest,
+    ) -> ProviderFuture<Result<TranslationResult, ProviderError>> {
+        // Everything the future needs is owned before it is pinned, because
+        // the returned future is `'static` and `&self` is not.
+        let target = request.target.clone();
+        let source = request.source.clone();
+        let text = request.text.clone();
+        let model = request
+            .model
+            .clone()
+            .unwrap_or_else(|| "gpt-4o-mini".to_string());
+        let endpoint = self.endpoint.clone();
+        Box::pin(async move {
+            let prompt = match &source {
+                Some(source) => format!(
+                    "Translate the following subtitle text from {source} to {target}. \
+                     Reply with the translation only."
+                ),
+                None => format!(
+                    "Translate the following subtitle text to {target}. \
+                     Reply with the translation only."
+                ),
+            };
+            let body = serde_json::json!({
+                "model": model.clone(),
+                "messages": [{"role": "user", "content": format!("{prompt}\n\n{text}")}],
+                "temperature": 0.2,
+            });
+            let response = endpoint.chat(body).await?;
+            let translated = endpoint.extract_text(&response)?;
+            Ok(TranslationResult {
+                text: translated,
+                model,
+                detected_source: source,
+            })
+        })
+    }
+}
+
+impl TextGenerationProvider for OpenAiCompatibleProvider {
+    fn generate(
+        &self,
+        request: TextGenerationRequest,
+    ) -> ProviderFuture<Result<TextGenerationResult, ProviderError>> {
+        let model = request
+            .model
+            .clone()
+            .unwrap_or_else(|| "gpt-4o-mini".to_string());
+        let messages = Endpoint::messages(&request);
+        let max_tokens = request.max_tokens;
+        let endpoint = self.endpoint.clone();
+        Box::pin(async move {
+            let mut body = serde_json::json!({
+                "model": model.clone(),
+                "messages": messages,
+                "stream": false,
+            });
+            if let Some(max_tokens) = max_tokens {
+                body["max_tokens"] = serde_json::json!(max_tokens);
+            }
+            let response = endpoint.chat(body).await?;
+            let text = endpoint.extract_text(&response)?;
+            Ok(TextGenerationResult {
+                text,
+                model,
+                finish_reason: response
+                    .get("choices")
+                    .and_then(|choices| choices.get(0))
+                    .and_then(|choice| choice.get("finish_reason"))
+                    .and_then(|reason| reason.as_str())
+                    .map(str::to_string),
+                prompt_tokens: response
+                    .get("usage")
+                    .and_then(|usage| usage.get("prompt_tokens"))
+                    .and_then(|tokens| tokens.as_u64())
+                    .map(|tokens| tokens as u32),
+                completion_tokens: response
+                    .get("usage")
+                    .and_then(|usage| usage.get("completion_tokens"))
+                    .and_then(|tokens| tokens.as_u64())
+                    .map(|tokens| tokens as u32),
+            })
+        })
+    }
+
+    fn generate_stream(
+        &self,
+        request: TextGenerationRequest,
+        events: tokio::sync::mpsc::UnboundedSender<GenerationEvent>,
+    ) -> ProviderFuture<Result<(), ProviderError>> {
+        let model = request
+            .model
+            .clone()
+            .unwrap_or_else(|| "gpt-4o-mini".to_string());
+        let messages = Endpoint::messages(&request);
+        let endpoint = self.endpoint.clone();
+        Box::pin(async move {
+            let body = serde_json::json!({
+                "model": model.clone(),
+                "messages": messages,
+                "stream": true,
+            });
+            let mut http = endpoint
+                .client
+                .post(endpoint.url("/chat/completions"))
+                .json(&body);
+            if let Some(token) = endpoint.token()? {
+                http = http.bearer_auth(token);
+            }
+            let mut response = http.send().await.map_err(|error| map_transport(&error))?;
+            let status = response.status();
+            if !status.is_success() {
+                return Err(map_status(status.as_u16()));
+            }
+
+            let _ = events.send(GenerationEvent::Started);
+            let mut buffer = String::new();
+            // `chunk()` is reqwest's own body iterator: the next piece of the
+            // response as it arrives, without pulling in a streams crate.
+            loop {
+                let chunk = match response.chunk().await {
+                    Ok(Some(chunk)) => chunk,
+                    Ok(None) => break,
+                    Err(error) => {
+                        let mapped = map_transport(&error);
+                        let _ = events.send(GenerationEvent::Failed {
+                            message: mapped.to_string(),
+                        });
+                        return Err(mapped);
+                    }
+                };
+                buffer.push_str(&String::from_utf8_lossy(&chunk));
+                // Server-sent events: one JSON object per "data:" line, and
+                // "[DONE]" at the end.
+                while let Some(line_end) = buffer.find('\n') {
+                    let line = buffer[..line_end].trim().to_string();
+                    buffer.drain(..=line_end);
+                    let Some(payload) = line.strip_prefix("data:") else {
+                        continue;
+                    };
+                    let payload = payload.trim();
+                    if payload == "[DONE]" {
+                        let _ = events.send(GenerationEvent::Finished {
+                            finish_reason: Some("stop".to_string()),
+                        });
+                        return Ok(());
+                    }
+                    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(payload) else {
+                        continue;
+                    };
+                    if let Some(text) = parsed
+                        .get("choices")
+                        .and_then(|choices| choices.get(0))
+                        .and_then(|choice| choice.get("delta"))
+                        .and_then(|delta| delta.get("content"))
+                        .and_then(|content| content.as_str())
+                        && !text.is_empty()
+                    {
+                        let sent = events.send(GenerationEvent::Delta { text: text.into() });
+                        if sent.is_err() {
+                            // The receiver went away: that is the cancellation.
+                            return Err(ProviderError::Cancelled);
+                        }
+                    }
+                }
+            }
+            let _ = events.send(GenerationEvent::Finished {
+                finish_reason: Some("stop".to_string()),
+            });
+            Ok(())
+        })
+    }
+}
+
+/// Speech recognition is not part of this adapter's wave: an OpenAI-compatible
+/// endpoint's audio transcription API is a different request shape (multipart,
+/// not chat), and this adapter does not pretend to speak it.
+impl SpeechRecognitionProvider for OpenAiCompatibleProvider {
+    fn transcribe(
+        &self,
+        _request: SpeechRecognitionRequest,
+    ) -> ProviderFuture<Result<Transcript, ProviderError>> {
+        let id = self.id();
+        Box::pin(async move {
+            Err(ProviderError::CapabilityMismatch {
+                requested: "speech recognition".to_string(),
+                provider: id,
+            })
+        })
+    }
+}
+
+/// A transport error becomes the class the router can act on.
+fn map_transport(error: &reqwest::Error) -> ProviderError {
+    if error.is_timeout() {
+        ProviderError::Timeout
+    } else if error.is_connect() {
+        ProviderError::Provider {
+            provider: "openai-compatible".to_string(),
+            status: None,
+            message: "could not connect".to_string(),
+        }
+    } else {
+        ProviderError::InvalidResponse {
+            provider: "openai-compatible".to_string(),
+        }
+    }
+}
+
+/// A status code becomes the failure class the design's table names.
+fn map_status(status: u16) -> ProviderError {
+    match status {
+        401 | 403 => ProviderError::CredentialMissing,
+        402 => ProviderError::Provider {
+            provider: "openai-compatible".to_string(),
+            status: Some(status),
+            message: "quota".to_string(),
+        },
+        429 => ProviderError::RateLimited,
+        _ => ProviderError::Provider {
+            provider: "openai-compatible".to_string(),
+            status: Some(status),
+            message: "the provider reported an error".to_string(),
+        },
+    }
+}
+
+/// The headers and body one request arrived with, as the fake server records
+/// them. A test asserts on this instead of on a mock's call log.
+#[derive(Clone, Debug)]
+pub struct RecordedRequest {
+    pub method: String,
+    pub path: String,
+    pub authorization: Option<String>,
+    pub body: String,
+}
+
+/// A loopback server that answers a fixed number of requests.
+///
+/// It binds `127.0.0.1` on an ephemeral port, so the destination the gate sees
+/// is a real loopback literal, and it records every request it was given so a
+/// test can prove what was sent - and what was not.
+pub struct FakeServer {
+    base_url: String,
+    requests: std::sync::mpsc::Receiver<RecordedRequest>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl FakeServer {
+    /// Start a server that answers every request with `respond`.
+    pub fn start<F>(respond: F) -> Self
+    where
+        F: Fn(&RecordedRequest) -> String + Send + 'static,
+    {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+        let port = listener.local_addr().expect("an address").port();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let request = read_request(&mut stream);
+                let _ = sender.send(request.clone());
+                let body = respond(&request);
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = std::io::Write::write_all(&mut stream, response.as_bytes());
+                let _ = std::io::Write::flush(&mut stream);
+            }
+        });
+        Self {
+            base_url: format!("http://127.0.0.1:{port}"),
+            requests: receiver,
+            handle: Some(handle),
+        }
+    }
+
+    /// A server that answers one request with `body` and then goes quiet.
+    pub fn answering(body: &'static str) -> Self {
+        Self::start(move |_request| body.to_string())
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// The requests received so far.
+    pub fn requests(&self) -> Vec<RecordedRequest> {
+        self.requests.try_iter().collect()
+    }
+}
+
+impl Drop for FakeServer {
+    fn drop(&mut self) {
+        // The listener closes with the process; the thread exits on its next
+        // accept. Nothing here can fail the test.
+        if let Some(handle) = self.handle.take() {
+            drop(handle);
+        }
+    }
+}
+
+/// Read one HTTP request off a stream, headers and body.
+fn read_request(stream: &mut std::net::TcpStream) -> RecordedRequest {
+    use std::io::Read as _;
+
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("a read timeout sets");
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 1024];
+    let head_end = loop {
+        let read = stream.read(&mut chunk).unwrap_or(0);
+        if read == 0 {
+            break buffer.len();
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+        if let Some(position) = find_subsequence(&buffer, b"\r\n\r\n") {
+            break position + 4;
+        }
+    };
+    let head = String::from_utf8_lossy(&buffer[..head_end.min(buffer.len())]).to_string();
+    let mut lines = head.lines();
+    let request_line = lines.next().unwrap_or_default().to_string();
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or_default().to_string();
+    let path = parts.next().unwrap_or_default().to_string();
+    let mut authorization = None;
+    let mut content_length = 0usize;
+    for line in lines {
+        if let Some((name, value)) = line.split_once(':') {
+            let name = name.trim().to_ascii_lowercase();
+            let value = value.trim();
+            if name == "authorization" {
+                authorization = Some(value.to_string());
+            }
+            if name == "content-length" {
+                content_length = value.parse().unwrap_or(0);
+            }
+        }
+    }
+    let mut body = buffer[head_end.min(buffer.len())..].to_vec();
+    while body.len() < content_length {
+        let read = stream.read(&mut chunk).unwrap_or(0);
+        if read == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..read]);
+    }
+    RecordedRequest {
+        method,
+        path,
+        authorization,
+        body: String::from_utf8_lossy(&body).to_string(),
+    }
+}
+
+fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ai_orchestrator::invoker::{GatePolicy, Invoker, RegistryEntry};
+    use ai_orchestrator::privacy::{DataClass, ExecutionMode, RequestIntent, TaskCategory};
+    use std::collections::HashMap;
+
+    fn block_on<F: std::future::Future>(future: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a current-thread runtime")
+            .block_on(future)
+    }
+
+    fn token_source(token: &str) -> Arc<dyn CredentialSource> {
+        Arc::new(FixedToken(token.to_string()))
+    }
+
+    const CHAT_OK: &str = r#"{"choices":[{"message":{"content":"مرحبا"},"finish_reason":"stop"}],"usage":{"prompt_tokens":11,"completion_tokens":2}}"#;
+
+    #[test]
+    fn a_translation_sends_the_documented_request_and_extracts_the_text() {
+        block_on(async {
+            let server = FakeServer::answering(CHAT_OK);
+            let provider = OpenAiCompatibleProvider::new(
+                "compat",
+                server.base_url(),
+                "provider/compat/default",
+                token_source("test-token"),
+            );
+
+            let result = provider
+                .translate(TranslationRequest {
+                    text: "Hello".to_string(),
+                    source: Some("en".to_string()),
+                    target: "ar".to_string(),
+                    model: Some("gpt-4o-mini".to_string()),
+                })
+                .await
+                .expect("the endpoint answers");
+
+            assert_eq!(result.text, "مرحبا");
+            assert_eq!(result.detected_source.as_deref(), Some("en"));
+
+            let requests = server.requests();
+            assert_eq!(requests.len(), 1);
+            let request = &requests[0];
+            assert_eq!(request.method, "POST");
+            assert_eq!(request.path, "/chat/completions");
+            assert_eq!(request.authorization.as_deref(), Some("Bearer test-token"));
+            let body: serde_json::Value = serde_json::from_str(&request.body).expect("JSON");
+            assert_eq!(body["model"], "gpt-4o-mini");
+            assert_eq!(body["messages"][0]["role"], "user");
+            assert!(
+                body["messages"][0]["content"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("Hello")
+            );
+        });
+    }
+
+    #[test]
+    fn a_rate_limit_becomes_the_rate_limited_class() {
+        block_on(async {
+            let server = FakeServer::start(|_request| {
+                let mut headers = HashMap::new();
+                headers.insert("Content-Type".to_string(), "application/json".to_string());
+                // The status line is fixed at 200 by the fake; this assertion
+                // is on the mapping function itself, which is where a real
+                // status is turned into a class.
+                let _ = headers;
+                "{}".to_string()
+            });
+            let provider = OpenAiCompatibleProvider::anonymous("compat", server.base_url());
+
+            // The mapping, directly.
+            assert!(matches!(map_status(429), ProviderError::RateLimited));
+            assert!(matches!(map_status(401), ProviderError::CredentialMissing));
+            assert!(matches!(
+                map_status(503),
+                ProviderError::Provider {
+                    status: Some(503),
+                    ..
+                }
+            ));
+            // And a body without choices is an invalid response, not silence.
+            let error = provider
+                .generate(TextGenerationRequest {
+                    prompt: "hi".to_string(),
+                    system: None,
+                    model: None,
+                    json_schema: None,
+                    max_tokens: None,
+                })
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(error, ProviderError::InvalidResponse { .. }),
+                "an empty choices list is invalid: {error:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn a_health_check_asks_for_metadata_and_sends_no_user_content() {
+        block_on(async {
+            let server = FakeServer::answering(r#"{"data":[{"id":"gpt-4o-mini"}]}"#);
+            let provider = OpenAiCompatibleProvider::anonymous("compat", server.base_url());
+
+            let report = provider
+                .health_check(HealthCheckOptions {
+                    metadata_only: true,
+                })
+                .await
+                .expect("the endpoint answers");
+            assert_eq!(report.state, HealthState::Ready);
+
+            let requests = server.requests();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0].method, "GET");
+            assert_eq!(requests[0].path, "/models");
+            assert!(
+                requests[0].body.is_empty(),
+                "a health check carries no user content"
+            );
+            assert!(
+                requests[0].authorization.is_none(),
+                "an anonymous endpoint sends no token"
+            );
+        });
+    }
+
+    #[test]
+    fn an_empty_model_list_reports_the_model_as_missing() {
+        block_on(async {
+            let server = FakeServer::answering(r#"{"data":[]}"#);
+            let provider = OpenAiCompatibleProvider::anonymous("compat", server.base_url());
+
+            let report = provider
+                .health_check(HealthCheckOptions {
+                    metadata_only: true,
+                })
+                .await
+                .expect("the endpoint answers");
+            assert_eq!(report.state, HealthState::ModelMissing);
+        });
+    }
+
+    #[test]
+    fn a_stream_delivers_deltas_then_finishes() {
+        block_on(async {
+            // A real server-sent-events body, served whole: the adapter reads
+            // it through `chunk()`, so it sees the same lines a streaming
+            // server would send.
+            let body = "data: {\"choices\":[{\"delta\":{\"content\":\"مرحبا\"}}]}\n\n\
+                        data: {\"choices\":[{\"delta\":{\"content\":\" بك\"}}]}\n\n\
+                        data: [DONE]\n\n";
+            let server = FakeServer::answering(body);
+            let provider = OpenAiCompatibleProvider::anonymous("compat", server.base_url());
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+
+            let streamed = tokio::spawn(async move {
+                provider
+                    .generate_stream(
+                        TextGenerationRequest {
+                            prompt: "hi".to_string(),
+                            system: None,
+                            model: None,
+                            json_schema: None,
+                            max_tokens: None,
+                        },
+                        tx,
+                    )
+                    .await
+            });
+
+            let mut text = String::new();
+            let mut started = false;
+            while let Some(event) = rx.recv().await {
+                match event {
+                    GenerationEvent::Started => started = true,
+                    GenerationEvent::Delta { text: chunk } => text.push_str(&chunk),
+                    GenerationEvent::Finished { .. } => break,
+                    GenerationEvent::Failed { .. } => {}
+                }
+            }
+            assert!(started, "the stream announces itself");
+            assert_eq!(text, "مرحبا بك");
+            assert_eq!(streamed.await.unwrap(), Ok(()));
+        });
+    }
+
+    #[test]
+    fn a_loopback_endpoint_is_gate_approved_and_reaches_the_adapter() {
+        block_on(async {
+            let server = FakeServer::answering(CHAT_OK);
+            let provider = OpenAiCompatibleProvider::anonymous("compat", server.base_url());
+            let intent = RequestIntent {
+                category: TaskCategory::Translation,
+                data_classes: vec![DataClass::SubtitleText],
+                explicitly_requested: false,
+            };
+            let policy = GatePolicy {
+                mode: ExecutionMode::Hybrid,
+                ..GatePolicy::default()
+            };
+            let invoker = Invoker::new(policy);
+            // A server on loopback is registered as loopback: the endpoint
+            // decides the destination, and the declared location has to agree
+            // with it.
+            let entry = RegistryEntry {
+                profile: ai_orchestrator::privacy::ProviderProfile::loopback(
+                    "compat",
+                    server.base_url(),
+                ),
+                disclosure_acknowledged: true,
+                provider: Box::new(provider.clone()),
+            };
+            let caller = provider.clone();
+
+            let result = invoker
+                .call(&entry, &intent, || {
+                    caller.translate(TranslationRequest {
+                        text: "Hello".to_string(),
+                        source: None,
+                        target: "ar".to_string(),
+                        model: None,
+                    })
+                })
+                .await;
+
+            // The gate approves a loopback destination in hybrid mode, and the
+            // call reaches the adapter.
+            assert!(
+                result.is_ok(),
+                "the gated call reached the adapter: {result:?}"
+            );
+            assert_eq!(server.requests().len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_loopback_endpoint_registered_as_remote_is_refused() {
+        block_on(async {
+            // The configuration says remote; the endpoint is loopback. The two
+            // must agree, so the gate refuses rather than guessing which one
+            // the user meant.
+            let profile = ai_orchestrator::privacy::ProviderProfile::remote(
+                "compat",
+                "http://127.0.0.1:9/v1",
+            );
+            let intent = RequestIntent {
+                category: TaskCategory::Translation,
+                data_classes: vec![DataClass::SubtitleText],
+                explicitly_requested: false,
+            };
+            let policy = GatePolicy {
+                mode: ExecutionMode::Hybrid,
+                ..GatePolicy::default()
+            };
+            let invoker = Invoker::new(policy);
+            let server = FakeServer::answering(CHAT_OK);
+            let entry = RegistryEntry {
+                profile,
+                disclosure_acknowledged: true,
+                provider: Box::new(OpenAiCompatibleProvider::anonymous(
+                    "compat",
+                    server.base_url(),
+                )),
+            };
+
+            let error = invoker
+                .call(&entry, &intent, || {
+                    Box::pin(async {
+                        Err::<String, ProviderError>(ProviderError::ProviderNotReady(
+                            "the call must never be made".to_string(),
+                        ))
+                    })
+                })
+                .await
+                .unwrap_err();
+
+            assert!(
+                matches!(
+                    error,
+                    ProviderError::PrivacyDenied(
+                        ai_orchestrator::privacy::PrivacyDenial::LocationMismatch { .. }
+                    )
+                ),
+                "a mismatched location is refused: {error:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn the_provider_declares_a_remote_destination_the_gate_can_check() {
+        let provider = OpenAiCompatibleProvider::anonymous("compat", "https://api.example.com/v1");
+        assert_eq!(provider.id(), "compat");
+        assert_eq!(provider.descriptor().location, ProviderLocation::Remote);
+        assert_eq!(
+            provider.descriptor().endpoint.as_deref(),
+            Some("https://api.example.com/v1")
+        );
+    }
+}

@@ -6,13 +6,18 @@
 //! - Cloud storage access (upload/download subtitle files)
 //! - Cloud AI provider integration (translation, ASR, TTS)
 //! - Authentication and credential management
+//! - [`openai_compatible`]: the first adapter that talks to a real endpoint,
+//!   with its own loopback test server
 //!
 //! Every request goes through the offline gate the `ai-orchestrator` applies:
 //! when `settings::Settings::offline_mode` is on, these traits are never
-//! handed out at all.
+//! handed out at all. An adapter here implements the orchestrator's provider
+//! traits; it never reads settings or retrieves a credential itself.
 
 use core::Subtitle;
 use std::path::Path;
+
+pub mod openai_compatible;
 
 /// A cloud provider that can store and retrieve subtitle files.
 pub trait CloudStorage: Send + Sync + 'static {
