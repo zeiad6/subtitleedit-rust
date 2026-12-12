@@ -6,8 +6,12 @@
 //! - Translate a `core::Subtitle` from one language to another
 //! - Fall back between local and cloud providers
 //! - Language detection and routing
+//! - [`migration`]: the mapping from the original's 32 translation providers
+//!   to Rust provider descriptors
 
 use cloud_providers::CloudAi;
+
+pub mod migration;
 use core::Subtitle;
 use local_providers::LocalAsr;
 

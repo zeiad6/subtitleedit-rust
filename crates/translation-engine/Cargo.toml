@@ -13,4 +13,5 @@ workspace = true
 core = { path = "../core" }
 local-providers = { path = "../local-providers" }
 cloud-providers = { path = "../cloud-providers" }
+ai-orchestrator = { path = "../ai-orchestrator" }
 thiserror = { workspace = true }
