@@ -3343,6 +3343,7 @@ name = "testing"
 version = "0.1.0"
 dependencies = [
  "core",
+ "subtitle-formats",
  "tracing",
  "tracing-subscriber",
 ]
