@@ -11,8 +11,11 @@
 
 mod app;
 mod document;
+mod fsutil;
+mod recent;
+mod recovery;
 
-use app::{DesktopApp, Message};
+use app::DesktopApp;
 
 fn main() -> iced::Result {
     let open_file = std::env::var_os("SUBTITLE_RUST_OPEN_FILE").map(std::path::PathBuf::from);
@@ -24,6 +27,7 @@ fn main() -> iced::Result {
     )
     .title(DesktopApp::title)
     .theme(DesktopApp::theme)
+    .subscription(DesktopApp::subscription)
     .window(window_settings())
     .window_size(iced::Size::new(1280.0, 820.0))
     .antialiasing(true)
@@ -43,13 +47,4 @@ fn window_settings() -> iced::window::Settings {
         icon,
         ..iced::window::Settings::default()
     }
-}
-
-/// The shell's subscription: nothing yet.
-///
-/// The AI panels will need one (download and transcription progress), and the
-/// media engine will need another (playback position); the shell reserves the
-/// shape rather than adding it before there is something to stream.
-fn _reserved_for_subscriptions() -> iced::Subscription<Message> {
-    iced::Subscription::none()
 }

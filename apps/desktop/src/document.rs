@@ -238,6 +238,11 @@ impl Document {
         self.dirty
     }
 
+    /// Whether the document's format stores bytes rather than text.
+    pub fn is_binary(&self) -> bool {
+        self.binary
+    }
+
     pub fn paragraph_count(&self) -> usize {
         self.subtitle.len()
     }
@@ -264,17 +269,26 @@ impl Document {
     }
 
     /// Insert a paragraph after `index`.
+    ///
+    /// An empty document accepts its first paragraph at index 0; an index past
+    /// the end appends rather than panicking on the vector insert.
     pub fn insert_after(&mut self, index: usize) {
         self.snapshot();
-        let start = self
-            .subtitle
-            .get_paragraph(index)
+        let count = self.subtitle.paragraphs.len();
+        let position = if count == 0 {
+            0
+        } else {
+            index.saturating_add(1).min(count)
+        };
+        let start = position
+            .checked_sub(1)
+            .and_then(|previous| self.subtitle.get_paragraph(previous))
             .map(|paragraph| paragraph.end_time)
             .unwrap_or_else(|| core::TimeCode::new(0.0));
         let end = core::TimeCode::new(start.total_milliseconds() + 2000.0);
         self.subtitle
             .paragraphs
-            .insert(index + 1, Paragraph::new(0, "", start, end));
+            .insert(position, Paragraph::new(0, "", start, end));
         self.renumber();
         self.dirty = true;
     }
@@ -620,6 +634,108 @@ impl Document {
         Ok(())
     }
 
+    /// Serialize the document in its own format for an autosave snapshot.
+    ///
+    /// This is deliberately not [`Self::save`]: it writes nothing to the
+    /// document's path and changes no state, so a failed snapshot cannot leave
+    /// the document looking saved.
+    pub fn serialize_for_recovery(&self) -> Result<Vec<u8>, DocumentError> {
+        let writer = self.writer()?;
+        match &writer {
+            DocumentWriter::Text(format) => format
+                .to_text(&self.subtitle, String::new())
+                .map(String::into_bytes),
+            DocumentWriter::Binary(format) => format.to_bytes(&self.subtitle),
+        }
+        .map_err(|message| DocumentError::Save {
+            format: writer.name().to_string(),
+            message: message.to_string(),
+        })
+    }
+
+    /// Rebuild a document from a recovery snapshot.
+    ///
+    /// The recorded format name is the identity; the extension disambiguates
+    /// formats that share one. The restored document is dirty, because its
+    /// changes exist only in the recovery file until the user saves.
+    pub fn from_recovery(
+        source: Option<PathBuf>,
+        format_name: &str,
+        extension: &str,
+        binary: bool,
+        bytes: &[u8],
+    ) -> Result<Self, DocumentError> {
+        let (name, stored_extension, subtitle) = if binary {
+            let registry = BinaryFormatRegistry::all();
+            let format = registry
+                .iter()
+                .find(|format| {
+                    format.name() == format_name
+                        && format.extension().eq_ignore_ascii_case(extension)
+                })
+                .or_else(|| registry.iter().find(|format| format.name() == format_name))
+                .or_else(|| {
+                    registry
+                        .iter()
+                        .find(|format| format.extension().eq_ignore_ascii_case(extension))
+                })
+                .ok_or(DocumentError::NotDetected)?;
+            let mut subtitle = Subtitle::empty();
+            format
+                .load_subtitle_bytes(&mut subtitle, bytes, "")
+                .map_err(|message| DocumentError::Load {
+                    format: format.name().to_string(),
+                    message: message.to_string(),
+                })?;
+            (
+                format.name().to_string(),
+                format.extension().to_string(),
+                subtitle,
+            )
+        } else {
+            let (lines, _encoding) = decode_lines(bytes);
+            let registry = FormatRegistry::all();
+            let format = registry
+                .iter()
+                .find(|format| {
+                    format.name() == format_name
+                        && format.extension().eq_ignore_ascii_case(extension)
+                })
+                .or_else(|| registry.iter().find(|format| format.name() == format_name))
+                .or_else(|| {
+                    registry
+                        .iter()
+                        .find(|format| format.extension().eq_ignore_ascii_case(extension))
+                })
+                .ok_or(DocumentError::NotDetected)?;
+            let mut subtitle = Subtitle::empty();
+            format
+                .load_subtitle(&mut subtitle, &lines, "")
+                .map_err(|message| DocumentError::Load {
+                    format: format.name().to_string(),
+                    message: message.to_string(),
+                })?;
+            (
+                format.name().to_string(),
+                format.extension().to_string(),
+                subtitle,
+            )
+        };
+
+        Ok(Self {
+            subtitle,
+            path: source,
+            format: DocumentFormat::Detected {
+                name,
+                extension: stored_extension,
+            },
+            binary,
+            dirty: true,
+            undo: Vec::new(),
+            redo: Vec::new(),
+        })
+    }
+
     /// Take a snapshot for undo, dropping the redo stack: a new edit makes the
     /// old future unreachable.
     fn snapshot(&mut self) {
@@ -762,6 +878,128 @@ Testing SeConv subtitle converter.
         document.delete(0);
         assert_eq!(document.paragraph_count(), 3);
         assert_eq!(document.paragraph(0).expect("row 0").number, 1);
+    }
+
+    #[test]
+    fn an_empty_document_accepts_its_first_paragraph_and_a_far_index_appends() {
+        let mut document = Document::new();
+        document.insert_after(0);
+        assert_eq!(document.paragraph_count(), 1);
+        assert_eq!(document.paragraph(0).expect("row 0").number, 1);
+        assert_eq!(
+            document
+                .paragraph(0)
+                .expect("row 0")
+                .start_time
+                .total_milliseconds(),
+            0.0
+        );
+
+        document.insert_after(999);
+        assert_eq!(document.paragraph_count(), 2);
+        assert_eq!(
+            document
+                .paragraph(1)
+                .expect("row 1")
+                .start_time
+                .total_milliseconds(),
+            2000.0
+        );
+    }
+
+    #[test]
+    fn a_text_recovery_snapshot_restores_the_edited_document_in_its_format() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+        document.set_paragraph_text(0, "Recovered edit");
+        let bytes = document
+            .serialize_for_recovery()
+            .expect("the snapshot serializes");
+
+        let restored = Document::from_recovery(
+            Some(path.to_path_buf()),
+            document.format().name(),
+            document.format().extension(),
+            document.is_binary(),
+            &bytes,
+        )
+        .expect("the snapshot restores");
+
+        assert_eq!(restored.paragraph_count(), 3);
+        assert_eq!(restored.paragraph(0).expect("row 0").text, "Recovered edit");
+        assert_eq!(restored.format().name(), "SubRip");
+        assert!(restored.is_dirty(), "recovered work is not yet saved");
+        assert_eq!(
+            restored.path().and_then(|path| path.file_name()),
+            path.file_name()
+        );
+    }
+
+    #[test]
+    fn an_untitled_recovery_snapshot_restores_without_a_path() {
+        let mut document = Document::new();
+        document.insert_after(0);
+        document.set_paragraph_text(0, "Draft line");
+        let bytes = document
+            .serialize_for_recovery()
+            .expect("the snapshot serializes");
+
+        let restored = Document::from_recovery(
+            None,
+            document.format().name(),
+            document.format().extension(),
+            document.is_binary(),
+            &bytes,
+        )
+        .expect("the snapshot restores");
+
+        assert!(restored.path().is_none());
+        assert_eq!(restored.paragraph(0).expect("row 0").text, "Draft line");
+        assert_eq!(restored.format().name(), "SubRip");
+        assert!(restored.is_dirty());
+    }
+
+    #[test]
+    fn a_binary_recovery_snapshot_keeps_the_frame_exact_bytes() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Ça va",
+            core::TimeCode::new(1042.0),
+            core::TimeCode::new(3042.0),
+        ));
+        let bytes = subtitle_formats::binary_formats::AvidStl
+            .to_bytes(&subtitle)
+            .expect("the binary fixture serializes");
+
+        let restored = Document::from_recovery(
+            Some(PathBuf::from("/clips/clip.stl")),
+            "Avid STL",
+            "stl",
+            true,
+            &bytes,
+        )
+        .expect("the binary snapshot restores");
+
+        assert!(restored.is_binary());
+        assert_eq!(restored.format().name(), "Avid STL");
+        assert_eq!(restored.paragraph(0).expect("row 0").text, "Ça va");
+        assert_eq!(
+            restored
+                .paragraph(0)
+                .expect("row 0")
+                .start_time
+                .total_milliseconds(),
+            1042.0
+        );
+    }
+
+    #[test]
+    fn a_recovery_with_an_unknown_format_is_refused() {
+        assert!(matches!(
+            Document::from_recovery(None, "No Such Format", "zzz", false, b"x"),
+            Err(DocumentError::NotDetected)
+        ));
     }
 
     #[test]

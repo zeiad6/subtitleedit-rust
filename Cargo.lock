@@ -2907,6 +2907,8 @@ dependencies = [
  "core",
  "iced",
  "rfd",
+ "serde",
+ "serde_json",
  "subtitle-engine",
  "subtitle-formats",
  "tempfile",

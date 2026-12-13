@@ -10,14 +10,17 @@
 //! split, undo, redo and the text editor all go through [`Document`], which is
 //! tested without a window.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use iced::widget::scrollable::Viewport;
 use iced::widget::space;
 use iced::widget::{Space, button, column, container, row, scrollable, text, text_input};
-use iced::{Alignment, Element, Length, Theme};
+use iced::{Alignment, Element, Length, Subscription, Theme};
 
 use crate::document::{Document, DocumentError};
+use crate::recent::{RecentFiles, recent_path};
+use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 
 /// Rows above which the grid stops building all of them.
 ///
@@ -48,6 +51,15 @@ pub struct DesktopApp {
     /// The selected row's times, as editable text.
     timing_start: String,
     timing_end: String,
+    /// The bounded recent-files list and where it persists.
+    recent: RecentFiles,
+    recent_path: Option<PathBuf>,
+    /// Autosave snapshots and the entries currently on disk.
+    recovery: Option<RecoveryStore>,
+    recoveries: Vec<RecoveryEntry>,
+    autosave: Autosave,
+    /// What the status bar says about the last snapshot.
+    autosave_status: String,
 }
 
 /// What the user did.
@@ -101,10 +113,30 @@ pub enum Message {
     ShiftTiming(i64),
     /// Move every row by this many milliseconds.
     ShiftAllTiming(i64),
+    /// Open a file from the recent list.
+    OpenRecent(PathBuf),
+    /// Forget every file in the recent list.
+    ClearRecent,
+    /// Restore the newest autosaved snapshot.
+    RestoreDraft,
+    /// Delete every autosaved snapshot.
+    DiscardDrafts,
+    /// The autosave timer elapsed.
+    AutosaveTick,
 }
 
 impl DesktopApp {
     pub fn new() -> Self {
+        let recent_path = recent_path();
+        let recent = recent_path
+            .as_deref()
+            .map(RecentFiles::load)
+            .unwrap_or_default();
+        let recovery = RecoveryStore::default_store();
+        let recoveries = recovery
+            .as_ref()
+            .map(RecoveryStore::list)
+            .unwrap_or_default();
         Self {
             document: Document::new(),
             selected: None,
@@ -117,18 +149,33 @@ impl DesktopApp {
             replacement: String::new(),
             timing_start: String::new(),
             timing_end: String::new(),
+            recent,
+            recent_path,
+            recovery,
+            recoveries,
+            autosave: Autosave::default(),
+            autosave_status: String::new(),
         }
     }
 
     /// The boot function: the state the application starts in.
     ///
     /// `SUBTITLE_RUST_OPEN_FILE` names a file to open at launch, which is what
-    /// a smoke test and a file-association launch both need.
+    /// a smoke test and a file-association launch both need. With no file to
+    /// open, an autosaved draft is announced rather than restored without the
+    /// user asking.
     pub fn boot(open_file: Option<std::path::PathBuf>) -> Self {
-        match open_file {
+        let mut app = match open_file {
             Some(path) => Self::with_open(&path),
             None => Self::new(),
+        };
+        if app.document.path().is_none() && !app.recoveries.is_empty() {
+            app.status = format!(
+                "A recovered draft is available ({}). File → Restore draft opens it.",
+                app.recoveries.len()
+            );
         }
+        app
     }
 
     /// The subtitle file the `SUBTITLE_RUST_OPEN_FILE` variable names, opened at
@@ -139,6 +186,8 @@ impl DesktopApp {
         match Document::load(path) {
             Ok(document) => {
                 app.document = document;
+                app.remember_recent(path);
+                app.discard_recovery_for(Some(path));
                 app.status = format!("Opened {}", path.display());
             }
             Err(error) => app.status = format!("Could not open {}: {error}", path.display()),
@@ -187,6 +236,11 @@ impl DesktopApp {
             Message::ApplyTiming => self.apply_timing(),
             Message::ShiftTiming(delta) => self.shift_timing(delta),
             Message::ShiftAllTiming(delta) => self.shift_all_timing(delta),
+            Message::OpenRecent(path) => self.open_recent(path),
+            Message::ClearRecent => self.clear_recent(),
+            Message::RestoreDraft => self.restore_draft(),
+            Message::DiscardDrafts => self.discard_drafts(),
+            Message::AutosaveTick => self.autosave_tick(),
         }
     }
 
@@ -208,7 +262,14 @@ impl DesktopApp {
 
     fn save(&mut self) {
         match self.document.save() {
-            Ok(()) => self.status = "Saved".to_string(),
+            Ok(()) => {
+                if let Some(path) = self.document.path().map(Path::to_path_buf) {
+                    self.remember_recent(&path);
+                    self.discard_recovery_for(Some(&path));
+                }
+                self.autosave_status.clear();
+                self.status = "Saved".to_string();
+            }
             Err(error) => self.status = describe(&error),
         }
     }
@@ -233,6 +294,7 @@ impl DesktopApp {
         self.document = Document::new();
         self.selected = None;
         self.refresh_editor();
+        self.autosave_status.clear();
         self.status = "New document".to_string();
     }
 
@@ -250,13 +312,29 @@ impl DesktopApp {
     }
 
     fn insert(&mut self) {
-        if let Some(index) = self.selected {
-            self.document.insert_after(index);
-            self.selected = Some(index + 1);
+        if self.document.paragraph_count() == 0 {
+            self.document.insert_after(0);
+            self.selected = Some(0);
             self.refresh_editor();
-            self.status = "Inserted a paragraph".to_string();
-        } else {
-            self.status = "Select a row first".to_string();
+            self.status = "Inserted the first paragraph".to_string();
+            return;
+        }
+        match self.selected {
+            Some(index) => {
+                self.document.insert_after(index);
+                self.selected = Some((index + 1).min(self.document.paragraph_count() - 1));
+                self.refresh_editor();
+                self.status = "Inserted a paragraph".to_string();
+            }
+            None => {
+                // No selection appends rather than refusing: a new row is the
+                // one editing action that always has an unambiguous place.
+                let last = self.document.paragraph_count() - 1;
+                self.document.insert_after(last);
+                self.selected = Some(last + 1);
+                self.refresh_editor();
+                self.status = "Inserted a paragraph at the end".to_string();
+            }
         }
     }
 
@@ -451,6 +529,9 @@ impl DesktopApp {
                     self.document = document;
                     self.selected = None;
                     self.refresh_editor();
+                    self.remember_recent(&path);
+                    self.discard_recovery_for(Some(&path));
+                    self.autosave_status.clear();
                     self.status = format!(
                         "Opened {} — {} paragraphs, {}",
                         path.display(),
@@ -465,24 +546,246 @@ impl DesktopApp {
     }
 
     fn apply_save_as(&mut self, path: PathBuf) {
+        let previous = self.document.path().map(Path::to_path_buf);
         match self.document.save_as(&path) {
-            Ok(()) => self.status = format!("Saved {}", path.display()),
+            Ok(()) => {
+                if let Some(previous) = previous {
+                    self.discard_recovery_for(Some(&previous));
+                }
+                self.discard_recovery_for(Some(&path));
+                self.remember_recent(&path);
+                self.autosave_status.clear();
+                self.status = format!("Saved {}", path.display());
+            }
             Err(error) => self.status = describe(&error),
         }
+    }
+
+    /// Open a file from the recent list; a path that vanished is forgotten
+    /// with an explanation rather than opening an empty window.
+    fn open_recent(&mut self, path: PathBuf) {
+        if !path.is_file() {
+            self.recent.remove(&path);
+            self.persist_recent();
+            self.status = format!(
+                "{} no longer exists — removed from the recent list",
+                path.display()
+            );
+            return;
+        }
+        self.apply_opened(Some(path));
+    }
+
+    fn clear_recent(&mut self) {
+        if self.recent.clear() {
+            self.persist_recent();
+            self.status = "Cleared the recent list".to_string();
+        }
+    }
+
+    /// Move a path to the front of the recent list and persist it.
+    fn remember_recent(&mut self, path: &Path) {
+        if self.recent.record(path) {
+            self.persist_recent();
+        }
+    }
+
+    fn persist_recent(&mut self) {
+        let Some(path) = self.recent_path.clone() else {
+            return;
+        };
+        if let Err(error) = self.recent.save(&path) {
+            self.status = format!(
+                "{} — the recent list could not be saved: {error}",
+                self.status
+            );
+        }
+    }
+
+    fn refresh_recoveries(&mut self) {
+        self.recoveries = self
+            .recovery
+            .as_ref()
+            .map(RecoveryStore::list)
+            .unwrap_or_default();
+    }
+
+    /// Remove the snapshot of `source`, if one exists.
+    fn discard_recovery_for(&mut self, source: Option<&Path>) {
+        let Some(store) = self.recovery.clone() else {
+            return;
+        };
+        for entry in &self.recoveries {
+            let Ok(meta) = store.metadata(entry) else {
+                continue;
+            };
+            let matches = match (source, meta.original_path().as_deref()) {
+                (Some(source), Some(original)) => source == original,
+                (None, None) => true,
+                _ => false,
+            };
+            if matches {
+                let _ = store.remove(entry);
+            }
+        }
+        self.refresh_recoveries();
+    }
+
+    /// The autosave clock: snapshot a dirty document once per interval.
+    fn autosave_tick(&mut self) {
+        if !self.document.is_dirty() {
+            return;
+        }
+        let now = Instant::now();
+        if !self.autosave.due(now) {
+            return;
+        }
+        self.autosave.mark(now);
+        self.write_draft();
+    }
+
+    fn write_draft(&mut self) {
+        let Some(store) = self.recovery.clone() else {
+            return;
+        };
+        let bytes = match self.document.serialize_for_recovery() {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.autosave_status = format!("draft not saved: {error}");
+                return;
+            }
+        };
+        let meta = RecoveryMeta {
+            original: self
+                .document
+                .path()
+                .and_then(|path| path.to_str())
+                .map(str::to_string),
+            format: self.document.format().name().to_string(),
+            extension: self.document.format().extension().to_string(),
+            binary: self.document.is_binary(),
+        };
+        match store.snapshot(self.document.path(), &bytes, &meta) {
+            Ok(_) => {
+                self.autosave_status = "draft autosaved".to_string();
+                self.refresh_recoveries();
+            }
+            Err(error) => {
+                self.autosave_status = "draft not saved".to_string();
+                self.status = format!("Could not autosave a recovery draft: {error}");
+            }
+        }
+    }
+
+    fn restore_draft(&mut self) {
+        let Some(store) = self.recovery.clone() else {
+            self.status =
+                "Recovery is unavailable: the configuration directory is unknown".to_string();
+            return;
+        };
+        let Some(entry) = self.recoveries.first().cloned() else {
+            self.status = "There is no autosaved draft to restore".to_string();
+            return;
+        };
+        let (meta, bytes) = match store.read(&entry) {
+            Ok(read) => read,
+            Err(error) => {
+                self.status = format!("The autosaved draft could not be read: {error}");
+                return;
+            }
+        };
+        let document = match Document::from_recovery(
+            meta.original_path(),
+            &meta.format,
+            &meta.extension,
+            meta.binary,
+            &bytes,
+        ) {
+            Ok(document) => document,
+            Err(error) => {
+                self.status = format!("The autosaved draft could not be restored: {error}");
+                return;
+            }
+        };
+        let name = document
+            .path()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "untitled".to_string());
+        self.document = document;
+        self.selected = None;
+        self.refresh_editor();
+        let _ = store.remove(&entry);
+        self.refresh_recoveries();
+        self.autosave_status.clear();
+        self.status =
+            format!("Restored the autosaved draft of {name} — save it to keep the changes");
+    }
+
+    fn discard_drafts(&mut self) {
+        let Some(store) = self.recovery.clone() else {
+            self.status =
+                "Recovery is unavailable: the configuration directory is unknown".to_string();
+            return;
+        };
+        match store.clear() {
+            Ok(count) => {
+                self.refresh_recoveries();
+                self.autosave_status.clear();
+                self.status = format!("Discarded {count} recovery file(s)");
+            }
+            Err(error) => {
+                self.status = format!("The recovery drafts could not be discarded: {error}")
+            }
+        }
+    }
+
+    /// The application subscription: keyboard shortcuts and the autosave
+    /// clock. The shortcuts dispatch the same messages the buttons do, and the
+    /// clock writes only while the document is dirty.
+    pub fn subscription(&self) -> Subscription<Message> {
+        Subscription::batch([
+            iced::keyboard::listen().filter_map(|event| match event {
+                iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
+                    shortcut(modifiers, key)
+                }
+                _ => None,
+            }),
+            iced::time::every(DEFAULT_INTERVAL).map(|_| Message::AutosaveTick),
+        ])
     }
 
     /// The view half of the Elm loop.
     pub fn view(&self) -> Element<'_, Message> {
         let menu = self.menu_bar();
-        let toolbar = self.toolbar();
-        let search = self.search_bar();
-        let grid = self.grid();
-        let editor = self.editor_panel();
-        let status = self.status_bar();
+        let mut layout = column![menu];
+        if !self.recent.is_empty() {
+            layout = layout.push(self.recent_bar());
+        }
+        layout = layout
+            .push(self.toolbar())
+            .push(self.search_bar())
+            .push(self.grid())
+            .push(self.editor_panel())
+            .push(self.status_bar());
+        layout.width(Length::Fill).height(Length::Fill).into()
+    }
 
-        column![menu, toolbar, search, grid, editor, status]
+    /// The recent-files strip, one button per remembered file.
+    fn recent_bar(&self) -> Element<'_, Message> {
+        let mut entries = row![text("Recent").size(12)]
+            .spacing(6)
+            .align_y(Alignment::Center);
+        for path in self.recent.paths().iter().take(6) {
+            let label = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| path.display().to_string());
+            entries = entries.push(button(text(label)).on_press(Message::OpenRecent(path.clone())));
+        }
+        entries = entries.push(button("Clear").on_press(Message::ClearRecent));
+        container(entries)
+            .padding([2, 10])
             .width(Length::Fill)
-            .height(Length::Fill)
             .into()
     }
 
@@ -509,13 +812,17 @@ impl DesktopApp {
     }
 
     fn menu_bar(&self) -> Element<'_, Message> {
-        let file = row![
+        let mut file = row![
             button("Open").on_press(Message::Open),
             button("Save").on_press(Message::Save),
             button("Save as").on_press(Message::SaveAs),
             button("New").on_press(Message::New),
         ]
         .spacing(4);
+        if !self.recoveries.is_empty() {
+            file = file.push(button("Restore draft").on_press(Message::RestoreDraft));
+            file = file.push(button("Discard draft").on_press(Message::DiscardDrafts));
+        }
 
         let edit = row![
             button("Undo").on_press(Message::Undo),
@@ -697,18 +1004,18 @@ impl DesktopApp {
         } else {
             "saved"
         };
-        container(
-            row![
-                text(&self.status).size(12),
-                space::horizontal(),
-                text(dirty).size(12),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        )
-        .padding([4, 10])
-        .width(Length::Fill)
-        .into()
+        let mut line = row![text(&self.status).size(12), space::horizontal()];
+        if !self.autosave_status.is_empty() {
+            line = line.push(text(&self.autosave_status).size(12));
+        }
+        if !self.recoveries.is_empty() {
+            line = line.push(text(format!("{} recovery file(s)", self.recoveries.len())).size(12));
+        }
+        line = line.push(text(dirty).size(12));
+        container(line.spacing(8).align_y(Alignment::Center))
+            .padding([4, 10])
+            .width(Length::Fill)
+            .into()
     }
 }
 
@@ -776,6 +1083,41 @@ fn row_style(theme: &Theme, status: button::Status, selected: bool) -> button::S
 /// than swallowed.
 fn describe(error: &DocumentError) -> String {
     error.to_string()
+}
+
+/// The command-key shortcut a key press stands for.
+///
+/// The platform's command modifier is `Ctrl` on Windows and Linux and `⌘` on
+/// macOS, which `Modifiers::command` already resolves. Shift distinguishes
+/// save-as from save and redo from undo; `Ctrl+Y` is accepted as a second redo
+/// because Windows editors teach it.
+fn shortcut(modifiers: iced::keyboard::Modifiers, key: iced::keyboard::Key) -> Option<Message> {
+    if !modifiers.command() {
+        return None;
+    }
+    let shift = modifiers.shift();
+    match key.as_ref() {
+        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("s") => {
+            Some(if shift {
+                Message::SaveAs
+            } else {
+                Message::Save
+            })
+        }
+        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("o") => {
+            Some(Message::Open)
+        }
+        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("n") => {
+            Some(Message::New)
+        }
+        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("z") => {
+            Some(if shift { Message::Redo } else { Message::Undo })
+        }
+        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("y") => {
+            Some(Message::Redo)
+        }
+        _ => None,
+    }
 }
 
 /// Parse a time the user typed.
@@ -851,5 +1193,60 @@ mod tests {
         assert_eq!(parse_time_code("1:99:00"), None);
         assert_eq!(parse_time_code("NaN"), None);
         assert_eq!(parse_time_code("inf"), None);
+    }
+
+    #[test]
+    fn the_command_shortcuts_map_to_the_editing_commands() {
+        use iced::keyboard::{Key, Modifiers};
+
+        let key = |text: &str| Key::Character(text.into());
+        assert!(matches!(
+            shortcut(Modifiers::COMMAND, key("s")),
+            Some(Message::Save)
+        ));
+        assert!(matches!(
+            shortcut(Modifiers::COMMAND | Modifiers::SHIFT, key("s")),
+            Some(Message::SaveAs)
+        ));
+        assert!(matches!(
+            shortcut(Modifiers::COMMAND, key("o")),
+            Some(Message::Open)
+        ));
+        assert!(matches!(
+            shortcut(Modifiers::COMMAND, key("n")),
+            Some(Message::New)
+        ));
+        assert!(matches!(
+            shortcut(Modifiers::COMMAND, key("z")),
+            Some(Message::Undo)
+        ));
+        assert!(matches!(
+            shortcut(Modifiers::COMMAND | Modifiers::SHIFT, key("z")),
+            Some(Message::Redo)
+        ));
+        assert!(matches!(
+            shortcut(Modifiers::COMMAND, key("y")),
+            Some(Message::Redo)
+        ));
+        assert!(
+            shortcut(Modifiers::NONE, key("s")).is_none(),
+            "a bare letter must stay available to the text field"
+        );
+        assert!(shortcut(Modifiers::COMMAND, key("q")).is_none());
+        assert!(shortcut(Modifiers::COMMAND, Key::Unidentified).is_none());
+    }
+
+    #[test]
+    fn the_shell_can_make_the_first_paragraph_and_announce_a_draft() {
+        let mut app = DesktopApp::new();
+        assert_eq!(app.document.paragraph_count(), 0);
+
+        app.update(Message::Insert);
+        assert_eq!(app.document.paragraph_count(), 1);
+        assert_eq!(app.selected, Some(0));
+
+        app.update(Message::Edit("first line".to_string()));
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "first line");
+        assert!(app.document.is_dirty());
     }
 }
