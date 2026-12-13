@@ -1,10 +1,10 @@
 # cargo-deny configuration for the SubtitleRust workspace.
-# Owner: AGENT 09 (security & supply chain). Applies once Agent 02 creates the
-# Cargo workspace skeleton at this root. Run in Wave 2 with:
+# Owner: AGENT 09 (security & supply chain). Run with:
 #   cargo deny check            # all checks
 #   cargo deny check advisories # RUSTSEC only
 #   cargo deny check bans licenses sources
-# No Cargo.lock exists yet, so nothing is executed now; see AUDIT/SECURITY_BASELINE.md.
+# cargo-deny has no --locked flag; it reads the checked-in Cargo.lock, which is
+# the locked graph this gate checks. Locally verified with cargo-deny 0.22.3.
 
 [graph]
 # Check every target we build, not just the host default.

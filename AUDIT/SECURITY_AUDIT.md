@@ -2,6 +2,13 @@
 
 Current audit head: `a3c2b35ffe`. Earlier local-only results are retained in Git history; this report uses source review and GitHub Actions evidence, and does not infer success from configuration alone.
 
+> **Scope:** this is the security audit of the upstream C# application in
+> `zeiad6/subtitleedit`, not of the Rust workspace. The Google Lens key in
+> SEC-1 lives in that repository's history and in the local, git-ignored `src/`
+> reference tree; the Rust repository's tracked history contains no copy
+> (69-commit gitleaks scan, 0 findings, 2026-12-13). Rotation remains the
+> owner's action. The current Rust status is in `CURRENT_STATE.md`.
+
 ## 1. Automated evidence
 
 On `a3c2b35ffe`:
