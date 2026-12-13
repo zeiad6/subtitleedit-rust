@@ -13,7 +13,7 @@ crates/
   subtitle-timing frame↔ms conversion, SMPTE, NTSC 1.001 rates
   subtitle-formats format parsers/emitters behind one `SubtitleFormat` trait
                   + a `FormatRegistry` (SRT, WebVTT, ASS/SSA implemented)
-  subtitle-engine  edit operations over the data model
+  subtitle-engine  edit operations and validation over the data model
   audio-engine     decode/VAD/waveform (ffmpeg as a subprocess; see AUDIT/MEDIA_PIPELINE_DESIGN.md)
   video-engine     video preview and burn-in
   media-pipeline   container mux/demux, embedded subtitles, chapters

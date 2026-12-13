@@ -22,12 +22,16 @@ proves archives and SBOMs, not publication.
 
 | Workflow | Run | Commit | Result |
 |---|---|---|---|
-| CI | `49102082233` | `aec6987` | 11/11 jobs green; Ubuntu check job builds docs |
-| Security | `49122999067` | `aec6987` | PASS, 5/5 jobs |
-| Release | `49123039443` | `aec6987` | four builds + SBOM green; `release` skipped |
-| Fuzz | `49123024289` | `aec6987` | PASS with both targets; probes detection under every registered extension |
+| CI | `49128017078` | `ff7d84c` | 11/11 jobs green; Ubuntu check job builds docs |
+| Security | `49128049884` | `ff7d84c` | PASS, 5/5 jobs |
+| Release | `49128087404` | `ff7d84c` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49128072783` | `ff7d84c` | PASS with both targets; probes detection under every registered extension |
 
-The Adobe Encore head `2197c00` retains CI `49085653022`, Security
+The validation head `09d406d` retains CI `49126394929`, Security `49126560752`,
+Fuzz `49126572508` and Release `49126583204`. The desktop/format wave head
+`aec6987` retains CI `49102082233`, Security
+`49122999067`, Fuzz `49123024289` and Release `49123039443`. The Adobe Encore
+head `2197c00` retains CI `49085653022`, Security
 `49085718915`, Fuzz `49085718211` and Release `49085718407`. Earlier heads
 retain their own evidence: EBU STL at `32cc053` (CI
 `49083172507`, Security `49083174937`, Fuzz `49083177610`, Release
@@ -90,9 +94,9 @@ reading the checked-in lockfile.
 
 Windows uses PowerShell `Compress-Archive` because the image has no `zip`
 binary. Linux and macOS produce `.tar.gz`. Both binaries, README, LICENSE and
-28 per-package SBOMs were verified from run `49061756112`; run `49123039443`
-at `aec6987` rebuilt all four targets and the SBOM set, with `49085718407`,
-`49083180378`, `49082317718`,
+28 per-package SBOMs were verified from run `49061756112`; run `49128087404`
+at `ff7d84c` rebuilt all four targets and the SBOM set, with `49126583204`,
+`49123039443`, `49085718407`, `49083180378`, `49082317718`,
 `49081525292` and `49078124977` as earlier proof.
 
 ## Not verified

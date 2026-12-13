@@ -159,7 +159,8 @@ of the new `fsutil` tests found that `PathBuf::push` appends a path component
 rather than a suffix, so the temporary file landed one directory below the
 target; the suffix is now built on the `OsString` before commit, and the
 atomic-write tests pass. At the end of wave 6 the format crate has 202 unit
-tests and 10 fixture-parity tests; the workspace has 492 tests.
+tests and 10 fixture-parity tests; the workspace has 492 tests (the later
+validation wave raises it to 510; the format crate itself is unchanged).
 
 ## Next batches (from FEATURE_PARITY.md)
 

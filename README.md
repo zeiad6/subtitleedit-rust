@@ -21,7 +21,7 @@ every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **492 tests** pass locally and in hosted CI;
+  edition 2024, toolchain 1.100.0. **510 tests** pass locally and in hosted CI;
   the gate record is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — twenty-two real readers/writers covering thirty-one C#
   identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -44,8 +44,10 @@ What exists today:
   whole-document shifts, insert/delete/split/merge, bounded undo/redo, command
   shortcuts, light/dark themes, and a brand window icon. Dirty documents are
   autosaved to a recovery store in their own format and can be restored or
-  discarded. There is no video preview, waveform, timeline, AI panel,
-  preferences screen or configurable shortcut manager yet.
+  discarded. Timing and text checks report overlaps, out-of-range durations,
+  long or too many lines, empty cues, repeated text and fast reading speeds,
+  and a finding opens its row. There is no video preview, waveform, timeline,
+  AI panel, preferences screen or configurable shortcut manager yet.
 - **AI plumbing** — the eight provider traits, privacy gate and gated invoker,
   provider router, durable model store, bounded downloader, and one real
   OpenAI-compatible adapter with TLS, refused redirects, request/response caps

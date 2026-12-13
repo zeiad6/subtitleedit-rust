@@ -9,7 +9,7 @@ retained as a historical baseline. This file describes the Rust workspace.
 an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
-Snapshot 2026-12-13 UTC: code head `aec6987` on branch
+Snapshot 2026-12-13 UTC: code head `ff7d84c` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. A documentation-only
 commit may sit above that head; it changes no Rust code, and its CI result is
 visible on the PR. The local seven-gate run and GitHub Actions runs named below
@@ -22,13 +22,13 @@ authority.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **492 tests**, 0 failed, summed from 55 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Tests | Done | **510 tests**, 0 failed, summed from 55 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
 | Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally. The Ubuntu CI check job now runs the documentation build |
 | Dependency advisories | Done, with warning | 408 locked dependencies; no vulnerability. One allowed unmaintained warning: `ttf-parser 0.25.1`, RUSTSEC-2026-0192, no fixed release. cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
-| Remote CI | Done | CI `49102082233` on `aec6987`: 11/11 jobs green (fmt, check, clippy and test on three operating systems each, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
-| GitHub Security | Done | Security `49122999067` on `aec6987`: 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM) |
-| Fuzz smoke | Done | Fuzz `49123024289` on `aec6987` passed with both `timecode_parse` and `subtitle_parse`, including detection under every registered extension: the step fails on a finding, forces nightly with `RUSTUP_TOOLCHAIN`, and asserts only the documented display range. The earlier run `49066141694` found D-041, fixed at `99fa9e2` |
+| Remote CI | Done | CI `49128017078` on `ff7d84c`: 11/11 jobs green (fmt, check, clippy and test on three operating systems each, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
+| GitHub Security | Done | Security `49128049884` on `ff7d84c`: 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM) |
+| Fuzz smoke | Done | Fuzz `49128072783` on `ff7d84c` passed with both `timecode_parse` and `subtitle_parse`, including detection under every registered extension: the step fails on a finding, forces nightly with `RUSTUP_TOOLCHAIN`, and asserts only the documented display range. The earlier run `49066141694` found D-041, fixed at `99fa9e2` |
 | Review independence | Blocked | Two delegated read-only reviews produced no report: one ran out of model quota, the other hit a provider usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
 
 ## Subtitle formats
@@ -62,6 +62,16 @@ authority.
 | Remaining formats | **Not started** | Twenty-two families cover 31 of the 429 C# identifiers, so 398 remain; counted from `AUDIT/FEATURE_PARITY.md` |
 | Parity matrix | Partial | 429 identifiers listed; per-row machine-readable status is still missing |
 
+## Engine
+
+| Area | Status | Evidence and exact limit |
+|---|---|---|
+| Edit operations | Done, verified | split/merge with proportional and joined spans, casing, ASSA placement; 6 module tests |
+| Timing and text validation | Done, limited | 15 tests over overlaps, negative, short and long durations, a configurable minimum gap, empty and comment cues, line count and length, reading speed, duplicate text, a literal brace block, and an explicitly configured threshold appearing in its message. Characters are grapheme clusters after SSA/HTML tags; only the default `CalcAll` shape is ported, the minimum gap defaults to 0 rather than the C# profile's 24 ms, and the source format is not retained, so an ASSA brace comment counts as text (D-053, D-054) |
+| Validation desktop surface | Done, limited | the toolbar count and an issue panel whose findings select their row; checks are recomputed per render and never change the document. No preferences editor and no auto-fix |
+| Character-count strategies | **Not implemented** | C# also offers no-space, CJK, Arabic-diacritic and composition calculators, selected by user setting |
+| Sorted-order and overlap auto-repair | **Not implemented** | spacing is checked against the previous cue in document order; a fixer would reorder and retime, which this wave does not do |
+
 ## AI
 
 | Area | Status | Evidence and exact limit |
@@ -82,8 +92,8 @@ authority.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Framework decision | Done | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; scroll latency and Slint remain unmeasured (see blockers) |
-| Desktop shell | Done, limited | iced app; 3,608 lines across `app.rs`, `document.rs`, `main.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, the environment or the recent list, virtualized grid, text editor, status bar; 48 tests |
-| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, command-key new/open/save/save-as/undo/redo; 48 tests in the desktop suite |
+| Desktop shell | Done, limited | iced app; 3,789 lines across `app.rs`, `document.rs`, `main.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, the environment or the recent list, virtualized grid, text editor, timing and text checks, status bar; 51 tests |
+| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, command-key new/open/save/save-as/undo/redo, and a checks panel that opens a finding's row; 51 tests in the desktop suite |
 | Save/load | Done | format chosen by detected identity; Save-As by extension; shared-extension collision and MPlayer2 regression tested |
 | Recovery | Done, limited | dirty documents snapshot in their own format once per 5 s interval, with a JSON sidecar naming the source and format; stale payloads are replaced, saved/opened documents drop their snapshot, and a corrupt sidecar or missing payload is skipped. Non-UTF-8 source paths restore as unnamed documents, and the directory is not encrypted beyond the user's config-directory permissions |
 | Recent files | Done, limited | bounded and de-duplicated, persisted beside the recovery store, tolerant of a corrupt cache, with a clear action and missing-file pruning |
@@ -106,7 +116,7 @@ authority.
 |---|---|---|
 | Dependency advisories | Done, with warning | cargo audit clean of vulnerabilities; one unmaintained transitive crate |
 | Licence compliance | Done | local and hosted cargo-deny pass with the documented flag deviation |
-| Secret scanning | Done | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49078119911`, `49076326194`, `49074299908`; a local scan across the local refs found no leaks. The Google Lens credential belongs to the upstream C# history and the ignored local `src/` tree, not this repository's tracked history |
+| Secret scanning | Done | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49128049884`, `49078119911`, `49076326194` and `49074299908`; a local scan across the local refs found no leaks. The Google Lens credential belongs to the upstream C# history and the ignored local `src/` tree, not this repository's tracked history |
 | Upstream credential | Blocked | the upstream owner must rotate/revoke the published key; this repository cannot remove it from upstream history |
 | Input policy | Done | `clippy.toml` disallows unbounded `fs::read`/`read_to_string`; the store and desktop read capped |
 | Transport policy | Done for tested paths | TLS, no redirects, size caps, typed errors; external endpoints not tested |
@@ -119,7 +129,7 @@ authority.
 |---|---|---|
 | README | Done | product name, real counts, screenshot, honest gap list |
 | Brand identity | Done | `assets/branding/` with sources, exports and guide |
-| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; hosted Release `49123039443` on `aec6987`, with `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` as earlier proof |
+| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; hosted Release `49128087404` on `ff7d84c`, with `49126583204`, `49123039443`, `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` as earlier proof |
 | Release publication | **Not verified** | the `release` job is tag-gated and was skipped on every dispatch; no GitHub Release, `SHA256SUMS` manifest or provenance attestation exists |
 | Installers | **Not started** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm |
 | Benchmarks | **Not started** | no Criterion benches; only the 1,000-row launch smoke test |

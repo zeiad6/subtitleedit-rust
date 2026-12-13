@@ -5,6 +5,39 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Timing and text checks — 2026-12-13
+
+#### Added
+
+- `subtitle-engine` validation: a document is checked against the C# rule
+  profile's default thresholds — 25 characters per second, 43 characters per
+  line, two lines, a one-to-eight-second display, no overlaps and no repeated
+  visible text. Findings carry errors for negative durations and overlaps and
+  warnings for the quality rules. Characters are Unicode grapheme clusters
+  after SSA and HTML tags are removed, so Arabic letters and combining marks
+  count as a viewer reads them; comment cues are skipped.
+- A desktop checks panel: the toolbar shows the finding count, the panel lists
+  each finding with its threshold, and selecting a finding opens its row. The
+  check is recomputed for the rendered document, so an edit cannot leave a
+  stale report on screen; it never changes the subtitle.
+
+#### Limits
+
+- Only the default `CalcAll` character-count shape is ported. The C# build also
+  offers no-space, CJK, Arabic-diacritic and composition strategies, and a
+  user-editable rule profile; none of them is implemented.
+- The document model does not retain the format it was read from, so an ASSA
+  brace comment is counted as visible text rather than skipped the way the C#
+  editor skips it for an ASSA/SSA document (D-054).
+- Spacing is checked against the previous cue in document order, not against
+  cues sorted by start time, and there is no auto-fix. The minimum gap defaults
+  to 0 rather than the C# profile's 24 ms, so back-to-back cues are not
+  reported as short gaps unless a caller configures a gap.
+- The desktop does not expose a preferences editor for the thresholds.
+
+The engine suite grows to 21 tests (15 for validation), the desktop suite to
+51, and the workspace from 492 to 510.
+
 ### Format and desktop wave — 2026-12-13
 
 #### Added

@@ -47,6 +47,19 @@ The remaining 398 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
+## Rust quality-check status
+
+The C# editor's `FixCommonErrors` family both detects and repairs timing and
+text problems. The Rust engine currently detects only; each finding names its
+rule and threshold.
+
+| C# source | Rust module | Status | Tests |
+|---|---|---|---|
+| `FixOverlappingDisplayTimes`, `FixShortDisplayTimes`, `FixLongDisplayTimes`, `FixShortGaps`, `FixEmptyLines`, `FixLongLines`, plus the reading-speed and duplicate-text checks | `subtitle-engine::validation` | Partial: reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and repeated visible text. Only the default `CalcAll` count is ported; spacing is compared with the previous cue in document order; the minimum gap defaults to 0 rather than the C# profile's 24 ms; thresholds are fixed; the source format is not tracked, so an ASSA brace comment is counted as text; there is no fixer (D-053, D-054) | 15 engine tests + 3 desktop tests |
+
+The desktop toolbar counts findings and its panel opens the selected cue's row.
+No preference surface selects a rule, a threshold or a counting strategy.
+
 ---
 
 ## A. Subtitle formats — all 429 handlers

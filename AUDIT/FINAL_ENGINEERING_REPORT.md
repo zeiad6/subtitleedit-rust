@@ -109,14 +109,39 @@ is **BLOCKED**, not passed.
 > 23.976 clock and label-only drop frame; D-052 records the EBU-TT subset.
 > There is still no local inference, media panel, installer, signed artifact
 > or tag-published release, and Windows/macOS runtime remains NOT VERIFIED.
+>
+> **Wave 7 addendum (2026-12-13, latest).** `subtitle-engine` gained timing and
+> text validation at `0739b91`: overlaps, negative, short and long durations, a
+> configurable minimum gap, empty cues, line count and length, reading speed and
+> repeated visible text, counted in grapheme clusters after SSA and HTML tags,
+> with 15 tests; `ff7d84c` keeps a literal `{hello}` as text while an
+> override-only cue is still empty. The desktop reports the finding count and a
+> panel whose findings select their cue, at `09d406d`, with three more desktop
+> tests. The workspace is **510 tests** over 55 result lines; the desktop suite
+> is **51** and the engine **21**. Hosted on the fix head `ff7d84c`: CI
+> [`49128017078`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49128017078)
+> 11/11, Security
+> [`49128049884`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49128049884)
+> 5/5, Fuzz
+> [`49128072783`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49128072783)
+> both targets, and Release
+> [`49128087404`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49128087404)
+> four builds plus SBOMs with `release` skipped. The default `CalcAll` count,
+> document-order spacing, a 0 ms default gap where the C# profile uses 24 ms,
+> fixed thresholds, no source-format tracking for ASSA brace comments and the
+> missing auto-fix are D-053 and D-054. There is still no local
+> inference, media panel, installer, signed artifact or tag-published release,
+> and Windows/macOS runtime remains NOT VERIFIED.
 
 ## 1. What this report covers
 
 This is an engineering continuation, not a greenfield rewrite. It starts from
 the existing Rust workspace, keeps the original C# tree under `src/` as a
 read-only reference, and reports only what was executed or measured. The
-product is **not finished**: eight of 429 subtitle formats have real
-readers/writers, the desktop shell supports the core editing workflow but not
+product is **not finished**: at the `1add578` snapshot described below eight of
+the 429 subtitle formats had real readers/writers, and the addenda above bring
+that to twenty-two families covering thirty-one identifiers. The desktop shell
+supports the core editing workflow but not
 media or AI panels, local inference is not wired, and no installer or signed
 release exists. Those gaps are listed below rather than hidden.
 
