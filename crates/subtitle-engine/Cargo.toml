@@ -13,3 +13,4 @@ workspace = true
 [dependencies]
 core = { path = "../core" }
 subtitle-formats = { path = "../subtitle-formats" }
+unicode-segmentation = "1.14.0"
