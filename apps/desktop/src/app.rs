@@ -23,6 +23,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
 
+use crate::burn::{self, BurnReport};
 use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
 use crate::ocr::{self, OcrAsset};
@@ -106,6 +107,14 @@ pub struct DesktopApp {
     show_ocr: bool,
     /// A generation counter that makes a stale OCR result harmless.
     ocr_generation: u64,
+    /// Whether a hard-subtitle export is running.
+    burn_busy: bool,
+    /// Why the last export failed, or an empty string.
+    burn_error: String,
+    /// The last exported video, for the media panel.
+    burn_output: Option<PathBuf>,
+    /// A generation counter that makes a stale export result harmless.
+    burn_generation: u64,
 }
 
 /// What the user did.
@@ -203,6 +212,12 @@ pub enum Message {
     OcrInsert,
     /// Replace the selected cue with the recognised text.
     OcrReplaceSelected,
+    /// A file was dropped on the window.
+    FileDropped(PathBuf),
+    /// Export the document burned into the loaded video.
+    BurnSubtitles,
+    /// The background hard-subtitle export finished.
+    BurnFinished(u64, Result<BurnReport, String>),
 }
 
 impl DesktopApp {
@@ -254,6 +269,10 @@ impl DesktopApp {
             ocr_error: String::new(),
             show_ocr: false,
             ocr_generation: 0,
+            burn_busy: false,
+            burn_error: String::new(),
+            burn_output: None,
+            burn_generation: 0,
         }
     }
 
@@ -484,6 +503,12 @@ impl DesktopApp {
             }
             Message::OcrReplaceSelected => {
                 self.replace_selected_with_ocr();
+                Task::none()
+            }
+            Message::FileDropped(path) => self.open_dropped(path),
+            Message::BurnSubtitles => self.start_burn(),
+            Message::BurnFinished(generation, result) => {
+                self.burn_finished(generation, result);
                 Task::none()
             }
         }
@@ -1000,11 +1025,18 @@ impl DesktopApp {
             self.status = "Media open cancelled".to_string();
             return Task::none();
         };
+        self.analyse_media(path)
+    }
+
+    /// Start background analysis of one media file.
+    fn analyse_media(&mut self, path: PathBuf) -> Task<Message> {
         self.media_busy = true;
         self.media_error.clear();
         self.media_preview_error.clear();
         self.media_generation = self.media_generation.wrapping_add(1);
         let generation = self.media_generation;
+        self.show_media = true;
+        self.show_ocr = false;
         self.status = format!("Analysing {}…", path.display());
         Task::perform(async move { media::load_media(&path) }, move |result| {
             Message::MediaLoaded(generation, result)
@@ -1147,6 +1179,12 @@ impl DesktopApp {
             self.status = "OCR image open cancelled".to_string();
             return Task::none();
         };
+        self.set_ocr_image(path);
+        Task::none()
+    }
+
+    /// Record the chosen OCR image and invalidate a run for the old one.
+    fn set_ocr_image(&mut self, path: PathBuf) {
         self.ocr_generation = self.ocr_generation.wrapping_add(1);
         self.ocr_busy = false;
         self.ocr = None;
@@ -1155,7 +1193,26 @@ impl DesktopApp {
         self.show_media = false;
         self.status = format!("OCR image: {}", path.display());
         self.ocr_image = Some(path);
-        Task::none()
+    }
+
+    /// A file dropped on the window: route it by kind and perform the same
+    /// operation the matching dialog would.
+    fn open_dropped(&mut self, path: PathBuf) -> Task<Message> {
+        if path.is_dir() {
+            self.status = "Drop a subtitle, image or media file, not a folder".to_string();
+            return Task::none();
+        }
+        match drop_target(&path) {
+            DropTarget::Subtitle => {
+                self.apply_opened(Some(path));
+                Task::none()
+            }
+            DropTarget::Image => {
+                self.set_ocr_image(path);
+                Task::none()
+            }
+            DropTarget::Media => self.analyse_media(path),
+        }
     }
 
     /// Run real Tesseract over the chosen image as a background task.
@@ -1287,6 +1344,78 @@ impl DesktopApp {
         self.status = format!("Replaced row {} with {lines} OCR line(s)", index + 1);
     }
 
+    /// Ask for an output file, then burn the document into a copy of the
+    /// loaded video off the render thread.
+    fn start_burn(&mut self) -> Task<Message> {
+        let Some(media) = self.media.as_ref() else {
+            self.burn_error =
+                "open a video in the media panel before burning subtitles".to_string();
+            self.status = self.burn_error.clone();
+            return Task::none();
+        };
+        if media.video.is_none() {
+            self.burn_error = "the loaded media has no video stream to burn into".to_string();
+            self.status = self.burn_error.clone();
+            return Task::none();
+        }
+        if self.document.subtitle().paragraphs.is_empty() {
+            self.burn_error = "the document has no cues to burn".to_string();
+            self.status = self.burn_error.clone();
+            return Task::none();
+        }
+        let input = media.path.clone();
+        let stem = input
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().to_string())
+            .unwrap_or_else(|| "video".to_string());
+        let picked = rfd::FileDialog::new()
+            .add_filter("Video", &["mp4", "mkv", "mov", "webm"])
+            .set_file_name(format!("{stem}-subtitled.mp4"))
+            .set_title("Export video with burned-in subtitles")
+            .save_file();
+        let Some(mut output) = picked else {
+            self.status = "Burn cancelled".to_string();
+            return Task::none();
+        };
+        if output.extension().is_none() {
+            output.set_extension("mp4");
+        }
+
+        self.burn_busy = true;
+        self.burn_error.clear();
+        self.burn_output = None;
+        self.burn_generation = self.burn_generation.wrapping_add(1);
+        let generation = self.burn_generation;
+        let subtitle = self.document.subtitle().clone();
+        self.status = format!("Burning subtitles into {}…", output.display());
+        Task::perform(
+            async move { burn::burn(&subtitle, &input, &output) },
+            move |result| Message::BurnFinished(generation, result),
+        )
+    }
+
+    fn burn_finished(&mut self, generation: u64, result: Result<BurnReport, String>) {
+        if generation != self.burn_generation {
+            return;
+        }
+        self.burn_busy = false;
+        match result {
+            Ok(report) => {
+                self.burn_error.clear();
+                self.status = format!(
+                    "Burned {} cue(s) into {}",
+                    report.cues,
+                    report.output.display()
+                );
+                self.burn_output = Some(report.output);
+            }
+            Err(error) => {
+                self.burn_error = error.clone();
+                self.status = format!("Burn failed: {error}");
+            }
+        }
+    }
+
     /// The application subscription: keyboard shortcuts and the autosave
     /// clock. The shortcuts dispatch the same messages the buttons do, and the
     /// clock writes only while the document is dirty.
@@ -1296,6 +1425,10 @@ impl DesktopApp {
                 iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
                     shortcut(modifiers, key)
                 }
+                _ => None,
+            }),
+            iced::window::events().filter_map(|(_window, event)| match event {
+                iced::window::Event::FileDropped(path) => Some(Message::FileDropped(path)),
                 _ => None,
             }),
             iced::time::every(DEFAULT_INTERVAL).map(|_| Message::AutosaveTick),
@@ -1382,6 +1515,7 @@ impl DesktopApp {
             button("Save").on_press(Message::Save),
             button("Save as").on_press(Message::SaveAs),
             button("New").on_press(Message::New),
+            button("Burn subtitles…").on_press(Message::BurnSubtitles),
         ]
         .spacing(4);
         if !self.recoveries.is_empty() {
@@ -1745,6 +1879,7 @@ impl DesktopApp {
             text("Media preview").size(14),
             space::horizontal(),
             button("Open…").on_press(Message::OpenMedia),
+            button("Burn…").on_press(Message::BurnSubtitles),
             button("Hide").on_press(Message::ToggleMedia),
         ]
         .spacing(6)
@@ -1759,6 +1894,13 @@ impl DesktopApp {
         } else if let Some(asset) = &self.media {
             body = body.push(text(asset.display_name()).size(13));
             body = body.push(text(asset.summary()).size(11));
+            if self.burn_busy {
+                body = body.push(text("Burning subtitles into a new video…").size(12));
+            } else if !self.burn_error.is_empty() {
+                body = body.push(text(&self.burn_error).size(11));
+            } else if let Some(output) = &self.burn_output {
+                body = body.push(text(format!("Exported {}", output.display())).size(11));
+            }
 
             if asset.video.is_some() {
                 match &self.media_preview {
@@ -2137,6 +2279,42 @@ fn time_code_text(time_code: &core::TimeCode) -> String {
     format!("{hours:02}:{minutes:02}:{seconds:02},{ms:03}")
 }
 
+/// What a dropped file should open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DropTarget {
+    /// A subtitle document, either registry text or binary.
+    Subtitle,
+    /// An image for the OCR panel.
+    Image,
+    /// A video or audio file for the media panel.
+    Media,
+}
+
+/// The image extensions the OCR panel accepts.
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"];
+/// The media extensions the media panel accepts.
+const MEDIA_EXTENSIONS: &[&str] = &[
+    "mp4", "m4v", "mkv", "mov", "webm", "avi", "wmv", "flv", "m4a", "mp3", "wav", "flac", "ogg",
+    "opus", "aac",
+];
+
+/// Classify a dropped path by its lower-cased extension.
+///
+/// Anything that is not an image or a known media container is handed to
+/// [`Document::load`], which detects the subtitle format from the content, so a
+/// subtitle extension this list has never heard of is still tried rather than
+/// silently ignored.
+fn drop_target(path: &Path) -> DropTarget {
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase());
+    match extension.as_deref() {
+        Some(extension) if IMAGE_EXTENSIONS.contains(&extension) => DropTarget::Image,
+        Some(extension) if MEDIA_EXTENSIONS.contains(&extension) => DropTarget::Media,
+        _ => DropTarget::Subtitle,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2308,6 +2486,138 @@ mod tests {
             duration_ms,
             notes: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_dropped_file_is_routed_by_its_extension() {
+        assert_eq!(drop_target(Path::new("captions.PNG")), DropTarget::Image);
+        assert_eq!(drop_target(Path::new("photo.jpeg")), DropTarget::Image);
+        assert_eq!(drop_target(Path::new("clip.MKV")), DropTarget::Media);
+        assert_eq!(drop_target(Path::new("voice.mp3")), DropTarget::Media);
+        assert_eq!(drop_target(Path::new("captions.srt")), DropTarget::Subtitle);
+        assert_eq!(
+            drop_target(Path::new("broadcast.stl")),
+            DropTarget::Subtitle
+        );
+        assert_eq!(
+            drop_target(Path::new("unknown.xyz")),
+            DropTarget::Subtitle,
+            "an unknown extension is still tried as a subtitle rather than ignored"
+        );
+        assert_eq!(drop_target(Path::new("no-extension")), DropTarget::Subtitle);
+    }
+
+    #[test]
+    fn a_dropped_subtitle_opens_as_a_document_and_a_folder_is_refused() {
+        let path =
+            std::env::temp_dir().join(format!("subtitle-rust-drop-{}.srt", std::process::id()));
+        std::fs::write(&path, "1\n00:00:01,000 --> 00:00:02,000\nDropped\n")
+            .expect("the dropped fixture is written");
+
+        let mut app = DesktopApp::new();
+        app.recent_path = None;
+        app.recovery = None;
+        let _ = app.update(Message::FileDropped(path.clone()));
+        assert_eq!(app.document.paragraph_count(), 1);
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "Dropped");
+        assert!(app.status.contains("Opened"));
+        assert!(app.status.contains("SubRip"));
+        std::fs::remove_file(&path).expect("the fixture is removed");
+
+        let folder = std::env::temp_dir();
+        let before = app.document.paragraph_count();
+        let _ = app.update(Message::FileDropped(folder));
+        assert_eq!(app.document.paragraph_count(), before);
+        assert!(app.status.contains("not a folder"));
+    }
+
+    #[test]
+    fn a_dropped_image_opens_the_ocr_panel_without_recognising_it() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleMedia);
+        let _ = app.update(Message::ToggleOcr);
+        let _ = app.update(Message::FileDropped(PathBuf::from("captions.png")));
+
+        assert_eq!(app.ocr_image.as_deref(), Some(Path::new("captions.png")));
+        assert!(app.show_ocr);
+        assert!(!app.show_media);
+        assert!(app.ocr.is_none(), "no OCR runs until the user starts it");
+        assert!(app.status.contains("OCR image"));
+    }
+
+    #[test]
+    fn a_dropped_media_file_starts_the_background_analysis() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::FileDropped(PathBuf::from("clip.mp4")));
+
+        assert!(app.media_busy);
+        assert!(app.show_media);
+        assert!(!app.show_ocr);
+        assert!(app.status.contains("Analysing"));
+        assert!(app.media_error.is_empty());
+    }
+
+    #[test]
+    fn burning_requires_a_video_and_a_non_empty_document() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::BurnSubtitles);
+        assert!(app.burn_error.contains("open a video"));
+        assert!(!app.burn_busy);
+
+        app.media = Some(audio_asset("voice.wav", 5_000.0));
+        let _ = app.update(Message::BurnSubtitles);
+        assert!(app.burn_error.contains("no video stream"));
+
+        app.media = Some(MediaAsset {
+            path: PathBuf::from("clip.mp4"),
+            video: Some(video_engine::VideoInfo {
+                width: 320,
+                height: 240,
+                duration_ms: Some(5_000.0),
+                frame_rate: Some(25.0),
+            }),
+            waveform: None,
+            duration_ms: 5_000.0,
+            notes: Vec::new(),
+        });
+        let _ = app.update(Message::BurnSubtitles);
+        assert!(app.burn_error.contains("no cues"));
+    }
+
+    #[test]
+    fn a_finished_burn_is_reported_and_a_stale_one_is_ignored() {
+        let mut app = DesktopApp::new();
+        app.burn_busy = true;
+        app.burn_generation = 2;
+        let _ = app.update(Message::BurnFinished(
+            1,
+            Ok(BurnReport {
+                output: PathBuf::from("stale.mp4"),
+                cues: 1,
+            }),
+        ));
+        assert!(app.burn_busy, "the newer export is still running");
+        assert!(app.burn_output.is_none());
+
+        let _ = app.update(Message::BurnFinished(
+            2,
+            Ok(BurnReport {
+                output: PathBuf::from("done.mp4"),
+                cues: 3,
+            }),
+        ));
+        assert!(!app.burn_busy);
+        assert_eq!(app.burn_output.as_deref(), Some(Path::new("done.mp4")));
+        assert!(app.status.contains("Burned 3 cue"));
+
+        app.burn_busy = true;
+        let _ = app.update(Message::BurnFinished(
+            2,
+            Err("ffmpeg has no subtitles filter".to_string()),
+        ));
+        assert!(!app.burn_busy);
+        assert!(app.burn_error.contains("no subtitles filter"));
+        assert!(app.status.contains("Burn failed"));
     }
 
     #[test]

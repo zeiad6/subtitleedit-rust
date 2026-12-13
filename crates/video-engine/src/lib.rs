@@ -22,10 +22,13 @@
 //!   audio playback and A/V sync are separate workstreams.
 
 use core::Paragraph;
+use std::ffi::OsString;
 use std::fmt;
+use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
 /// The default maximum width of an extracted preview frame.
@@ -147,6 +150,141 @@ pub mod video_error {
 /// Probe the first video stream in `path`.
 pub fn probe_video(path: &Path) -> Result<VideoInfo, video_error::Error> {
     probe_video_with(&tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"), path)
+}
+
+/// Burn the subtitles in `subtitles` into `input`, writing `output`.
+///
+/// This is a real ffmpeg pass: video is re-encoded with the `subtitles` filter
+/// and the first audio stream is copied without re-encoding. The output must
+/// differ from the input; an existing output is replaced. A missing ffmpeg or
+/// subtitle filter is a typed error, and nothing is written when ffmpeg fails.
+pub fn burn_subtitles(
+    input: &Path,
+    subtitles: &Path,
+    output: &Path,
+) -> Result<(), video_error::Error> {
+    burn_subtitles_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        input,
+        subtitles,
+        output,
+    )
+}
+
+/// Burn subtitles with an explicit ffmpeg binary.
+///
+/// The subtitle file is copied into a fresh temporary directory under a plain
+/// name, and ffmpeg runs there, so a path containing `:`, `'`, `[` or a space
+/// cannot change the meaning of the filter graph. Input and output are made
+/// absolute before the working directory changes.
+pub fn burn_subtitles_with(
+    ffmpeg: &Path,
+    input: &Path,
+    subtitles: &Path,
+    output: &Path,
+) -> Result<(), video_error::Error> {
+    if !input.is_file() {
+        return Err(video_error::Error::Decode(format!(
+            "the input video {} does not exist",
+            input.display()
+        )));
+    }
+    if !subtitles.is_file() {
+        return Err(video_error::Error::Decode(format!(
+            "the subtitle file {} does not exist",
+            subtitles.display()
+        )));
+    }
+    let input = std::path::absolute(input)
+        .map_err(|error| video_error::Error::Decode(format!("the input path: {error}")))?;
+    let output = std::path::absolute(output)
+        .map_err(|error| video_error::Error::Decode(format!("the output path: {error}")))?;
+    if input == output {
+        return Err(video_error::Error::Decode(
+            "the output must not replace the input video".to_string(),
+        ));
+    }
+
+    let workspace = BurnWorkspace::new()?;
+    let extension = subtitles
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let subtitle_name = if extension == "ass" || extension == "ssa" {
+        "subtitles.ass"
+    } else {
+        "subtitles.srt"
+    };
+    fs::copy(subtitles, workspace.path.join(subtitle_name))
+        .map_err(|error| video_error::Error::Decode(format!("the subtitles: {error}")))?;
+
+    let filter = format!("subtitles={subtitle_name}");
+    let arguments: Vec<OsString> = vec![
+        "-hide_banner".into(),
+        "-nostdin".into(),
+        "-y".into(),
+        "-i".into(),
+        input.into_os_string(),
+        "-vf".into(),
+        filter.into(),
+        "-c:a".into(),
+        "copy".into(),
+        output.into_os_string(),
+    ];
+    let result = run_command(
+        "ffmpeg",
+        ffmpeg,
+        "SUBTITLE_RUST_FFMPEG",
+        &arguments,
+        Some(&workspace.path),
+        MAX_TOOL_OUTPUT_BYTES,
+    )?;
+    if !result.success {
+        let message = String::from_utf8_lossy(&result.stderr).trim().to_string();
+        return Err(video_error::Error::Decode(if message.is_empty() {
+            format!("ffmpeg exited with {}", result.status)
+        } else {
+            format!("ffmpeg could not burn the subtitles: {message}")
+        }));
+    }
+    Ok(())
+}
+
+/// A temporary working directory that is removed on drop, including after an
+/// early error.
+struct BurnWorkspace {
+    path: PathBuf,
+}
+
+impl BurnWorkspace {
+    fn new() -> Result<Self, video_error::Error> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        for _ in 0..16 {
+            let path = std::env::temp_dir().join(format!(
+                "subtitle-rust-burn-{}-{}",
+                std::process::id(),
+                COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self { path }),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => {
+                    return Err(video_error::Error::Decode(format!(
+                        "the burn workspace: {error}"
+                    )));
+                }
+            }
+        }
+        Err(video_error::Error::Decode(
+            "could not create a burn workspace after 16 attempts".to_string(),
+        ))
+    }
+}
+
+impl Drop for BurnWorkspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
 }
 
 /// Probe `path` with an explicit ffprobe binary.
@@ -370,21 +508,43 @@ fn run_tool(
     input: Option<&Path>,
     stdout_limit: u64,
 ) -> Result<ToolOutput, video_error::Error> {
-    let mut command = Command::new(binary);
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let mut resolved = Vec::with_capacity(arguments.len());
     for argument in arguments {
         if *argument == "@input" {
             let path = input.ok_or_else(|| {
                 video_error::Error::Decode("the tool arguments need an input path".to_string())
             })?;
-            command.arg(path);
+            resolved.push(path.as_os_str().to_os_string());
         } else {
-            command.arg(argument);
+            resolved.push(OsString::from(argument));
         }
     }
+    run_command(tool, binary, variable, &resolved, None, stdout_limit)
+}
+
+/// Run a tool with already-resolved arguments and a capped capture of both
+/// output pipes.
+///
+/// The two readers run on their own threads, so neither pipe can fill and
+/// deadlock the child. `current_dir` is set only when a caller needs a
+/// directory it controls.
+fn run_command(
+    tool: &'static str,
+    binary: &Path,
+    variable: &'static str,
+    arguments: &[OsString],
+    current_dir: Option<&Path>,
+    stdout_limit: u64,
+) -> Result<ToolOutput, video_error::Error> {
+    let mut command = Command::new(binary);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(directory) = current_dir {
+        command.current_dir(directory);
+    }
+    command.args(arguments);
     let mut child = command.spawn().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             video_error::Error::ToolNotFound {
@@ -631,25 +791,55 @@ mod tests {
             .is_ok_and(|status| status.success())
     }
 
-    /// Build a one-second colour test clip with the installed ffmpeg.
+    #[test]
+    fn burn_in_refuses_missing_files_and_replacing_the_input() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("movie.mp4");
+        let subtitles = directory.path().join("captions.srt");
+
+        let error = burn_subtitles(&input, &subtitles, &directory.path().join("out.mp4"))
+            .expect_err("the input does not exist");
+        assert!(error.to_string().contains("does not exist"));
+
+        std::fs::write(&input, b"not really a video").expect("the placeholder writes");
+        let error = burn_subtitles(&input, &subtitles, &directory.path().join("out.mp4"))
+            .expect_err("the subtitles do not exist");
+        assert!(error.to_string().contains("does not exist"));
+
+        std::fs::write(&subtitles, b"1\n00:00:00,000 --> 00:00:01,000\nx\n")
+            .expect("the subtitle writes");
+        let error = burn_subtitles(&input, &subtitles, &input)
+            .expect_err("the output must differ from the input");
+        assert!(error.to_string().contains("must not replace"));
+    }
+
+    fn make_test_video(directory: &Path) -> Option<PathBuf> {
+        make_test_video_from(
+            directory,
+            "preview.mp4",
+            "testsrc=size=320x240:rate=25:duration=1",
+        )
+    }
+
+    /// Build a black clip so rendered subtitle pixels are the only bright ones.
+    fn make_black_video(directory: &Path) -> Option<PathBuf> {
+        make_test_video_from(
+            directory,
+            "black.mp4",
+            "color=c=black:size=320x240:rate=25:duration=1",
+        )
+    }
+
+    /// Build a one-second clip with the installed ffmpeg.
     ///
     /// `mpeg4` is an optional encoder in some builds, so a generation failure
     /// skips the integration test rather than turning a missing encoder into a
     /// product failure.
-    fn make_test_video(directory: &Path) -> Option<PathBuf> {
-        let path = directory.join("preview.mp4");
+    fn make_test_video_from(directory: &Path, name: &str, source: &str) -> Option<PathBuf> {
+        let path = directory.join(name);
         let status = Command::new("ffmpeg")
             .args([
-                "-nostdin",
-                "-v",
-                "error",
-                "-f",
-                "lavfi",
-                "-i",
-                "testsrc=size=320x240:rate=25:duration=1",
-                "-c:v",
-                "mpeg4",
-                "-y",
+                "-nostdin", "-v", "error", "-f", "lavfi", "-i", source, "-c:v", "mpeg4", "-y",
             ])
             .arg(&path)
             .stdin(Stdio::null())
@@ -657,6 +847,20 @@ mod tests {
             .stderr(Stdio::null())
             .status();
         (status.is_ok_and(|status| status.success()) && path.is_file()).then_some(path)
+    }
+
+    fn has_subtitles_filter() -> bool {
+        Command::new("ffmpeg")
+            .args(["-hide_banner", "-filters"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout)
+                        .lines()
+                        .any(|line| line.split_whitespace().any(|word| word == "subtitles"))
+            })
     }
 
     #[test]
@@ -688,6 +892,53 @@ mod tests {
                 .iter()
                 .any(|pixel| pixel[0] > 0 || pixel[1] > 0 || pixel[2] > 0),
             "the test pattern is not entirely black"
+        );
+    }
+
+    #[test]
+    fn a_real_burn_renders_subtitle_pixels_when_ffmpeg_has_libass() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the burn-in test: the tools are not installed");
+            return;
+        }
+        if !has_subtitles_filter() {
+            eprintln!("skipping the burn-in test: this ffmpeg has no subtitles filter");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(video) = make_black_video(directory.path()) else {
+            eprintln!("skipping the burn-in test: this build cannot encode mpeg4");
+            return;
+        };
+
+        // A directory and file name with filter metacharacters proves the
+        // engine's neutral working copy is what ffmpeg sees.
+        let awkward = directory.path().join("sub titles:take [1]");
+        std::fs::create_dir(&awkward).expect("the awkward directory");
+        let subtitles = awkward.join("captions 'one'.srt");
+        std::fs::write(
+            &subtitles,
+            "1\n00:00:00,000 --> 00:00:00,900\nBURNED TEXT\n",
+        )
+        .expect("the subtitle fixture writes");
+        let output = directory.path().join("burned.mp4");
+
+        burn_subtitles(&video, &subtitles, &output).expect("the real burn writes a video");
+        let info = probe_video(&output).expect("the burned video probes");
+        assert_eq!((info.width, info.height), (320, 240));
+        assert!(info.duration_ms.is_some_and(|duration| duration > 0.0));
+
+        let frame = extract_frame(&output, 400.0, 640).expect("a burned frame extracts");
+        let bright = frame
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[0] > 160 && pixel[1] > 160 && pixel[2] > 160)
+            .count();
+        assert!(
+            bright > 100,
+            "the burn should render visible white text, found {bright} bright pixels"
         );
     }
 }
