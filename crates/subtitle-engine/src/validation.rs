@@ -13,9 +13,6 @@
 //!
 //! Documented limits:
 //!
-//! - the gap check compares neighbouring paragraphs in document order, not
-//!   cues sorted by start time, because a document whose order is wrong is
-//!   itself a defect a reader should see;
 //! - ASSA brace comments are only removed when the caller says the document is
 //!   ASSA/SSA, because a brace block is real text in the other formats;
 //! - the desktop shell edits the thresholds and the counting strategy, and its
@@ -181,6 +178,10 @@ pub struct ValidationRules {
     /// The longest acceptable display time, in milliseconds.
     pub max_duration_ms: f64,
     /// The smallest acceptable gap between neighbouring cues, in milliseconds.
+    ///
+    /// Defaults to the C# profile's 24 ms (`GeneralSettings`
+    /// `MinimumMillisecondsBetweenLines`), which is also the silence a cue
+    /// boundary should leave a viewer.
     pub min_gap_ms: f64,
     /// How characters are counted for line length and reading speed.
     pub character_count: CharacterCountStrategy,
@@ -196,7 +197,7 @@ impl Default for ValidationRules {
             max_lines: 2,
             min_duration_ms: 1_000.0,
             max_duration_ms: 8_000.0,
-            min_gap_ms: 0.0,
+            min_gap_ms: 24.0,
             character_count: CharacterCountStrategy::All,
             ignore_assa_comment_blocks: false,
         }
@@ -328,6 +329,52 @@ impl ValidationIssue {
     }
 }
 
+/// The spacing findings for every cue, keyed by paragraph index.
+///
+/// The C# profile compares neighbouring paragraphs in list order, which is
+/// start-time order for every document its loaders produce. A hand-edited or
+/// malformed file can be out of order, and a viewer still sees the overlap, so
+/// the comparison walks a stable sort by start time and reports against the
+/// later cue. A document that is already in order gets exactly the findings the
+/// list-order walk produced, so nothing that used to be quiet becomes loud.
+fn spacing_findings(subtitle: &Subtitle, rules: &ValidationRules) -> Vec<Vec<ValidationIssueKind>> {
+    let mut per_paragraph: Vec<Vec<ValidationIssueKind>> =
+        vec![Vec::new(); subtitle.paragraphs.len()];
+    let mut ordered: Vec<(f64, f64, usize, i32)> = subtitle
+        .paragraphs
+        .iter()
+        .enumerate()
+        .filter(|(_, paragraph)| !paragraph.is_comment)
+        .map(|(index, paragraph)| {
+            (
+                paragraph.start_time.total_milliseconds(),
+                paragraph.end_time.total_milliseconds(),
+                index,
+                paragraph.number,
+            )
+        })
+        .collect();
+    ordered.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+
+    let mut previous_end: Option<f64> = None;
+    for (start, end, index, _number) in ordered {
+        if let Some(previous_end) = previous_end {
+            if start < previous_end {
+                per_paragraph[index].push(ValidationIssueKind::Overlap {
+                    milliseconds: previous_end - start,
+                });
+            } else if start - previous_end < rules.min_gap_ms {
+                per_paragraph[index].push(ValidationIssueKind::GapTooSmall {
+                    milliseconds: start - previous_end,
+                    minimum: rules.min_gap_ms,
+                });
+            }
+        }
+        previous_end = Some(end);
+    }
+    per_paragraph
+}
+
 /// Check a subtitle against the default rules.
 pub fn validate(subtitle: &Subtitle) -> Vec<ValidationIssue> {
     validate_with(subtitle, &ValidationRules::default())
@@ -340,7 +387,7 @@ pub fn validate(subtitle: &Subtitle) -> Vec<ValidationIssue> {
 pub fn validate_with(subtitle: &Subtitle, rules: &ValidationRules) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
     let mut first_text: HashMap<String, i32> = HashMap::new();
-    let mut previous_end: Option<f64> = None;
+    let spacing = spacing_findings(subtitle, rules);
 
     for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
         if paragraph.is_comment {
@@ -382,27 +429,9 @@ pub fn validate_with(subtitle: &Subtitle, rules: &ValidationRules) -> Vec<Valida
             }
         }
 
-        if let Some(previous_end) = previous_end {
-            if start < previous_end {
-                issues.push(issue(
-                    index,
-                    number,
-                    ValidationIssueKind::Overlap {
-                        milliseconds: previous_end - start,
-                    },
-                ));
-            } else if start - previous_end < rules.min_gap_ms {
-                issues.push(issue(
-                    index,
-                    number,
-                    ValidationIssueKind::GapTooSmall {
-                        milliseconds: start - previous_end,
-                        minimum: rules.min_gap_ms,
-                    },
-                ));
-            }
+        for kind in &spacing[index] {
+            issues.push(issue(index, number, kind.clone()));
         }
-        previous_end = Some(end);
 
         let text = visible_text(&paragraph.text, rules.ignore_assa_comment_blocks);
         let trimmed = text.trim();
@@ -707,7 +736,7 @@ mod tests {
     fn a_clean_document_has_no_findings() {
         let document = subtitle(vec![
             paragraph(1, "Hello there", 0.0, 2_000.0),
-            paragraph(2, "Second line", 2_000.0, 4_000.0),
+            paragraph(2, "Second line", 2_024.0, 4_024.0),
         ]);
         assert!(validate(&document).is_empty());
     }
@@ -944,19 +973,64 @@ mod tests {
     fn duplicate_text_points_at_the_first_cue() {
         let document = subtitle(vec![
             paragraph(1, "Same words", 0.0, 2_000.0),
-            paragraph(2, "Same words", 2_000.0, 4_000.0),
-            paragraph(3, "Same words", 4_000.0, 6_000.0),
+            paragraph(2, "Same words", 2_024.0, 4_024.0),
+            paragraph(3, "Same words", 4_048.0, 6_048.0),
         ]);
         let issues = validate(&document);
-        assert_eq!(issues.len(), 2);
+        let duplicates: Vec<&ValidationIssueKind> = issues
+            .iter()
+            .map(|issue| &issue.kind)
+            .filter(|kind| matches!(kind, ValidationIssueKind::DuplicateText { .. }))
+            .collect();
+        assert_eq!(
+            duplicates,
+            vec![
+                &ValidationIssueKind::DuplicateText { earlier_number: 1 },
+                &ValidationIssueKind::DuplicateText { earlier_number: 1 },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_default_minimum_gap_is_the_c_sharp_profiles_twenty_four_milliseconds() {
+        let document = subtitle(vec![
+            paragraph(1, "First", 0.0, 2_000.0),
+            paragraph(2, "Second", 2_020.0, 4_000.0),
+        ]);
+        let issues = validate(&document);
+        assert_eq!(issues.len(), 1);
         assert_eq!(
             issues[0].kind,
-            ValidationIssueKind::DuplicateText { earlier_number: 1 }
+            ValidationIssueKind::GapTooSmall {
+                milliseconds: 20.0,
+                minimum: 24.0,
+            }
         );
-        assert_eq!(
-            issues[1].kind,
-            ValidationIssueKind::DuplicateText { earlier_number: 1 }
-        );
+    }
+
+    #[test]
+    fn spacing_is_measured_in_start_time_order_not_document_order() {
+        // Cue 3 starts inside cue 1's span, which puts it out of order in the
+        // file. In document order the third cue is compared with the second,
+        // which ends at 5,000 ms, so the report would blame cue 3 for a
+        // 2,500 ms overlap. In start-time order cue 3 follows cue 1 with a
+        // 500 ms gap, and the 1,500 ms overlap is cue 2's, against cue 3's end.
+        let document = subtitle(vec![
+            paragraph(1, "First", 0.0, 2_000.0),
+            paragraph(2, "Second", 3_000.0, 5_000.0),
+            paragraph(3, "Third", 2_500.0, 4_500.0),
+        ]);
+        let mut found: Vec<(i32, f64)> = validate(&document)
+            .into_iter()
+            .filter_map(|issue| match issue.kind {
+                ValidationIssueKind::Overlap { milliseconds } => {
+                    Some((issue.paragraph_number, milliseconds))
+                }
+                _ => None,
+            })
+            .collect();
+        found.sort_by_key(|(number, _)| *number);
+        assert_eq!(found, vec![(2, 1_500.0)]);
     }
 
     #[test]

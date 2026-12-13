@@ -88,7 +88,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 9,328 lines, 120 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, drag-and-drop routed by extension, a bounded recent list, configurable command shortcuts, and autosave recovery in the document's own format. A live timing/text checks panel opens findings, the preferences panel edits every validation threshold and character counter, and saving validates the whole set before writing |
 | Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. No playback, audio output or keyframe extraction (D-018) |
-| Timing and text checks | PASS | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags, and repairs those findings; 49 tests. All eleven C# character counters are ported and selected by stored C# class name, the preferences panel edits every threshold, and the panel's Fix all action applies the repairs as one undo step, reporting what stayed unfixed. Spacing is compared in document order and the minimum gap defaults to 0 rather than the C# profile's 24 ms; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
+| Timing and text checks | PASS | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags, and repairs those findings; 51 tests. All eleven C# character counters are ported and selected by stored C# class name, the preferences panel edits every threshold, and the panel's Fix all action applies the repairs as one undo step, reporting what stayed unfixed. Spacing is measured against the previous cue in start-time order, the short-gap repair walks the same order, and the minimum gap defaults to the C# profile's 24 ms; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
 | Desktop UX completeness | **PARTIAL** | Drag-and-drop, the media, OCR, privacy-gated translation and preferences panels, the recent strip, recovery bar, status-bar autosave state and right-side panel exclusivity exist. No combined AI workspace and no media playback or audio output |
 | Branding | PASS | Original SVG icon/wordmark, PNG exports, raw RGBA icon, guide; the window embeds the RGBA export |
 | Release archives | PASS for dry-run builds | Both binaries, README, LICENSE and 28 per-package SBOMs built on four targets. Tagless dispatches skip the publication job |
@@ -143,21 +143,20 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    show without credentials; the two known complexity findings are fixed and
    its issue list is empty, but the gate is not called green.
 10. **Independent review** could not be obtained in this environment.
-11. **Validation depth** now has every C# character counter and editable
-    thresholds and repairs the findings, but spacing is still compared with the
-    previous cue in document order, the minimum gap still defaults to 0 ms where
-    the C# profile uses 24 ms, and the render cost is unmeasured (D-053, D-054).
-    D-054's literal-brace defect is fixed; an ASSA brace comment is ignored only
-    for an ASSA/SSA document.
+11. **Validation depth** now has every C# character counter, editable
+    thresholds, the repairs, spacing measured against the previous cue in
+    start-time order and the C# profile's 24 ms default minimum gap; the render
+    cost is still unmeasured and a fixer that reorders a wrongly ordered
+    document is unbuilt (D-053). D-054's literal-brace defect is fixed; an ASSA
+    brace comment is ignored only for an ASSA/SSA document.
 
 ## Next actions, in order
 
 1. Seek review and merge PR #4.
 2. Add a real local ASR runtime with a measured Arabic benchmark once a
    licensed runtime and model are available.
-3. Add media playback and audio output, a combined AI workspace, and the
-   remaining validation work (sorted-order spacing and the 24 ms default gap) to
-   the desktop shell.
+3. Add media playback and audio output and a combined AI workspace to the
+   desktop shell.
 4. Take the text formats with the widest C# fixture coverage, then the
    remaining P0 broadcast rows.
 5. Produce installers and signing when certificates and platform packaging

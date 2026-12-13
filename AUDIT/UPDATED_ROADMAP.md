@@ -30,7 +30,7 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.5 | Remaining P1 broadcast rows (38 identifiers, minus 1.2/1.3) | NOT STARTED | per-family tests |
 | 1.6 | Remaining 20 P0 identifiers | NOT STARTED | per-family tests |
 | 1.7 | Long tail: 358 P2 identifiers | NOT STARTED | per-family tests |
-| 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | NOT STARTED | a sorted document reports its overlap; the default threshold is 24 ms |
+| 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
 family with the most C# identifiers per module first, because one module and

@@ -13,9 +13,11 @@
 //!   `FixShortDisplayTimesAllowMoveStartTime` branch moves start times, and it
 //!   defaults to false, so nothing here moves a start time except the
 //!   negative-duration rule, whose C# code also moves it;
-//! - `min_gap_ms` comes from the rules, which default to 0 ms where the C#
-//!   profile uses 24 ms, so short-gap repair is a no-op until the threshold is
-//!   edited;
+//! - `min_gap_ms` defaults to the C# profile's 24 ms
+//!   (`GeneralSettings.MinimumMillisecondsBetweenLines`), so the short-gap pass
+//!   runs unless the threshold is edited to 0. The pass walks the cues in
+//!   start-time order, the order [`crate::validation`] measures the gap in, so a
+//!   finding the checks report is a finding the repair can reach;
 //! - the line-shape repair is this port's own, not the C#
 //!   `Utilities.AutoBreakLine`, which needs a language for dialog detection and
 //!   keeps continuation styles. It splits a long line at the space nearest the
@@ -486,15 +488,21 @@ fn fix_overlaps(subtitle: &mut Subtitle, rules: &ValidationRules, report: &mut R
 }
 
 /// `FixShortGaps`: pull the earlier cue back so the gap reaches the configured
-/// minimum. The rules default the gap to 0 ms, so this pass does nothing until
-/// the threshold is edited.
+/// minimum.
+///
+/// The pass walks the cues in start-time order, the order
+/// [`crate::validation`] measures the gap in, so an out-of-order document
+/// reports a gap the repair can actually reach. The rules default the minimum
+/// to the C# profile's 24 ms; set it to 0 to leave tight joins alone.
 fn fix_short_gaps(subtitle: &mut Subtitle, rules: &ValidationRules, report: &mut RepairReport) {
     if rules.min_gap_ms <= 0.0 {
         return;
     }
-    for index in 0..subtitle.paragraphs.len().saturating_sub(1) {
+    let order = start_time_order(subtitle);
+    for pair in order.windows(2) {
+        let (index, next_index) = (pair[0], pair[1]);
         let paragraph = &subtitle.paragraphs[index];
-        let next = &subtitle.paragraphs[index + 1];
+        let next = &subtitle.paragraphs[next_index];
         if repairable_text(paragraph, rules).is_none() || is_sentinel(paragraph) {
             continue;
         }
@@ -517,6 +525,23 @@ fn fix_short_gaps(subtitle: &mut Subtitle, rules: &ValidationRules, report: &mut
             });
         }
     }
+}
+
+/// Paragraph indices in start-time order, with document order breaking ties.
+///
+/// Comments are skipped: they carry no time a viewer sees and cannot be
+/// repaired. This is the order the spacing check measures in, so the check and
+/// the repair agree on which cue follows which.
+fn start_time_order(subtitle: &Subtitle) -> Vec<usize> {
+    let mut ordered: Vec<(f64, usize)> = subtitle
+        .paragraphs
+        .iter()
+        .enumerate()
+        .filter(|(_, paragraph)| !paragraph.is_comment)
+        .map(|(index, paragraph)| (paragraph.start_time.total_milliseconds(), index))
+        .collect();
+    ordered.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    ordered.into_iter().map(|(_, index)| index).collect()
 }
 
 /// `FixShortDisplayTimes`, without the start-time branch the C# setting keeps
@@ -887,8 +912,13 @@ mod tests {
             cue(1, "Hello", 0.0, 1_000.0),
             cue(2, "General Kenobi", 999.0, 2_112.0),
         ]);
+        // Clearing the overlap leaves the cues touching, and the C# profile's
+        // 24 ms minimum gap then pulls the first cue back once more.
         let report = repair(&mut document, &ValidationRules::default());
-        assert_eq!(kinds(&report), vec![RepairKind::Overlap]);
+        assert_eq!(
+            kinds(&report),
+            vec![RepairKind::Overlap, RepairKind::ShortGap]
+        );
         let (_, previous_end) = times(&document)[0];
         let (current_start, _) = times(&document)[1];
         assert!(previous_end < current_start);
@@ -977,17 +1007,17 @@ mod tests {
             cue(1, "Twenty chars here now", 0.0, 1_680.0),
             cue(2, "Twenty chars here now", 1_690.0, 3_370.0),
         ]);
-        // The default rules carry a 0 ms minimum gap, where the C# profile sets
-        // 24 ms: the gap stays until the threshold is edited.
-        let report = repair(&mut document, &ValidationRules::default());
-        assert_eq!(report.applied.len(), 0);
-        assert_eq!(times(&document), vec![(0.0, 1_680.0), (1_690.0, 3_370.0)]);
-
+        // With the minimum switched off the gap is left alone, which is what a
+        // profile that sets `min_gap_ms` to 0 asks for.
         let rules = ValidationRules {
-            min_gap_ms: 24.0,
+            min_gap_ms: 0.0,
             ..ValidationRules::default()
         };
         let report = repair(&mut document, &rules);
+        assert_eq!(report.applied.len(), 0);
+        assert_eq!(times(&document), vec![(0.0, 1_680.0), (1_690.0, 3_370.0)]);
+
+        let report = repair(&mut document, &ValidationRules::default());
         assert_eq!(kinds(&report), vec![RepairKind::ShortGap]);
         assert_eq!(times(&document), vec![(0.0, 1_666.0), (1_690.0, 3_370.0)]);
     }
@@ -1068,8 +1098,8 @@ mod tests {
     fn leading_and_trailing_line_breaks_and_doubled_breaks_go() {
         let mut document = subtitle(vec![
             cue(1, "\nHello", 0.0, 1_000.0),
-            cue(2, "General\n\nKenobi", 1_000.0, 2_040.0),
-            cue(3, "Trailing\n", 2_040.0, 3_040.0),
+            cue(2, "General\n\nKenobi", 1_024.0, 2_040.0),
+            cue(3, "Trailing\n", 3_064.0, 4_064.0),
         ]);
         let report = repair(&mut document, &ValidationRules::default());
         assert_eq!(kinds(&report), vec![RepairKind::EmptyLines; 3]);
@@ -1078,7 +1108,7 @@ mod tests {
         assert_eq!(document.paragraphs[2].text, "Trailing");
         assert_eq!(
             times(&document),
-            vec![(0.0, 1_000.0), (1_000.0, 2_040.0), (2_040.0, 3_040.0)]
+            vec![(0.0, 1_000.0), (1_024.0, 2_040.0), (3_064.0, 4_064.0)]
         );
     }
 

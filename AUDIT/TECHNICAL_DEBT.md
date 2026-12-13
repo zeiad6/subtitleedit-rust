@@ -24,8 +24,9 @@ reproduce.
 
 | Item | Severity | Evidence | Cost | Exit |
 |---|---|---|---|---|
-| D-053 spacing compared in document order | MEDIUM | `subtitle-engine::validation`; the check orders by cue index, not by start time | A mis-sorted document reports no overlap | compare against the previous cue in start-time order |
-| D-053 minimum gap defaults to 0 ms | MEDIUM | the C# profile uses 24 ms | documents the C# would flag pass silently | default the threshold to 24 ms |
+| D-053 spacing compared in document order | **CLOSED** at `023dd5f` | the spacing walk is now a stable sort by start time; before it the check compared neighbouring paragraphs in file order, so an out-of-order document reported the overlap its file order would give rather than the one a viewer sees | — | — |
+| D-053 minimum gap defaults to 0 ms | **CLOSED** at `023dd5f` | `min_gap_ms` is now 24.0, the C# `GeneralSettings.MinimumMillisecondsBetweenLines` default, which also enables the short-gap repair by default | — | — |
+| D-053 render cost unmeasured | LOW | the checks run on every desktop render with no benchmark | a large document may lag | a Criterion measurement (W10) |
 | D-054 unmeasured render cost of the checks | LOW | no benchmark exists | the panel may lag on very large documents | a Criterion measurement (W10) |
 | No rule enable/disable list | LOW | thresholds are editable, rules are not switchable | a user cannot silence one rule | a persisted rule set |
 

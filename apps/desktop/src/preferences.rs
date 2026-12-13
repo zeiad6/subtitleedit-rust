@@ -724,7 +724,7 @@ mod tests {
         assert_eq!(rules.max_lines, 2);
         assert_eq!(rules.min_duration_ms, 1_000.0);
         assert_eq!(rules.max_duration_ms, 8_000.0);
-        assert_eq!(rules.min_gap_ms, 0.0);
+        assert_eq!(rules.min_gap_ms, 24.0);
         assert!(!rules.ignore_assa_comment_blocks);
 
         let broken = ValidationSettings {

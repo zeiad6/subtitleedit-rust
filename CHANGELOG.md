@@ -5,6 +5,48 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Validation spacing and gap parity — 2026-12-13
+
+#### Changed
+
+- The spacing check measures a cue against the previous cue **in start-time
+  order** rather than against its file-order neighbour. For a document that is
+  already in order nothing changes; for a hand-edited file whose cues are out
+  of order, the overlap now names the pair of cues a viewer actually sees
+  instead of the pair the file order puts together.
+- The short-gap repair walks the same order, so a gap the checks report is a
+  gap the repair can reach.
+- `ValidationRules::default().min_gap_ms` is the C# profile's 24 ms
+  (`GeneralSettings.MinimumMillisecondsBetweenLines`) instead of 0. Documents
+  the original editor flags as back-to-back cues are flagged here too, and the
+  short-gap repair now runs without a threshold edit. A caller that wants the
+  old silence sets the threshold to 0.
+
+#### Limits
+
+- The render cost of the checks is still unmeasured, and no fixer reorders a
+  wrongly ordered document; the checks and the repairs read the sorted
+  neighbour, but the document keeps the order it was read in (D-053).
+
+The engine suite grows from 49 to 51 tests, with a case for the C# 24 ms
+default and one for the sorted-order measurement; the desktop suite stays at
+120, with its default-gap expectation updated.
+
+### Validation spacing and gap parity — audit records — 2026-12-13
+
+#### Documentation
+
+- `AUDIT/CURRENT_STATE_REPORT.md`, `TECHNICAL_DEBT.md`, `UPDATED_ROADMAP.md`,
+  `DEVELOPMENT_TOOLCHAIN.md`, `MODEL_AVAILABILITY.md`, `BENCHMARK_RESULTS.md`,
+  `SECURITY_REVIEW.md` and `RELEASE_READINESS.md` are added, and
+  `IMPLEMENTATION_STATUS.md`, `AGENT_TASK_REGISTRY.md`, `FEATURE_PARITY.md`,
+  `DEFECT_REGISTER.md`, `CURRENT_STATE.md`, `UPDATED_ROADMAP.md` and `README.md`
+  are reconciled at the head they describe. Two identifier corrections come out
+  of reading the NVIDIA catalogue live: `z-ai/glm-5.3-flash` and
+  `mistralai/mistral-large-4-1t-a52b` are the real spellings, and every
+  unauthenticated inference call returns HTTP 401, so no hosted model is
+  reported as working.
+
 ### Validation repairs — 2026-12-13
 
 #### Added
@@ -308,7 +350,8 @@ The workspace suite grows from 510 to **572 tests** across 56 result lines.
 - Spacing is checked against the previous cue in document order, not against
   cues sorted by start time, and there is no auto-fix. The minimum gap defaults
   to 0 rather than the C# profile's 24 ms, so back-to-back cues are not
-  reported as short gaps unless a caller configures a gap.
+  reported as short gaps unless a caller configures a gap. (All three points
+  are superseded by the validation spacing and gap parity entry above.)
 - The desktop does not expose a preferences editor for the thresholds.
 
 The engine suite grows to 21 tests (15 for validation), the desktop suite to

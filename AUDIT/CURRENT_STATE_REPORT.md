@@ -83,8 +83,10 @@ Sum: 678. **No test is skipped or ignored** (0 ignored, 0 filtered out).
 3. Media playback, audio output and keyframe extraction (D-018).
 4. OCR assigns no times from video frames (D-017).
 5. Installers, signing and tag-gated publication (13.5).
-6. Validation: sorted-order spacing and the 24 ms default minimum gap remain
-   (D-053, D-054).
+6. Validation: the checks and the short-gap repair now measure against the
+   previous cue in start-time order and default the minimum gap to the C#
+   profile's 24 ms; the render cost is unmeasured and no fixer reorders a
+   wrongly ordered document (D-053, D-054).
 7. GPU inference: no GPU on permitted runners.
 8. Windows/macOS desktop runtime unmeasured on a real display.
 9. Live-provider and hosted-model validation needs an API key; see
