@@ -21,6 +21,7 @@ use iced::{Alignment, Element, Length, Subscription, Theme};
 use crate::document::{Document, DocumentError};
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
+use subtitle_engine::validation::{ValidationIssue, ValidationSeverity, validate};
 
 /// Rows above which the grid stops building all of them.
 ///
@@ -60,6 +61,8 @@ pub struct DesktopApp {
     autosave: Autosave,
     /// What the status bar says about the last snapshot.
     autosave_status: String,
+    /// Whether the timing and text checks are open.
+    show_issues: bool,
 }
 
 /// What the user did.
@@ -123,6 +126,8 @@ pub enum Message {
     DiscardDrafts,
     /// The autosave timer elapsed.
     AutosaveTick,
+    /// Open or close the timing and text checks.
+    ToggleIssues,
 }
 
 impl DesktopApp {
@@ -155,6 +160,7 @@ impl DesktopApp {
             recoveries,
             autosave: Autosave::default(),
             autosave_status: String::new(),
+            show_issues: false,
         }
     }
 
@@ -241,6 +247,7 @@ impl DesktopApp {
             Message::RestoreDraft => self.restore_draft(),
             Message::DiscardDrafts => self.discard_drafts(),
             Message::AutosaveTick => self.autosave_tick(),
+            Message::ToggleIssues => self.show_issues = !self.show_issues,
         }
     }
 
@@ -756,17 +763,21 @@ impl DesktopApp {
 
     /// The view half of the Elm loop.
     pub fn view(&self) -> Element<'_, Message> {
+        let issues = validate(self.document.subtitle());
         let menu = self.menu_bar();
         let mut layout = column![menu];
         if !self.recent.is_empty() {
             layout = layout.push(self.recent_bar());
         }
         layout = layout
-            .push(self.toolbar())
+            .push(self.toolbar(&issues))
             .push(self.search_bar())
             .push(self.grid())
-            .push(self.editor_panel())
-            .push(self.status_bar());
+            .push(self.editor_panel());
+        if self.show_issues {
+            layout = layout.push(self.issues_panel(&issues));
+        }
+        layout = layout.push(self.status_bar());
         layout.width(Length::Fill).height(Length::Fill).into()
     }
 
@@ -864,11 +875,14 @@ impl DesktopApp {
         .into()
     }
 
-    fn toolbar(&self) -> Element<'_, Message> {
+    fn toolbar(&self, issues: &[ValidationIssue]) -> Element<'_, Message> {
         let count = self.document.paragraph_count();
         container(
             row![
                 text(format!("{} paragraphs", count)).size(13),
+                space::horizontal(),
+                button(text(format!("Checks: {}", issue_summary(issues))))
+                    .on_press(Message::ToggleIssues),
                 space::horizontal(),
                 text(self.document.format().name().to_string()).size(13),
                 space::horizontal(),
@@ -879,6 +893,63 @@ impl DesktopApp {
         )
         .padding([4, 10])
         .width(Length::Fill)
+        .into()
+    }
+
+    /// Timing and text findings under the default rules. A finding button
+    /// selects its row, so the panel is a way into the document, not a report
+    /// that sits beside it.
+    fn issues_panel(&self, issues: &[ValidationIssue]) -> Element<'_, Message> {
+        let mut body = column![].spacing(3);
+        if issues.is_empty() {
+            body = body.push(
+                text(
+                    "No overlaps, negative or out-of-range durations, long lines, extra \
+                     lines, empty cues, repeats or fast reading speeds with the default rules.",
+                )
+                .size(12),
+            );
+        } else {
+            body = body.push(text("Select a finding to open its row.").size(11));
+            for issue in issues.iter().take(12) {
+                let severity = match issue.severity() {
+                    ValidationSeverity::Error => "Error",
+                    ValidationSeverity::Warning => "Warning",
+                };
+                body = body.push(
+                    button(text(format!("{severity}: {}", issue.message())).size(12))
+                        .on_press(Message::Select(issue.paragraph_index))
+                        .width(Length::Fill),
+                );
+            }
+            if issues.len() > 12 {
+                body = body.push(text(format!("… and {} more", issues.len() - 12)).size(11));
+            }
+        }
+
+        container(
+            column![
+                row![
+                    text("Timing and text checks").size(13),
+                    space::horizontal(),
+                    text(issue_summary(issues)).size(12),
+                    button("Close").on_press(Message::ToggleIssues),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                text(
+                    "Defaults: 25 characters per second, 43 characters per line, two \
+                     lines, 1–8 seconds, no overlap.",
+                )
+                .size(11),
+                scrollable(body).height(Length::Fill),
+            ]
+            .spacing(4),
+        )
+        .padding(8)
+        .width(Length::Fill)
+        .height(Length::Fixed(200.0))
+        .style(container::rounded_box)
         .into()
     }
 
@@ -1038,6 +1109,33 @@ fn contrast_against(background: iced::Color) -> iced::Color {
         iced::Color::BLACK
     } else {
         iced::Color::WHITE
+    }
+}
+
+/// "1 warning", "2 errors", "no issues": the toolbar and panel summary.
+fn issue_summary(issues: &[ValidationIssue]) -> String {
+    let errors = issues
+        .iter()
+        .filter(|issue| issue.severity() == ValidationSeverity::Error)
+        .count();
+    let warnings = issues.len() - errors;
+    match (errors, warnings) {
+        (0, 0) => "no issues".to_string(),
+        (0, warnings) => plural(warnings, "warning"),
+        (errors, 0) => plural(errors, "error"),
+        (errors, warnings) => format!(
+            "{}, {}",
+            plural(errors, "error"),
+            plural(warnings, "warning")
+        ),
+    }
+}
+
+fn plural(count: usize, singular: &str) -> String {
+    if count == 1 {
+        format!("1 {singular}")
+    } else {
+        format!("{count} {singular}s")
     }
 }
 
@@ -1248,5 +1346,83 @@ mod tests {
         app.update(Message::Edit("first line".to_string()));
         assert_eq!(app.document.paragraph(0).expect("row 0").text, "first line");
         assert!(app.document.is_dirty());
+    }
+
+    #[test]
+    fn the_checks_report_an_overlap_and_open_from_a_finding() {
+        use subtitle_engine::validation::ValidationIssueKind;
+
+        let mut app = DesktopApp::new();
+        app.update(Message::Insert);
+        app.update(Message::Edit("First line".to_string()));
+        app.update(Message::Insert);
+        app.update(Message::Edit("Second line".to_string()));
+        app.update(Message::TimingStartChanged("1500".to_string()));
+        app.update(Message::ApplyTiming);
+
+        let issues = validate(app.document.subtitle());
+        assert!(
+            issues.iter().any(|issue| matches!(
+                issue.kind,
+                ValidationIssueKind::Overlap { milliseconds }
+                    if (milliseconds - 500.0).abs() < 0.001
+            )),
+            "the second cue starts 500 ms before the first ends: {issues:?}"
+        );
+        assert_eq!(issue_summary(&issues), "1 error");
+
+        assert!(!app.show_issues);
+        app.update(Message::ToggleIssues);
+        assert!(app.show_issues);
+        app.update(Message::ToggleIssues);
+        assert!(!app.show_issues);
+    }
+
+    #[test]
+    fn a_clean_document_says_no_issues() {
+        let mut app = DesktopApp::new();
+        app.update(Message::Insert);
+        app.update(Message::Edit("Hello".to_string()));
+        assert_eq!(
+            issue_summary(&validate(app.document.subtitle())),
+            "no issues"
+        );
+    }
+
+    #[test]
+    fn the_summary_counts_errors_and_warnings_separately() {
+        fn finding(severity: ValidationSeverity) -> ValidationIssue {
+            let kind = match severity {
+                ValidationSeverity::Error => {
+                    subtitle_engine::validation::ValidationIssueKind::Overlap { milliseconds: 10.0 }
+                }
+                ValidationSeverity::Warning => {
+                    subtitle_engine::validation::ValidationIssueKind::EmptyText
+                }
+            };
+            ValidationIssue {
+                paragraph_index: 0,
+                paragraph_number: 1,
+                kind,
+            }
+        }
+
+        assert_eq!(issue_summary(&[]), "no issues");
+        assert_eq!(
+            issue_summary(&[finding(ValidationSeverity::Warning)]),
+            "1 warning"
+        );
+        assert_eq!(
+            issue_summary(&[
+                finding(ValidationSeverity::Error),
+                finding(ValidationSeverity::Warning),
+                finding(ValidationSeverity::Warning),
+            ]),
+            "1 error, 2 warnings"
+        );
+        assert_eq!(
+            issue_summary(&[finding(ValidationSeverity::Error)]),
+            "1 error"
+        );
     }
 }

@@ -247,6 +247,11 @@ impl Document {
         self.subtitle.len()
     }
 
+    /// The document's paragraphs, for a read-only check such as validation.
+    pub fn subtitle(&self) -> &Subtitle {
+        &self.subtitle
+    }
+
     /// The paragraph at `index`, for the grid and the editor.
     pub fn paragraph(&self, index: usize) -> Option<&Paragraph> {
         self.subtitle.get_paragraph(index)
