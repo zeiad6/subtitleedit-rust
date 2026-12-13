@@ -11,17 +11,19 @@ at `b1e30e2`, CI
 [49176326315](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49176326315)
 at `32c0032`, CI
 [49178358531](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49178358531)
-at `adddf8c` and CI
+at `adddf8c`, CI
 [49178513151](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49178513151)
-at `26ffe79` are each **11/11 green** on Ubuntu, Windows and macOS. Fuzz
+at `26ffe79`, CI at `5f5ab8d` and CI at `5ebcbda` are each **11/11 green** on
+Ubuntu, Windows and macOS. Fuzz
 [49175659822](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175659822)
 and
 [49178394355](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49178394355)
-pass both targets, and Security
+pass both targets. Security
 [49175656693](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175656693)
-is **5/5 green** (gitleaks, CodeQL, audit, deny, SBOM). The security run for the
-current head is recorded when it finishes. The last head with the complete
-hosted set, CI, Security and Fuzz together, is `e93e567`.
+at `0552831` is **5/5 green** (gitleaks, CodeQL, audit, deny, SBOM); at the
+current head its gitleaks, audit, deny and SBOM jobs are green and CodeQL is
+still running, so that head is not called 5/5 until it finishes. The last head
+with the complete set, CI and Security and Fuzz together, is `e93e567`.
 
 This page is the short, evidence-backed answer to
 "what is actually true right now?"; the deeper per-area record is
