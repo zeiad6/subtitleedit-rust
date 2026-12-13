@@ -499,7 +499,8 @@ impl Document {
     fn writer(&self) -> Result<DocumentWriter, DocumentError> {
         let extension = self.format.extension();
         if self.binary {
-            return Self::binary_writer(extension)
+            return Self::binary_writer_named(extension, self.format.name())
+                .or_else(|| Self::binary_writer(extension))
                 .map(DocumentWriter::Binary)
                 .ok_or(DocumentError::NotDetected);
         }
@@ -524,6 +525,17 @@ impl Document {
         BinaryFormatRegistry::all()
             .into_iter()
             .find(|format| format.extension().eq_ignore_ascii_case(extension))
+    }
+
+    /// The registered binary writer for a format name and extension.
+    ///
+    /// Avid STL and EBU STL share `.stl`, so a loaded document keeps the
+    /// binary format it came in as instead of being rewritten as whichever
+    /// reader the registry lists first.
+    fn binary_writer_named(extension: &str, name: &str) -> Option<Box<dyn BinarySubtitleFormat>> {
+        BinaryFormatRegistry::all().into_iter().find(|format| {
+            format.name() == name && format.extension().eq_ignore_ascii_case(extension)
+        })
     }
 
     /// The registered writer for a file extension, case-insensitively.
@@ -1048,6 +1060,47 @@ Testing SeConv subtitle converter.
         assert_eq!(paragraph.text, "Hello, world!");
         assert_eq!(paragraph.start_time.total_milliseconds(), 1000.0);
         assert_eq!(paragraph.end_time.total_milliseconds(), 3000.0);
+    }
+
+    #[test]
+    fn an_ebu_stl_keeps_its_own_writer_when_it_shares_the_stl_extension() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("ebu.stl");
+
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "C'est ça",
+            core::TimeCode::new(1040.0),
+            core::TimeCode::new(3040.0),
+        ));
+        let bytes = subtitle_formats::binary_formats::EbuStl
+            .to_bytes(&subtitle)
+            .expect("the cue writes");
+        std::fs::write(&path, bytes).expect("the fixture is written");
+
+        let mut document = Document::load(&path).expect("the EBU file loads");
+        assert_eq!(document.format().name(), "EBU STL");
+        assert_eq!(document.paragraph(0).expect("row 0").text, "C'est ça");
+
+        document.set_paragraph_text(0, "Très bien");
+        document.save().expect("the cue saves");
+
+        let reloaded = Document::load(&path).expect("the saved file loads");
+        assert_eq!(
+            reloaded.format().name(),
+            "EBU STL",
+            "the save did not fall back to Avid STL"
+        );
+        assert_eq!(reloaded.paragraph(0).expect("row 0").text, "Très bien");
+        assert_eq!(
+            reloaded
+                .paragraph(0)
+                .expect("row 0")
+                .start_time
+                .total_milliseconds(),
+            1040.0
+        );
     }
 
     #[test]

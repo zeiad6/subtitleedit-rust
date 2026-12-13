@@ -12,6 +12,7 @@ pub use core::{Paragraph, Subtitle, TimeCode};
 
 pub mod assa;
 pub mod avidstl;
+pub mod ebu;
 pub mod ebuttd;
 pub mod lrc;
 mod markup;
@@ -185,6 +186,8 @@ pub mod formats {
 pub mod binary_formats {
     /// Avid STL — the real implementation lives in [`crate::avidstl`].
     pub use crate::avidstl::AvidStl;
+    /// EBU STL — the real implementation lives in [`crate::ebu`].
+    pub use crate::ebu::EbuStl;
 }
 
 /// The binary formats this build knows about, and detection over them.
@@ -197,7 +200,13 @@ pub struct BinaryFormatRegistry;
 impl BinaryFormatRegistry {
     /// Build the set of binary formats.
     pub fn all() -> Vec<Box<dyn BinarySubtitleFormat>> {
-        vec![Box::new(binary_formats::AvidStl)]
+        // Avid stays first: both formats share `.stl`, and the desktop picks
+        // the first writer for a new file. EBU is detected by its own GSI
+        // header, which Avid rejects.
+        vec![
+            Box::new(binary_formats::AvidStl),
+            Box::new(binary_formats::EbuStl),
+        ]
     }
 
     /// Format ids for every registered binary format, in registration order.
@@ -305,7 +314,10 @@ mod tests {
         let ids = BinaryFormatRegistry::format_ids();
         assert_eq!(
             ids,
-            vec![FormatId::new("Avid STL".to_string(), "stl".to_string())]
+            vec![
+                FormatId::new("Avid STL".to_string(), "stl".to_string()),
+                FormatId::new("EBU STL".to_string(), "stl".to_string()),
+            ]
         );
 
         let mut subtitle = Subtitle::empty();
@@ -326,6 +338,20 @@ mod tests {
             BinaryFormatRegistry::detect_best(b"not a binary subtitle", "a.stl").is_none(),
             "text is not claimed by a binary reader"
         );
+
+        let mut ebu_subtitle = Subtitle::empty();
+        ebu_subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "EBU",
+            TimeCode::new(1000.0),
+            TimeCode::new(2000.0),
+        ));
+        let ebu_bytes = binary_formats::EbuStl
+            .to_bytes(&ebu_subtitle)
+            .expect("the EBU sample writes");
+        let detected = BinaryFormatRegistry::detect_best(&ebu_bytes, "a.stl")
+            .expect("the EBU writer's output is detected");
+        assert_eq!(detected.name(), "EBU STL");
     }
 
     #[test]
