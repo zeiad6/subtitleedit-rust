@@ -31,10 +31,11 @@
 //! - it is in the TTML namespace with at least one `<p>` carrying a usable
 //!   time.
 //!
-//! Neither marker occurs in a plain TTML 1.0 document, so the generic TTML
-//! handler and EBU-TT-D keep the documents that are theirs. These two formats
-//! must be asked *before* the generic TTML handler when a registry is built, or
-//! whichever handler comes first silently decides.
+//! Neither marker occurs in a plain TTML 1.0 document, so neither profile
+//! claims one, and EBU-TT-D leaves the Japanese styling to this one by its own
+//! exclusion. A Netflix document is plain TTML as well, though, so the generic
+//! handler claims it too: these two formats have to be asked *before* it when a
+//! registry is built, or whichever handler comes first silently decides.
 //!
 //! ## What is covered
 //!
@@ -55,6 +56,8 @@
 //! - the SubStation Alpha header conversion in `NetflixTimedText.ToText`
 //!   (`[V4+ Styles]` becoming TTML styles) and the `convertedFromSubStationAlpha`
 //!   path, so a style name never reaches the written document;
+//! - the timing a cue inherits from its parent `<div>` (the C#
+//!   `ExtractTimeCodes` fallback) and the `body`-level default style;
 //! - the C# settings that pick the written time code format: the Netflix writer
 //!   always writes `hh:mm:ss.mmm`, the Japanese writer always writes the frames
 //!   form its header declares;
@@ -250,8 +253,10 @@ fn style_value_at(
     }
     let references = attribute(tag, "style")?;
     for id in references.split_whitespace().rev() {
-        let referenced = styles.get(id)?;
-        if let Some(value) = style_value_at(styles, referenced, name, depth + 1) {
+        // An id the document does not define is skipped, as the C# index does.
+        if let Some(referenced) = styles.get(id)
+            && let Some(value) = style_value_at(styles, referenced, name, depth + 1)
+        {
             return Some(value);
         }
     }
@@ -279,7 +284,7 @@ fn strip_alignment_tag(text: &str) -> &str {
     let bytes = text.as_bytes();
     let is_tag = bytes.starts_with(b"{\\an")
         && matches!(bytes.get(5), Some(b'}'))
-        && !matches!(bytes.get(4), Some(b'8'));
+        && matches!(bytes.get(4), Some(code) if matches!(code, b'1'..=b'7' | b'9' | b','));
     if is_tag { &text[6..] } else { text }
 }
 
@@ -504,7 +509,12 @@ fn append_text(output: &mut String, raw: &str, styler: &dyn CueStyler, stack: &[
         }
         return;
     }
-    if let Some(tag) = styler.text_tag() {
+    // Only the cue's own text nodes inherit its style: the C# reader passes the
+    // span's resolved style down, so a plain span inside a styled cue keeps the
+    // plain text it has.
+    if stack.is_empty()
+        && let Some(tag) = styler.text_tag()
+    {
         output.push_str(&format!("<{tag}>{decoded}</{tag}>"));
     } else {
         output.push_str(&decoded);
@@ -934,10 +944,6 @@ fn netflix_paragraph_markup(paragraph: &Paragraph, number: usize) -> String {
             }
         }
     }
-    if spans.is_empty() {
-        spans.push_str("<span style=\"s1\"></span>");
-    }
-
     format!(
         "      <p xml:id=\"p{number}\" begin=\"{}\" end=\"{}\" region=\"{region}\">{spans}</p>\n",
         Ttml::format_time(&paragraph.start_time),
@@ -962,7 +968,7 @@ fn write_netflix(subtitle: &Subtitle, title: &str) -> Result<String, FormatError
     if paragraphs.is_empty() {
         paragraphs.push_str(
             "      <p xml:id=\"p1\" begin=\"00:00:00.000\" end=\"00:00:01.000\" \
-             region=\"bottomCenter\"><span style=\"s1\"></span></p>\n",
+             region=\"bottomCenter\"></p>\n",
         );
     }
 
@@ -1502,8 +1508,8 @@ fn load_japanese(subtitle: &mut Subtitle, lines: &[String]) -> Result<(), Format
         subtitle.paragraphs.push(paragraph);
     }
 
-    for (index, paragraph) in subtitle.paragraphs.iter_mut().enumerate() {
-        paragraph.number = index as i32 + 1;
+    for (number, paragraph) in subtitle.paragraphs.iter_mut().enumerate() {
+        paragraph.number = number as i32 + 1;
     }
     if subtitle.paragraphs.is_empty() {
         return Err(FormatError::LoadFailed(format!(
@@ -1602,14 +1608,9 @@ fn is_profile_style(name: &str) -> bool {
 pub fn remove_tags(text: &str) -> String {
     let mut output = text.to_string();
     for tag in JAPANESE_TAGS {
-        let open = format!("<{tag}>");
-        let close = format!("</{tag}>");
-        while output.contains(&open) {
-            output = output.replace(open.as_str(), "");
-        }
-        while output.contains(&close) {
-            output = output.replace(close.as_str(), "");
-        }
+        output = output
+            .replace(&format!("<{tag}>"), "")
+            .replace(&format!("</{tag}>"), "");
     }
     output
 }
@@ -2048,6 +2049,182 @@ mod tests {
                 - reloaded.paragraphs[0].start_time.total_milliseconds(),
             3_000.0
         );
+    }
+
+    #[test]
+    fn a_cue_level_style_reaches_only_the_cues_own_text_nodes() {
+        let source = format!(
+            "<tt xml:lang=\"ja\" xmlns=\"{TTML_NAMESPACE}\" \
+             xmlns:tts=\"http://www.w3.org/ns/ttml#styling\" tts:rubyReserve=\"outside\"><body><div>
+             <p begin=\"0s\" end=\"1s\" tts:shear=\"16.6667%\">slant \
+             <span>plain</span></p></div></body></tt>"
+        );
+        let reloaded = load(&NetflixImsc11Japanese, &source, "x.xml");
+        assert_eq!(reloaded.paragraphs[0].text, "<i>slant </i>plain");
+    }
+
+    #[test]
+    fn the_alignment_and_placement_helpers_keep_their_edges() {
+        // Every alignment but the top-center one is dropped from a cue.
+        assert_eq!(strip_alignment_tag("{\\an8}kept"), "{\\an8}kept");
+        assert_eq!(strip_alignment_tag("{\\an2}gone"), "gone");
+        assert_eq!(strip_alignment_tag("{\\an9}gone"), "gone");
+        assert_eq!(strip_alignment_tag("{\\anX}kept"), "{\\anX}kept");
+        assert_eq!(strip_alignment_tag("no tag"), "no tag");
+        // The writer's own strip takes any of them.
+        assert_eq!(strip_leading_alignment("{\\an8}gone"), "gone");
+        assert_eq!(strip_leading_alignment("{\\an1}gone"), "gone");
+        // A region percentage needs both components.
+        assert_eq!(percent_y("10.000% 80.000%"), Some(80.0));
+        assert_eq!(percent_y("80%"), None);
+        assert_eq!(percent_y("10% 10"), None);
+        assert_eq!(percent_y("10% x%"), None);
+        // Frames are converted at the declared rate and capped below one second.
+        assert_eq!(milliseconds_to_frames(0.0, NTSC_24), 0);
+        assert_eq!(milliseconds_to_frames(500.0, NTSC_24), 12);
+        assert_eq!(milliseconds_to_frames(999.0, NTSC_24), 23);
+        assert_eq!(milliseconds_to_frames(-5.0, NTSC_24), 0);
+    }
+
+    #[test]
+    fn a_style_reference_chain_resolves_and_survives_an_unknown_id() {
+        let mut index = DocumentIndex {
+            styles: HashMap::new(),
+            regions: HashMap::new(),
+            initials: Vec::new(),
+        };
+        index.styles.insert(
+            "a".to_string(),
+            "<style xml:id=\"a\" tts:color=\"red\"/>".to_string(),
+        );
+        index.styles.insert(
+            "b".to_string(),
+            "<style xml:id=\"b\" style=\"a\" tts:fontWeight=\"bold\"/>".to_string(),
+        );
+        index
+            .initials
+            .push("<initial tts:fontFamily=\"sansSerif\" xml:id=\"i\"/>".to_string());
+        let cue = "<p style=\"b missing\" tts:fontStyle=\"italic\">x</p>";
+        // An unknown id in the list does not stop the chain.
+        assert_eq!(index.value(cue, "tts:color", false).as_deref(), Some("red"));
+        assert_eq!(
+            index.value(cue, "tts:fontWeight", false).as_deref(),
+            Some("bold")
+        );
+        // A layout attribute falls back to the initial value.
+        assert_eq!(
+            index.value(cue, "tts:fontFamily", true).as_deref(),
+            Some("sansSerif")
+        );
+        // A presentation attribute must not.
+        assert_eq!(index.value(cue, "tts:fontFamily", false), None);
+        assert_eq!(
+            index.value(cue, "tts:fontStyle", false).as_deref(),
+            Some("italic")
+        );
+        // A style that references itself stops at the depth bound.
+        index.styles.insert(
+            "loop".to_string(),
+            "<style xml:id=\"loop\" style=\"loop\" tts:color=\"blue\"/>".to_string(),
+        );
+        assert_eq!(
+            index
+                .value("<span style=\"loop\">", "tts:color", false)
+                .as_deref(),
+            Some("blue")
+        );
+    }
+
+    #[test]
+    fn the_writers_keep_a_document_the_reader_takes_back() {
+        let original = subtitle(&[
+            ("{\\an8}上\n<ruby-base>成都</ruby-base>", 0.0, 2_000.0),
+            (
+                "bouten <bouten-dot-before>圏点</bouten-dot-before>",
+                3_000.0,
+                4_000.0,
+            ),
+        ]);
+        for (name, format) in [
+            (
+                "Netflix Timed Text",
+                &NetflixTimedText as &dyn SubtitleFormat,
+            ),
+            ("Netflix IMSC 1.1 Japanese", &NetflixImsc11Japanese),
+        ] {
+            let written = format
+                .to_text(&original, String::new())
+                .expect("the cues write");
+            let written_lines = lines(&written);
+            assert!(
+                format.is_mine(&written_lines, ""),
+                "{name} loses its own output"
+            );
+            let reloaded = load(format, &written, "");
+            assert_eq!(reloaded.paragraphs.len(), 2, "{name}");
+            assert_eq!(
+                reloaded.paragraphs[0].start_time.total_milliseconds(),
+                0.0,
+                "{name}"
+            );
+            assert_eq!(
+                reloaded.paragraphs[1].start_time.total_milliseconds(),
+                3_000.0,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_written_documents_are_well_formed_xml() {
+        // Every tag the writers open is closed again, in the right order, and a
+        // second read of the same document gives the same paragraphs.
+        let original = subtitle(&[
+            ("{\\an8}上\n<ruby-base>成都</ruby-base>", 0.0, 2_000.0),
+            (
+                "bouten <bouten-dot-before>圏点</bouten-dot-before>",
+                3_000.0,
+                4_000.0,
+            ),
+        ]);
+        for (name, format) in [
+            (
+                "Netflix Timed Text",
+                &NetflixTimedText as &dyn SubtitleFormat,
+            ),
+            ("Netflix IMSC 1.1 Japanese", &NetflixImsc11Japanese),
+        ] {
+            let written = format
+                .to_text(&original, String::new())
+                .expect("the cues write");
+            assert!(is_well_formed(&written), "{name} leaves unclosed markup");
+            let reloaded = load(format, &written, "");
+            let again = load(format, &written, "");
+            for (index, paragraph) in reloaded.paragraphs.iter().enumerate() {
+                assert_eq!(paragraph.text, again.paragraphs[index].text, "{name}");
+            }
+        }
+    }
+
+    /// True when every tag the scan opens is closed again, in the right order.
+    fn is_well_formed(document: &str) -> bool {
+        let mut open: Vec<String> = Vec::new();
+        let mut position = 0usize;
+        while let Some(tag) = next_tag(document, position) {
+            if tag.local == "?xml" || tag.local.starts_with('!') {
+                position = tag.end + 1;
+                continue;
+            }
+            if tag.closing {
+                if open.pop().as_deref() != Some(tag.local.as_str()) {
+                    return false;
+                }
+            } else if !tag.self_closing {
+                open.push(tag.local.clone());
+            }
+            position = tag.end + 1;
+        }
+        open.is_empty()
     }
 
     #[test]
