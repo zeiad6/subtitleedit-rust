@@ -522,7 +522,7 @@ impl EbuStl {
     /// Convert total milliseconds to the four time bytes of a TTI block.
     fn write_timecode(total_milliseconds: f64, frame_rate: f64) -> Result<[u8; 4], ()> {
         let total = total_milliseconds.max(0.0) as u64;
-        let hours = total / 3_600_000;
+        let mut hours = total / 3_600_000;
         if hours > 99 {
             return Err(());
         }
@@ -538,6 +538,11 @@ impl EbuStl {
                 minutes += 1;
                 if minutes >= 60 {
                     minutes = 0;
+                    hours += 1;
+                    // The last representable second must not wrap to 99:00:00.
+                    if hours > 99 {
+                        return Err(());
+                    }
                 }
             }
         }
@@ -1512,6 +1517,20 @@ mod tests {
         assert!(
             error.to_string().contains("character table 00"),
             "the error names the table: {error}"
+        );
+    }
+
+    #[test]
+    fn a_rounded_frame_carries_through_minutes_and_hours() {
+        assert_eq!(
+            EbuStl::write_timecode(3_599_999.0, 25.0),
+            Ok([1, 0, 0, 0]),
+            "59:59.999 rounds up into the next hour, not back to 00:00"
+        );
+        assert_eq!(
+            EbuStl::write_timecode(99.0 * 3_600_000.0 + 59.0 * 60_000.0 + 59_999.0, 25.0),
+            Err(()),
+            "a carry past 99 hours is refused instead of wrapping"
         );
     }
 
