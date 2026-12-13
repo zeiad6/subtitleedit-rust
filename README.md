@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **601 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **621 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — twenty-five real readers/writers covering thirty-five
   C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -46,20 +46,25 @@ What exists today:
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
-- **Desktop editor** — open through native dialogs, the recent list or
-  `SUBTITLE_RUST_OPEN_FILE`; save/save-as with the format chosen by extension,
-  virtualized grid, text editor, search and replace, exact timing, per-row and
-  whole-document shifts, insert/delete/split/merge, bounded undo/redo, command
-  shortcuts, light/dark themes, and a brand window icon. Dirty documents are
-  autosaved to a recovery store in their own format and can be restored or
-  discarded. Timing and text checks report overlaps, out-of-range durations,
-  long or too many lines, empty cues, repeated text and fast reading speeds,
-  and a finding opens its row.
-- **Media panel** — open a video or audio file, read its first video stream
-  through `ffprobe`, decode a peak waveform through `ffmpeg`, extract a still
-  RGBA frame at the seek position or the selected cue, and see cue starts on a
-  canvas timeline. Missing tools are reported by name; no codec is bundled.
-  There is no playback engine, audio output or subtitle burn-in yet (D-018).
+- **Desktop editor** — open through native dialogs, drag-and-drop, the recent
+  list or `SUBTITLE_RUST_OPEN_FILE`; save/save-as with the format chosen by
+  extension, virtualized grid, text editor, search and replace, exact timing,
+  per-row and whole-document shifts, insert/delete/split/merge, bounded
+  undo/redo, configurable command shortcuts, light/dark themes, and a brand
+  window icon. A preferences panel persists the theme, the autosave interval
+  and every shortcut in `preferences.json`, validating the whole panel before
+  writing. Dirty documents are autosaved to a recovery store in their own
+  format and can be restored or discarded. Timing and text checks report
+  overlaps, out-of-range durations, long or too many lines, empty cues,
+  repeated text and fast reading speeds, and a finding opens its row.
+- **Media panel** — open or drop a video or audio file, read its first video
+  stream through `ffprobe`, decode a peak waveform through `ffmpeg`, extract a
+  still RGBA frame at the seek position or the selected cue, and see cue starts
+  on a canvas timeline. Export writes a new video with the document burned in
+  through ffmpeg's real `subtitles` filter; the source is never replaced and
+  the subtitle is copied to a neutral temporary name. Missing tools are
+  reported by name; no codec is bundled. There is no playback engine or audio
+  output yet (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
   line-level regions. The desktop has an OCR panel: choose an image, set a
@@ -133,24 +138,27 @@ workflow lists the exact package set. The shell can be launched with a file:
 SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
 ```
 
-The media tests generate and probe a clip with `ffmpeg`/`ffprobe`, and the OCR
-integration test runs an installed `tesseract` with `eng.traineddata`. Each
-prints a skip and passes when the tool is absent, so the full suite needs no
-external binaries; install those tools to exercise the real paths.
+The media tests generate and probe a clip with `ffmpeg`/`ffprobe`, the burn
+test renders a subtitle into a black clip and counts the white text pixels,
+and the OCR integration test runs an installed `tesseract` with
+`eng.traineddata`. Each prints a skip and passes when the tool is absent, so
+the full suite needs no external binaries; install those tools to exercise the
+real paths.
 
 ## Verification
 
-Code head `b42db98` passed the seven required local gates with **601 tests**.
-Hosted runs for this head are recorded in `AUDIT/CURRENT_STATE.md` when they
-complete; the CLI/docs head `811a75e` passed CI
-[49139879293](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139879293)
+Code head `a5a0694` passed the seven required local gates with **621 tests**.
+The most recent complete hosted set is at the documentation head `0a9bfe2`:
+CI [49141628291](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49141628291)
 (11/11), Security
-[49139951315](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139951315)
+[49141657379](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49141657379)
 (5/5), Fuzz
-[49139957744](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139957744)
+[49141663844](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49141663844)
 and Release
-[49139968959](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139968959).
-The media/OCR evidence set on `e11e96b` remains:
+[49141670561](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49141670561).
+Hosted runs for the drag-and-drop, burn-in and preferences heads are recorded
+in `AUDIT/CURRENT_STATE.md` when they complete. The media/OCR evidence set on
+`e11e96b` remains:
 
 - CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242)
   — 11/11 jobs on Ubuntu, Windows and macOS. The Ubuntu check job also builds
@@ -164,10 +172,16 @@ The media/OCR evidence set on `e11e96b` remains:
   — both `timecode_parse` and `subtitle_parse` pass. The parser target probes
   detection under every registered extension, fails on a finding, and forces
   the nightly toolchain `cargo-fuzz` needs past the workspace pin.
-- The documentation head `8339702` passed CI
-  [49138020970](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49138020970)
-  (11/11); later documentation commits change Markdown only. `CURRENT_STATE.md`
-  is the running record.
+- The CLI/docs head `811a75e` also passed CI
+  [49139879293](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139879293)
+  (11/11), Security
+  [49139951315](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139951315)
+  (5/5), Fuzz
+  [49139957744](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139957744)
+  and Release
+  [49139968959](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139968959),
+  and the desktop-OCR head `b42db98` passed the seven local gates.
+  `CURRENT_STATE.md` is the running record.
 
 `cargo audit --locked` and `cargo deny check --locked` from the original brief
 cannot be invoked as written: cargo-audit 0.23 and cargo-deny both reject

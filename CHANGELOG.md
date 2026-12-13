@@ -5,6 +5,41 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Drag-and-drop, burn-in and preferences wave — 2026-12-13
+
+#### Added
+
+- Dropping a file on the window routes it the same way the matching dialog
+  does: a subtitle opens in the editor, an image fills the OCR panel, and a
+  video or audio file starts media analysis. A folder is refused with a
+  reason.
+- The media panel exports a hard-subtitled copy through ffmpeg's real
+  `subtitles` filter. The document is written as SRT into a private temporary
+  directory, the subtitle is copied under a neutral name so filter
+  metacharacters in the real path cannot change the graph, and the workspace is
+  removed whether the pass succeeds or fails. The source video is never
+  replaced and the audio stream is copied.
+- The preferences panel persists the theme, autosave interval and every
+  command shortcut in `preferences.json` under the platform configuration
+  directory. Save validates the whole panel before writing: each binding is
+  one letter or digit with Cmd/Ctrl or Alt, no two actions may share a
+  binding, and the interval is 10–3600 seconds. Load repairs unknown actions,
+  invalid specs and out-of-range intervals. Restore defaults rewrites the file
+  and the live theme. The shortcut subscription reads the saved set; `Cmd+Y`
+  remains a redo alias.
+
+#### Tests
+
+- Twenty tests cover drop routing, a real dropped-document open, the export
+  preconditions, a real burn that extracts a frame and counts rendered white
+  text, shortcut parsing and matching, duplicate refusal, complete-panel
+  validation, repair on load, JSON round-trip and corrupt-file fallback, and
+  the panel save/refusal/reset paths.
+
+The workspace suite grows from 601 to **621 tests** across 59 result lines;
+the desktop suite from 76 to **94 tests**. The video-engine gains two burn
+tests.
+
 ### Desktop OCR wave — 2026-12-13
 
 #### Added

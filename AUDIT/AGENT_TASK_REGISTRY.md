@@ -8,21 +8,22 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `b42db98`; **601 tests** passing locally. Hosted
-runs for this head are recorded in `CURRENT_STATE.md` when they complete; CI,
-Fuzz and Release are green on `811a75e`, the CLI/docs head before the OCR
-slice.
+`3fc0851`, PR #4, code head `a5a0694`; **621 tests** passing locally. Hosted
+runs for this head are recorded in `CURRENT_STATE.md` when they complete; CI
+`49141628291`, Security `49141657379`, Fuzz `49141663844` and Release
+`49141670561` are green on `0a9bfe2`, the documentation head before this
+code.
 
 ## Corrections to the earlier registry
 
 | Earlier claim | Corrected state |
 |---|---|
-| Tests | **601 tests** registered and passing; summed from 59 result lines |
+| Tests | **621 tests** registered and passing; summed from 59 result lines |
 | Formats | **25 format families** covering 35 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
-| `apps/desktop` is a 43-line stub | **5,817 lines** across eight files; a working editor shell with 76 tests, media and OCR panels, recent files, autosave recovery, command shortcuts and a timing/text checks panel |
+| `apps/desktop` is a 43-line stub | **7,163 lines** across ten files; a working editor shell with 94 tests, drag-and-drop, media, OCR and preferences panels, recent files, autosave recovery, configurable shortcuts, hard-subtitle export and a timing/text checks panel |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
-| Remote CI green implies current branch green | The `ff7d84c` run is history; CI for `9672464` is recorded once complete |
+| Remote CI green implies current branch green | The `ff7d84c` run is history; CI for `a5a0694` is recorded once complete, and `0a9bfe2` is green |
 | Kimi completed the architecture review | **Not obtained**; Kimi was unavailable and the delegated review exhausted its quota. No independent pass is claimed |
 | Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; `gitleaks git --log-opts=HEAD` and a tracked-tree export scan are clean, while all-ref and working-directory scans only find the upstream refs and checkout (D-015) |
 
@@ -59,13 +60,14 @@ slice.
 | 12.4 | Downloader progress/file consistency | MAIN | COMPLETED | `e67232d`; failed hosted CI before the fix, then green in `49058734977` and `49061539958` |
 | 12.5 | Fuzz smoke must fail on a finding and build on nightly | MAIN | COMPLETED | `1978dae` removed the swallowed failure; `cfb745a` bounds the run with libFuzzer; `9e442b7` forces nightly with `RUSTUP_TOOLCHAIN`. Fuzz `49062619778` built and ran the target, exposing D-037; `49085718211` passes both targets at 100,000 runs each, with `49083177610` and `49082314322` as earlier proof |
 | 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49074302261` passed both targets |
-| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | CI `49136578242` at `e11e96b`, 11/11 jobs; `49128017078` on `ff7d84c`, `49126394929` on `09d406d`, `49102082233` on `aec6987`, `49085653022` on `2197c00`, `49083172507`, `49082307014`, `49078111808`, `49076318065` and `49074294291` were earlier proof |
-| 13.2 | Release packaging dry run | MAIN | COMPLETED | Release `49136674811` at `e11e96b`; four targets, both binaries and 28 SBOMs. `49128087404` on `ff7d84c`, `49126583204`, `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` are earlier proof |
-| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 572 tests/25 families/4,802 desktop lines |
+| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | CI `49141628291` at `0a9bfe2`, 11/11 jobs; `49139879293` on `811a75e`, `49136578242` on `e11e96b`, `49128017078` on `ff7d84c` and earlier heads were earlier proof |
+| 13.2 | Release packaging dry run | MAIN | COMPLETED | Release `49141670561` at `0a9bfe2`; four targets, both binaries and 28 SBOMs. `49139968959`, `49136674811`, `49128087404` and earlier runs are earlier proof |
+| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 621 tests / 25 families / 7,163 desktop lines |
 | 13.9 | Media, OCR and format wave | MAIN | COMPLETED in code | `293b3b4` media engines and panel, `bf56007` real Tesseract adapter, `9672464` Scenarist/Sony DVD Architect/Timed Text drafts; `e11e96b` evidence docs. Local gates pass, CI `49136578242` is 11/11, Security `49136663258` is 5/5, Fuzz `49136669136` and Release `49136674811` pass |
 | 13.10 | Batch CLI converter and inspector | MAIN | COMPLETED in code | `347c765`; `convert`, `info` and expanded `formats` over the same registries as the desktop, including binary STL; 16 tests. Local seven gates pass at the head; hosted runs recorded when complete |
 | 13.11 | Desktop OCR surface | MAIN | COMPLETED, limited | `b42db98`; image picker, Tesseract language, background run, bounded preview, one undoable timed cue per line and selected-cue replacement; 13 tests including a real Tesseract run. No video-frame sampling (D-017) |
-| W5 | Media engines and panel | Agent 06 → MAIN | COMPLETED, limited | `293b3b4`; ffmpeg waveform, ffprobe metadata, RGBA still, cue timeline and seek; no playback or burn-in (D-018) |
+| 13.12 | Drag-and-drop, burn-in and preferences | MAIN | COMPLETED, limited | `ee4586d` routes dropped subtitles, images and media by extension and exports a hard-subtitled copy through ffmpeg's `subtitles` filter in a private workspace; `a5a0694` persists the theme, autosave interval and seven validated shortcuts. Twenty tests, including a real dropped-document open, a real burn with rendered-text pixels and preference save/refusal/reset |
+| W5 | Media engines and panel | Agent 06 → MAIN | COMPLETED, limited | `293b3b4`; ffmpeg waveform, ffprobe metadata, RGBA still, cue timeline and seek; `ee4586d` adds hard-subtitle export. No playback or audio output (D-018) |
 | W5b | Local OCR runtime | Agent 05 | COMPLETED, limited | `bf56007` engine, `b42db98` desktop panel; real Tesseract CLI over stdin, TSV parsing, caps and timeout, then timed cue insertion or cue replacement. No video-frame sampling or automatic sync (D-017) |
 | 13.6 | Avid STL and SCC documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the binary path and pop-on limits at `174372a` |
 | 13.7 | EBU STL documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the EBU STL layout, character tables and D-047 limits at `32cc053` |
@@ -86,7 +88,7 @@ slice.
 
 | # | Task | Owner | Unblocked by |
 |---|---|---|---|
-| W2c | Drag-and-drop, preferences screen, configurable shortcuts | MAIN | none; next desktop slice |
+| W2d | Media playback and audio output | MAIN | a playback engine that does not block the render thread |
 | W4 | Local ASR adapter | Agent 04 | licensed model/runtime download |
 | W7 | Translation/TTS execution | Agent 08 | AI panels; 32-entry mapping is ready |
 | W9 | Installers and signing | Agent 11 | per-platform toolchains and certificates |

@@ -162,7 +162,7 @@ is **BLOCKED**, not passed.
 > in `CURRENT_STATE.md` for `e11e96b` predates this head. No editing, timing or
 > AI subcommands exist, and the previously listed blockers are unchanged.
 
-> **Wave 10 addendum (2026-12-13, current).** The desktop OCR wave wires the
+> **Wave 10 addendum (2026-12-13).** The desktop OCR wave wires the
 > real Tesseract adapter to an editor panel (`b42db98`). An image picker and a
 > language field start a background recognition run; the panel previews the
 > recognised text and inserts one cue per line from an entered start and
@@ -178,6 +178,26 @@ is **BLOCKED**, not passed.
 > samples no video frames and assigns no times from the picture; there is no local ASR/TTS runtime, media
 > playback, installer, signed artifact or tag-published release. Windows and
 > macOS runtime behaviour remains NOT VERIFIED.
+
+> **Wave 11 addendum (2026-12-13, current).** The desktop now accepts a file
+> dropped on the window (`ee4586d`): a subtitle opens in the editor, an image
+> fills the OCR panel, and a video or audio file starts media analysis; a
+> folder is refused with a reason. The media panel exports a hard-subtitled
+> copy through ffmpeg's real `subtitles` filter, writing the document as SRT
+> into a private temporary directory, copying the subtitle under a neutral
+> name so filter metacharacters in the real path cannot alter the graph, and
+> removing the workspace on success or failure. The source video is never
+> replaced and the audio stream is copied. `a5a0694` adds a preferences panel
+> backed by `preferences.json`: theme, autosave interval and seven command
+> shortcuts, with the whole panel validated before an atomic write, no
+> duplicate bindings, load-time repair and Restore defaults. The workspace is
+> **621 tests** over 59 result lines; the desktop suite is **94** and the
+> desktop source **7,163 lines**. All seven local gates pass at `a5a0694`; CI
+> `49141628291`, Security `49141657379`, Fuzz `49141663844` and Release
+> `49141670561` are green at `0a9bfe2`, one documentation commit before this
+> slice. There is still no media playback or audio output, no AI workspace, no
+> local ASR/TTS runtime, no installer, signed artifact or tag-published
+> release, and Windows/macOS runtime remains NOT VERIFIED.
 
 ## 1. What this report covers
 

@@ -9,11 +9,11 @@ retained as a historical baseline. This file describes the Rust workspace.
 an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
-Snapshot 2026-12-13 UTC: code head `9672464`; evidence commit `e11e96b` on
+Snapshot 2026-12-13 UTC: code head `a5a0694`; evidence commit `0a9bfe2` on
 branch `engineering/completion-wave-2` (base `3fc0851`), PR #4. The hosted runs
-below ran on `e11e96b`, which changes Markdown only above the code head. The
-local seven-gate run was executed against `9672464`; a local pass is signal,
-and GitHub Actions is the authority.
+below ran on `0a9bfe2`, which changes Markdown only above the previous code
+head. The local seven-gate run was executed against `a5a0694`; a local pass is
+signal, and GitHub Actions is the authority.
 
 ## Workspace
 
@@ -21,13 +21,14 @@ and GitHub Actions is the authority.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **601 tests**, 0 failed, summed from 59 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
-| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `b42db98`. The Ubuntu CI check job runs the documentation build |
+| Tests | Done | **621 tests**, 0 failed, summed from 59 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `a5a0694`. The Ubuntu CI check job runs the documentation build |
 | Dependency advisories | Done, with warnings | 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192, no fixed release). `lru 0.16.4` carries RUSTSEC-2026-0253 but is outside the resolved feature graph: the desktop uses iced's `tiny-skia` renderer, and `cargo tree -i lru` prints nothing (D-055). cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
-| Remote CI | Done | CI `49136578242` at `e11e96b`: 11/11 jobs green (fmt, check, clippy and test on three operating systems, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
-| GitHub Security | Done | Security `49136663258` at `e11e96b`: 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM) |
-| Fuzz smoke | Done | Fuzz `49136669136` at `e11e96b` passed `fuzz-smoke` with both targets. Fuzz `49128072783` on `ff7d84c` was the previous green run, and `49066141694` found D-041, fixed at `99fa9e2` |
+| Remote CI | Done | CI `49141628291` at `0a9bfe2`: 11/11 jobs green (fmt, check, clippy and test on three operating systems, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
+| GitHub Security | Done | Security `49141657379` at `0a9bfe2`: 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM) |
+| Fuzz smoke | Done | Fuzz `49141663844` at `0a9bfe2` passed `fuzz-smoke` with both targets; `49139957744` at `811a75e` was the previous green run, and `49066141694` found D-041, fixed at `99fa9e2` |
+| Release dry run | Done | Release `49141670561` at `0a9bfe2`: four target archives and SBOMs green; the tag-gated `release` job skipped |
 | Review independence | Blocked | Two delegated read-only reviews produced no report: one ran out of model quota, the other hit a provider usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
 
 ### CLI
@@ -80,7 +81,7 @@ and GitHub Actions is the authority.
 |---|---|---|
 | Edit operations | Done, verified | split/merge with proportional and joined spans, casing, ASSA placement; 6 module tests |
 | Timing and text validation | Done, limited | 15 tests over overlaps, negative, short and long durations, a configurable minimum gap, empty and comment cues, line count and length, reading speed, duplicate text, a literal brace block, and an explicitly configured threshold appearing in its message. Characters are grapheme clusters after SSA/HTML tags; only the default `CalcAll` shape is ported, the minimum gap defaults to 0 rather than the C# profile's 24 ms, and the source format is not retained, so an ASSA brace comment counts as text (D-053, D-054) |
-| Validation desktop surface | Done, limited | the toolbar count and an issue panel whose findings select their row; checks are recomputed per render and never change the document. No preferences editor and no auto-fix |
+| Validation desktop surface | Done, limited | the toolbar count and an issue panel whose findings select their row; checks are recomputed per render and never change the document. The preferences panel persists the theme, autosave interval and shortcuts, but it does not expose validation thresholds or the counting strategy, and there is no auto-fix |
 | Character-count strategies | **Not implemented** | C# also offers no-space, CJK, Arabic-diacritic and composition calculators, selected by user setting |
 | Sorted-order and overlap auto-repair | **Not implemented** | spacing is checked against the previous cue in document order; a fixer would reorder and retime, which this wave does not do |
 
@@ -105,13 +106,14 @@ and GitHub Actions is the authority.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Framework decision | Done | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; scroll latency and Slint remain unmeasured (see blockers) |
-| Desktop shell | Done, limited | iced app; 5,817 lines across `app.rs`, `document.rs`, `main.rs`, `media.rs`, `ocr.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, the environment or the recent list, virtualized grid, text editor, media panel, OCR panel, timing and text checks, status bar; 76 tests |
-| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, command-key new/open/save/save-as/undo/redo, and a checks panel that opens a finding's row; 76 tests in the desktop suite |
-| Media panel | Done, limited | open a video or audio file; `ffprobe` metadata, `ffmpeg` display waveform, still RGBA frame at the seek position or selected cue, cue markers and playhead on a canvas timeline, and a slider. Audio-only files keep the timeline and waveform. Analysis and extraction run as iced tasks with generation guards. There is no playback, audio output, keyframe extraction or burn-in (D-018) |
+| Desktop shell | Done, limited | iced app; 7,163 lines across `app.rs`, `burn.rs`, `document.rs`, `main.rs`, `media.rs`, `ocr.rs`, `preferences.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, a drop, the environment or the recent list, virtualized grid, text editor, media panel, OCR panel, preferences panel, timing and text checks, status bar; 94 tests |
+| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, configurable command shortcuts, drag-and-drop routing, and a checks panel that opens a finding's row; 94 tests in the desktop suite |
+| Media panel | Done, limited | open a video or audio file; `ffprobe` metadata, `ffmpeg` display waveform, still RGBA frame at the seek position or selected cue, cue markers and playhead on a canvas timeline, and a slider. Exports a hard-subtitled copy through ffmpeg's real `subtitles` filter from a private temporary workspace; the source is never replaced. Analysis, extraction and export run as iced tasks with generation guards. There is no playback, audio output or keyframe extraction (D-018) |
 | Save/load | Done | format chosen by detected identity; Save-As by extension; shared-extension collision and MPlayer2 regression tested |
 | Recovery | Done, limited | dirty documents snapshot in their own format once per 5 s interval, with a JSON sidecar naming the source and format; stale payloads are replaced, saved/opened documents drop their snapshot, and a corrupt sidecar or missing payload is skipped. Non-UTF-8 source paths restore as unnamed documents, and the directory is not encrypted beyond the user's config-directory permissions |
 | Recent files | Done, limited | bounded and de-duplicated, persisted beside the recovery store, tolerant of a corrupt cache, with a clear action and missing-file pruning |
-| Screens | Partial | main editor, media panel, recent strip and recovery actions; no AI panel, preferences screen, drag-and-drop, configurable shortcuts or playback controls |
+| Screens | Partial | main editor, media panel, OCR panel, preferences panel, recent strip and recovery actions; no AI panel or playback controls |
+| Preferences | Done, limited | `preferences.json` holds the theme, autosave interval and seven command bindings. The whole panel is validated before an atomic write: each binding is one letter or digit plus Cmd/Ctrl or Alt, no two actions may share one, and the interval is 10–3600 seconds. Load repairs unknown actions, invalid specs and out-of-range intervals; Restore defaults rewrites the file and the live theme. Validation thresholds and the counting strategy are not exposed |
 | Arabic RTL | Partial | Arabic rows render in the 1,000-row screenshot and CI smoke test; no RTL editing controls or translation UI |
 | Branding | Done | icon/wordmark sources, exports, raw RGBA window icon, `assets/branding/BRAND.md` |
 
@@ -119,7 +121,7 @@ and GitHub Actions is the authority.
 
 | Area | Status | Evidence and exact limit |
 |---|---|---|
-| Waveform / still frame / timeline | Done, limited | `audio-engine` decodes an 8 kHz mono peak waveform through ffmpeg, capped at twelve hours, and resamples to display columns. `video-engine` probes the first video stream and extracts a raw RGBA still through ffmpeg, capped at 32 MiB. The desktop draws both and marks cue starts. No playback, audio output, keyframes or burn-in (D-018) |
+| Waveform / still frame / timeline | Done, limited | `audio-engine` decodes an 8 kHz mono peak waveform through ffmpeg, capped at twelve hours, and resamples to display columns. `video-engine` probes the first video stream, extracts a raw RGBA still through ffmpeg, capped at 32 MiB, and burns a subtitle through libass into a new file. The desktop draws both and marks cue starts. No playback, audio output or keyframes (D-018) |
 | OCR | Done, limited | `ocr-engine` runs the installed Tesseract CLI over stdin, validates language codes, caps input/output/stderr, kills the child after a deadline, and parses TSV word rows into line-level regions. A real 5.5.4 test recognises `SUBTITLERUST OCR`. The desktop panel previews the text and inserts sequential cues from an entered start and per-line duration, or replaces the selected cue; insertion is one undo step and is bounded at 500 lines. No video frames are sampled and no times are estimated from the image (D-017) |
 | TTS | **Not started** | design documents only |
 | Translation | Partial | provider mapping done (32 entries); no execution wired to the editor |
@@ -143,7 +145,7 @@ and GitHub Actions is the authority.
 |---|---|---|
 | README | Done | product name, real counts, screenshot, honest gap list |
 | Brand identity | Done | `assets/branding/` with sources, exports and guide |
-| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; Release `49136674811` at `e11e96b`, with `49128087404` on `ff7d84c` and `49126583204`, `49123039443`, `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` as earlier proof |
+| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; Release `49141670561` at `0a9bfe2`, with `49139968959`, `49136674811`, `49128087404` and earlier runs as proof |
 | Release publication | **Not verified** | the `release` job is tag-gated and was skipped on every dispatch; no GitHub Release, `SHA256SUMS` manifest or provenance attestation exists |
 | Installers | **Not started** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm |
 | Benchmarks | **Not started** | no Criterion benches; only the 1,000-row launch smoke test |
