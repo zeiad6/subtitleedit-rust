@@ -2,15 +2,16 @@
 //!
 //! Arbitrary bytes are decoded the way an opened file is decoded, split into
 //! lines, and handed to every loader. An accepted document is written back, so
-//! the writer is exercised on whatever the reader accepted as well. A crash,
-//! hang or panic in either direction is a finding; the target asserts nothing
-//! about how a hostile file should be rejected.
+//! the writer is exercised on whatever the reader accepted as well. The same
+//! bytes also go to the binary registry, whose readers see the file before any
+//! text decoding. A crash, hang or panic in either direction is a finding; the
+//! target asserts nothing about how a hostile file should be rejected.
 
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
 use subtitle_formats::text::decode;
-use subtitle_formats::{FormatRegistry, Subtitle};
+use subtitle_formats::{BinaryFormatRegistry, FormatRegistry, Subtitle};
 
 fuzz_target!(|data: &[u8]| {
     let (text, _encoding) = decode(data);
@@ -33,6 +34,21 @@ fuzz_target!(|data: &[u8]| {
             .is_ok()
         {
             let _ = format.to_text(&subtitle, String::new());
+        }
+    }
+
+    // A binary format receives the raw bytes and is detected before the text
+    // decoder, so its parser and writer are separate entry points.
+    let _ = BinaryFormatRegistry::detect_best(data, "fuzz.stl");
+    for format in BinaryFormatRegistry::all() {
+        let file_name = format!("fuzz.{}", format.extension());
+        let _ = BinaryFormatRegistry::detect_best(data, &file_name);
+        let mut subtitle = Subtitle::empty();
+        if format
+            .load_subtitle_bytes(&mut subtitle, data, &file_name)
+            .is_ok()
+        {
+            let _ = format.to_bytes(&subtitle);
         }
     }
 });

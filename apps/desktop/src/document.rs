@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use core::{Paragraph, Subtitle};
 use subtitle_engine::{merge_paragraphs, split_paragraph};
 use subtitle_formats::text::decode_lines;
-use subtitle_formats::{FormatRegistry, SubtitleFormat};
+use subtitle_formats::{
+    BinaryFormatRegistry, BinarySubtitleFormat, FormatRegistry, SubtitleFormat,
+};
 
 /// Which format a document is stored in, and what the extension says.
 ///
@@ -64,12 +66,42 @@ pub struct Document {
     subtitle: Subtitle,
     path: Option<PathBuf>,
     format: DocumentFormat,
+    /// True when the file is a binary format, so saves must go through
+    /// `to_bytes` rather than the text writer.
+    binary: bool,
     dirty: bool,
     /// Snapshots for undo, oldest first. A snapshot is a whole `Subtitle`: a
     /// document is small (thousands of short lines) and a clone is cheaper
     /// than the bookkeeping a delta log would need.
     undo: Vec<Subtitle>,
     redo: Vec<Subtitle>,
+}
+
+/// A resolved writer: text formats serialize with `to_text`, binary formats
+/// with `to_bytes`.
+enum DocumentWriter {
+    Text(Box<dyn SubtitleFormat>),
+    Binary(Box<dyn BinarySubtitleFormat>),
+}
+
+impl DocumentWriter {
+    fn name(&self) -> &str {
+        match self {
+            DocumentWriter::Text(format) => format.name(),
+            DocumentWriter::Binary(format) => format.name(),
+        }
+    }
+
+    fn extension(&self) -> &str {
+        match self {
+            DocumentWriter::Text(format) => format.extension(),
+            DocumentWriter::Binary(format) => format.extension(),
+        }
+    }
+
+    fn is_binary(&self) -> bool {
+        matches!(self, DocumentWriter::Binary(_))
+    }
 }
 
 impl Document {
@@ -79,6 +111,7 @@ impl Document {
             subtitle: Subtitle::empty(),
             path: None,
             format: DocumentFormat::New,
+            binary: false,
             dirty: false,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -134,14 +167,40 @@ impl Document {
         }
     }
 
-    /// Load a file, detecting its format through the registry.
+    /// Load a file, detecting its format through the registries.
     pub fn load(path: &Path) -> Result<Self, DocumentError> {
         let bytes = Self::read_capped(path)?;
-        let (lines, _encoding) = decode_lines(&bytes);
         let file_name = path
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_default();
+
+        // Binary formats must be recognized before the bytes are decoded as
+        // text: a valid STL header is not UTF-8 and decoding it would destroy
+        // the fixed fields the reader needs.
+        if let Some(format) = BinaryFormatRegistry::detect_best(&bytes, &file_name) {
+            let mut subtitle = Subtitle::empty();
+            format
+                .load_subtitle_bytes(&mut subtitle, &bytes, &file_name)
+                .map_err(|message| DocumentError::Load {
+                    format: format.name().to_string(),
+                    message: message.to_string(),
+                })?;
+            return Ok(Self {
+                subtitle,
+                path: Some(path.to_path_buf()),
+                format: DocumentFormat::Detected {
+                    name: format.name().to_string(),
+                    extension: format.extension().to_string(),
+                },
+                binary: true,
+                dirty: false,
+                undo: Vec::new(),
+                redo: Vec::new(),
+            });
+        }
+
+        let (lines, _encoding) = decode_lines(&bytes);
         let format = subtitle_formats::FormatRegistry::detect_best(&lines, &file_name)
             .ok_or(DocumentError::NotDetected)?;
 
@@ -160,6 +219,7 @@ impl Document {
                 name: format.name().to_string(),
                 extension: format.extension().to_string(),
             },
+            binary: false,
             dirty: false,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -430,13 +490,19 @@ impl Document {
         !self.redo.is_empty()
     }
 
-    /// The registered format for this document, by the extension it loaded with.
+    /// The registered format for this document, by the name and extension it
+    /// loaded with.
     ///
     /// The registry is the authority; a document remembers what it loaded so a
     /// save writes the format the file came in as, not whatever detection
     /// guesses from an empty body.
-    fn writer(&self) -> Result<Box<dyn SubtitleFormat>, DocumentError> {
+    fn writer(&self) -> Result<DocumentWriter, DocumentError> {
         let extension = self.format.extension();
+        if self.binary {
+            return Self::binary_writer(extension)
+                .map(DocumentWriter::Binary)
+                .ok_or(DocumentError::NotDetected);
+        }
         match &self.format {
             // The name is the identity. Several formats share `.sub` or
             // `.txt`, so looking up only by extension would rewrite an
@@ -446,18 +512,30 @@ impl Document {
                 .find(|format| {
                     format.name() == name && format.extension().eq_ignore_ascii_case(extension)
                 })
+                .map(DocumentWriter::Text)
                 .or_else(|| Self::writer_for_extension(extension).ok())
                 .ok_or(DocumentError::NotDetected),
             DocumentFormat::New => Self::writer_for_extension(extension),
         }
     }
 
+    /// The registered binary writer for an extension, case-insensitively.
+    fn binary_writer(extension: &str) -> Option<Box<dyn BinarySubtitleFormat>> {
+        BinaryFormatRegistry::all()
+            .into_iter()
+            .find(|format| format.extension().eq_ignore_ascii_case(extension))
+    }
+
     /// The registered writer for a file extension, case-insensitively.
     ///
-    /// `.ssa` is the same Substation Alpha family as `.ass`, and `.dfxp` is the
-    /// older name for the TTML document the same handler writes; the registry
-    /// carries one handler per family, so both aliases resolve there.
-    fn writer_for_extension(extension: &str) -> Result<Box<dyn SubtitleFormat>, DocumentError> {
+    /// Binary formats are tried first because they are detected by bytes, not
+    /// lines. `.ssa` is the same Substation Alpha family as `.ass`, and `.dfxp`
+    /// is the older name for the TTML document the same handler writes; the
+    /// registry carries one handler per family, so both aliases resolve there.
+    fn writer_for_extension(extension: &str) -> Result<DocumentWriter, DocumentError> {
+        if let Some(format) = Self::binary_writer(extension) {
+            return Ok(DocumentWriter::Binary(format));
+        }
         let extension = if extension.eq_ignore_ascii_case("ssa") {
             "ass"
         } else if extension.eq_ignore_ascii_case("dfxp") {
@@ -468,22 +546,23 @@ impl Document {
         FormatRegistry::all()
             .into_iter()
             .find(|format| format.extension().eq_ignore_ascii_case(extension))
+            .map(DocumentWriter::Text)
             .ok_or(DocumentError::NotDetected)
     }
 
-    /// Serialize with `format` and replace `path` with the result.
-    fn write_with(
-        &mut self,
-        path: &Path,
-        format: &dyn SubtitleFormat,
-    ) -> Result<(), DocumentError> {
-        let text = format
-            .to_text(&self.subtitle, String::new())
-            .map_err(|message| DocumentError::Save {
-                format: format.name().to_string(),
-                message: message.to_string(),
-            })?;
-        std::fs::write(path, text).map_err(|error| DocumentError::Write(error.to_string()))?;
+    /// Serialize with `writer` and replace `path` with the result.
+    fn write_with(&mut self, path: &Path, writer: &DocumentWriter) -> Result<(), DocumentError> {
+        let bytes = match writer {
+            DocumentWriter::Text(format) => format
+                .to_text(&self.subtitle, String::new())
+                .map(String::into_bytes),
+            DocumentWriter::Binary(format) => format.to_bytes(&self.subtitle),
+        }
+        .map_err(|message| DocumentError::Save {
+            format: writer.name().to_string(),
+            message: message.to_string(),
+        })?;
+        std::fs::write(path, bytes).map_err(|error| DocumentError::Write(error.to_string()))?;
         self.dirty = false;
         Ok(())
     }
@@ -493,8 +572,8 @@ impl Document {
         let path = self.path.clone().ok_or(DocumentError::Write(
             "the document has no path yet".to_string(),
         ))?;
-        let format = self.writer()?;
-        self.write_with(&path, format.as_ref())
+        let writer = self.writer()?;
+        self.write_with(&path, &writer)
     }
 
     /// Write the document to a new path, choosing the format from its
@@ -511,7 +590,7 @@ impl Document {
         // an extension. If the document's own extension is the one the user
         // chose, keep the document's format instead of picking the registry's
         // first handler for that extension.
-        let format = match &self.format {
+        let writer = match &self.format {
             DocumentFormat::Detected { extension, .. }
                 if extension.eq_ignore_ascii_case(target_extension) =>
             {
@@ -519,11 +598,12 @@ impl Document {
             }
             _ => Self::writer_for_extension(target_extension)?,
         };
-        self.write_with(path, format.as_ref())?;
+        self.write_with(path, &writer)?;
         self.path = Some(path.to_path_buf());
+        self.binary = writer.is_binary();
         self.format = DocumentFormat::Detected {
-            name: format.name().to_string(),
-            extension: format.extension().to_string(),
+            name: writer.name().to_string(),
+            extension: writer.extension().to_string(),
         };
         Ok(())
     }
@@ -886,6 +966,7 @@ Testing SeConv subtitle converter.
             ("out.dfxp", "Timed Text 1.0"),
             ("out.rt", "RealTime"),
             ("out.sub", "SubViewer 2.0"),
+            ("out.stl", "Avid STL"),
         ];
         for (name, expected) in cases {
             let target = directory.path().join(name);
@@ -896,6 +977,53 @@ Testing SeConv subtitle converter.
             assert_eq!(reloaded.paragraph_count(), 3, "{name}");
             assert_eq!(reloaded.format().name(), expected, "{name}");
         }
+    }
+
+    #[test]
+    fn a_binary_stl_round_trips_and_refuses_unwritable_text_on_save() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("clip.stl");
+
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Ça va",
+            core::TimeCode::new(1042.0),
+            core::TimeCode::new(3042.0),
+        ));
+        let bytes = subtitle_formats::binary_formats::AvidStl
+            .to_bytes(&subtitle)
+            .expect("the cue writes");
+        std::fs::write(&path, bytes).expect("the fixture is written");
+
+        let mut document = Document::load(&path).expect("the binary file loads");
+        assert_eq!(document.format().name(), "Avid STL");
+        assert_eq!(document.paragraph(0).expect("row 0").text, "Ça va");
+
+        document.set_paragraph_text(0, "مرحبا");
+        assert!(
+            document.save().is_err(),
+            "the Windows-1252 field cannot carry Arabic"
+        );
+        assert!(
+            document.is_dirty(),
+            "a refused save leaves the document dirty"
+        );
+
+        document.set_paragraph_text(0, "Très bien");
+        document.save().expect("the representable cue saves");
+
+        let reloaded = Document::load(&path).expect("the saved file loads");
+        assert_eq!(reloaded.format().name(), "Avid STL");
+        assert_eq!(reloaded.paragraph(0).expect("row 0").text, "Très bien");
+        assert_eq!(
+            reloaded
+                .paragraph(0)
+                .expect("row 0")
+                .start_time
+                .total_milliseconds(),
+            1042.0
+        );
     }
 
     #[test]

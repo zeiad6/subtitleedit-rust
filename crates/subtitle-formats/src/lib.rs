@@ -11,6 +11,7 @@
 pub use core::{Paragraph, Subtitle, TimeCode};
 
 pub mod assa;
+pub mod avidstl;
 pub mod ebuttd;
 pub mod lrc;
 mod markup;
@@ -104,6 +105,36 @@ pub trait SubtitleFormat: Send + Sync + 'static {
     fn to_text(&self, subtitle: &Subtitle, title: String) -> Result<String, FormatError>;
 }
 
+/// Trait for formats whose file is binary rather than text.
+///
+/// The text [`SubtitleFormat`] trait starts from decoded lines, which cannot
+/// represent a byte field, a padding marker or a binary header. Formats such as
+/// Avid STL and EBU STL are registered here and are detected before the bytes
+/// are decoded as text.
+pub trait BinarySubtitleFormat: Send + Sync + 'static {
+    /// The file extension associated with this format, without leading dot.
+    fn extension(&self) -> &str;
+
+    /// Human-readable format name.
+    fn name(&self) -> &str;
+
+    /// Whether these bytes belong to this format.
+    ///
+    /// Detection must be lightweight and must not fully parse the file.
+    fn is_mine_bytes(&self, bytes: &[u8], file_name: &str) -> bool;
+
+    /// Parse the bytes into a subtitle instance.
+    fn load_subtitle_bytes(
+        &self,
+        subtitle: &mut Subtitle,
+        bytes: &[u8],
+        file_name: &str,
+    ) -> Result<(), FormatError>;
+
+    /// Serialize the subtitle into the format's native bytes.
+    fn to_bytes(&self, subtitle: &Subtitle) -> Result<Vec<u8>, FormatError>;
+}
+
 /// A module containing the format skeletons that ship with this build.
 pub mod formats {
     /// SubRip (SRT) — the real implementation lives in [`crate::srt`].
@@ -144,6 +175,41 @@ pub mod formats {
 
     /// RealText — the real implementation lives in [`crate::realtime`].
     pub use crate::realtime::RealTime;
+}
+
+/// The binary formats that ship with this build.
+pub mod binary_formats {
+    /// Avid STL — the real implementation lives in [`crate::avidstl`].
+    pub use crate::avidstl::AvidStl;
+}
+
+/// The binary formats this build knows about, and detection over them.
+///
+/// A caller holding raw file bytes asks this registry before decoding them as
+/// text; an EBU STL or Avid STL file is not valid UTF-8 and would otherwise be
+/// damaged by the text decoder.
+pub struct BinaryFormatRegistry;
+
+impl BinaryFormatRegistry {
+    /// Build the set of binary formats.
+    pub fn all() -> Vec<Box<dyn BinarySubtitleFormat>> {
+        vec![Box::new(binary_formats::AvidStl)]
+    }
+
+    /// Format ids for every registered binary format, in registration order.
+    pub fn format_ids() -> Vec<FormatId> {
+        Self::all()
+            .iter()
+            .map(|format| FormatId::new(format.name().to_string(), format.extension().to_string()))
+            .collect()
+    }
+
+    /// Look up the first binary format that claims these bytes.
+    pub fn detect_best(bytes: &[u8], file_name: &str) -> Option<Box<dyn BinarySubtitleFormat>> {
+        Self::all()
+            .into_iter()
+            .find(|format| format.is_mine_bytes(bytes, file_name))
+    }
 }
 
 /// The formats that ship with the application, and the detection helpers over
@@ -225,6 +291,34 @@ mod tests {
                 FormatId::new("TMPlayer".to_string(), "txt".to_string()),
                 FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
             ]
+        );
+    }
+
+    #[test]
+    fn the_binary_registry_lists_avid_stl_and_detects_it() {
+        let ids = BinaryFormatRegistry::format_ids();
+        assert_eq!(
+            ids,
+            vec![FormatId::new("Avid STL".to_string(), "stl".to_string())]
+        );
+
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Avid",
+            TimeCode::new(1000.0),
+            TimeCode::new(2000.0),
+        ));
+        let bytes = binary_formats::AvidStl
+            .to_bytes(&subtitle)
+            .expect("the sample writes");
+        let detected = BinaryFormatRegistry::detect_best(&bytes, "a.stl")
+            .expect("the Avid writer's output is detected");
+        assert_eq!(detected.name(), "Avid STL");
+
+        assert!(
+            BinaryFormatRegistry::detect_best(b"not a binary subtitle", "a.stl").is_none(),
+            "text is not claimed by a binary reader"
         );
     }
 

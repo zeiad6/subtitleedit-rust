@@ -198,7 +198,7 @@ impl DesktopApp {
                 "Subtitles",
                 &[
                     "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt",
-                    "lrc", "txt",
+                    "lrc", "txt", "stl",
                 ],
             )
             .set_title("Open a subtitle file")
@@ -219,7 +219,7 @@ impl DesktopApp {
                 "Subtitles",
                 &[
                     "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt",
-                    "lrc", "txt",
+                    "lrc", "txt", "stl",
                 ],
             )
             .set_title("Save as")
