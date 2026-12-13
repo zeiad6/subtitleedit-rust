@@ -4,7 +4,7 @@ Project: **ZeidexSoft Subtitle Edit — Rust Edition**
 Repository: <https://github.com/zeiad6/subtitleedit-rust>
 Pull request: [#4](https://github.com/zeiad6/subtitleedit-rust/pull/4)
 Branch: `engineering/completion-wave-2`
-Code head at verification: `78794eb`
+Code head at verification: `fdf512c`
 Base: `main` at `3fc0851`
 Date: 2026-12-13 UTC
 Integration authority: the OpenCode integration agent. Kimi K3.1 Pro was
@@ -203,7 +203,32 @@ is **BLOCKED**, not passed.
 > artifact or tag-published release, and Windows/macOS runtime remains NOT
 > VERIFIED.
 
-> **Wave 13 addendum (2026-12-13, current).** The validation/router wave ports
+> **Wave 14 addendum (2026-12-13, current).** The validation-repair wave
+> adds `subtitle-engine::repair`, which answers the findings the validator
+> reports by porting the C# fix-common-errors rules the checks are named after:
+> negative display times, overlapping display times, short display times
+> including the reading-speed case, long display times, short gaps against the
+> configured minimum, empty lines at the top or bottom of a cue, doubled line
+> breaks inside one, and cues whose visible text is empty. A repair no
+> neighbouring cue leaves room for is reported unfixed with its reason instead
+> of forced, so a document that cannot be repaired says which findings stayed.
+> The line-shape repair is this port's own: the longest line is split at the
+> space nearest its middle, surplus lines are merged onto the last kept one, and
+> a tagged cue is left alone rather than losing its styling, because the C#
+> `AutoBreakLine` needs a language for dialog detection and was not ported. The
+> desktop's checks panel gains a **Fix all** action that repairs the document
+> against the same rules the panel reports, recomputes the checks, renumbers
+> after an empty cue is removed, and names the outcome in the status line;
+> `Document::repair_issues` snapshots before it writes, so one undo restores the
+> whole result. The workspace is **678 tests** over 59 result lines; the engine
+> suite is **49** and the desktop suite **120** over **9,328 lines**. All seven
+> local gates and the desktop release build pass at `fdf512c`. Sorted-order
+> spacing, the C# profile's 24 ms default gap and a measured validation render
+> cost remain open (D-053). There is still no media playback or audio output, no
+> local ASR/TTS runtime, no installer, signed artifact or tag-published release,
+> and Windows/macOS runtime remains NOT VERIFIED.
+
+> **Wave 13 addendum (2026-12-13).** The validation/router wave ports
 > all eleven C# `TextLengthCalculator` strategies into `subtitle-engine` under
 > their C# class names, including the CJK half/full-width weights, composition
 > counts, Arabic-diacritic filters and the shared zero-width/BiDi skip list.

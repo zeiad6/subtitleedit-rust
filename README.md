@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **653 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **678 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — twenty-five real readers/writers covering thirty-five
   C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -57,8 +57,9 @@ What exists today:
   format and can be restored or discarded. Timing and text checks report
   overlaps, out-of-range durations, long or too many lines, empty cues,
   repeated text and fast reading speeds, and a finding opens its row. All
-  eleven C# character counters are selectable, every threshold is editable,
-  and an ASSA/SSA brace comment is ignored only in that format.
+  eleven C# character counters are selectable, every threshold is editable, an
+  ASSA/SSA brace comment is ignored only in that format, and the panel repairs
+  its findings as one undo step, saying which ones stayed unfixed.
 - **Media panel** — open or drop a video or audio file, read its first video
   stream through `ffprobe`, decode a peak waveform through `ffmpeg`, extract a
   still RGBA frame at the seek position or the selected cue, and see cue starts
@@ -158,7 +159,7 @@ real paths.
 
 ## Verification
 
-`78794eb` passed the seven required local gates with **653 tests**. Hosted at
+`fdf512c` passed the seven required local gates with **678 tests**. Hosted at
 this head: CI
 [49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352)
 (11/11), Security

@@ -8,7 +8,7 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `78794eb`; **653 tests** passing locally.
+`3fc0851`, PR #4, code head `fdf512c`; **678 tests** passing locally.
 CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 `49153295890` are green at `78794eb`. The previous green set is CI
 `49146658591`, Security `49146697196`, Fuzz `49146706987` and Release
@@ -19,9 +19,9 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 
 | Earlier claim | Corrected state |
 |---|---|
-| Tests | **653 tests** registered and passing; summed from 59 result lines |
+| Tests | **678 tests** registered and passing; summed from 59 result lines |
 | Formats | **25 format families** covering 35 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
-| `apps/desktop` is a 43-line stub | **9,115 lines** across eleven files; a working editor shell with 116 tests, drag-and-drop, media, OCR, AI translation and preferences panels, recent files, autosave recovery, configurable shortcuts, hard-subtitle export and a timing/text checks panel with editable validation rules |
+| `apps/desktop` is a 43-line stub | **9,328 lines** across eleven files; a working editor shell with 120 tests, drag-and-drop, media, OCR, AI translation and preferences panels, recent files, autosave recovery, configurable shortcuts, hard-subtitle export and a timing/text checks panel with editable validation rules and a one-step repair action |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
 | Remote CI green implies current branch green | The `ff7d84c` run is history; CI for `a5a0694` is recorded once complete, and `0a9bfe2` is green |
@@ -45,7 +45,7 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 | W1b | Bind the adapter to the approval | MAIN | COMPLETED | `20ddc0b`, `3fc0851`; 9 invoker tests |
 | W2a | Document edit operations | MAIN | COMPLETED | insert/delete/split/merge/undo/redo; 24 desktop tests |
 | W2b | Search, replace and timing | MAIN | COMPLETED | find-next, replace one/all, exact timing, per-row and whole-document shifts |
-| W2c | Timing and text validation | MAIN | COMPLETED, limited | `0739b91`, `09d406d` and `ff7d84c`; the later validation wave adds all eleven C# counters, strict threshold preferences, live rules and ASSA-only brace comments, with 22 engine tests. Auto-fix, sorted-order spacing and the 24 ms default gap remain D-053 |
+| W2c | Timing and text validation | MAIN | COMPLETED, limited | `0739b91`, `09d406d` and `ff7d84c`; the later validation wave adds all eleven C# counters, strict threshold preferences, live rules and ASSA-only brace comments, with 49 engine tests. `c50d4ab` and `fdf512c` add the repairs the C# fix rules describe; sorted-order spacing and the 24 ms default gap remain D-053 |
 | W3a | Eight P0 formats | Agent 03 → MAIN | COMPLETED | SRT, VTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC; 55 unit + 7 parity tests |
 | W3b | Four more formats and legacy encodings | MAIN | COMPLETED | SAMI, TTML 1.0, RealText, SubViewer 2.0; windows-1251/1256 detection |
 | W3c | EBU-TT-D distribution profile | MAIN | COMPLETED | `45ca6d6`; referential/inline styles, regions, language inheritance, C#-compatible detection; 11 module tests + the original `EbuTtDTest` sample, 104 unit + 10 parity tests in the crate |
@@ -74,7 +74,8 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 | 13.7 | EBU STL documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the EBU STL layout, character tables and D-047 limits at `32cc053` |
 | 13.8 | Validation documentation | MAIN | COMPLETED | README, changelog, architecture, parity, implementation status, current state, defect register and this registry describe the checks, the desktop panel and the D-053/D-054 limits. The validation commits are `0739b91` and `09d406d`; `ff7d84c` fixes literal brace handling |
 | 14.1 | Complexity refactor for SonarCloud | MAIN | COMPLETED in code | `c43e74e` and `4b18d7e`; tests pass; external gate not green (see below) |
-| 14.3 | Validation parity and visible thresholds | MAIN | COMPLETED in code | All eleven C# `TextLengthCalculator` strategies, C# class-name persistence, strict preference parsing for every threshold, live checks through `validate_with`, and ASSA/SSA format tracking; 22 engine tests and desktop preference/document/live-check tests |
+| 14.3 | Validation parity and visible thresholds | MAIN | COMPLETED | All eleven C# `TextLengthCalculator` strategies, C# class-name persistence, strict preference parsing for every threshold, live checks through `validate_with`, and ASSA/SSA format tracking; 22 engine tests and desktop preference/document/live-check tests |
+| 14.5 | Validation auto-repair | MAIN | COMPLETED | `c50d4ab` and `fdf512c`; the C# fix rules for negative durations, overlaps, short and long durations, short gaps, empty lines and empty cues over the same rules the checks report, a one-undo-step desktop action, and unfixable findings reported with their reason; 21 engine tests and five desktop tests |
 | 14.4 | Router timeout and retry hardening | MAIN | COMPLETED in code | `call_timeout` wraps negotiation and every provider call, timeout maps to `FailureClass::Timeout`, and retry sleeps use `[0.5, 1.5] × retry_backoff` jitter with zero disabling the wait; 3 new router tests |
 
 ## In progress / review required

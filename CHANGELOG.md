@@ -5,6 +5,48 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Validation repairs — 2026-12-13
+
+#### Added
+
+- `subtitle-engine::repair` answers the findings the validator reports, porting
+  the C# fix-common-errors rules the checks are named after: negative display
+  times, overlapping display times, short display times (including the
+  reading-speed case), long display times, short gaps against the configured
+  minimum, empty lines at the top or bottom of a cue, doubled line breaks inside
+  one, and cues whose visible text is empty.
+- A repair no neighbouring cue leaves room for is reported unfixed with its
+  reason, instead of forcing a change that would break another rule. The report
+  names what was applied and what was not.
+- The line-shape repair is this port's own: the longest line is split at the
+  space nearest its middle, and a cue with more lines than the maximum keeps
+  its first lines and joins the rest onto the last one. A cue whose text carries
+  tags is left alone rather than losing its styling, because the repair works on
+  the visible lines instead of porting the C# `AutoBreakLine`, which needs a
+  language for dialog detection.
+- The desktop's timing and text checks panel has a **Fix all** action. It
+  repairs the document against the same rules the panel reports, recomputes the
+  checks, renumbers after an empty cue is removed, and says in the status line
+  how many findings were repaired and how many could not be.
+  `Document::repair_issues` snapshots before it writes, so one undo restores the
+  whole result, and a repair that changes nothing takes no snapshot.
+
+#### Tests
+
+- Twenty-one engine tests cover every ported branch: the negative-duration
+  ladder and the boxed-in case, the overlap ladder including the unfixable pair,
+  short and long durations, the reading-speed extension, the gap repair with and
+  without a configured minimum, the long-line split and its unbreakable and
+  tagged refusals, surplus-line merging, empty-line cleanup, empty-cue removal
+  with its neighbour kept, comment cues untouched, Arabic text, idempotence and
+  the cue numbers the report carries.
+- Five desktop tests cover the panel action, a clean document, a document
+  nothing can repair, the one-undo-step guarantee and the renumber.
+
+The workspace suite grows from 653 to **678 tests** across 59 result lines; the
+engine suite grows from 28 to **49 tests** and the desktop suite from 116 to
+**120 tests**.
+
 ### Validation parity and router hardening — 2026-12-13
 
 #### Added

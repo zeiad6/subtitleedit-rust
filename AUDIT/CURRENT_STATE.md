@@ -1,6 +1,6 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `78794eb` on branch
+Snapshot: 2026-12-13 UTC. Code head `fdf512c` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. Hosted runs for this
 head are recorded below; CI, Security, Fuzz and Release are all green. This page is the short,
 evidence-backed answer to "what is actually true right now?". The deeper
@@ -10,16 +10,16 @@ per-area record is `IMPLEMENTATION_STATUS.md`; every open defect is in
 The desktop now opens files dropped on the window, exports a hard-subtitled
 copy through ffmpeg's real `subtitles` filter, persists the theme, autosave
 interval, every command shortcut and the validation thresholds in a validated
-`preferences.json`, and translates the document or selected cue through a
-privacy-gated AI panel. A loopback endpoint runs under Local Only; a remote
+`preferences.json`, repairs the findings the checks report as one undo step, and
+translates the document or selected cue through a privacy-gated AI panel. A loopback endpoint runs under Local Only; a remote
 endpoint needs the panel's consent checkbox, and the token is read from a named
 environment variable at call time. The OCR wave before it wired the real
 Tesseract adapter to an editor panel, and the batch CLI wave before that made
 `convert` and `info` real. The validation wave ports all eleven C# character
-counters and exposes their thresholds, and the router now enforces its call
-timeout and jitters retries. Local gates pass at `78794eb`
-with **653 tests** over 59 result lines, and the release-only subscription
-failure at `cd19f99` is fixed (D-057).
+counters and exposes their thresholds, the checks panel repairs those findings,
+and the router now enforces its call timeout and jitters retries. Local gates
+pass at `fdf512c` with **678 tests** over 59 result lines, and the release-only
+subscription failure at `cd19f99` is fixed (D-057).
 
 Statuses: **PASS**, **FAIL**, **PARTIAL**, **BLOCKED**, **NOT IMPLEMENTED**,
 **NOT VERIFIED**, **IN PROGRESS**. A local pass is signal; GitHub Actions is
@@ -32,7 +32,7 @@ the authority.
 | `cargo fmt --all --check` | PASS | Local run and hosted `fmt` job at `78794eb`, exit 0 |
 | `cargo check --workspace --all-targets --locked` | PASS | Local run and hosted `check` jobs at `78794eb`, exit 0 on Ubuntu, Windows and macOS |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run and hosted `clippy` jobs at `78794eb`, exit 0, zero warnings on Ubuntu, Windows and macOS |
-| `cargo test --workspace --locked` | PASS | Local run at `78794eb`, exit 0; **653 tests** summed from 59 result lines, 0 failed. Hosted `test` jobs at `78794eb` green on Ubuntu, Windows and macOS |
+| `cargo test --workspace --locked` | PASS | Local run at `fdf512c`, exit 0; **678 tests** summed from 59 result lines, 0 failed |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `78794eb`, exit 0; the hosted Ubuntu check job at `78794eb` builds documentation with warnings denied |
 | `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 at `78794eb` over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `78794eb`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
@@ -85,10 +85,10 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
 | Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. No subtitle editing, sync, or AI subcommands |
-| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 9,115 lines, 116 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
+| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 9,328 lines, 120 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, drag-and-drop routed by extension, a bounded recent list, configurable command shortcuts, and autosave recovery in the document's own format. A live timing/text checks panel opens findings, the preferences panel edits every validation threshold and character counter, and saving validates the whole set before writing |
 | Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. No playback, audio output or keyframe extraction (D-018) |
-| Timing and text checks | PASS, limited | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags; 22 tests. All eleven C# character counters are ported and selected by stored C# class name, and the preferences panel edits every threshold. The desktop toolbar counts findings and a panel opens their rows. Spacing is compared in document order, the minimum gap defaults to 0 rather than the C# profile's 24 ms, there is no auto-fix and no measured render cost; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
+| Timing and text checks | PASS | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags, and repairs those findings; 49 tests. All eleven C# character counters are ported and selected by stored C# class name, the preferences panel edits every threshold, and the panel's Fix all action applies the repairs as one undo step, reporting what stayed unfixed. Spacing is compared in document order and the minimum gap defaults to 0 rather than the C# profile's 24 ms; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
 | Desktop UX completeness | **PARTIAL** | Drag-and-drop, the media, OCR, privacy-gated translation and preferences panels, the recent strip, recovery bar, status-bar autosave state and right-side panel exclusivity exist. No combined AI workspace and no media playback or audio output |
 | Branding | PASS | Original SVG icon/wordmark, PNG exports, raw RGBA icon, guide; the window embeds the RGBA export |
 | Release archives | PASS for dry-run builds | Both binaries, README, LICENSE and 28 per-package SBOMs built on four targets. Tagless dispatches skip the publication job |
@@ -144,11 +144,11 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    its issue list is empty, but the gate is not called green.
 10. **Independent review** could not be obtained in this environment.
 11. **Validation depth** now has every C# character counter and editable
-    thresholds, but spacing is still compared with the previous cue in
-    document order, the minimum gap still defaults to 0 ms where the C# profile
-    uses 24 ms, and auto-fix and a measured render cost are unbuilt (D-053,
-    D-054). D-054's literal-brace defect is fixed; an ASSA brace comment is
-    ignored only for an ASSA/SSA document.
+    thresholds and repairs the findings, but spacing is still compared with the
+    previous cue in document order, the minimum gap still defaults to 0 ms where
+    the C# profile uses 24 ms, and the render cost is unmeasured (D-053, D-054).
+    D-054's literal-brace defect is fixed; an ASSA brace comment is ignored only
+    for an ASSA/SSA document.
 
 ## Next actions, in order
 
@@ -156,8 +156,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 2. Add a real local ASR runtime with a measured Arabic benchmark once a
    licensed runtime and model are available.
 3. Add media playback and audio output, a combined AI workspace, and the
-   remaining validation repair (auto-fix and sorted-order spacing) to the
-   desktop shell.
+   remaining validation work (sorted-order spacing and the 24 ms default gap) to
+   the desktop shell.
 4. Take the text formats with the widest C# fixture coverage, then the
    remaining P0 broadcast rows.
 5. Produce installers and signing when certificates and platform packaging
