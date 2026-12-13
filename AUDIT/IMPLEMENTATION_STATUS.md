@@ -87,7 +87,7 @@ pass is signal; GitHub Actions is the authority.
 |---|---|---|
 | Dependency advisories | Done, with warning | cargo audit clean of vulnerabilities; one unmaintained transitive crate |
 | Licence compliance | Done | local and hosted cargo-deny pass with the documented flag deviation |
-| Secret scanning | Done | hosted gitleaks green on `6ad321a` and `4b18d7e`; a local scan of 76 commits across the local refs found no leaks. The Google Lens credential belongs to the upstream C# history and the ignored local `src/` tree, not this repository's tracked history |
+| Secret scanning | Done | hosted gitleaks green on `6ad321a` and `4b18d7e`; a local scan across the local refs found no leaks. The Google Lens credential belongs to the upstream C# history and the ignored local `src/` tree, not this repository's tracked history |
 | Upstream credential | Blocked | the upstream owner must rotate/revoke the published key; this repository cannot remove it from upstream history |
 | Input policy | Done | `clippy.toml` disallows unbounded `fs::read`/`read_to_string`; the store and desktop read capped |
 | Transport policy | Done for tested paths | TLS, no redirects, size caps, typed errors; external endpoints not tested |

@@ -22,7 +22,7 @@ Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
 | Remote CI green implies current branch green | The branch now has its own green run, `49062984208` on `1add578` |
 | Kimi completed the architecture review | **Not obtained**; Kimi was unavailable and the delegated review exhausted its quota. No independent pass is claimed |
-| Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; this repository's 76-commit local history scans clean |
+| Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; this repository's local history scans clean |
 
 ## Completed and verified
 

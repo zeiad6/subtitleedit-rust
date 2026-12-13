@@ -70,8 +70,8 @@ the authority.
 | Gate bypass by direct adapter construction | PASS (fixed) | `3fc0851`; adapter crate-private |
 | Confused-deputy approval | PASS (fixed) | `20ddc0b`; approval bound to registry entry |
 | Redirect / TLS / size / UTF-8 hardening | PASS (tested) | Loopback tests; no external endpoint |
-| Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. A local scan of 76 commits across the local refs found no leaks, and hosted gitleaks is green. The upstream owner must rotate/revoke the published key |
-| Secret scanning | PASS | Hosted gitleaks `49058762052` and `49061749269`; local `gitleaks detect` over 76 commits across the local refs, "no leaks found" |
+| Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. A local scan across the local refs found no leaks, and hosted gitleaks is green. The upstream owner must rotate/revoke the published key |
+| Secret scanning | PASS | Hosted gitleaks `49058762052` and `49061749269`; local `gitleaks detect` over the local refs, "no leaks found" |
 | Dependency advisories | PASS with allowed warning | `cargo audit`; `ttf-parser` unmaintained, no fixed release |
 | Licence policy | PASS | cargo-deny local and hosted |
 | Installer/update signing | NOT IMPLEMENTED | No signed artifacts |

@@ -30,7 +30,7 @@ release exists. Those gaps are listed below rather than hidden.
 | Tests | PASS | **314 tests**, 0 failed, local `cargo test --workspace --locked`; hosted test jobs on three operating systems |
 | Dependency audit | PASS with allowed warning | `cargo audit --file Cargo.lock`; no vulnerability, one unmaintained `ttf-parser` warning with no fixed release |
 | Licence/dependency policy | PASS | `cargo deny check` local and hosted; `advisories ok, bans ok, licenses ok, sources ok` |
-| Secret scan | PASS for this repository | Hosted gitleaks green; local scan of 76 commits across the local refs found no leaks |
+| Secret scan | PASS for this repository | Hosted gitleaks green; local scan across the local refs found no leaks |
 | Hosted CI | PASS | CI `49062984208` on `1add578`: 11/11 jobs |
 | Hosted Security | PASS | Security `49061749269` on `4b18d7e`: 5/5 jobs (gitleaks, audit, deny, CodeQL, SBOM); earlier `49058762052` on `6ad321a` was also 5/5 |
 | Hosted Release dry run | PASS for builds/SBOM | Release `49061756112` on `4b18d7e`: four target builds and SBOM green; `release` skipped as tagless |
@@ -191,8 +191,7 @@ path traversal, unbounded bodies, lossy streaming, in-memory model index,
 unbounded download channel, redirect following and missing TLS.
 
 Verified in CI: gitleaks over full history, cargo-audit, cargo-deny, CodeQL and
-SBOM. Local gitleaks additionally scanned 76 commits across the local refs with no
-leaks.
+SBOM. Local gitleaks additionally scanned the local refs with no leaks.
 
 Residual risks:
 
