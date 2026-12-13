@@ -1,4 +1,4 @@
-//! # Subtitle Edit Rust — desktop binary
+//! # ZeidexSoft Subtitle Edit — desktop binary
 //!
 //! The production desktop shell, built on iced after the framework decision in
 //! `AUDIT/UI_FRAMEWORK_DECISION.md`.
@@ -24,9 +24,25 @@ fn main() -> iced::Result {
     )
     .title(DesktopApp::title)
     .theme(DesktopApp::theme)
+    .window(window_settings())
     .window_size(iced::Size::new(1280.0, 820.0))
     .antialiasing(true)
     .run()
+}
+
+/// The window icon is the checked-in brand export, embedded so an installed
+/// binary does not depend on the source tree.
+fn window_settings() -> iced::window::Settings {
+    let icon = iced::window::icon::from_rgba(
+        include_bytes!("../../../assets/branding/logo-64.rgba").to_vec(),
+        64,
+        64,
+    )
+    .ok();
+    iced::window::Settings {
+        icon,
+        ..iced::window::Settings::default()
+    }
 }
 
 /// The shell's subscription: nothing yet.

@@ -42,6 +42,12 @@ pub struct DesktopApp {
     /// The grid's scroll position, for the virtualization window.
     offset_y: f32,
     viewport_h: f32,
+    /// The find field and the replacement it writes.
+    search: String,
+    replacement: String,
+    /// The selected row's times, as editable text.
+    timing_start: String,
+    timing_end: String,
 }
 
 /// What the user did.
@@ -73,6 +79,24 @@ pub enum Message {
     ToggleTheme,
     /// The grid scrolled.
     Scrolled(Viewport),
+    /// The find field changed.
+    SearchChanged(String),
+    /// The replacement field changed.
+    ReplacementChanged(String),
+    /// Select the next row containing the find text.
+    FindNext,
+    /// Replace in the selected row.
+    ReplaceCurrent,
+    /// Replace in every row.
+    ReplaceAll,
+    /// The selected row's start field changed.
+    TimingStartChanged(String),
+    /// The selected row's end field changed.
+    TimingEndChanged(String),
+    /// Apply the two timing fields to the selected row.
+    ApplyTiming,
+    /// Move the selected row's start and end by this many milliseconds.
+    ShiftTiming(i64),
 }
 
 impl DesktopApp {
@@ -85,6 +109,10 @@ impl DesktopApp {
             status: "Ready — open a subtitle file to begin".to_string(),
             offset_y: 0.0,
             viewport_h: 0.0,
+            search: String::new(),
+            replacement: String::new(),
+            timing_start: String::new(),
+            timing_end: String::new(),
         }
     }
 
@@ -121,7 +149,7 @@ impl DesktopApp {
             .map(|path| path.display().to_string())
             .unwrap_or_else(|| "untitled".to_string());
         let dirty = if self.document.is_dirty() { " •" } else { "" };
-        format!("Subtitle Edit Rust — {name}{dirty}")
+        format!("ZeidexSoft Subtitle Edit — {name}{dirty}")
     }
 
     pub fn theme(&self) -> Theme {
@@ -135,7 +163,10 @@ impl DesktopApp {
                 // A native modal picker. It blocks until the user answers,
                 // which is what a modal dialog does.
                 let picked = rfd::FileDialog::new()
-                    .add_filter("Subtitles", &["srt", "vtt", "ass", "ssa", "txt"])
+                    .add_filter(
+                        "Subtitles",
+                        &["srt", "vtt", "ass", "ssa", "sbv", "sub", "lrc", "txt"],
+                    )
                     .set_title("Open a subtitle file")
                     .pick_file();
                 self.apply_opened(picked);
@@ -146,7 +177,10 @@ impl DesktopApp {
             },
             Message::SaveAs => {
                 let picked = rfd::FileDialog::new()
-                    .add_filter("Subtitles", &["srt", "vtt", "ass", "ssa"])
+                    .add_filter(
+                        "Subtitles",
+                        &["srt", "vtt", "ass", "ssa", "sbv", "sub", "lrc", "txt"],
+                    )
                     .set_title("Save as")
                     .save_file();
                 if let Some(path) = picked {
@@ -156,16 +190,12 @@ impl DesktopApp {
             Message::New => {
                 self.document = Document::new();
                 self.selected = None;
-                self.editing.clear();
+                self.refresh_editor();
                 self.status = "New document".to_string();
             }
             Message::Select(index) => {
                 self.selected = Some(index);
-                self.editing = self
-                    .document
-                    .paragraph(index)
-                    .map(|paragraph| paragraph.text.clone())
-                    .unwrap_or_default();
+                self.refresh_editor();
             }
             Message::Edit(text) => {
                 self.editing = text.clone();
@@ -178,11 +208,7 @@ impl DesktopApp {
                 if let Some(index) = self.selected {
                     self.document.insert_after(index);
                     self.selected = Some(index + 1);
-                    self.editing = self
-                        .document
-                        .paragraph(index + 1)
-                        .map(|paragraph| paragraph.text.clone())
-                        .unwrap_or_default();
+                    self.refresh_editor();
                     self.status = "Inserted a paragraph".to_string();
                 } else {
                     self.status = "Select a row first".to_string();
@@ -192,7 +218,7 @@ impl DesktopApp {
                 Some(index) => {
                     self.document.delete(index);
                     self.selected = None;
-                    self.editing.clear();
+                    self.refresh_editor();
                     self.status = "Deleted a paragraph".to_string();
                 }
                 None => self.status = "Select a row first".to_string(),
@@ -214,25 +240,29 @@ impl DesktopApp {
                 }
             }
             Message::Undo => match self.document.undo() {
-                Some(index) => {
-                    self.selected = Some(index);
-                    self.editing = self
-                        .document
-                        .paragraph(index)
-                        .map(|paragraph| paragraph.text.clone())
-                        .unwrap_or_default();
+                Some(fallback) => {
+                    // Keep the row the user is looking at when it still exists;
+                    // an undo should not jump to the last row of the document.
+                    let count = self.document.paragraph_count();
+                    self.selected = self
+                        .selected
+                        .filter(|index| *index < count)
+                        .or_else(|| count.checked_sub(1))
+                        .or((count > 0).then_some(fallback));
+                    self.refresh_editor();
                     self.status = "Undid the last edit".to_string();
                 }
                 None => self.status = "Nothing to undo".to_string(),
             },
             Message::Redo => match self.document.redo() {
-                Some(index) => {
-                    self.selected = Some(index);
-                    self.editing = self
-                        .document
-                        .paragraph(index)
-                        .map(|paragraph| paragraph.text.clone())
-                        .unwrap_or_default();
+                Some(fallback) => {
+                    let count = self.document.paragraph_count();
+                    self.selected = self
+                        .selected
+                        .filter(|index| *index < count)
+                        .or_else(|| count.checked_sub(1))
+                        .or((count > 0).then_some(fallback));
+                    self.refresh_editor();
                     self.status = "Redid the edit".to_string();
                 }
                 None => self.status = "Nothing to redo".to_string(),
@@ -241,6 +271,103 @@ impl DesktopApp {
             Message::Scrolled(viewport) => {
                 self.offset_y = viewport.absolute_offset().y;
                 self.viewport_h = viewport.bounds().height;
+            }
+            Message::SearchChanged(value) => self.search = value,
+            Message::ReplacementChanged(value) => self.replacement = value,
+            Message::FindNext => {
+                if self.search.is_empty() {
+                    self.status = "Type something to find".to_string();
+                } else {
+                    let from = self.selected.map(|index| index + 1).unwrap_or(0);
+                    match self.document.find_next(&self.search, from) {
+                        Some(index) => {
+                            self.selected = Some(index);
+                            self.refresh_editor();
+                            self.status = format!("Found in row {}", index + 1);
+                        }
+                        None => self.status = format!("No match for {:?}", self.search),
+                    }
+                }
+            }
+            Message::ReplaceCurrent => match self.selected {
+                Some(index) => {
+                    if self
+                        .document
+                        .replace_in(index, &self.search, &self.replacement)
+                    {
+                        self.refresh_editor();
+                        self.status = format!("Replaced in row {}", index + 1);
+                    } else {
+                        self.status = "The selected row has no match".to_string();
+                    }
+                }
+                None => self.status = "Select a row first".to_string(),
+            },
+            Message::ReplaceAll => {
+                if self.search.is_empty() {
+                    self.status = "Type something to replace".to_string();
+                } else {
+                    let count = self.document.replace_all(&self.search, &self.replacement);
+                    if count > 0 {
+                        self.refresh_editor();
+                        self.status = format!("Replaced {count} occurrence(s)");
+                    } else {
+                        self.status = "No match to replace".to_string();
+                    }
+                }
+            }
+            Message::TimingStartChanged(value) => self.timing_start = value,
+            Message::TimingEndChanged(value) => self.timing_end = value,
+            Message::ApplyTiming => {
+                let Some(index) = self.selected else {
+                    self.status = "Select a row first".to_string();
+                    return;
+                };
+                let (Some(start), Some(end)) = (
+                    parse_time_code(&self.timing_start),
+                    parse_time_code(&self.timing_end),
+                ) else {
+                    self.status =
+                        "The time must read hh:mm:ss,fff, mm:ss.fff or milliseconds".to_string();
+                    return;
+                };
+                match self.document.set_timing_ms(index, start, end) {
+                    Ok(()) => {
+                        self.refresh_editor();
+                        self.status = format!("Set the times of row {}", index + 1);
+                    }
+                    Err(reason) => self.status = reason,
+                }
+            }
+            Message::ShiftTiming(delta) => match self.selected {
+                Some(index) => {
+                    if self.document.shift_timing(index, delta as f64) {
+                        self.refresh_editor();
+                        self.status = format!("Shifted row {} by {delta} ms", index + 1);
+                    } else {
+                        self.status = "The shift would leave the supported time range".to_string();
+                    }
+                }
+                None => self.status = "Select a row first".to_string(),
+            },
+        }
+    }
+
+    /// Put the selected row's text and times back into the editor fields.
+    fn refresh_editor(&mut self) {
+        match self
+            .selected
+            .and_then(|index| self.document.paragraph(index))
+        {
+            Some(paragraph) => {
+                self.editing = paragraph.text.clone();
+                self.timing_start = time_code_text(&paragraph.start_time);
+                self.timing_end = time_code_text(&paragraph.end_time);
+            }
+            None => {
+                self.editing.clear();
+                self.timing_start.clear();
+                self.timing_end.clear();
             }
         }
     }
@@ -251,7 +378,7 @@ impl DesktopApp {
                 Ok(document) => {
                     self.document = document;
                     self.selected = None;
-                    self.editing.clear();
+                    self.refresh_editor();
                     self.status = format!(
                         "Opened {} — {} paragraphs, {}",
                         path.display(),
@@ -276,14 +403,37 @@ impl DesktopApp {
     pub fn view(&self) -> Element<'_, Message> {
         let menu = self.menu_bar();
         let toolbar = self.toolbar();
+        let search = self.search_bar();
         let grid = self.grid();
         let editor = self.editor_panel();
         let status = self.status_bar();
 
-        column![menu, toolbar, grid, editor, status]
+        column![menu, toolbar, search, grid, editor, status]
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
+    }
+
+    /// Find and replace over the whole document. The match is exact-case text.
+    fn search_bar(&self) -> Element<'_, Message> {
+        container(
+            row![
+                text_input("Find text (case-sensitive)…", &self.search)
+                    .on_input(Message::SearchChanged)
+                    .width(Length::Fixed(240.0)),
+                text_input("Replace with…", &self.replacement)
+                    .on_input(Message::ReplacementChanged)
+                    .width(Length::Fixed(240.0)),
+                button("Find next").on_press(Message::FindNext),
+                button("Replace").on_press(Message::ReplaceCurrent),
+                button("Replace all").on_press(Message::ReplaceAll),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .padding([4, 10])
+        .width(Length::Fill)
+        .into()
     }
 
     fn menu_bar(&self) -> Element<'_, Message> {
@@ -428,6 +578,22 @@ impl DesktopApp {
             .size(15)
             .padding(8);
 
+        let timing = row![
+            text("Start").size(12),
+            text_input("hh:mm:ss,fff", &self.timing_start)
+                .on_input(Message::TimingStartChanged)
+                .width(Length::Fixed(150.0)),
+            text("End").size(12),
+            text_input("hh:mm:ss,fff", &self.timing_end)
+                .on_input(Message::TimingEndChanged)
+                .width(Length::Fixed(150.0)),
+            button("Apply timing").on_press(Message::ApplyTiming),
+            button("-100 ms").on_press(Message::ShiftTiming(-100)),
+            button("+100 ms").on_press(Message::ShiftTiming(100)),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+
         container(
             column![
                 row![
@@ -437,6 +603,7 @@ impl DesktopApp {
                 ]
                 .spacing(8),
                 editor,
+                timing,
                 text("Arabic sample (shaping and direction):").size(11),
                 text(ARABIC_SAMPLE).size(14),
             ]
@@ -444,7 +611,7 @@ impl DesktopApp {
         )
         .padding(8)
         .width(Length::Fill)
-        .height(Length::Fixed(180.0))
+        .height(Length::Fixed(220.0))
         .style(container::rounded_box)
         .into()
     }
@@ -536,6 +703,46 @@ fn describe(error: &DocumentError) -> String {
     error.to_string()
 }
 
+/// Parse a time the user typed.
+///
+/// Accepted: `hh:mm:ss,fff`, `hh:mm:ss.fff`, `mm:ss.fff`, or a plain number of
+/// milliseconds. The field count is bounded, every field is non-negative, and
+/// a non-finite value is refused rather than becoming a time code.
+fn parse_time_code(text: &str) -> Option<f64> {
+    let text = text.trim().replace([',', '٫'], ".");
+    if text.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = text.split(':').collect();
+    if parts.len() > 3 {
+        return None;
+    }
+    if parts.len() == 1 {
+        // Without separators the number is milliseconds, so "1500" is 1.5 s.
+        let milliseconds: f64 = parts[0].trim().parse().ok()?;
+        return (milliseconds >= 0.0 && milliseconds.is_finite()).then_some(milliseconds);
+    }
+    let mut seconds = 0.0f64;
+    let last = parts.len() - 1;
+    for (index, part) in parts.iter().enumerate() {
+        let value: f64 = part.trim().parse().ok()?;
+        if value < 0.0 || !value.is_finite() {
+            return None;
+        }
+        // The last field is seconds and must stay below a minute; every field
+        // in a three-field time is likewise bounded by the field above it.
+        if index == last && value >= 60.0 {
+            return None;
+        }
+        if parts.len() == 3 && index == last - 1 && value >= 60.0 {
+            return None;
+        }
+        seconds = seconds * 60.0 + value;
+    }
+    let milliseconds = seconds * 1000.0;
+    milliseconds.is_finite().then_some(milliseconds)
+}
+
 /// "hh:mm:ss,fff", the shape the grid shows.
 fn time_code_text(time_code: &core::TimeCode) -> String {
     let total = time_code.total_milliseconds();
@@ -544,4 +751,30 @@ fn time_code_text(time_code: &core::TimeCode) -> String {
     let minutes = (total / 60_000.0) as i64 % 60;
     let hours = (total / 3_600_000.0) as i64;
     format!("{hours:02}:{minutes:02}:{seconds:02},{ms:03}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_typed_time_accepts_the_forms_the_fields_show() {
+        assert_eq!(parse_time_code("00:00:01,500"), Some(1500.0));
+        assert_eq!(parse_time_code("00:00:01.500"), Some(1500.0));
+        assert_eq!(parse_time_code("1:02.250"), Some(62_250.0));
+        assert_eq!(parse_time_code("1500"), Some(1500.0));
+        assert_eq!(parse_time_code(" 00:00:01٫5 "), Some(1500.0));
+    }
+
+    #[test]
+    fn a_typed_time_refuses_what_is_not_a_time() {
+        assert_eq!(parse_time_code(""), None);
+        assert_eq!(parse_time_code("soon"), None);
+        assert_eq!(parse_time_code("-1"), None);
+        assert_eq!(parse_time_code("1:2:3:4"), None);
+        assert_eq!(parse_time_code("1:99"), None);
+        assert_eq!(parse_time_code("1:99:00"), None);
+        assert_eq!(parse_time_code("NaN"), None);
+        assert_eq!(parse_time_code("inf"), None);
+    }
 }

@@ -94,6 +94,11 @@ impl Document {
     /// memory-exhausting file would need.
     const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
+    /// How many undo snapshots are kept. Each snapshot is the whole document,
+    /// so the stack needs a ceiling: typing one character is one edit, and an
+    /// unbounded stack would hold a full copy per keystroke.
+    const MAX_UNDO: usize = 256;
+
     /// Read a file the way the input policy requires: in bounded chunks, with a
     /// total cap.
     fn read_capped(path: &Path) -> Result<Vec<u8>, DocumentError> {
@@ -184,11 +189,18 @@ impl Document {
 
     /// Replace a paragraph's text, as the text editor does.
     pub fn set_paragraph_text(&mut self, index: usize, text: impl Into<String>) {
+        let Some(paragraph) = self.subtitle.paragraphs.get(index) else {
+            return;
+        };
+        let text = text.into();
+        if paragraph.text == text {
+            return;
+        }
         self.snapshot();
         if let Some(paragraph) = self.subtitle.paragraphs.get_mut(index) {
-            paragraph.text = text.into();
-            self.dirty = true;
+            paragraph.text = text;
         }
+        self.dirty = true;
     }
 
     /// Insert a paragraph after `index`.
@@ -215,6 +227,113 @@ impl Document {
             self.renumber();
             self.dirty = true;
         }
+    }
+
+    /// Find the next paragraph whose text contains `needle`, starting at
+    /// `from` and wrapping at the end. The match is exact-case text.
+    pub fn find_next(&self, needle: &str, from: usize) -> Option<usize> {
+        if needle.is_empty() {
+            return None;
+        }
+        let count = self.subtitle.paragraphs.len();
+        if count == 0 {
+            return None;
+        }
+        (0..count)
+            .map(|step| (from + step) % count)
+            .find(|index| self.subtitle.paragraphs[*index].text.contains(needle))
+    }
+
+    /// Replace every occurrence of `needle` in every paragraph, returning how
+    /// many were replaced. The match is exact-case text.
+    pub fn replace_all(&mut self, needle: &str, replacement: &str) -> usize {
+        if needle.is_empty() {
+            return 0;
+        }
+        let matches: usize = self
+            .subtitle
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.matches(needle).count())
+            .sum();
+        if matches == 0 {
+            return 0;
+        }
+        self.snapshot();
+        for paragraph in &mut self.subtitle.paragraphs {
+            paragraph.text = paragraph.text.replace(needle, replacement);
+        }
+        self.dirty = true;
+        matches
+    }
+
+    /// Replace occurrences in one paragraph, returning whether it changed.
+    pub fn replace_in(&mut self, index: usize, needle: &str, replacement: &str) -> bool {
+        if needle.is_empty() {
+            return false;
+        }
+        let Some(paragraph) = self.subtitle.paragraphs.get(index) else {
+            return false;
+        };
+        if !paragraph.text.contains(needle) {
+            return false;
+        }
+        self.snapshot();
+        if let Some(paragraph) = self.subtitle.paragraphs.get_mut(index) {
+            paragraph.text = paragraph.text.replace(needle, replacement);
+        }
+        self.dirty = true;
+        true
+    }
+
+    /// Move a paragraph's start and end by the same amount, preserving its
+    /// duration. A shift that would leave the supported range is refused.
+    pub fn shift_timing(&mut self, index: usize, milliseconds: f64) -> bool {
+        let Some(paragraph) = self.subtitle.paragraphs.get(index) else {
+            return false;
+        };
+        if !milliseconds.is_finite() {
+            return false;
+        }
+        let start = paragraph.start_time.total_milliseconds() + milliseconds;
+        let end = paragraph.end_time.total_milliseconds() + milliseconds;
+        if start < 0.0 || end < start || end > core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS {
+            return false;
+        }
+        self.snapshot();
+        if let Some(paragraph) = self.subtitle.paragraphs.get_mut(index) {
+            paragraph.start_time = core::TimeCode::new(start);
+            paragraph.end_time = core::TimeCode::new(end);
+        }
+        self.dirty = true;
+        true
+    }
+
+    /// Set a paragraph's start and end exactly. A negative start or an end
+    /// before the start is refused with the reason.
+    pub fn set_timing_ms(&mut self, index: usize, start: f64, end: f64) -> Result<(), String> {
+        if !start.is_finite() || !end.is_finite() {
+            return Err("the time must be a finite number".to_string());
+        }
+        if start < 0.0 {
+            return Err("the start cannot be before zero".to_string());
+        }
+        if end < start {
+            return Err("the end cannot be before the start".to_string());
+        }
+        if end > core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS {
+            return Err("the end is beyond the largest supported time".to_string());
+        }
+        if index >= self.subtitle.paragraphs.len() {
+            return Err("no row is selected".to_string());
+        }
+        self.snapshot();
+        if let Some(paragraph) = self.subtitle.paragraphs.get_mut(index) {
+            paragraph.start_time = core::TimeCode::new(start);
+            paragraph.end_time = core::TimeCode::new(end);
+        }
+        self.dirty = true;
+        Ok(())
     }
 
     /// Split the paragraph at `index` at a character offset, as a split command.
@@ -265,10 +384,52 @@ impl Document {
     /// guesses from an empty body.
     fn writer(&self) -> Result<Box<dyn SubtitleFormat>, DocumentError> {
         let extension = self.format.extension();
+        match &self.format {
+            // The name is the identity. Several formats share `.sub` or
+            // `.txt`, so looking up only by extension would rewrite an
+            // MPlayer2 file as MicroDVD after a save.
+            DocumentFormat::Detected { name, .. } => FormatRegistry::all()
+                .into_iter()
+                .find(|format| {
+                    format.name() == name && format.extension().eq_ignore_ascii_case(extension)
+                })
+                .or_else(|| Self::writer_for_extension(extension).ok())
+                .ok_or(DocumentError::NotDetected),
+            DocumentFormat::New => Self::writer_for_extension(extension),
+        }
+    }
+
+    /// The registered writer for a file extension, case-insensitively.
+    ///
+    /// `.ssa` is the same Substation Alpha family as `.ass`; the registry
+    /// carries one handler, so the save dialog's `.ssa` choice resolves to it.
+    fn writer_for_extension(extension: &str) -> Result<Box<dyn SubtitleFormat>, DocumentError> {
+        let extension = if extension.eq_ignore_ascii_case("ssa") {
+            "ass"
+        } else {
+            extension
+        };
         FormatRegistry::all()
             .into_iter()
-            .find(|format| format.extension() == extension)
+            .find(|format| format.extension().eq_ignore_ascii_case(extension))
             .ok_or(DocumentError::NotDetected)
+    }
+
+    /// Serialize with `format` and replace `path` with the result.
+    fn write_with(
+        &mut self,
+        path: &Path,
+        format: &dyn SubtitleFormat,
+    ) -> Result<(), DocumentError> {
+        let text = format
+            .to_text(&self.subtitle, String::new())
+            .map_err(|message| DocumentError::Save {
+                format: format.name().to_string(),
+                message: message.to_string(),
+            })?;
+        std::fs::write(path, text).map_err(|error| DocumentError::Write(error.to_string()))?;
+        self.dirty = false;
+        Ok(())
     }
 
     /// Write the document back to its path, through the registered format.
@@ -277,26 +438,46 @@ impl Document {
             "the document has no path yet".to_string(),
         ))?;
         let format = self.writer()?;
-        let text = format
-            .to_text(&self.subtitle, String::new())
-            .map_err(|message| DocumentError::Save {
-                format: format.name().to_string(),
-                message: message.to_string(),
-            })?;
-        std::fs::write(&path, text).map_err(|error| DocumentError::Write(error.to_string()))?;
-        self.dirty = false;
-        Ok(())
+        self.write_with(&path, format.as_ref())
     }
 
-    /// Write the document to a new path, remembering it.
+    /// Write the document to a new path, choosing the format from its
+    /// extension. The path and format change only after the write succeeds.
     pub fn save_as(&mut self, path: &Path) -> Result<(), DocumentError> {
+        let target_extension = path
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .filter(|extension| !extension.is_empty())
+            .ok_or_else(|| {
+                DocumentError::Write("the file name has no extension to save as".to_string())
+            })?;
+        // A `.txt` file may be MPlayer2 or TMPlayer, and several formats share
+        // an extension. If the document's own extension is the one the user
+        // chose, keep the document's format instead of picking the registry's
+        // first handler for that extension.
+        let format = match &self.format {
+            DocumentFormat::Detected { extension, .. }
+                if extension.eq_ignore_ascii_case(target_extension) =>
+            {
+                self.writer()?
+            }
+            _ => Self::writer_for_extension(target_extension)?,
+        };
+        self.write_with(path, format.as_ref())?;
         self.path = Some(path.to_path_buf());
-        self.save()
+        self.format = DocumentFormat::Detected {
+            name: format.name().to_string(),
+            extension: format.extension().to_string(),
+        };
+        Ok(())
     }
 
     /// Take a snapshot for undo, dropping the redo stack: a new edit makes the
     /// old future unreachable.
     fn snapshot(&mut self) {
+        if self.undo.len() >= Self::MAX_UNDO {
+            self.undo.remove(0);
+        }
         self.undo.push(self.subtitle.clone());
         self.redo.clear();
     }
@@ -442,5 +623,214 @@ Testing SeConv subtitle converter.
         assert_eq!(document.format().name(), "SubRip");
         assert_eq!(document.format().extension(), "srt");
         assert!(document.path().is_none());
+    }
+
+    #[test]
+    fn a_search_wraps_and_marks_only_the_matching_rows() {
+        let path = write_fixture();
+        let document = Document::load(&path).expect("the fixture loads");
+
+        assert_eq!(document.find_next("subtitle", 0), Some(1));
+        assert_eq!(document.find_next("Hello", 1), Some(0), "the search wraps");
+        assert_eq!(document.find_next("", 0), None);
+        assert_eq!(document.find_next("absent", 0), None);
+    }
+
+    #[test]
+    fn replace_all_changes_every_occurrence_and_undo_restores_it() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+
+        // Two rows mention "test", one is "Testing" (exact-case is different).
+        assert_eq!(document.replace_all("test", "cue"), 1);
+        assert!(document.is_dirty());
+        assert_eq!(
+            document.paragraph(1).expect("row 1").text,
+            "This is a cue subtitle."
+        );
+
+        document.undo().expect("the replacement is undoable");
+        assert_eq!(
+            document.paragraph(1).expect("row 1").text,
+            "This is a test subtitle."
+        );
+        assert_eq!(document.replace_all("", "x"), 0);
+    }
+
+    #[test]
+    fn replacing_one_row_leaves_the_others_alone() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+
+        assert!(document.replace_in(0, "World", "محرر"));
+        assert_eq!(document.paragraph(0).expect("row 0").text, "Hello, محرر!");
+        assert_eq!(
+            document.paragraph(1).expect("row 1").text,
+            "This is a test subtitle."
+        );
+        assert!(!document.replace_in(0, "absent", "x"));
+    }
+
+    #[test]
+    fn timing_can_be_shifted_exactly_and_refuses_to_cross_zero() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+
+        assert!(document.shift_timing(1, 500.0));
+        assert_eq!(
+            document
+                .paragraph(1)
+                .expect("row 1")
+                .start_time
+                .total_milliseconds(),
+            5500.0
+        );
+        assert_eq!(
+            document
+                .paragraph(1)
+                .expect("row 1")
+                .end_time
+                .total_milliseconds(),
+            8500.0
+        );
+
+        // The first row starts at 1 s; a two-second shift would cross zero.
+        assert!(!document.shift_timing(0, -2000.0));
+        assert_eq!(
+            document
+                .paragraph(0)
+                .expect("row 0")
+                .start_time
+                .total_milliseconds(),
+            1000.0
+        );
+
+        assert!(!document.shift_timing(0, f64::NAN));
+        assert!(!document.shift_timing(0, core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS));
+    }
+
+    #[test]
+    fn save_as_with_a_shared_extension_keeps_the_documents_format() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("clip.txt");
+        std::fs::write(&path, "00:00:01:one\n00:00:02:two\n").expect("the fixture is written");
+
+        let mut document = Document::load(&path).expect("the TMPlayer file loads");
+        assert_eq!(document.format().name(), "TMPlayer");
+
+        let target = directory.path().join("copy.txt");
+        document.save_as(&target).expect("the save works");
+        assert_eq!(document.format().name(), "TMPlayer");
+
+        let reloaded = Document::load(&target).expect("the written file loads");
+        assert_eq!(reloaded.format().name(), "TMPlayer");
+    }
+
+    #[test]
+    fn save_as_writes_the_format_its_extension_names() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let target = directory.path().join("out.vtt");
+
+        document.save_as(&target).expect("the WebVTT save works");
+        assert_eq!(document.format().name(), "WebVTT");
+        assert_eq!(document.format().extension(), "vtt");
+
+        let text = String::from_utf8(Document::read_capped(&target).expect("the file reads"))
+            .expect("the writer emits UTF-8");
+        assert!(text.contains("WEBVTT"), "the written file declares WebVTT");
+
+        let reloaded = Document::load(&target).expect("the written file loads");
+        assert_eq!(reloaded.paragraph_count(), 3);
+        assert_eq!(reloaded.format().name(), "WebVTT");
+
+        // The save dialog offers `.ssa`, which the same ASS handler writes.
+        let ssa = directory.path().join("out.ssa");
+        document.save_as(&ssa).expect("the .ssa save works");
+        assert_eq!(document.format().name(), "Advanced SubStation Alpha");
+        assert!(Document::load(&ssa).is_ok());
+    }
+
+    #[test]
+    fn a_failed_save_as_leaves_the_path_and_format_alone() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+        let before_path = document.path().expect("a path").to_path_buf();
+        let before_format = document.format().clone();
+        let directory = tempfile::tempdir().expect("a temp directory");
+
+        assert!(
+            document
+                .save_as(&directory.path().join("out.unknown"))
+                .is_err()
+        );
+        assert_eq!(document.path(), Some(before_path.as_path()));
+        assert_eq!(document.format(), &before_format);
+        assert!(
+            document
+                .save_as(&directory.path().join("no-extension"))
+                .is_err()
+        );
+        assert_eq!(document.path(), Some(before_path.as_path()));
+    }
+
+    #[test]
+    fn a_saved_mplayer2_file_keeps_its_own_format() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("clip.sub");
+        std::fs::write(&path, "[0][24]First line|second line\n").expect("the fixture is written");
+
+        let mut document = Document::load(&path).expect("the fixture loads");
+        assert_eq!(document.format().name(), "MPlayer2");
+        document.save().expect("the save works");
+
+        let reloaded = Document::load(&path).expect("the written file loads");
+        assert_eq!(reloaded.format().name(), "MPlayer2");
+        assert_eq!(
+            reloaded.paragraph(0).expect("row 0").text,
+            "First line\nsecond line"
+        );
+    }
+
+    #[test]
+    fn the_undo_stack_is_bounded_and_a_no_op_does_not_grow_it() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+
+        document.set_paragraph_text(0, "Hello, World!");
+        assert!(!document.can_undo(), "writing the same text is not an edit");
+
+        for step in 0..Document::MAX_UNDO + 7 {
+            document.set_paragraph_text(1, format!("version {step}"));
+        }
+        let mut undone = 0;
+        while document.undo().is_some() {
+            undone += 1;
+        }
+        assert_eq!(undone, Document::MAX_UNDO);
+    }
+
+    #[test]
+    fn exact_timing_is_validated_before_it_is_written() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+
+        document
+            .set_timing_ms(0, 1200.0, 3900.0)
+            .expect("a valid span is accepted");
+        assert_eq!(
+            document
+                .paragraph(0)
+                .expect("row 0")
+                .end_time
+                .total_milliseconds(),
+            3900.0
+        );
+
+        assert!(document.set_timing_ms(0, -1.0, 100.0).is_err());
+        assert!(document.set_timing_ms(0, 2000.0, 1000.0).is_err());
+        assert!(document.set_timing_ms(99, 0.0, 1000.0).is_err());
+        assert!(document.set_timing_ms(0, 0.0, f64::INFINITY).is_err());
     }
 }
