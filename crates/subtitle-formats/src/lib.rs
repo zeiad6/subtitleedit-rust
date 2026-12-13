@@ -45,6 +45,7 @@ pub mod tmplayer;
 pub mod ttml;
 pub mod vtt;
 pub mod youtube_chapters;
+pub mod youtube_timed_text;
 
 use std::fmt;
 
@@ -170,6 +171,10 @@ pub mod formats {
 
     /// YouTube chapters — the real implementation lives in [`crate::youtube_chapters`].
     pub use crate::youtube_chapters::YouTubeChapters;
+
+    /// YouTube timed text (srv3) — the real implementation lives in
+    /// [`crate::youtube_timed_text`].
+    pub use crate::youtube_timed_text::YouTubeTimedText;
 
     /// WebVTT — the real implementation lives in [`crate::vtt`].
     pub use crate::vtt::Vtt;
@@ -401,6 +406,10 @@ impl FormatRegistry {
             // shared extensions resolve to.
             Box::new(formats::SubUrbia),
             Box::new(formats::YouTubeChapters),
+            // A YouTube timed text document is an XML file with its own closing
+            // element, so it is claimed by that marker before any of the text
+            // fallbacks below can take its `<p>` cue line for theirs.
+            Box::new(formats::YouTubeTimedText),
             Box::new(formats::Lrc),
         ]
     }
@@ -475,6 +484,7 @@ mod tests {
                 FormatId::new("Adobe Premiere Markers".to_string(), "csv".to_string()),
                 FormatId::new("SubUrbia".to_string(), "json".to_string()),
                 FormatId::new("YouTube chapters".to_string(), "txt".to_string()),
+                FormatId::new("YouTube timed text srv3".to_string(), "ytt".to_string()),
                 FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
             ]
         );

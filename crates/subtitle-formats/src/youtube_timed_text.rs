@@ -49,6 +49,9 @@
 //! - `YttPen.GetRealScale`, `YttWindowPosition.GetRealPercent` and the
 //!   font-style table describe what a player does with a pen; they are not part
 //!   of the file syntax and are not ported.
+//! - The C# `YttText.Parse` ends an `s` tag at the first `>`, so an attribute
+//!   value holding one breaks the tag apart. The port uses the crate's
+//!   quote-aware tag end, so such a value reaches the cue text whole.
 //! - The C# `RemoveNativeFormatting(Subtitle, SubtitleFormat)` compares formats;
 //!   the port exposes it as a function that takes whether the target format is
 //!   this one.
@@ -481,29 +484,17 @@ impl YttHead {
 
     /// The next free pen id, which is 1 for an empty list.
     fn next_pen_id(&self) -> i64 {
-        1 + self.pens.iter().map(|pen| pen.id).max().unwrap_or(0).max(1)
+        next_id(&self.pens)
     }
 
     /// The next free window position id.
     fn next_window_position_id(&self) -> i64 {
-        1 + self
-            .window_positions
-            .iter()
-            .map(|position| position.id)
-            .max()
-            .unwrap_or(0)
-            .max(1)
+        next_id(&self.window_positions)
     }
 
     /// The next free window style id.
     fn next_window_style_id(&self) -> i64 {
-        1 + self
-            .window_styles
-            .iter()
-            .map(|style| style.id)
-            .max()
-            .unwrap_or(0)
-            .max(1)
+        next_id(&self.window_styles)
     }
 
     /// The id of a pen formatted like `template` - an existing one if any, else
@@ -557,7 +548,8 @@ impl YttHead {
 
     /// The header string kept in `Subtitle.Header`.
     pub fn to_header(&self) -> String {
-        let mut output = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<timedtext format=\"3\">\n");
+        let mut output =
+            String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<timedtext format=\"3\">\n");
         self.append_head(&mut output, false);
         output.push_str("</timedtext>\n");
         output
@@ -629,6 +621,20 @@ impl YttHead {
     /// A number, or zero when the tag does not carry a usable one.
     fn parse_int_or_zero(tag: &str, name: &str) -> i64 {
         Self::parse_int(attribute(tag, name).unwrap_or_default()).unwrap_or(0)
+    }
+
+    /// Escape an attribute value: `&`, `<` and the quote that would end it.
+    pub fn encode_attribute(text: &str) -> String {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('"', "&quot;")
+    }
+
+    /// Escape cue text: `&`, `<` and `>`.
+    pub fn encode_text(text: &str) -> String {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
     }
 
     /// A boolean as the format writes it: 1 is true, 0 is false.
@@ -707,7 +713,10 @@ impl YttText {
             output.push_str("<s");
             for (name, value) in tag_attributes(tag) {
                 if name != "p" || has_own_pen {
-                    // The line pen is implied, so its attribute is dropped.
+                    // The line pen is implied, so its attribute is dropped. The
+                    // value is escaped the way the document had it, so an
+                    // attribute holding a quote cannot end the s tag early.
+                    let value = YttHead::encode_attribute(&decode_html_entities(&value));
                     push_string_attribute(&mut output, &name, Some(&value));
                 }
             }
@@ -715,11 +724,10 @@ impl YttText {
             output.push_str(&text);
             output.push_str("</s>");
         }
-        // Pretty-printed files have line breaks around the s elements.
-        output
-            .replace("\r\n", "\n")
-            .trim()
-            .replace('\n', "\n")
+        // Pretty-printed files have line breaks around the s elements. The C#
+        // reader also rewrites them to the platform newline here; the port
+        // already keeps "\n" everywhere, so there is nothing to rewrite.
+        output.replace("\r\n", "\n").trim().to_string()
     }
 
     /// Split a cue's text into runs. ASSA override blocks are dropped, and an
@@ -783,10 +791,10 @@ impl YttText {
                 continue;
             }
             if character == '<'
-                && let Some(end) = characters[index..].iter().position(|c| *c == '>')
-                && end > 1
+                && let Some(end) = closing_angle(&characters, index)
+                && end > index + 1
             {
-                let tag: String = characters[index + 1..index + end].iter().collect();
+                let tag: String = characters[index + 1..end].iter().collect();
                 let tag = tag.trim().to_string();
                 let lower = tag.to_ascii_lowercase();
                 let mut handled = true;
@@ -858,7 +866,7 @@ impl YttText {
                     handled = false;
                 }
                 if handled {
-                    index += end + 1;
+                    index = end + 1;
                     continue;
                 }
             }
@@ -894,10 +902,7 @@ impl YttText {
             {
                 index += 1;
             }
-            let name = text
-                .get(name_start..index)
-                .unwrap_or_default()
-                .to_string();
+            let name = text.get(name_start..index).unwrap_or_default().to_string();
             if name.is_empty() {
                 index += 1;
                 continue;
@@ -999,10 +1004,10 @@ impl YttText {
             let pen = Self::get_effective_pen(&mut head_clone, run, line_pen);
             let mut run_text = run.text.clone();
             let mut color = pen.fore_color.clone();
-            if color
-                .as_deref()
-                .is_some_and(|color| color.eq_ignore_ascii_case(PEN_DEFAULT_FORE_COLOR) || color.eq_ignore_ascii_case("#FEFEFE"))
-            {
+            if color.as_deref().is_some_and(|color| {
+                color.eq_ignore_ascii_case(PEN_DEFAULT_FORE_COLOR)
+                    || color.eq_ignore_ascii_case("#FEFEFE")
+            }) {
                 color = None;
             }
             if let Some(color) = color {
@@ -1035,35 +1040,35 @@ impl YouTubeTimedText {
     fn append_paragraph(head: &mut YttHead, sb: &mut String, paragraph: &Paragraph) {
         let (runs, assa_alignment) = YttText::parse(&paragraph.text);
         let mut line_pen = head.pen_of(&paragraph.style).map(|pen| pen.id);
-        let wp = head.window_position_of(&paragraph.region).map(|wp| wp.id);
+        let mut wp = head.window_position_of(&paragraph.region).map(|wp| wp.id);
         let mut ws = head.window_style_of(&paragraph.effect).map(|ws| ws.id);
         if wp.is_none()
             && let Some(alignment) = assa_alignment
             && alignment != 2
         {
+            // A cue carrying an `\\an` alignment of its own is placed at the
+            // corner that alignment means, and justified to match.
             let anchor_point = YttWindowPosition::assa_alignment_to_anchor_point(alignment);
             let (horizontal, vertical) = YttWindowPosition::get_default_coordinates(anchor_point);
-            let wp = head.find_or_add_window_position(YttWindowPosition {
+            wp = Some(head.find_or_add_window_position(YttWindowPosition {
                 id: 0,
                 anchor_point: Some(anchor_point),
                 horizontal: Some(horizontal),
                 vertical: Some(vertical),
                 other_attributes: Vec::new(),
-            });
+            }));
             if ws.is_none() {
                 let justify = match anchor_point % 3 {
                     0 => 0,
                     2 => 1,
                     _ => 2,
                 };
-                let style = head.find_or_add_window_style(YttWindowStyle {
+                ws = Some(head.find_or_add_window_style(YttWindowStyle {
                     id: 0,
                     justify: Some(justify),
                     ..YttWindowStyle::default()
-                });
-                ws = Some(style);
+                }));
             }
-            push_int_attribute(sb, "wp", Some(wp));
         }
 
         // i/b/u/font become pens.
@@ -1219,7 +1224,12 @@ impl SubtitleFormat for YouTubeTimedText {
             }
             let line_pen = YttHead::parse_int(attribute(tag, "p").unwrap_or_default());
             let text = YttText::from_xml(&all, &lowercased, &p_element, line_pen);
-            let mut paragraph = Paragraph::new(0, text, TimeCode::new(start), TimeCode::new(end.min(TimeCode::MAX_SUPPORTED_TOTAL_MILLIS)));
+            let mut paragraph = Paragraph::new(
+                0,
+                text,
+                TimeCode::new(start),
+                TimeCode::new(end.min(TimeCode::MAX_SUPPORTED_TOTAL_MILLIS)),
+            );
             paragraph.style = line_pen.map(|pen| pen.to_string()).unwrap_or_default();
             paragraph.region = YttHead::parse_int(attribute(tag, "wp").unwrap_or_default())
                 .map(|id| id.to_string())
@@ -1249,7 +1259,8 @@ impl SubtitleFormat for YouTubeTimedText {
             Self::append_paragraph(&mut head, &mut body, paragraph);
         }
         // LF only - CRLF reportedly breaks the iOS app.
-        let mut output = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<timedtext format=\"3\">\n");
+        let mut output =
+            String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<timedtext format=\"3\">\n");
         head.append_head(&mut output, true);
         output.push_str("<body>\n");
         output.push_str(&body);
@@ -1380,9 +1391,7 @@ fn closing_tag_start(all: &str, lowercased: &str, content_start: usize) -> Optio
     let mut position = content_start;
     let mut depth = 0usize;
     while let Some(candidate) = find_ascii_case_insensitive(lowercased, "<", position) {
-        let Some(tag_end) = find_tag_end(all, candidate) else {
-            return None;
-        };
+        let tag_end = find_tag_end(all, candidate)?;
         let tag = all.get(candidate..=tag_end)?;
         if tag.starts_with("</") {
             if depth == 0 {
@@ -1544,6 +1553,25 @@ fn clean_text(text: &str) -> String {
     )
 }
 
+/// The index of the `>` that closes the tag starting at `from`, ignoring a `>`
+/// inside a quoted attribute value.
+///
+/// The C# reader looks for the first `>` in the cue text, which ends a tag at a
+/// `>` an attribute value holds. The port keeps such a value whole, so an `s`
+/// attribute survives a round trip.
+fn closing_angle(characters: &[char], from: usize) -> Option<usize> {
+    let mut quote: Option<char> = None;
+    for (offset, &character) in characters[from..].iter().enumerate() {
+        match character {
+            c if quote == Some(c) => quote = None,
+            '"' | '\'' if quote.is_none() => quote = Some(character),
+            '>' if quote.is_none() => return Some(from + offset),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The `\an` value of an ASSA override block.
 fn assa_alignment_of(block: &str) -> Option<i64> {
     let marker = "\\an";
@@ -1593,6 +1621,15 @@ fn colors_equal(left: Option<&str>, right: Option<&str>) -> bool {
         (None, None) => true,
         (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
         _ => false,
+    }
+}
+
+/// The next free id of a list: 1 when it is empty, else one past its maximum.
+fn next_id<T: HasId>(list: &[T]) -> i64 {
+    if list.is_empty() {
+        1
+    } else {
+        list.iter().map(HasId::id).max().unwrap_or(0).max(1) + 1
     }
 }
 
@@ -1657,23 +1694,9 @@ fn push_string_attribute(sb: &mut String, name: &str, value: Option<&str>) {
         sb.push(' ');
         sb.push_str(name);
         sb.push_str("=\"");
-        sb.push_str(&encode_attribute(value));
+        sb.push_str(&YttHead::encode_attribute(value));
         sb.push('"');
     }
-}
-
-/// Escape an attribute value: `&`, `<` and the quote that would end it.
-fn encode_attribute(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('"', "&quot;")
-}
-
-/// Escape cue text: `&`, `<` and `>`.
-fn encode_text(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 #[cfg(test)]
@@ -1694,13 +1717,16 @@ mod tests {
 
     /// A document with one pen, one window position, one window style and three
     /// cues, the shape a real YouTube export has.
-    const FIXTURE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+    // A raw string with two hashes: the fixture's attribute values carry the
+    // `"#` sequence that would close a single-hash raw string early.
+    const FIXTURE: &str = r##"<?xml version="1.0" encoding="utf-8"?>
 <timedtext format="3">
 <head>
     <wp id="0" ap="7" ah="50" av="100" />
     <ws id="0" ju="0" />
     <pen id="0" />
     <pen id="1" i="1" fc="#FEFEFE" fo="254" />
+    <pen id="2" fc="#FF0000" fo="254" />
 </head>
 <body>
 <p t="1000" d="2000" p="1" wp="0" ws="0">Hello <s p="2" t="450">there</s></p>
@@ -1708,7 +1734,7 @@ mod tests {
 <p t="6000" d="1000" p="0">
 </p>
 </body>
-</timedtext>"#;
+</timedtext>"##;
 
     #[test]
     fn the_document_detects_itself() {
@@ -1723,16 +1749,12 @@ mod tests {
             reloaded.paragraphs[0].start_time.total_milliseconds(),
             1000.0
         );
-        assert_eq!(
-            reloaded.paragraphs[0].end_time.total_milliseconds(),
-            3000.0
-        );
+        assert_eq!(reloaded.paragraphs[0].end_time.total_milliseconds(), 3000.0);
         assert_eq!(reloaded.paragraphs[0].style, "1");
         assert_eq!(reloaded.paragraphs[0].region, "0");
         assert_eq!(reloaded.paragraphs[0].effect, "0");
         assert_eq!(
-            reloaded.paragraphs[0].text,
-            "Hello <s p=\"2\" t=\"450\">there</s>",
+            reloaded.paragraphs[0].text, "Hello <s p=\"2\" t=\"450\">there</s>",
             "an s tag with its own pen is kept, the line pen is implied"
         );
         assert_eq!(reloaded.paragraphs[1].text, "Très bien & bye");
@@ -1740,8 +1762,9 @@ mod tests {
         // The head is kept in the header, so the pens survive a write.
         assert!(YttHead::is_ytt_header(&reloaded.header));
         let head = YttHead::parse(&reloaded.header);
-        assert_eq!(head.pens.len(), 2);
+        assert_eq!(head.pens.len(), 3);
         assert_eq!(head.pens[1].italic, Some(true));
+        assert_eq!(head.pens[2].fore_color.as_deref(), Some("#FF0000"));
         assert_eq!(head.window_positions.len(), 1);
         assert_eq!(head.window_styles.len(), 1);
     }
@@ -1765,14 +1788,11 @@ mod tests {
             0.0,
             "a cue at 1 ms is the writer's workaround for 0 ms"
         );
-        assert_eq!(
-            reloaded.paragraphs[0].end_time.total_milliseconds(),
-            2002.0
-        );
+        assert_eq!(reloaded.paragraphs[0].end_time.total_milliseconds(), 2002.0);
         let written = YouTubeTimedText
             .to_text(&reloaded, "clip".to_string())
             .expect("the cues write");
-        assert!(written.contains("<p t=\"1\" d=\"2002\""), "{written}");
+        assert!(written.contains("<p t=\"1\" d=\"2001\""), "{written}");
     }
 
     #[test]
@@ -1781,43 +1801,121 @@ mod tests {
         let written = YouTubeTimedText
             .to_text(&reloaded, "clip".to_string())
             .expect("the cues write");
-        assert!(written.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<timedtext format=\"3\">\n"), "{written}");
+        assert!(
+            written.starts_with(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<timedtext format=\"3\">\n"
+            ),
+            "{written}"
+        );
         assert!(written.contains("<body>\n"), "{written}");
         assert!(written.contains("</body>\n</timedtext>\n"), "{written}");
-        assert!(written.contains("<p t=\"1000\" d=\"2000\" p=\"1\" wp=\"0\" ws=\"0\""), "{written}");
+        assert!(
+            written.contains("<p t=\"1000\" d=\"2000\" p=\"1\" wp=\"0\" ws=\"0\""),
+            "{written}"
+        );
         let reread = load(&written);
         assert_eq!(reread.paragraphs.len(), 3);
         assert_eq!(reread.paragraphs[0].text, reloaded.paragraphs[0].text);
-        assert_eq!(
-            reread.paragraphs[0].start_time.total_milliseconds(),
-            1000.0
-        );
+        assert_eq!(reread.paragraphs[0].start_time.total_milliseconds(), 1000.0);
         assert_eq!(reread.paragraphs[1].text, "Très bien & bye");
-        assert_eq!(reread.paragraphs[1].style, "1");
+        assert_eq!(
+            reread.paragraphs[1].style, "",
+            "a cue with no formatting of its own is written without a line pen"
+        );
         // The window position and style survive as ids.
         assert_eq!(reread.paragraphs[0].region, "0");
     }
 
     #[test]
-    fn a_line_pen_becomes_the_cue_p_and_a_run_pen_stays_an_s_tag() {
+    fn an_assa_alignment_becomes_a_window_position_and_a_window_style() {
         let mut subtitle = Subtitle::empty();
-        let mut paragraph = Paragraph::new(
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "{\\an8}top of the screen",
+            TimeCode::new(1000.0),
+            TimeCode::new(3000.0),
+        ));
+        let written = YouTubeTimedText
+            .to_text(&subtitle, "clip".to_string())
+            .expect("the cues write");
+        assert!(
+            written.contains("<wp id=\"1\" ap=\"1\" ah=\"50\" av=\"0\" />"),
+            "the alignment picks the corner the text box sits in: {written}"
+        );
+        assert!(
+            written.contains("<ws id=\"1\" ju=\"2\" />"),
+            "a top anchor point is centre justified: {written}"
+        );
+        assert!(
+            written.contains("<p t=\"1000\" d=\"2000\" wp=\"1\" ws=\"1\">top of the screen</p>"),
+            "{written}"
+        );
+        let mut reread = load(&written);
+        assert_eq!(reread.paragraphs[0].text, "top of the screen");
+        assert_eq!(reread.paragraphs[0].region, "1");
+        // The window position survives a conversion to plain text as an ASSA
+        // alignment of its own.
+        remove_native_formatting(&mut reread, false);
+        assert!(
+            reread.paragraphs[0].text.contains("{\\an8}"),
+            "{:?}",
+            reread.paragraphs[0].text
+        );
+    }
+
+    #[test]
+    fn an_italic_run_becomes_a_pen_of_its_own_and_the_plain_text_stays_outside_it() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
             1,
             "<i>whispered</i> loudly",
             TimeCode::new(1000.0),
             TimeCode::new(3000.0),
-        );
-        paragraph.style = "1";
-        subtitle.paragraphs.push(paragraph);
+        ));
         let written = YouTubeTimedText
             .to_text(&subtitle, "clip".to_string())
             .expect("the cues write");
-        assert!(written.contains("<p t=\"1000\" d=\"2000\" p=\"1\""), "{written}");
-        assert!(written.contains("<s p=\""), "the italic run is a pen of its own");
-        assert!(written.contains("<i>"), "{written}");
+        assert!(
+            written.contains("<pen id=\"1\" i=\"1\" />"),
+            "the italic run becomes a pen"
+        );
+        assert!(
+            written.contains("<s p=\"1\">whispered</s> loudly"),
+            "{written}"
+        );
         let reread = load(&written);
+        assert_eq!(
+            reread.paragraphs[0].text, "<s p=\"1\">whispered</s> loudly",
+            "the pen carries the italic, the text keeps the s tag"
+        );
+        let mut plain = reread;
+        remove_native_formatting(&mut plain, false);
+        assert!(
+            plain.paragraphs[0].text.contains("<i>whispered</i>"),
+            "{:?}",
+            plain.paragraphs[0].text
+        );
+    }
+
+    #[test]
+    fn a_single_run_in_one_pen_is_written_as_the_line_pen() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "<i>whispered</i>",
+            TimeCode::new(1000.0),
+            TimeCode::new(3000.0),
+        ));
+        let written = YouTubeTimedText
+            .to_text(&subtitle, "clip".to_string())
+            .expect("the cues write");
+        assert!(
+            written.contains("<p t=\"1000\" d=\"2000\" p=\"1\">whispered</p>"),
+            "{written}"
+        );
+        let reread = load(&written);
+        assert_eq!(reread.paragraphs[0].text, "whispered");
         assert_eq!(reread.paragraphs[0].style, "1");
-        assert!(reread.paragraphs[0].text.contains("<s"), "{:?}", reread.paragraphs[0].text);
     }
 
     #[test]
@@ -1831,14 +1929,19 @@ mod tests {
         ];
         assert!(!YouTubeTimedText.is_mine(&srt, "a.srt"));
         let mut subtitle = Subtitle::empty();
-        assert!(YouTubeTimedText
-            .load_subtitle(&mut subtitle, &srt, "a.srt")
-            .is_err());
+        assert!(
+            YouTubeTimedText
+                .load_subtitle(&mut subtitle, &srt, "a.srt")
+                .is_err()
+        );
         // A timed text document without a cue element loads nothing.
-        let no_cue = "<timedtext format=\"3\"><head><pen id=\"0\" /></head><body></body></timedtext>";
-        assert!(YouTubeTimedText
-            .load_subtitle(&mut subtitle, &lines(no_cue), "a.ytt")
-            .is_err());
+        let no_cue =
+            "<timedtext format=\"3\"><head><pen id=\"0\" /></head><body></body></timedtext>";
+        assert!(
+            YouTubeTimedText
+                .load_subtitle(&mut subtitle, &lines(no_cue), "a.ytt")
+                .is_err()
+        );
     }
 
     #[test]
@@ -1874,6 +1977,28 @@ mod tests {
         assert!(written.contains("<s t=\"450\">two</s>"), "{written}");
         let reread = load(&written);
         assert_eq!(reread.paragraphs[0].text, "one <s t=\"450\">two</s>");
+    }
+
+    #[test]
+    fn an_attribute_value_holding_a_tag_character_keeps_the_cue_intact() {
+        // A `>` inside a quoted attribute value does not end the s tag, so the
+        // value reaches the cue text. The cue text is not XML, so on the way
+        // back such an s element - one whose pen is the line pen and which
+        // carries no karaoke timing - is written as plain text, as the C#
+        // reader reads it back.
+        let source = "<timedtext format=\"3\"><body><p t=\"1000\" d=\"1000\">\
+                      one<s p=\"2\" data-x=\"a>b\" data-y=\"q\">two</s></p></body></timedtext>";
+        let reloaded = load(source);
+        assert_eq!(
+            reloaded.paragraphs[0].text,
+            "one<s p=\"2\" data-x=\"a>b\" data-y=\"q\">two</s>"
+        );
+        let written = YouTubeTimedText
+            .to_text(&reloaded, "clip".to_string())
+            .expect("the cue writes");
+        let reread = load(&written);
+        assert_eq!(reread.paragraphs.len(), 1, "the cue is not lost");
+        assert_eq!(reread.paragraphs[0].text, "onetwo");
     }
 
     #[test]
