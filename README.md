@@ -38,10 +38,12 @@ What exists today:
   OpenAI-compatible adapter with TLS, refused redirects, request/response caps
   and incremental UTF-8 streaming. No local inference runtime executes yet,
   and no commercial endpoint is exercised by CI.
-- **Release packaging** — the workflow stages portable archives with both
-  binaries, CycloneDX SBOMs (one per workspace package), build-provenance
-  attestation and `SHA256SUMS`. It has not yet completed on a hosted runner,
-  so no archive is claimed as proven. There are no platform installers.
+- **Release packaging** — a tagless dry run has built and uploaded portable
+  archives for Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 on
+  GitHub-hosted runners, each with both binaries, plus 28 per-package
+  CycloneDX SBOMs. The tag-gated publication step that adds `SHA256SUMS` and
+  build provenance has not run; publication and signing remain unproven. There
+  are no platform installers.
 - **Branding** — original icon and wordmark sources, raster exports, the
   embedded window-icon pixels, and a guide in `assets/branding/BRAND.md`.
 - `src/` — the original C# implementation, kept as the read-only functional

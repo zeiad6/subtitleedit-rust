@@ -71,6 +71,8 @@ pub enum Message {
     Delete,
     /// Split the selection at a character offset.
     Split,
+    /// Merge the selection with the paragraph below it.
+    Merge,
     /// Undo the last edit.
     Undo,
     /// Redo it.
@@ -97,6 +99,8 @@ pub enum Message {
     ApplyTiming,
     /// Move the selected row's start and end by this many milliseconds.
     ShiftTiming(i64),
+    /// Move every row by this many milliseconds.
+    ShiftAllTiming(i64),
 }
 
 impl DesktopApp {
@@ -159,197 +163,259 @@ impl DesktopApp {
     /// The update half of the Elm loop.
     pub fn update(&mut self, message: Message) {
         match message {
-            Message::Open => {
-                // A native modal picker. It blocks until the user answers,
-                // which is what a modal dialog does.
-                let picked = rfd::FileDialog::new()
-                    .add_filter(
-                        "Subtitles",
-                        &["srt", "vtt", "ass", "ssa", "sbv", "sub", "lrc", "txt"],
-                    )
-                    .set_title("Open a subtitle file")
-                    .pick_file();
-                self.apply_opened(picked);
-            }
-            Message::Save => match self.document.save() {
-                Ok(()) => self.status = "Saved".to_string(),
-                Err(error) => self.status = describe(&error),
-            },
-            Message::SaveAs => {
-                let picked = rfd::FileDialog::new()
-                    .add_filter(
-                        "Subtitles",
-                        &["srt", "vtt", "ass", "ssa", "sbv", "sub", "lrc", "txt"],
-                    )
-                    .set_title("Save as")
-                    .save_file();
-                if let Some(path) = picked {
-                    self.apply_save_as(path);
-                }
-            }
-            Message::New => {
-                self.document = Document::new();
-                self.selected = None;
-                self.refresh_editor();
-                self.status = "New document".to_string();
-            }
-            Message::Select(index) => {
-                self.selected = Some(index);
-                self.refresh_editor();
-            }
-            Message::Edit(text) => {
-                self.editing = text.clone();
-                if let Some(index) = self.selected {
-                    self.document.set_paragraph_text(index, text);
-                    self.status = format!("Edited row {}", index + 1);
-                }
-            }
-            Message::Insert => {
-                if let Some(index) = self.selected {
-                    self.document.insert_after(index);
-                    self.selected = Some(index + 1);
-                    self.refresh_editor();
-                    self.status = "Inserted a paragraph".to_string();
-                } else {
-                    self.status = "Select a row first".to_string();
-                }
-            }
-            Message::Delete => match self.selected {
-                Some(index) => {
-                    self.document.delete(index);
-                    self.selected = None;
-                    self.refresh_editor();
-                    self.status = "Deleted a paragraph".to_string();
-                }
-                None => self.status = "Select a row first".to_string(),
-            },
-            Message::Split => {
-                // Split at the midpoint of the selection's text: the command's
-                // real work is the timing split, which the engine owns.
-                let middle = self.editing.chars().count() / 2;
-                if let Some(index) = self.selected {
-                    if middle > 0 {
-                        self.document.split(index, middle);
-                        self.selected = Some(index + 1);
-                        self.status = "Split the paragraph".to_string();
-                    } else {
-                        self.status = "The row has nothing to split".to_string();
-                    }
-                } else {
-                    self.status = "Select a row first".to_string();
-                }
-            }
-            Message::Undo => match self.document.undo() {
-                Some(fallback) => {
-                    // Keep the row the user is looking at when it still exists;
-                    // an undo should not jump to the last row of the document.
-                    let count = self.document.paragraph_count();
-                    self.selected = self
-                        .selected
-                        .filter(|index| *index < count)
-                        .or_else(|| count.checked_sub(1))
-                        .or((count > 0).then_some(fallback));
-                    self.refresh_editor();
-                    self.status = "Undid the last edit".to_string();
-                }
-                None => self.status = "Nothing to undo".to_string(),
-            },
-            Message::Redo => match self.document.redo() {
-                Some(fallback) => {
-                    let count = self.document.paragraph_count();
-                    self.selected = self
-                        .selected
-                        .filter(|index| *index < count)
-                        .or_else(|| count.checked_sub(1))
-                        .or((count > 0).then_some(fallback));
-                    self.refresh_editor();
-                    self.status = "Redid the edit".to_string();
-                }
-                None => self.status = "Nothing to redo".to_string(),
-            },
+            Message::Open => self.open(),
+            Message::Save => self.save(),
+            Message::SaveAs => self.save_as(),
+            Message::New => self.new_document(),
+            Message::Select(index) => self.select(index),
+            Message::Edit(text) => self.edit(text),
+            Message::Insert => self.insert(),
+            Message::Delete => self.delete(),
+            Message::Split => self.split(),
+            Message::Merge => self.merge(),
+            Message::Undo => self.undo(),
+            Message::Redo => self.redo(),
             Message::ToggleTheme => self.dark = !self.dark,
-            Message::Scrolled(viewport) => {
-                self.offset_y = viewport.absolute_offset().y;
-                self.viewport_h = viewport.bounds().height;
-            }
+            Message::Scrolled(viewport) => self.scrolled(viewport),
             Message::SearchChanged(value) => self.search = value,
             Message::ReplacementChanged(value) => self.replacement = value,
-            Message::FindNext => {
-                if self.search.is_empty() {
-                    self.status = "Type something to find".to_string();
-                } else {
-                    let from = self.selected.map(|index| index + 1).unwrap_or(0);
-                    match self.document.find_next(&self.search, from) {
-                        Some(index) => {
-                            self.selected = Some(index);
-                            self.refresh_editor();
-                            self.status = format!("Found in row {}", index + 1);
-                        }
-                        None => self.status = format!("No match for {:?}", self.search),
-                    }
-                }
-            }
-            Message::ReplaceCurrent => match self.selected {
-                Some(index) => {
-                    if self
-                        .document
-                        .replace_in(index, &self.search, &self.replacement)
-                    {
-                        self.refresh_editor();
-                        self.status = format!("Replaced in row {}", index + 1);
-                    } else {
-                        self.status = "The selected row has no match".to_string();
-                    }
-                }
-                None => self.status = "Select a row first".to_string(),
-            },
-            Message::ReplaceAll => {
-                if self.search.is_empty() {
-                    self.status = "Type something to replace".to_string();
-                } else {
-                    let count = self.document.replace_all(&self.search, &self.replacement);
-                    if count > 0 {
-                        self.refresh_editor();
-                        self.status = format!("Replaced {count} occurrence(s)");
-                    } else {
-                        self.status = "No match to replace".to_string();
-                    }
-                }
-            }
+            Message::FindNext => self.find_next(),
+            Message::ReplaceCurrent => self.replace_current(),
+            Message::ReplaceAll => self.replace_all(),
             Message::TimingStartChanged(value) => self.timing_start = value,
             Message::TimingEndChanged(value) => self.timing_end = value,
-            Message::ApplyTiming => {
-                let Some(index) = self.selected else {
-                    self.status = "Select a row first".to_string();
-                    return;
-                };
-                let (Some(start), Some(end)) = (
-                    parse_time_code(&self.timing_start),
-                    parse_time_code(&self.timing_end),
-                ) else {
-                    self.status =
-                        "The time must read hh:mm:ss,fff, mm:ss.fff or milliseconds".to_string();
-                    return;
-                };
-                match self.document.set_timing_ms(index, start, end) {
-                    Ok(()) => {
-                        self.refresh_editor();
-                        self.status = format!("Set the times of row {}", index + 1);
-                    }
-                    Err(reason) => self.status = reason,
+            Message::ApplyTiming => self.apply_timing(),
+            Message::ShiftTiming(delta) => self.shift_timing(delta),
+            Message::ShiftAllTiming(delta) => self.shift_all_timing(delta),
+        }
+    }
+
+    /// A native modal picker. It blocks until the user answers, which is what
+    /// a modal dialog does.
+    fn open(&mut self) {
+        let picked = rfd::FileDialog::new()
+            .add_filter(
+                "Subtitles",
+                &["srt", "vtt", "ass", "ssa", "sbv", "sub", "lrc", "txt"],
+            )
+            .set_title("Open a subtitle file")
+            .pick_file();
+        self.apply_opened(picked);
+    }
+
+    fn save(&mut self) {
+        match self.document.save() {
+            Ok(()) => self.status = "Saved".to_string(),
+            Err(error) => self.status = describe(&error),
+        }
+    }
+
+    fn save_as(&mut self) {
+        let picked = rfd::FileDialog::new()
+            .add_filter(
+                "Subtitles",
+                &["srt", "vtt", "ass", "ssa", "sbv", "sub", "lrc", "txt"],
+            )
+            .set_title("Save as")
+            .save_file();
+        if let Some(path) = picked {
+            self.apply_save_as(path);
+        }
+    }
+
+    fn new_document(&mut self) {
+        self.document = Document::new();
+        self.selected = None;
+        self.refresh_editor();
+        self.status = "New document".to_string();
+    }
+
+    fn select(&mut self, index: usize) {
+        self.selected = Some(index);
+        self.refresh_editor();
+    }
+
+    fn edit(&mut self, text: String) {
+        self.editing = text.clone();
+        if let Some(index) = self.selected {
+            self.document.set_paragraph_text(index, text);
+            self.status = format!("Edited row {}", index + 1);
+        }
+    }
+
+    fn insert(&mut self) {
+        if let Some(index) = self.selected {
+            self.document.insert_after(index);
+            self.selected = Some(index + 1);
+            self.refresh_editor();
+            self.status = "Inserted a paragraph".to_string();
+        } else {
+            self.status = "Select a row first".to_string();
+        }
+    }
+
+    fn delete(&mut self) {
+        match self.selected {
+            Some(index) => {
+                self.document.delete(index);
+                self.selected = None;
+                self.refresh_editor();
+                self.status = "Deleted a paragraph".to_string();
+            }
+            None => self.status = "Select a row first".to_string(),
+        }
+    }
+
+    fn split(&mut self) {
+        // Split at the midpoint of the selection's text: the command's real
+        // work is the timing split, which the engine owns.
+        let middle = self.editing.chars().count() / 2;
+        if let Some(index) = self.selected {
+            if middle > 0 {
+                self.document.split(index, middle);
+                self.selected = Some(index + 1);
+                self.status = "Split the paragraph".to_string();
+            } else {
+                self.status = "The row has nothing to split".to_string();
+            }
+        } else {
+            self.status = "Select a row first".to_string();
+        }
+    }
+
+    fn merge(&mut self) {
+        match self.selected {
+            Some(index) if self.document.merge_with_next(index) => {
+                self.refresh_editor();
+                self.status = format!("Merged row {} into the next row", index + 1);
+            }
+            Some(_) => self.status = "The last row has nothing below it to merge".to_string(),
+            None => self.status = "Select a row first".to_string(),
+        }
+    }
+
+    fn undo(&mut self) {
+        match self.document.undo() {
+            Some(fallback) => self.after_history_move(fallback, "Undid the last edit"),
+            None => self.status = "Nothing to undo".to_string(),
+        }
+    }
+
+    fn redo(&mut self) {
+        match self.document.redo() {
+            Some(fallback) => self.after_history_move(fallback, "Redid the edit"),
+            None => self.status = "Nothing to redo".to_string(),
+        }
+    }
+
+    fn after_history_move(&mut self, fallback: usize, status: &str) {
+        // Keep the row the user is looking at when it still exists; an undo
+        // should not jump to the last row of the document.
+        let count = self.document.paragraph_count();
+        self.selected = self
+            .selected
+            .filter(|index| *index < count)
+            .or_else(|| count.checked_sub(1))
+            .or((count > 0).then_some(fallback));
+        self.refresh_editor();
+        self.status = status.to_string();
+    }
+
+    fn scrolled(&mut self, viewport: Viewport) {
+        self.offset_y = viewport.absolute_offset().y;
+        self.viewport_h = viewport.bounds().height;
+    }
+
+    fn find_next(&mut self) {
+        if self.search.is_empty() {
+            self.status = "Type something to find".to_string();
+        } else {
+            let from = self.selected.map(|index| index + 1).unwrap_or(0);
+            match self.document.find_next(&self.search, from) {
+                Some(index) => {
+                    self.selected = Some(index);
+                    self.refresh_editor();
+                    self.status = format!("Found in row {}", index + 1);
+                }
+                None => self.status = format!("No match for {:?}", self.search),
+            }
+        }
+    }
+
+    fn replace_current(&mut self) {
+        match self.selected {
+            Some(index) => {
+                if self
+                    .document
+                    .replace_in(index, &self.search, &self.replacement)
+                {
+                    self.refresh_editor();
+                    self.status = format!("Replaced in row {}", index + 1);
+                } else {
+                    self.status = "The selected row has no match".to_string();
                 }
             }
-            Message::ShiftTiming(delta) => match self.selected {
-                Some(index) => {
-                    if self.document.shift_timing(index, delta as f64) {
-                        self.refresh_editor();
-                        self.status = format!("Shifted row {} by {delta} ms", index + 1);
-                    } else {
-                        self.status = "The shift would leave the supported time range".to_string();
-                    }
+            None => self.status = "Select a row first".to_string(),
+        }
+    }
+
+    fn replace_all(&mut self) {
+        if self.search.is_empty() {
+            self.status = "Type something to replace".to_string();
+        } else {
+            let count = self.document.replace_all(&self.search, &self.replacement);
+            if count > 0 {
+                self.refresh_editor();
+                self.status = format!("Replaced {count} occurrence(s)");
+            } else {
+                self.status = "No match to replace".to_string();
+            }
+        }
+    }
+
+    fn apply_timing(&mut self) {
+        let Some(index) = self.selected else {
+            self.status = "Select a row first".to_string();
+            return;
+        };
+        let (Some(start), Some(end)) = (
+            parse_time_code(&self.timing_start),
+            parse_time_code(&self.timing_end),
+        ) else {
+            self.status = "The time must read hh:mm:ss,fff, mm:ss.fff or milliseconds".to_string();
+            return;
+        };
+        match self.document.set_timing_ms(index, start, end) {
+            Ok(()) => {
+                self.refresh_editor();
+                self.status = format!("Set the times of row {}", index + 1);
+            }
+            Err(reason) => self.status = reason,
+        }
+    }
+
+    fn shift_timing(&mut self, delta: i64) {
+        match self.selected {
+            Some(index) => {
+                if self.document.shift_timing(index, delta as f64) {
+                    self.refresh_editor();
+                    self.status = format!("Shifted row {} by {delta} ms", index + 1);
+                } else {
+                    self.status = "The shift would leave the supported time range".to_string();
                 }
-                None => self.status = "Select a row first".to_string(),
-            },
+            }
+            None => self.status = "Select a row first".to_string(),
+        }
+    }
+
+    fn shift_all_timing(&mut self, delta: i64) {
+        if self.document.shift_all_timing(delta as f64) {
+            self.refresh_editor();
+            self.status = format!("Shifted every row by {delta} ms");
+        } else if self.document.paragraph_count() == 0 {
+            self.status = "There are no rows to shift".to_string();
+        } else {
+            self.status = "The shift would leave the supported time range".to_string();
         }
     }
 
@@ -451,6 +517,7 @@ impl DesktopApp {
             button("Insert").on_press(Message::Insert),
             button("Delete").on_press(Message::Delete),
             button("Split").on_press(Message::Split),
+            button("Merge").on_press(Message::Merge),
         ]
         .spacing(4);
 
@@ -590,6 +657,8 @@ impl DesktopApp {
             button("Apply timing").on_press(Message::ApplyTiming),
             button("-100 ms").on_press(Message::ShiftTiming(-100)),
             button("+100 ms").on_press(Message::ShiftTiming(100)),
+            button("All -100 ms").on_press(Message::ShiftAllTiming(-100)),
+            button("All +100 ms").on_press(Message::ShiftAllTiming(100)),
         ]
         .spacing(6)
         .align_y(Alignment::Center);

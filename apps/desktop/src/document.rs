@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use core::{Paragraph, Subtitle};
-use subtitle_engine::split_paragraph;
+use subtitle_engine::{merge_paragraphs, split_paragraph};
 use subtitle_formats::text::decode_lines;
 use subtitle_formats::{FormatRegistry, SubtitleFormat};
 
@@ -305,6 +305,59 @@ impl Document {
             paragraph.start_time = core::TimeCode::new(start);
             paragraph.end_time = core::TimeCode::new(end);
         }
+        self.dirty = true;
+        true
+    }
+
+    /// Move every paragraph by the same amount, preserving each duration.
+    /// The shift is all-or-nothing: if any cue would cross zero or the
+    /// supported ceiling, nothing changes and the caller is told why.
+    pub fn shift_all_timing(&mut self, milliseconds: f64) -> bool {
+        if !milliseconds.is_finite() || self.subtitle.paragraphs.is_empty() {
+            return false;
+        }
+        let earliest = self
+            .subtitle
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.start_time.total_milliseconds())
+            .fold(f64::INFINITY, f64::min);
+        let latest = self
+            .subtitle
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.end_time.total_milliseconds())
+            .fold(f64::NEG_INFINITY, f64::max);
+        if earliest + milliseconds < 0.0
+            || latest + milliseconds > core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS
+        {
+            return false;
+        }
+        self.snapshot();
+        for paragraph in &mut self.subtitle.paragraphs {
+            paragraph.start_time =
+                core::TimeCode::new(paragraph.start_time.total_milliseconds() + milliseconds);
+            paragraph.end_time =
+                core::TimeCode::new(paragraph.end_time.total_milliseconds() + milliseconds);
+        }
+        self.dirty = true;
+        true
+    }
+
+    /// Merge a paragraph with the one after it, joining their text with a line
+    /// break and spanning both time ranges. The last paragraph has no successor.
+    pub fn merge_with_next(&mut self, index: usize) -> bool {
+        let Some(first) = self.subtitle.paragraphs.get(index) else {
+            return false;
+        };
+        let Some(second) = self.subtitle.paragraphs.get(index + 1).cloned() else {
+            return false;
+        };
+        let merged = merge_paragraphs(first, &second);
+        self.snapshot();
+        self.subtitle.paragraphs[index] = merged;
+        self.subtitle.paragraphs.remove(index + 1);
+        self.renumber();
         self.dirty = true;
         true
     }
@@ -707,6 +760,72 @@ Testing SeConv subtitle converter.
 
         assert!(!document.shift_timing(0, f64::NAN));
         assert!(!document.shift_timing(0, core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS));
+    }
+
+    #[test]
+    fn merging_joins_the_next_row_and_undo_restores_it() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+
+        assert!(document.merge_with_next(0));
+        assert_eq!(document.paragraph_count(), 2);
+        let merged = document.paragraph(0).expect("the merged row");
+        assert_eq!(
+            merged.text, "Hello, World!\nThis is a test subtitle.",
+            "the two texts are joined with a line break"
+        );
+        assert_eq!(merged.start_time.total_milliseconds(), 1000.0);
+        assert_eq!(merged.end_time.total_milliseconds(), 8000.0);
+        assert_eq!(merged.number, 1);
+        assert_eq!(document.paragraph(1).expect("row 1").number, 2);
+        assert!(document.is_dirty());
+
+        assert!(
+            !document.merge_with_next(1),
+            "the last row has no successor to merge"
+        );
+
+        document.undo().expect("the merge is undoable");
+        assert_eq!(document.paragraph_count(), 3);
+        assert_eq!(document.paragraph(0).expect("row 0").text, "Hello, World!");
+    }
+
+    #[test]
+    fn shifting_every_row_is_all_or_nothing() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+
+        assert!(document.shift_all_timing(500.0));
+        let starts = [1000.0, 5000.0, 10_000.0];
+        let ends = [4000.0, 8000.0, 13_000.0];
+        for (index, (start, end)) in starts.iter().zip(ends).enumerate() {
+            let paragraph = document.paragraph(index).expect("a row");
+            assert_eq!(
+                paragraph.start_time.total_milliseconds(),
+                start + 500.0,
+                "row {index} starts 500 ms later"
+            );
+            assert_eq!(
+                paragraph.end_time.total_milliseconds(),
+                end + 500.0,
+                "row {index} ends 500 ms later"
+            );
+        }
+
+        // The first row now starts at 1.5 s; two seconds back would cross zero,
+        // so the whole operation is refused and nothing moves.
+        assert!(!document.shift_all_timing(-2000.0));
+        assert_eq!(
+            document
+                .paragraph(0)
+                .expect("row 0")
+                .start_time
+                .total_milliseconds(),
+            1500.0
+        );
+        assert!(!document.shift_all_timing(f64::NAN));
+        assert!(!document.shift_all_timing(core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS));
+        assert!(!Document::new().shift_all_timing(100.0));
     }
 
     #[test]
