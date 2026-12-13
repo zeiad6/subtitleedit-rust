@@ -1,39 +1,96 @@
-# Subtitle Edit — Rust Edition
+# ZeidexSoft Subtitle Edit
 
 A ground-up Rust reengineering of [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit)
-by **ZeidexSoft**: the full professional subtitle editor, rebuilt as a Rust-only, cross-platform
-desktop application with an integrated local/cloud/hybrid AI ecosystem.
+by **ZeidexSoft**: a cross-platform subtitle editor with an integrated
+local/cloud/hybrid AI architecture. It is an independent project, not an
+official build of the upstream application.
+
+![The desktop shell with a 1,000-row Arabic subtitle open](docs/screenshots/desktop-shell-1000-rows.png)
+
+*The running iced shell, loaded through format detection. The screenshot
+predates the search/replace and timing rows added in the current wave; the
+format and editing behaviour it shows is still current.*
 
 ## Status: engineering in progress
 
-What exists today, verified by CI (ubuntu + windows + macos, all jobs green):
+The workspace builds, its tests pass, and the desktop shell performs real
+editing. It is not a finished product: the format catalogue, local inference,
+media panels and installers are incomplete, and the pages under `AUDIT/` name
+every gap rather than rounding it up.
 
-- **Rust workspace** — 26 crates + CLI + desktop stub, toolchain pinned, 173 tests green.
-  `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` pass.
-- **Subtitle formats** — SubRip (.srt), WebVTT (.vtt) and SubStation Alpha (.ass/.ssa)
-  parse + emit, ported from the C# implementation and round-tripped against the original
-  repository's own fixtures. 423 of 429 formats remain (see `AUDIT/FEATURE_PARITY.md`).
-- **AI runtime** — the eight provider traits and the privacy gate (local-only / cloud-only /
-  hybrid routing with a hard offline block) exist with contract tests; no inference runtime
-  is wired yet.
-- **CI/CD** — fmt/clippy/test/check on three OSes, security scans (gitleaks, cargo-audit,
-  cargo-deny, CodeQL, SBOM), fuzz smoke, release automation; actions pinned to verified SHAs.
-- `AUDIT/` — the engineering record. Start with `AUDIT/REPOSITORY_AUDIT.md`; the honest
-  status of what is *not* done is in `AUDIT/FINAL_ENGINEERING_REPORT.md`.
-- `src/` — the original C# implementation, kept as the read-only functional specification.
+What exists today:
 
-No benchmark or accuracy claim is made that is not backed by a measured result in `AUDIT/`.
+- **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
+  edition 2024, toolchain 1.100.0. **311 tests** are registered; the current
+  wave's gates are recorded in `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — eight real readers/writers: SubRip (`.srt`), WebVTT
+  (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD
+  (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`) and LRC (`.lrc`). Each is
+  round-trip tested; **421 of the 429 C# format identifiers remain** (see
+  `AUDIT/FEATURE_PARITY.md`).
+- **Desktop editor** — open through native dialogs, save/save-as with the
+  format chosen by extension, virtualized grid, text editor, search and
+  replace, exact and relative timing edits, insert/delete/split, bounded
+  undo/redo, light/dark themes, and a brand window icon. There is no video
+  preview, waveform, timeline or AI panel yet.
+- **AI plumbing** — the eight provider traits, privacy gate and gated invoker,
+  provider router, durable model store, bounded downloader, and one real
+  OpenAI-compatible adapter with TLS, refused redirects, request/response caps
+  and incremental UTF-8 streaming. No local inference runtime executes yet,
+  and no commercial endpoint is exercised by CI.
+- **Release packaging** — the workflow stages portable archives with both
+  binaries, CycloneDX SBOMs (one per workspace package), build-provenance
+  attestation and `SHA256SUMS`. It has not yet completed on a hosted runner,
+  so no archive is claimed as proven. There are no platform installers.
+- **Branding** — original icon and wordmark sources, raster exports, the
+  embedded window-icon pixels, and a guide in `assets/branding/BRAND.md`.
+- `src/` — the original C# implementation, kept as the read-only functional
+  specification.
+
+No benchmark, accuracy or "production ready" claim is made that is not backed
+by a measured result in `AUDIT/`.
 
 ## What the finished product must be
 
-- The complete subtitle editing capability of the original, including its 400+ format parsers
-  (see `AUDIT/FEATURE_PARITY.md` for the tracked matrix).
-- Three AI execution modes — local only, cloud only, and hybrid — under one provider
-  abstraction, with a hard privacy gate: `LOCAL DATA NEVER LEAVES THIS DEVICE`.
-- Arabic-first speech recognition with reproducible benchmarks, plus VAD, diarization, forced
-  alignment, word-level timestamps, OCR of image-based subtitles, translation, and TTS.
-- Cross-platform: Windows, Linux, macOS.
+- The complete subtitle editing capability of the original, including its
+  format catalogue (tracked in `AUDIT/FEATURE_PARITY.md`).
+- Three AI execution modes — local only, cloud only, and hybrid — under one
+  provider abstraction, with a hard privacy gate: `LOCAL DATA NEVER LEAVES
+  THIS DEVICE`.
+- Arabic-first speech recognition with reproducible benchmarks, plus VAD,
+  diarization, forced alignment, word-level timestamps, OCR of image-based
+  subtitles, translation and TTS.
+- Cross-platform builds for Windows, Linux and macOS, with installers and
+  signed release artifacts.
+
+## Building
+
+```sh
+cargo build --workspace --locked
+cargo test --workspace --locked
+cargo run -p subtitle-edit-desktop            # or -p subtitle-edit-cli -- --help
+```
+
+On Linux the desktop needs winit's X11/Wayland development libraries; the CI
+workflow lists the exact package set. The shell can be launched with a file:
+
+```sh
+SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
+```
+
+## Documentation
+
+- `AUDIT/CURRENT_STATE.md` — what is verified now, and on what evidence.
+- `AUDIT/DEFECT_REGISTER.md` — every known defect and its state.
+- `AUDIT/ARCHITECTURE_REVIEW.md` — the independent review and the fixes that
+  followed it.
+- `AUDIT/IMPLEMENTATION_STATUS.md` — per-area status with exact limits.
+- `AUDIT/MASTER_COMPLETION_PLAN.md` — remaining workstreams and acceptance.
+- `AUDIT/FEATURE_PARITY.md` — the 429-identifier format matrix.
+- `docs/screenshots/` — how the desktop evidence was captured.
 
 ## License
 
-MIT, like the upstream project — see `LICENSE` and the third-party/model license notes.
+MIT, like the upstream project — see `LICENSE` and the third-party/model
+license notes. The brand artwork is original to this repository and gives no
+endorsement by the upstream authors.

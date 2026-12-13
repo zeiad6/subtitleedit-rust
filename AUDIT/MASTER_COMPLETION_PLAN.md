@@ -1,82 +1,95 @@
-Master Completion Plan — Subtitle Edit Rust Edition
+Master Completion Plan — ZeidexSoft Subtitle Edit
 
 Continuation mission. This plan supersedes `IMPLEMENTATION_PLAN.md`, which
-described the original C# tree and is retained as a historical baseline. Every
-claim below was verified against the repository on 2026-12-11; the method for
-each is `cargo test --workspace` (249 green), the CI record on
-`zeiad6/subtitleedit-rust`, or the command cited.
+described the original C# tree and is retained as a historical baseline. It was
+last reconciled against the repository on 2026-12-12, on branch
+`engineering/completion-wave-2` (base `3fc0851`). Every state below was checked
+by reading the code or running the cited command; the gate record is
+`AUDIT/CURRENT_STATE.md`.
 
 ## 1. Verified baseline
 
 | Claim in the brief | Verified state |
 |---|---|
-| ~26-crate Rust workspace | **26 crates**, all compiling |
-| SRT, WebVTT, ASS/SSA implemented | **3 formats**, each with tests |
+| ~26-crate Rust workspace | **26 crates**, plus CLI and desktop; `cargo check --workspace --all-targets --locked` clean |
+| SRT, WebVTT, ASS/SSA implemented | **8 formats** now: those three plus SBV, MicroDVD, MPlayer2, TMPlayer and LRC |
 | Original C# kept as read-only reference | `src/`, gitignored, present |
-| AI provider abstractions and privacy contracts exist | Done: 8 traits, gate, invoker, router, one real adapter |
-| Desktop application incomplete | `apps/desktop/src/main.rs` is **43 lines** |
-| Format parity backlog | **426 of 429 formats unported** |
-| Inference implementations not integrated | No local runtime adapter; the OpenAI-compatible adapter is the only real one |
-| Kimi architecture review not performed | **Now running** (backlog item F); this plan records it as in progress |
-| UI framework selection not made | **Made** — see `UI_FRAMEWORK_DECISION.md`, on measured numbers |
+| AI provider abstractions and privacy contracts exist | Done: 8 traits, gate, invoker, router, durable model store, one real adapter |
+| Desktop application incomplete | Shell exists and edits; 1,671 lines across `apps/desktop/src/`. No video, waveform, timeline or AI panel |
+| Format parity backlog | **421 of 429 formats unported**; the eight shipped formats have round-trip tests |
+| Inference implementations not integrated | No local runtime adapter; the OpenAI-compatible adapter is tested only against a loopback server |
+| Kimi architecture review not performed | Completed; 8 defects fixed, remaining findings tracked in `ARCHITECTURE_REVIEW.md` and `DEFECT_REGISTER.md` |
+| UI framework selection not made | Made — iced, on measured numbers; scroll latency and Slint remain blocked axes |
+
+Tests: **311** registered and passing locally. Dependency audit: clean of
+vulnerabilities, one unmaintained transitive warning (`ttf-parser`). Licence
+policy and this branch's remote CI are still unverified.
 
 ## 2. Dependency graph for the remaining work
 
 ```text
-format engine (3/429) ──────────────┐
+format engine (8/429) ──────────────┐
                                     ├──> desktop shell ──> editor workflows ──> screens
 desktop framework (decided: iced) ──┤
                                     │
 AI runtime (traits done) ───────────┼──> AI studio ───────┐
-model store (done) ─────────────────┘                     ├──> release
+model store (durable) ──────────────┘                     ├──> release
 media engine (not started) ──── waveform/video preview ───┘
 ```
 
-The desktop shell depends on the framework decision (now made) and on the
-subtitle engine's public API (now stable). It does **not** depend on the
-remaining 426 formats, on the AI runtime, or on the media engine — those plug
-into the shell's panels as they land. That ordering is what makes incremental
-delivery possible instead of a big-bang finish.
+The desktop shell depends on the framework decision and the subtitle engine's
+public API. It does **not** depend on the remaining 421 formats, the local AI
+runtime or the media engine; those plug into the shell's panels as they land.
 
 ## 3. Workstreams, owners and acceptance
 
-Each workstream has one owner and a non-overlapping file scope. A workstream is
-done when its acceptance command passes on GitHub Actions, not when its agent
-reports it.
+A workstream is done when its acceptance command passes on GitHub Actions, not
+when an agent reports it. File scopes are non-overlapping.
 
-| # | Workstream | File scope | Acceptance |
-|---|---|---|---|
-| W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | window opens; grid renders 1,000 rows; open/save round-trips an SRT |
-| W2 | Core editing workflows | `apps/desktop/src/` (editor only), `crates/subtitle-engine/` | insert/split/merge/retime/undo-redo tests green |
-| W3 | Format parity P0 batch | `crates/subtitle-formats/src/` (new files only) | each format: fixture round-trip vs the C# reader, parity test green |
-| W4 | Local ASR adapter | `crates/local-providers/`, `crates/asr-engine/` | transcribes a fixture; FAST profile loads; word timestamps present |
-| W5 | Media engine | `crates/media-pipeline/`, `crates/audio-engine/`, `crates/video-engine/` | waveform for a 2-minute fixture under 1 s; ffmpeg spawn contract tested |
-| W6 | OCR pipeline | `crates/ocr-engine/` | recognises a generated fixture; Arabic fixture green |
-| W7 | Translation/TTS execution | `crates/translation-engine/`, `crates/tts-engine/` | a cloud translate through the gate; TTS writes a WAV |
-| W8 | Brand identity | `assets/branding/` | SVG sources + PNG exports + brand guide + app icon wired into W1 |
-| W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | at least one real package per declared platform, checksummed |
-| W10 | Performance evidence | `benches/` (Criterion) | measured before/after, published as CI artifacts |
+| # | Workstream | File scope | State | Acceptance / evidence |
+|---|---|---|---|---|
+| W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | **PASS (shell)** | window opens; grid renders 1,000 rows; open/save round-trips; Linux smoke test exists. Branch CI pending |
+| W2 | Core editing workflows | `apps/desktop/src/`, `crates/subtitle-engine/` | **PARTIAL** | search/replace, exact/relative timing, insert/delete/split, bounded undo/redo tested. **Merge has an engine function but no desktop control; no bulk retime** |
+| W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (8/429)** | each shipped format has a fixture round-trip and detection test; 421 remain |
+| W4 | Local ASR adapter | `crates/local-providers/`, `crates/asr-engine/` | **BLOCKED** | needs a licensed runtime/model; no execution claimed |
+| W5 | Media engine | `crates/media-pipeline/`, `crates/audio-engine/`, `crates/video-engine/` | **NOT STARTED** | no waveform or preview |
+| W6 | OCR pipeline | `crates/ocr-engine/` | **NOT STARTED** | no recogniser wired |
+| W7 | Translation/TTS execution | `crates/translation-engine/`, `crates/tts-engine/` | **NOT STARTED** | provider mapping exists; no editor execution |
+| W8 | Brand identity | `assets/branding/` | **PASS** | SVG sources, PNG exports, raw RGBA icon, guide; window icon embedded |
+| W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives, per-package SBOMs, checksums, provenance. No installers; tagless dry run not yet completed |
+| W10 | Performance evidence | `benches/` (Criterion) | **NOT STARTED** | no benches; scroll latency unmeasured |
 
-## 4. What is explicitly NOT going to happen
+## 4. Security work that gates the AI surface
 
-Recorded so the plan cannot quietly drift into it:
+Closed by `cbcf1a1`, `20ddc0b` and `3fc0851`: fail-open classification,
+unverified loopback names, path traversal, cancel-discard, desktop lints,
+confused-deputy approval and direct adapter construction.
+
+Hardened in this wave: TLS, refused redirects, bounded request/response/SSE
+sizes, incremental UTF-8, durable model index, bounded download channel and a
+stall timeout.
+
+Still open or unverified: router `call_timeout` is unread, negotiation is
+unbounded, retry jitter is absent; `cargo deny` has not run locally; the
+historical Google Lens credential remains in git history and needs owner
+rotation.
+
+## 5. What is explicitly NOT going to happen
 
 - **No Avalonia.** It is C#/.NET; the mission forbids a .NET runtime.
-- **No bundled model weights.** Optional downloads with SHA-256, per §6 of
-  the brief and the store already built.
-- **No format counted without an implementation.** 429 identifiers in the
-  registry is not 429 formats; a format is `verified` only when its fixture
-  round-trips against the C# reader.
-- **No mocked AI presented as inference.** The provider traits have contract
-  tests; an adapter either talks to something real or is labelled deferred.
+- **No bundled model weights.** Optional downloads with SHA-256.
+- **No format counted without an implementation.** 429 identifiers is not 429
+  formats; a format is counted only when its fixture round-trips.
+- **No mocked AI presented as inference.** An adapter either talks to something
+  real or is labelled deferred.
+- **No installer/signing claim** until a hosted runner produces and verifies
+  the artifact.
 
-## 5. Sequencing
+## 6. Sequencing
 
-Phases run in the brief's order, but W1 starts now because it is the critical
-path and it is unblocked. W3 (formats) and W4 (ASR) are the longest-running
-streams and proceed in parallel with the desktop work; W5–W7 follow the shell,
-because their panels are the integration surface.
-
-Phase 3 (framework) is **complete**: the decision is made and recorded.
-Phase 1 (inspection) is **complete**: this document is its output, and the
-Kimi review is its independent check.
+1. Commit, push and open a PR for the current wave; require CI green.
+2. Dispatch the Security workflow for gitleaks, audit, deny, CodeQL and SBOM.
+3. Prove packaging on a hosted runner (package job or tagged release).
+4. Continue W3 (next priority formats) and W2 (merge, bulk retime, recent,
+   autosave, keyboard).
+5. Start W4–W7 only when their runtimes, models and panel surfaces are ready.

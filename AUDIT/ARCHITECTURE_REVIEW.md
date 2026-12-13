@@ -88,21 +88,14 @@ first in both the router and the invoker, and two tests pin the property: an
 entry can only run the adapter it carries (an unregistered provider is never
 touched), and a missing adapter is a capability mismatch rather than a call.
 
-What remains of this finding is §10: the adapters are still publicly
-constructible, so a caller can build one and call it with no gate at all. That
-needs the constructors to become private behind a factory the orchestrator
-owns, and it is the next step rather than something this fix achieves.
-
-`Invoker::call` approves a `ProviderProfile` and then runs an arbitrary
-caller-supplied closure. The registry entry holds `Box<dyn AIProvider>` which
-`call` never uses, so a caller can describe provider A and invoke provider B;
-the loopback test in `cloud-providers` did exactly that (registering a
-`Loopback` profile beside a `Remote` descriptor).
-
-**Planned fix, not started:** the registry entry must own the task adapter, and
-`call` must invoke *that* adapter, so the approved profile, the destination and
-the executing provider are one object. This is a redesign of `RegistryEntry`
-and the router's candidate type, not a patch.
+As found at `15994de`, `Invoker::call` approved a `ProviderProfile` and then
+ran an arbitrary caller-supplied closure; the registry entry's adapter was
+never used, so a caller could describe provider A and invoke provider B. The
+loopback test in `cloud-providers` did exactly that, registering a `Loopback`
+profile beside a `Remote` descriptor. The fix makes the entry's adapter the
+only thing the invoker can run; the approved profile, destination and executing
+provider are now one object. §10 closes the remaining direct-construction
+path.
 
 ### 10. Requests bypass the gate entirely
 
@@ -111,8 +104,10 @@ the traits' methods can be called with no gate at all - and the crate's own
 tests did. The provider contract's comment ("the gate runs before any of these
 methods is called") is a convention, and a demonstrably false one.
 
-**Planned fix, not started:** the adapter's constructors become crate-private
-behind a factory the invoker owns, and the tests go through the invoker.
+**Fixed (`3fc0851`):** the adapter's constructors are crate-private behind a
+factory the invoker owns, and the crate's tests go through the registry entry.
+A test that used to call the adapter directly is now a compile-time impossibility
+outside the crate.
 
 ### 11. Redirects, TLS and plaintext
 
@@ -122,8 +117,10 @@ dependency disables default features without a TLS backend, so the "remote"
 provider can only speak plaintext `http://` today. A real deployment needs a
 TLS feature and a redirect policy that re-gates every hop.
 
-**Not started** — it changes the dependency set and needs the design's
-transport layer.
+**Fixed:** `rustls-tls` is enabled and the client uses `Policy::none()`.
+Redirect responses become typed errors. A loopback test returns a redirect and
+proves the target is never contacted. Plain `http://` remains possible when the
+descriptor explicitly allows it; the gate, not the scheme, decides.
 
 ### 12. `AiOrchestrator`, `AiRuntime` and `CloudAi` bypass the new path
 
@@ -132,8 +129,9 @@ orchestrator (`ai-orchestrator/src/lib.rs`), the model-manager's wrapper, and
 `CloudAi`/`CloudStorage`, which `translation-engine` calls directly under a
 comment claiming an offline gate that is not in that call path.
 
-**Not started** — removing them is a breaking change across four crates, and it
-should land with the fix for §9 rather than before it.
+**Not started** — removing them is a breaking change across four crates. It
+remains open and was not bundled into the §9 fix; the gated path is the one
+this project intends callers to use.
 
 ### 13. The model store is not durable
 
@@ -142,7 +140,11 @@ after a restart every installed model disappears, the digest-conflict
 protection is lost, and `remove` cannot remove files the new index does not
 know about.
 
-**Not started** — needs a persisted index with a schema and a migration path.
+**Fixed:** `ModelStore::open` reads a versioned `index.json`, validates every
+record's id/version path, drops missing or wrong-sized entries, and recomputes
+digests on `verify()`. Writes are atomic (temp file + fsync + rename), install
+rolls back if the index write fails, and removal persists. Restart, removal,
+corrupt-index, tampered-path, changed-size and stalled-download tests pass.
 
 ### 14. The downloader's cancellation and backpressure
 
@@ -150,8 +152,11 @@ The pump task's channel is unbounded, a stalled read is not woken by a cancel,
 the downloader writes to the filesystem on the async worker, and there is no
 read timeout (only a connect timeout).
 
-**Partially addressed** — cancellation now discards (§7). The bounded channel,
-the read timeout and the blocking-write move are not done.
+**Fixed:** the channel is bounded (capacity 4), writes use `tokio::fs`, the
+HTTP source has a read timeout, and each chunk read has a 60-second timeout that
+reports `DownloadError::Stalled`. Cancel discards the partial file. The
+remaining limit is that no CDN or multi-gigabyte model is exercised; tests use
+local HTTP fixtures.
 
 ### 15. Streaming correctness
 
@@ -160,8 +165,11 @@ Arabic character split across chunks becomes replacement characters; the SSE
 buffer is unbounded; malformed events are silently skipped; and an idle stream
 does not notice its receiver went away.
 
-**Not started** — needs incremental UTF-8 decoding and a select on receiver
-closure.
+**Fixed:** an incremental `Utf8StreamDecoder` carries incomplete sequences
+between chunks, the SSE buffer is capped at 1 MiB, malformed events produce a
+typed error rather than being skipped, and a bounded sender ends the stream when
+the receiver is dropped. Split-Arabic, malformed-UTF-8, malformed-SSE and
+oversized-buffer tests pass. A live provider remains untested.
 
 ### 16. `AUDIT/` overstated the implementation — accepted, and corrected here
 
@@ -173,8 +181,8 @@ that the UI decision contradicted the evaluation's own gate.
 Two corrections follow this review: the UI framework decision is marked
 **provisional** (the evaluation said the selection stays open until scroll
 latency is measured or a GPU host is authorized, and the decision document
-declared it closed), and `IMPLEMENTATION_STATUS.md` gains an "open contract"
-column that names what is not done behind each row.
+declared it closed), and `IMPLEMENTATION_STATUS.md` now states the exact limit
+behind each row instead of a bare "Done".
 
 ### 17. The format trait cannot reach 429 formats — accepted
 
@@ -184,7 +192,7 @@ bytes and container context. SRT detection performs a full parse on a
 on every call.
 
 **Not started** — this is the format-parity workstream's design brief, and it
-should be settled before the 426 remaining formats are written against the
+should be settled before the 421 remaining formats are written against the
 current interface.
 
 ## What the reviewer checked and found sound

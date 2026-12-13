@@ -27,6 +27,10 @@ The visible evidence:
   rows as noise, because no Arabic language data is installed for `tesseract`
   — that is the OCR's limit, not the shell's: the glyphs are rendered.
 
+The capture predates the search/replace bar and the timing fields added in the
+current wave, so those controls are absent from the picture even though they
+ship. The grid, file loading and Arabic rendering it demonstrates are unchanged.
+
 What is *not* shown, so the picture is not read as more than it is:
 
 - no video preview, waveform, timeline or AI panel — those surfaces are not
