@@ -243,6 +243,13 @@ impl Downloader {
             }
             let chunk = chunk?;
             file.write_all(&chunk).await.map_err(io_error)?;
+            // Tokio's file write completes when the bytes are accepted into
+            // its internal buffer, not when the blocking write reaches the
+            // file. The partial file is the resume state, so wait for the
+            // write before counting the chunk: otherwise a pause can return
+            // a length that is a chunk ahead of the file, and the resume can
+            // append a duplicate range when the late write lands.
+            file.flush().await.map_err(io_error)?;
             self.progress.received_bytes += chunk.len() as u64;
 
             if let (Some(total), received) = (self.expected_length, self.progress.received_bytes)
@@ -447,6 +454,10 @@ mod tests {
                 2 * CHUNK_SIZE as u64,
                 "the pause lands between chunks, mid-transfer"
             );
+            // Check the file, not just progress: tokio resolves a write
+            // before the blocking write lands, and hosted CI caught the file
+            // a chunk behind the count. The downloader now flushes each
+            // chunk before counting it.
             assert_eq!(
                 std::fs::metadata(&partial).expect("the partial file").len(),
                 2 * CHUNK_SIZE as u64,
