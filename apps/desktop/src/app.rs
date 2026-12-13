@@ -196,7 +196,10 @@ impl DesktopApp {
         let picked = rfd::FileDialog::new()
             .add_filter(
                 "Subtitles",
-                &["srt", "vtt", "ass", "ssa", "sbv", "sub", "lrc", "txt"],
+                &[
+                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "ttml", "dfxp", "rt", "lrc",
+                    "txt",
+                ],
             )
             .set_title("Open a subtitle file")
             .pick_file();
@@ -214,7 +217,10 @@ impl DesktopApp {
         let picked = rfd::FileDialog::new()
             .add_filter(
                 "Subtitles",
-                &["srt", "vtt", "ass", "ssa", "sbv", "sub", "lrc", "txt"],
+                &[
+                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "ttml", "dfxp", "rt", "lrc",
+                    "txt",
+                ],
             )
             .set_title("Save as")
             .save_file();

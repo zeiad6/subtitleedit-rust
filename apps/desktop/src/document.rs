@@ -454,11 +454,14 @@ impl Document {
 
     /// The registered writer for a file extension, case-insensitively.
     ///
-    /// `.ssa` is the same Substation Alpha family as `.ass`; the registry
-    /// carries one handler, so the save dialog's `.ssa` choice resolves to it.
+    /// `.ssa` is the same Substation Alpha family as `.ass`, and `.dfxp` is the
+    /// older name for the TTML document the same handler writes; the registry
+    /// carries one handler per family, so both aliases resolve there.
     fn writer_for_extension(extension: &str) -> Result<Box<dyn SubtitleFormat>, DocumentError> {
         let extension = if extension.eq_ignore_ascii_case("ssa") {
             "ass"
+        } else if extension.eq_ignore_ascii_case("dfxp") {
+            "ttml"
         } else {
             extension
         };
@@ -869,6 +872,29 @@ Testing SeConv subtitle converter.
         document.save_as(&ssa).expect("the .ssa save works");
         assert_eq!(document.format().name(), "Advanced SubStation Alpha");
         assert!(Document::load(&ssa).is_ok());
+    }
+
+    #[test]
+    fn save_as_reaches_the_new_formats_and_the_dfxp_alias() {
+        let path = write_fixture();
+        let mut document = Document::load(&path).expect("the fixture loads");
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let cases = [
+            ("out.smi", "SAMI"),
+            ("out.ttml", "Timed Text 1.0"),
+            ("out.dfxp", "Timed Text 1.0"),
+            ("out.rt", "RealTime"),
+            ("out.sub", "SubViewer 2.0"),
+        ];
+        for (name, expected) in cases {
+            let target = directory.path().join(name);
+            document.save_as(&target).expect("the save works");
+            assert_eq!(document.format().name(), expected, "{name}");
+
+            let reloaded = Document::load(&target).expect("the written file loads");
+            assert_eq!(reloaded.paragraph_count(), 3, "{name}");
+            assert_eq!(reloaded.format().name(), expected, "{name}");
+        }
     }
 
     #[test]
