@@ -283,6 +283,62 @@ fn is_only_drawing_characters(s: &str) -> bool {
     s.chars().all(|c| c.is_ascii_digit() || "-lm .".contains(c))
 }
 
+/// Remove the HTML-style tags the internal paragraph text uses.
+///
+/// A `<` without a following `>` is literal text, not a tag, so a cue that
+/// genuinely contains a comparison keeps it.
+pub fn strip_html_tags(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        output.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        match after.find('>') {
+            Some(close) => rest = &after[close + 1..],
+            None => {
+                output.push_str(&rest[open..]);
+                return output;
+            }
+        }
+    }
+    output.push_str(rest);
+    output
+}
+
+/// The number of characters a viewer reads, for a reading-speed estimate.
+///
+/// Tags and line breaks do not consume reading time; ordinary characters and
+/// spaces do. This is the C# `Utilities.CountCharacters(true)` shape with the
+/// default calculator.
+pub fn visible_character_count(text: &str) -> usize {
+    strip_html_tags(text)
+        .chars()
+        .filter(|c| !c.is_control() && *c != '\u{200B}' && *c != '\u{FEFF}')
+        .count()
+}
+
+/// How long a cue should stay on screen, from its reading speed.
+///
+/// Mirrors `Utilities.GetOptimalDisplayMilliseconds`: a short cue is given
+/// extra time, a long one is not stretched, and the result is clamped to the
+/// default display bounds.
+pub fn optimal_display_milliseconds(text: &str, characters_per_second: f64) -> f64 {
+    let cps = if (2.0..=100.0).contains(&characters_per_second) {
+        characters_per_second
+    } else {
+        14.7
+    };
+    let mut duration = visible_character_count(text) as f64 / cps * core::TimeCode::BASE_UNIT;
+    if duration < 1400.0 {
+        duration *= 1.2;
+    } else if duration < 1400.0 * 1.2 {
+        duration = 1400.0 * 1.2;
+    } else if duration > 2900.0 {
+        duration = (duration * 0.96).max(2900.0);
+    }
+    duration.clamp(1000.0, 8000.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

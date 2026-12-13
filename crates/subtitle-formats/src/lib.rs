@@ -11,8 +11,13 @@
 pub use core::{Paragraph, Subtitle, TimeCode};
 
 pub mod assa;
+pub mod lrc;
+pub mod microdvd;
+pub mod mpl2;
+pub mod sbv;
 pub mod srt;
 pub mod text;
+pub mod tmplayer;
 pub mod vtt;
 
 use std::fmt;
@@ -103,6 +108,21 @@ pub mod formats {
 
     /// WebVTT — the real implementation lives in [`crate::vtt`].
     pub use crate::vtt::Vtt;
+
+    /// YouTube SBV — the real implementation lives in [`crate::sbv`].
+    pub use crate::sbv::Sbv;
+
+    /// MicroDVD — the real implementation lives in [`crate::microdvd`].
+    pub use crate::microdvd::MicroDvd;
+
+    /// MPlayer2 — the real implementation lives in [`crate::mpl2`].
+    pub use crate::mpl2::MPlayer2;
+
+    /// TMPlayer — the real implementation lives in [`crate::tmplayer`].
+    pub use crate::tmplayer::TmPlayer;
+
+    /// LRC lyrics — the real implementation lives in [`crate::lrc`].
+    pub use crate::lrc::Lrc;
 }
 
 /// The formats that ship with the application, and the detection helpers over
@@ -119,6 +139,11 @@ impl FormatRegistry {
             Box::new(formats::Srt),
             Box::new(formats::Ass),
             Box::new(formats::Vtt),
+            Box::new(formats::Sbv),
+            Box::new(formats::MicroDvd),
+            Box::new(formats::MPlayer2),
+            Box::new(formats::TmPlayer),
+            Box::new(formats::Lrc),
         ]
     }
 
@@ -157,8 +182,30 @@ mod tests {
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
                 FormatId::new("WebVTT".to_string(), "vtt".to_string()),
+                FormatId::new("YouTube sbv".to_string(), "sbv".to_string()),
+                FormatId::new("MicroDVD".to_string(), "sub".to_string()),
+                FormatId::new("MPlayer2".to_string(), "txt".to_string()),
+                FormatId::new("TMPlayer".to_string(), "txt".to_string()),
+                FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn each_new_format_is_detected_from_its_own_shape() {
+        let cases: [(&str, &str); 5] = [
+            ("0:00:07.500,0:00:13.500\nhello", "YouTube sbv"),
+            ("{0}{48}hello", "MicroDVD"),
+            ("[0][48]hello", "MPlayer2"),
+            ("00:00:07:hello", "TMPlayer"),
+            ("[00:07.50]hello", "LRC Lyrics"),
+        ];
+        for (source, expected) in cases {
+            let lines: Vec<String> = source.lines().map(str::to_string).collect();
+            let detected =
+                FormatRegistry::detect_best(&lines, "a.txt").expect("a format claims the file");
+            assert_eq!(detected.name(), expected, "source: {source:?}");
+        }
     }
 
     #[test]
