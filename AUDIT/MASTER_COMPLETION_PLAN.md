@@ -21,12 +21,12 @@ gate record is `AUDIT/CURRENT_STATE.md`.
 | Kimi architecture review performed | **Not obtained.** Kimi K3.1 Pro was unavailable, and the delegated read-only review exhausted its quota. No independent pass is claimed |
 | UI framework selection not made | Made — iced, on measured numbers; scroll latency and Slint remain blocked axes |
 
-Tests: **572** registered and passing locally. Hosted CI for the media/OCR/format
-head is recorded in `CURRENT_STATE.md` when it completes; `49128017078` on
-`ff7d84c` is the last green run for the preceding head. Dependency audit: no
-vulnerabilities, one unmaintained warning (`ttf-parser`) and one unsound warning
-confined to the optional wgpu renderer branch (`lru`, D-055). Licence policy and
-branch CI are verified for the preceding head.
+Tests: **572** registered and passing locally. CI `49136578242` is 11/11 at
+`e11e96b`; Fuzz `49136669136` and Release `49136674811` also pass. Security
+`49136663258` is 5/5 green (gitleaks, CodeQL, audit, deny and SBOM).
+Dependency audit: no vulnerabilities, one unmaintained warning (`ttf-parser`)
+and one unsound warning confined to the optional wgpu renderer branch (`lru`,
+D-055). Licence policy and branch CI are verified.
 
 ## 2. Dependency graph for the remaining work
 
@@ -52,7 +52,7 @@ when an agent reports it. File scopes are non-overlapping.
 
 | # | Workstream | File scope | State | Acceptance / evidence |
 |---|---|---|---|---|
-| W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | **PASS (shell)** | window opens; grid renders 1,000 rows; open/save round-trips; hosted CI `49128017078` desktop job green |
+| W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | **PASS (shell)** | window opens; grid renders 1,000 rows; open/save round-trips; hosted CI `49136578242` desktop job green at `e11e96b` |
 | W2 | Core editing workflows | `apps/desktop/src/`, `crates/subtitle-engine/` | **PARTIAL** | search/replace, exact and whole-document timing, insert/delete/split/**merge**, bounded undo/redo, recent files, autosave and timing/text checks tested; configurable shortcuts and a preferences screen remain |
 | W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (35/429)** | twenty-five families cover thirty-five identifiers; each has a round-trip and detection test, and a detection/parser/writer fuzz target runs hosted; 394 identifiers remain |
 | W4 | Local ASR adapter | `crates/local-providers/`, `crates/asr-engine/` | **BLOCKED** | needs a licensed runtime/model; no execution claimed |
@@ -60,9 +60,9 @@ when an agent reports it. File scopes are non-overlapping.
 | W6 | OCR pipeline | `crates/ocr-engine/` | **PASS, limited** | `bf56007`: real Tesseract CLI over stdin, TSV parsing, caps and timeout; a committed PNG is recognised by Tesseract 5.5.4 in the integration test. No desktop surface or timing pass (D-017) |
 | W7 | Translation/TTS execution | `crates/translation-engine/`, `crates/tts-engine/` | **NOT STARTED** | provider mapping exists; no editor execution |
 | W8 | Brand identity | `assets/branding/` | **PASS** | SVG sources, PNG exports, raw RGBA icon, guide; window icon embedded |
-| W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49128087404`; tag publication and installers remain |
+| W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49136674811` at `e11e96b`; tag publication and installers remain |
 | W10 | Performance evidence | `benches/` (Criterion) | **NOT STARTED** | no benches; scroll latency unmeasured |
-| W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | Security `49128049884` on `ff7d84c`: 5/5 jobs (gitleaks, CodeQL, audit, deny, SBOM). Earlier heads `49085718915`, `49083174937`, `49082310819`, `49074299908` and `49067168144` on `fdf18bc` also passed. Fuzz `49128072783` passed, with `49126572508`, `49085718211`, `49083177610` and `49082314322` as earlier proof, after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
+| W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | Security `49136663258` on `e11e96b`: 5/5 jobs (gitleaks, CodeQL, audit, deny, SBOM); `49128049884` on `ff7d84c` and earlier heads `49085718915`, `49083174937`, `49082310819`, `49074299908` and `49067168144` on `fdf18bc` also passed. Fuzz `49136669136` passed, with `49128072783`, `49126572508`, `49085718211`, `49083177610` and `49082314322` as earlier proof, after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
 | W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 572 tests / 25 format families / 4,802 desktop lines; hosted run IDs recorded |
 
 ## 4. Security work that gates the AI surface

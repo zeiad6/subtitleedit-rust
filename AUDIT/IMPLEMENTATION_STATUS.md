@@ -9,13 +9,11 @@ retained as a historical baseline. This file describes the Rust workspace.
 an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
-Snapshot 2026-12-13 UTC: code head `9672464` on branch
-`engineering/completion-wave-2` (base `3fc0851`), PR #4. A documentation-only
-commit may sit above that head; it changes no Rust code, and its CI result is
-visible on the PR. The local seven-gate run was executed against this tree;
-the hosted runs named below remain history for `ff7d84c` until the
-`9672464` runs complete. A local pass is signal; GitHub Actions is the
-authority.
+Snapshot 2026-12-13 UTC: code head `9672464`; evidence commit `e11e96b` on
+branch `engineering/completion-wave-2` (base `3fc0851`), PR #4. The hosted runs
+below ran on `e11e96b`, which changes Markdown only above the code head. The
+local seven-gate run was executed against `9672464`; a local pass is signal,
+and GitHub Actions is the authority.
 
 ## Workspace
 
@@ -27,9 +25,9 @@ authority.
 | Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `9672464`. The Ubuntu CI check job runs the documentation build |
 | Dependency advisories | Done, with warnings | 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192, no fixed release). `lru 0.16.4` carries RUSTSEC-2026-0253 but is outside the resolved feature graph: the desktop uses iced's `tiny-skia` renderer, and `cargo tree -i lru` prints nothing (D-055). cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
-| Remote CI | Pending for `9672464` | CI `49128017078` on `ff7d84c` was 11/11 jobs green and is history, not evidence for the media/OCR/format head. The run for `9672464` is recorded once complete |
-| GitHub Security | Pending for `9672464` | Security `49128049884` on `ff7d84c` was 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM); no run exists yet for the new head |
-| Fuzz smoke | Pending for `9672464` | Fuzz `49128072783` on `ff7d84c` passed both targets. The earlier run `49066141694` found D-041, fixed at `99fa9e2`; the new head adds parsers and has no fuzz run yet |
+| Remote CI | Done | CI `49136578242` at `e11e96b`: 11/11 jobs green (fmt, check, clippy and test on three operating systems, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
+| GitHub Security | Done | Security `49136663258` at `e11e96b`: 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM) |
+| Fuzz smoke | Done | Fuzz `49136669136` at `e11e96b` passed `fuzz-smoke` with both targets. Fuzz `49128072783` on `ff7d84c` was the previous green run, and `49066141694` found D-041, fixed at `99fa9e2` |
 | Review independence | Blocked | Two delegated read-only reviews produced no report: one ran out of model quota, the other hit a provider usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
 
 ## Subtitle formats
@@ -86,7 +84,8 @@ authority.
 | Router | Partial | failure classes and denial walk tested; `call_timeout` is still unread, negotiation is unbounded, and retry jitter is not applied |
 | OpenAI-compatible adapter | Done for tested paths | translate + generate + stream against a loopback server; TLS via rustls, redirects refused, request/response/SSE caps, incremental UTF-8. No commercial endpoint tested |
 | Model lifecycle | Done, limited | durable versioned index, SHA-256 verify, atomic install, resume/pause/cancel, HTTP Range; restart and tamper tests. The downloader now flushes each chunk before counting it (D-031) |
-| Local inference | **Partial** | `ocr-engine` executes the installed Tesseract CLI with a real 5.5.4 integration test (D-017). No local ASR or TTS adapter talks to a runtime; FAST/BALANCED/MAXIMUM remain configuration |
+| Local OCR | Done, limited | `ocr-engine` executes the installed Tesseract CLI with a real 5.5.4 integration test; it is not wired to a desktop surface and assigns no times (D-017) |
+| Local inference (ASR/TTS) | **Not run** | no local ASR or TTS adapter talks to a runtime; FAST/BALANCED/MAXIMUM remain configuration |
 | Cloud inference against a real provider | **Not run** | loopback server only |
 | Arabic ASR quality | **Not run** | measured figures in `ASR_ENGINE_EVALUATION.md` are from the original repository's artifacts |
 | GPU inference | Blocked | no GPU on the permitted runners |
@@ -121,7 +120,7 @@ authority.
 |---|---|---|
 | Dependency advisories | Done, with warnings | cargo audit reports no vulnerability. `ttf-parser 0.25.1` is unmaintained and `lru 0.16.4` is unsound only through the optional wgpu renderer branch, which this build does not enable (D-030, D-055) |
 | Licence compliance | Done | local and hosted cargo-deny pass with the documented flag deviation |
-| Secret scanning | Done for this tree | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49128049884`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan report 0 findings. A scan of every local ref reports 21 matches only in `upstream/*` refs; a working-directory scan reports 15 only in the ignored `src/` C# checkout (D-015) |
+| Secret scanning | Done for this tree | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49136663258`, `49128049884`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan report 0 findings. A scan of every local ref reports 21 matches only in `upstream/*` refs; a working-directory scan reports 15 only in the ignored `src/` C# checkout (D-015) |
 | Upstream credential | Blocked | the upstream owner must rotate/revoke the published key; this repository cannot remove it from upstream history |
 | Input policy | Done | `clippy.toml` disallows unbounded `fs::read`/`read_to_string`; the store and desktop read capped |
 | Transport policy | Done for tested paths | TLS, no redirects, size caps, typed errors; external endpoints not tested |
@@ -134,7 +133,7 @@ authority.
 |---|---|---|
 | README | Done | product name, real counts, screenshot, honest gap list |
 | Brand identity | Done | `assets/branding/` with sources, exports and guide |
-| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; hosted Release `49128087404` on `ff7d84c`, with `49126583204`, `49123039443`, `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` as earlier proof |
+| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; Release `49136674811` at `e11e96b`, with `49128087404` on `ff7d84c` and `49126583204`, `49123039443`, `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` as earlier proof |
 | Release publication | **Not verified** | the `release` job is tag-gated and was skipped on every dispatch; no GitHub Release, `SHA256SUMS` manifest or provenance attestation exists |
 | Installers | **Not started** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm |
 | Benchmarks | **Not started** | no Criterion benches; only the 1,000-row launch smoke test |

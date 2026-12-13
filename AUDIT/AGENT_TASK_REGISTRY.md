@@ -51,17 +51,17 @@ green runs on `ff7d84c` are history.
 | W3f | EBU STL binary format | MAIN | COMPLETED in code | `e9ff353`, with writer corrections at `40532a3` and `159842a` and a comment-only limit classification at `32cc053`; GSI/TTI header-preserving reader/writer, ISO 6937 accents, four ISO 8859 tables, teletext colours and open-subtitle tags, TTI splitting and frame conversion; 27 module tests, a registry assertion and a desktop shared-`.stl` round trip; limits in D-047 |
 | W3g | Adobe Encore family | MAIN | COMPLETED in code | `2197c00`; one module for the six C# identifiers, 23.976 fps frame clock with writer carry, all six line layouts, detection exclusions, `@Italic@` restoration; 17 module tests and a desktop shared-`.txt` round trip; limits in D-048 |
 | W8 | Brand identity and logo | MAIN | COMPLETED | `assets/branding/`; window icon embedded |
-| 9.1 | CI-06 security gates | Agent 09 | COMPLETED | gitleaks, audit, deny, CodeQL and SBOM green in `49128049884` on `ff7d84c`, and again in `49058762052` and `49061749269`; local cargo-deny also passes |
+| 9.1 | CI-06 security gates | Agent 09 | COMPLETED | gitleaks, audit, deny, CodeQL and SBOM green in `49136663258` on `e11e96b`, in `49128049884` on `ff7d84c`, and again in `49058762052` and `49061749269`; local cargo-deny also passes |
 | 12.1 | Transport hardening | MAIN | COMPLETED | rustls, no redirects, body/SSE caps, incremental UTF-8 |
 | 12.2 | Store and downloader hardening | MAIN | COMPLETED | durable index, atomic writes, bounded channel, stall timeout |
 | 12.3 | Save/format identity defects | MAIN | COMPLETED | Save-As by extension; shared-extension identity; MPlayer2 detection |
 | 12.4 | Downloader progress/file consistency | MAIN | COMPLETED | `e67232d`; failed hosted CI before the fix, then green in `49058734977` and `49061539958` |
 | 12.5 | Fuzz smoke must fail on a finding and build on nightly | MAIN | COMPLETED | `1978dae` removed the swallowed failure; `cfb745a` bounds the run with libFuzzer; `9e442b7` forces nightly with `RUSTUP_TOOLCHAIN`. Fuzz `49062619778` built and ran the target, exposing D-037; `49085718211` passes both targets at 100,000 runs each, with `49083177610` and `49082314322` as earlier proof |
 | 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49074302261` passed both targets |
-| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | `49128017078` on `ff7d84c`, 11/11 jobs; `49126394929` on `09d406d`, `49102082233` on `aec6987`, `49085653022` on `2197c00`, `49083172507`, `49082307014`, `49078111808`, `49076318065` and `49074294291` were earlier proof |
-| 13.2 | Release packaging dry run | MAIN | COMPLETED | `49128087404` on `ff7d84c`; four targets, both binaries and 28 SBOMs. `49126583204`, `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` are earlier proof |
+| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | CI `49136578242` at `e11e96b`, 11/11 jobs; `49128017078` on `ff7d84c`, `49126394929` on `09d406d`, `49102082233` on `aec6987`, `49085653022` on `2197c00`, `49083172507`, `49082307014`, `49078111808`, `49076318065` and `49074294291` were earlier proof |
+| 13.2 | Release packaging dry run | MAIN | COMPLETED | Release `49136674811` at `e11e96b`; four targets, both binaries and 28 SBOMs. `49128087404` on `ff7d84c`, `49126583204`, `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` are earlier proof |
 | 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 572 tests/25 families/4,802 desktop lines |
-| 13.9 | Media, OCR and format wave | MAIN | COMPLETED in code | `293b3b4` media engines and panel, `bf56007` real Tesseract adapter, `9672464` Scenarist/Sony DVD Architect/Timed Text drafts; local gates pass, hosted runs pending for this head |
+| 13.9 | Media, OCR and format wave | MAIN | COMPLETED in code | `293b3b4` media engines and panel, `bf56007` real Tesseract adapter, `9672464` Scenarist/Sony DVD Architect/Timed Text drafts; `e11e96b` evidence docs. Local gates pass, CI `49136578242` is 11/11, Security `49136663258` is 5/5, Fuzz `49136669136` and Release `49136674811` pass |
 | W5 | Media engines and panel | Agent 06 → MAIN | COMPLETED, limited | `293b3b4`; ffmpeg waveform, ffprobe metadata, RGBA still, cue timeline and seek; no playback or burn-in (D-018) |
 | W5b | Local OCR runtime | Agent 05 | COMPLETED, limited | `bf56007`; real Tesseract CLI over stdin, TSV parsing, caps and timeout; no desktop surface or timing pass (D-017) |
 | 13.6 | Avid STL and SCC documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the binary path and pop-on limits at `174372a` |
@@ -83,10 +83,8 @@ green runs on `ff7d84c` are history.
 
 | # | Task | Owner | Unblocked by |
 |---|---|---|---|
-| W2c | Recent files, autosave/recovery, drag-and-drop, shortcut manager | MAIN | none; next desktop slice |
+| W2c | Drag-and-drop, preferences screen, configurable shortcuts | MAIN | none; next desktop slice |
 | W4 | Local ASR adapter | Agent 04 | licensed model/runtime download |
-| W5 | Media engine (ffmpeg/mpv, waveform, preview) | Agent 07 | panel surface and runtime design |
-| W6 | OCR pipeline | Agent 07 | OCR workspace |
 | W7 | Translation/TTS execution | Agent 08 | AI panels; 32-entry mapping is ready |
 | W9 | Installers and signing | Agent 11 | per-platform toolchains and certificates |
 | W10 | Criterion benchmarks | Agent 07 | format/media work to measure |

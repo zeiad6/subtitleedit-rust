@@ -140,8 +140,9 @@ is **BLOCKED**, not passed.
 > workspace is **572 tests** over 56 result lines; the desktop suite is **63**
 > and the format crate **223 unit + 10 fixture-parity** tests. Twenty-five
 > families cover 35 of the 429 C# identifiers, so 394 remain. Local gates at
-> `9672464` pass; hosted CI, Security, Fuzz and Release runs for this head are
-> recorded in `CURRENT_STATE.md` once they complete. The end-to-end media test
+> `9672464` pass; CI `49136578242`, Security `49136663258`, Fuzz
+> `49136669136` and Release `49136674811` all pass at `e11e96b`. The end-to-end
+> media test
 > found and fixed D-056: a 320x240 RGBA frame is 307,200 bytes, above the
 > 256 KiB text cap, so frame extraction now has its own 32 MiB stdout budget.
 > There is still no media playback, audio output or burn-in, no desktop OCR

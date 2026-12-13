@@ -71,10 +71,12 @@ reviewed process has its own network behavior.
   variables, or the model/plugin manifests. Never embed any key in source or
   binaries — the full-history gitleaks gate (`.gitleaks.toml`) enforces this.
 - Upstream history note (SEC-1 in `AUDIT/SECURITY_AUDIT.md`): a real Google
-  Lens API key was committed upstream in `src/ui/Logic/Ocr/GoogleLens/Constants.cs`
-  and remains readable in git history. It must stay rotated/revoked by its
-  owner; the Rust port must not read, copy, or fallback to it. No gitleaks
-  allowlist suppresses `google-api-key`/`gcp-api-key`.
+  Lens API key was committed upstream in `src/ui/Logic/Ocr/GoogleLens/Constants.cs`.
+  It remains readable in the upstream repository's history and in a local
+  checkout of `src/`; it is not present in this Rust repository's tracked
+  history or HEAD tree, and scans of HEAD report no findings. It must stay
+  rotated/revoked by its owner; the Rust port must not read, copy, or fall
+  back to it. No gitleaks allowlist suppresses `google-api-key`/`gcp-api-key`.
 - When a credential is sent, it goes only in an auth header to the configured
   endpoint, over HTTPS, through the offline-gated client.
 

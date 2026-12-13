@@ -22,13 +22,19 @@ proves archives and SBOMs, not publication.
 
 | Workflow | Run | Commit | Result |
 |---|---|---|---|
+| CI | `49136578242` | `e11e96b` | 11/11 jobs green; Ubuntu check job builds docs; headless desktop smoke test passes |
+| Security | `49136663258` | `e11e96b` | PASS, 5/5 jobs (gitleaks, CodeQL, audit, deny, SBOM) |
+| Release | `49136674811` | `e11e96b` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49136669136` | `e11e96b` | PASS, `fuzz-smoke` with both targets |
 | CI | `49128017078` | `ff7d84c` | 11/11 jobs green; Ubuntu check job builds docs |
 | Security | `49128049884` | `ff7d84c` | PASS, 5/5 jobs |
 | Release | `49128087404` | `ff7d84c` | four builds + SBOM green; `release` skipped |
 | Fuzz | `49128072783` | `ff7d84c` | PASS with both targets; probes detection under every registered extension |
 
-The validation head `09d406d` retains CI `49126394929`, Security `49126560752`,
-Fuzz `49126572508` and Release `49126583204`. The desktop/format wave head
+The media/OCR/format head `e11e96b` retains CI `49136578242`, Security
+`49136663258`, Fuzz `49136669136` and Release `49136674811`. The validation head
+`09d406d` retains CI `49126394929`, Security `49126560752`, Fuzz `49126572508`
+and Release `49126583204`. The desktop/format wave head
 `aec6987` retains CI `49102082233`, Security
 `49122999067`, Fuzz `49123024289` and Release `49123039443`. The Adobe Encore
 head `2197c00` retains CI `49085653022`, Security
@@ -94,10 +100,10 @@ reading the checked-in lockfile.
 
 Windows uses PowerShell `Compress-Archive` because the image has no `zip`
 binary. Linux and macOS produce `.tar.gz`. Both binaries, README, LICENSE and
-28 per-package SBOMs were verified from run `49061756112`; run `49128087404`
-at `ff7d84c` rebuilt all four targets and the SBOM set, with `49126583204`,
-`49123039443`, `49085718407`, `49083180378`, `49082317718`,
-`49081525292` and `49078124977` as earlier proof.
+28 per-package SBOMs were verified from run `49061756112`; run `49136674811`
+at `e11e96b` rebuilt all four targets and the SBOM set, with `49128087404` on
+`ff7d84c`, `49126583204`, `49123039443`, `49085718407`, `49083180378`,
+`49082317718`, `49081525292` and `49078124977` as earlier proof.
 
 ## Not verified
 

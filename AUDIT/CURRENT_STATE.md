@@ -1,19 +1,19 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `9672464` on branch
-`engineering/completion-wave-2` (base `3fc0851`), PR #4. A documentation-only
-commit may sit above that head; it changes no Rust code, and its CI result is
-visible on the PR. This page is the short,
-evidence-backed answer to "what is actually true right now?". The deeper
-per-area record is `IMPLEMENTATION_STATUS.md`; every open defect is in
-`DEFECT_REGISTER.md`.
+Snapshot: 2026-12-13 UTC. Code head `9672464`; evidence commit `e11e96b` on
+branch `engineering/completion-wave-2` (base `3fc0851`), PR #4. The hosted runs
+below ran on `e11e96b`, which changes Markdown only above the code head. This
+page is the short, evidence-backed answer to "what is actually true right now?".
+The deeper per-area record is `IMPLEMENTATION_STATUS.md`; every open defect is
+in `DEFECT_REGISTER.md`.
 
 The media/OCR/format wave adds ffmpeg waveform and still-frame preview, a real
 local Tesseract adapter, and four C# format identifiers. Local gates pass at
-this head; hosted CI for it is recorded below once the run completes. Runs for
-the previous head remain listed as history, not as evidence for this tree.
+`9672464`; hosted CI `49136578242`, Security `49136663258`, Fuzz `49136669136`
+and the Release dry run `49136674811` all pass at `e11e96b`. Runs for
+`ff7d84c` remain listed as history, not as evidence for this tree.
 
-Statuses: **PASS**, **FAIL**, **BLOCKED**, **NOT IMPLEMENTED**,
+Statuses: **PASS**, **FAIL**, **PARTIAL**, **BLOCKED**, **NOT IMPLEMENTED**,
 **NOT VERIFIED**, **IN PROGRESS**. A local pass is signal; GitHub Actions is
 the authority.
 
@@ -21,17 +21,17 @@ the authority.
 
 | Gate | Status | Evidence / exact limit |
 |---|---|---|
-| `cargo fmt --all --check` | PASS | Local run at `9672464`, exit 0; hosted run for this head pending |
-| `cargo check --workspace --all-targets --locked` | PASS | Local run at `9672464`, exit 0; hosted run pending |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run at `9672464`, exit 0, zero warnings; hosted run pending |
-| `cargo test --workspace --locked` | PASS | Local run at `9672464`, exit 0; **572 tests** summed from 56 result lines. Hosted run pending |
-| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `9672464`, exit 0; hosted run pending |
+| `cargo fmt --all --check` | PASS | Local run at `9672464`, exit 0; hosted CI `49136578242` at `e11e96b` green |
+| `cargo check --workspace --all-targets --locked` | PASS | Local run at `9672464`, exit 0; hosted `check` jobs at `e11e96b` green |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run at `9672464`, exit 0, zero warnings; hosted `clippy` jobs at `e11e96b` green |
+| `cargo test --workspace --locked` | PASS | Local run at `9672464`, exit 0; **572 tests** summed from 56 result lines. Hosted `test` jobs at `e11e96b` green on Ubuntu, Windows and macOS |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `9672464`, exit 0; hosted Ubuntu check job at `e11e96b` green |
 | `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `9672464`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
-| GitHub CI on this branch | **PENDING** | No hosted run exists for `9672464` yet. CI `49128017078` on `ff7d84c` was **11/11 jobs** green and is retained as history only |
-| GitHub Security on this code | **PENDING** | Security `49128049884` on `ff7d84c` was 5/5 jobs green; no run exists for `9672464` yet |
-| Release dry run | **PENDING** | Release `49128087404` on `ff7d84c` built four targets and SBOMs; no run exists for `9672464` yet |
-| Fuzz smoke | **PENDING** | Fuzz `49128072783` on `ff7d84c` was green; no run exists for `9672464` yet |
+| GitHub CI on this branch | PASS | CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242) at `e11e96b`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and documentation build |
+| GitHub Security on this code | PASS | Security [49136663258](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136663258) at `e11e96b`: **5/5 jobs green** (gitleaks, CodeQL, audit, deny, SBOM) |
+| Release dry run | PASS for builds and SBOMs | Release [49136674811](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136674811) at `e11e96b`: four target builds and SBOM green; `release` skipped because the dispatch is tagless |
+| Fuzz smoke | PASS | Fuzz [49136669136](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136669136) at `e11e96b`: `fuzz-smoke` green with both targets |
 | Tag-gated publication | **NOT VERIFIED** | The `release` job has never run; no GitHub Release, `SHA256SUMS` or provenance attestation exists |
 | SonarCloud external check | **FAIL / UNVERIFIED** | Check run `150914112783` on `4b18d7e` is `cancelled` with "last analysis has failed". Its issues API reports 0 open issues on PR #4, including the two complexity findings. No token is available to inspect the quality gate, so it is not reported as green. It is not one of the required gates |
 | Independent repository review | BLOCKED | Two delegated read-only review attempts returned no report: the first exhausted its model quota, the second hit the provider's free usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
@@ -40,6 +40,10 @@ the authority.
 
 | Workflow | Run | Code | Result |
 |---|---|---|---|
+| CI | [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242) | `e11e96b` | PASS, 11/11 jobs |
+| Release | [49136674811](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136674811) | `e11e96b` | PASS for four builds and SBOM; `release` skipped |
+| Fuzz | [49136669136](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136669136) | `e11e96b` | PASS, `fuzz-smoke` green |
+| Security | [49136663258](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136663258) | `e11e96b` | PASS, 5/5 jobs |
 | CI | [49128017078](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49128017078) | `ff7d84c` | PASS, 11/11 jobs |
 | Release | [49128087404](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49128087404) | `ff7d84c` | PASS for four builds and SBOM; `release` skipped |
 | Fuzz | [49128072783](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49128072783) | `ff7d84c` | PASS, `timecode_parse` and `subtitle_parse`; previous run `49066141694` found D-041 |
@@ -80,7 +84,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Arabic ASR benchmark | **NOT VERIFIED** | Figures in `ASR_ENGINE_EVALUATION.md` come from the original repository's artifacts, not this build |
 | GPU inference | BLOCKED | No GPU on permitted hosted runners |
 | Windows/macOS desktop runtime | **NOT VERIFIED** | CI compiles and tests the workspace on both; only Linux launches the shell headlessly |
-| Screenshot evidence | PASS, dated | `docs/screenshots/desktop-shell-1000-rows.png` is a real shell capture; it predates search/timing/merge controls |
+| Screenshot evidence | PASS, dated | `docs/screenshots/desktop-shell-1000-rows.png` is a real shell capture; it predates search/timing/merge controls and the media panel |
 
 ## Security posture
 
@@ -90,8 +94,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Confused-deputy approval | PASS (fixed) | `20ddc0b`; approval bound to registry entry |
 | Redirect / TLS / size / UTF-8 hardening | PASS (tested) | Loopback tests; no external endpoint |
 | Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. `gitleaks git --log-opts=HEAD` and a `git archive HEAD` tree scan both report 0 findings; a scan of every local ref reports 21 matches, all in commits reachable only from `upstream/*` refs, and a working-directory scan reports 15 inside the ignored `src/` checkout. The upstream owner must rotate/revoke the published key |
-| Secret scanning | PASS for this tree | Hosted gitleaks jobs passed in `49058762052`, `49061749269`, and `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan are clean; the only local matches are the upstream refs and the ignored reference checkout named above |
-| Dependency advisories | PASS with allowed warning | `cargo audit`; `ttf-parser` unmaintained, no fixed release |
+| Secret scanning | PASS for this tree | Hosted gitleaks jobs passed in `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan are clean; the only local matches are the upstream refs and the ignored reference checkout named above |
+| Dependency advisories | PASS with allowed warnings | `cargo audit`; `ttf-parser` is unmaintained with no fixed release, and `lru 0.16.4` is unsound only in the optional wgpu renderer branch this workspace does not enable (D-055) |
 | Licence policy | PASS | cargo-deny local and hosted |
 | Installer/update signing | NOT IMPLEMENTED | No signed artifacts |
 
@@ -128,7 +132,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Next actions, in order
 
-1. Commit this documentation update and let CI validate it.
+1. Seek review and merge PR #4.
 2. Wire the Tesseract adapter to a desktop OCR surface and the timing pass,
    then add a real local ASR runtime with a measured Arabic benchmark.
 3. Add drag-and-drop, media playback/audio output, subtitle burn-in, a
