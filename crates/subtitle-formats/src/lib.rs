@@ -13,6 +13,8 @@ pub use core::{Paragraph, Subtitle, TimeCode};
 pub mod adobe_encore;
 pub mod assa;
 pub mod avid_caption;
+pub mod avid_dvd;
+pub mod avid_location_markers;
 pub mod avidstl;
 pub mod ebu;
 pub mod ebu_tt;
@@ -23,6 +25,8 @@ mod markup;
 pub mod microdvd;
 pub mod mpl2;
 pub mod netflix_tt;
+pub mod premiere_markers;
+pub mod premiere_prproj;
 pub mod realtime;
 pub mod sami;
 pub mod sbv;
@@ -30,7 +34,9 @@ pub mod scc;
 pub mod scenarist;
 pub mod sony_dvd_architect;
 pub mod spruce;
+pub mod spt;
 pub mod srt;
+pub mod suburbia;
 pub mod subviewer;
 pub mod subviewer1;
 pub mod text;
@@ -38,6 +44,7 @@ pub mod timed_text_drafts;
 pub mod tmplayer;
 pub mod ttml;
 pub mod vtt;
+pub mod youtube_chapters;
 
 use std::fmt;
 
@@ -158,6 +165,12 @@ pub mod formats {
     /// The two Netflix TTML profiles — the real implementations live in [`crate::netflix_tt`].
     pub use crate::netflix_tt::{NetflixImsc11Japanese, NetflixTimedText};
 
+    /// SubUrbia — the real implementation lives in [`crate::suburbia`].
+    pub use crate::suburbia::SubUrbia;
+
+    /// YouTube chapters — the real implementation lives in [`crate::youtube_chapters`].
+    pub use crate::youtube_chapters::YouTubeChapters;
+
     /// WebVTT — the real implementation lives in [`crate::vtt`].
     pub use crate::vtt::Vtt;
 
@@ -220,6 +233,21 @@ pub mod formats {
     /// lives in [`crate::avid_caption`].
     pub use crate::avid_caption::AvidCaption;
 
+    /// Avid DVD — the real implementation lives in [`crate::avid_dvd`].
+    pub use crate::avid_dvd::AvidDvd;
+
+    /// Avid location markers — the real implementation lives in
+    /// [`crate::avid_location_markers`].
+    pub use crate::avid_location_markers::AvidLocationMarkers;
+
+    /// Adobe Premiere markers — the real implementation lives in
+    /// [`crate::premiere_markers`].
+    pub use crate::premiere_markers::AdobePremiereMarkers;
+
+    /// Adobe Premiere project XML — the real implementation lives in
+    /// [`crate::premiere_prproj`].
+    pub use crate::premiere_prproj::AdobePremierePrProj;
+
     /// JACOsub — the real implementation lives in [`crate::jacosub`].
     pub use crate::jacosub::JacoSub;
 
@@ -255,6 +283,11 @@ impl BinaryFormatRegistry {
         vec![
             Box::new(binary_formats::AvidStl),
             Box::new(binary_formats::EbuStl),
+            // The two Softiture/DVD Studio Pro records carry their own
+            // extension and their own byte shape, so they cannot collide with
+            // the STL pair above.
+            Box::new(spt::Spt),
+            Box::new(spt::Sptx),
         ]
     }
 
@@ -306,6 +339,9 @@ impl FormatRegistry {
             // TTML handlers above reject them before this point.
             Box::new(formats::TimedText200604),
             Box::new(formats::TimedText200610),
+            // A Premiere Pro project is an XML document, so its two markers
+            // must be asked before any generic XML or text reader claims it.
+            Box::new(formats::AdobePremierePrProj),
             Box::new(formats::RealTime),
             Box::new(formats::ScenaristClosedCaptions),
             // Scenarist shares `.txt` with TMPlayer, whose loose
@@ -323,6 +359,12 @@ impl FormatRegistry {
             // line. They must be asked before TMPlayer for detection to work.
             Box::new(formats::AvidCaption::new(false)),
             Box::new(formats::AvidCaption::new(true)),
+            // Avid DVD is another `hh:mm:ss:ff` `.txt` cue list, and an Avid
+            // location-marker file is another `.txt` cue list whose marker line
+            // is looser still. Both must be asked before the Adobe Encore,
+            // MicroDVD and TMPlayer fallbacks below.
+            Box::new(formats::AvidDvd),
+            Box::new(formats::AvidLocationMarkers),
             Box::new(formats::Spruce::new(false)),
             Box::new(formats::Spruce::new(true)),
             // Sony DVD Architect shares `.sub` with MicroDVD and SubViewer, and
@@ -349,6 +391,16 @@ impl FormatRegistry {
             Box::new(formats::MicroDvd),
             Box::new(formats::MPlayer2),
             Box::new(formats::TmPlayer),
+            // A Premiere marker list is a CSV whose first line is a fixed
+            // header, so nothing else claims it; it sits with the other plain
+            // text readers.
+            Box::new(formats::AdobePremiereMarkers),
+            // SubUrbia is a JSON document, and YouTube chapters another `.txt`
+            // cue list whose clock is looser than Scenarist's. Both are asked
+            // after the existing `.txt` readers so those keep the writer the
+            // shared extensions resolve to.
+            Box::new(formats::SubUrbia),
+            Box::new(formats::YouTubeChapters),
             Box::new(formats::Lrc),
         ]
     }
@@ -393,6 +445,7 @@ mod tests {
                 FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
                 FormatId::new("Timed Text draft 2006-04".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text draft 2006-10".to_string(), "xml".to_string()),
+                FormatId::new("Adobe Premiere PrProj Xml".to_string(), "xml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
                 FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
                 FormatId::new("Scenarist".to_string(), "txt".to_string()),
@@ -404,6 +457,8 @@ mod tests {
                 FormatId::new("YouTube sbv".to_string(), "sbv".to_string()),
                 FormatId::new("Avid Caption".to_string(), "txt".to_string()),
                 FormatId::new("Avid Caption Drop Frame".to_string(), "txt".to_string()),
+                FormatId::new("Avid DVD".to_string(), "txt".to_string()),
+                FormatId::new("Avid Loc Markers".to_string(), "txt".to_string()),
                 FormatId::new("Spruce Subtitle File".to_string(), "stl".to_string()),
                 FormatId::new("Spruce Subtitle With Space".to_string(), "stl".to_string()),
                 FormatId::new("Sony DVDArchitect".to_string(), "sub".to_string()),
@@ -417,19 +472,24 @@ mod tests {
                 FormatId::new("MicroDVD".to_string(), "sub".to_string()),
                 FormatId::new("MPlayer2".to_string(), "txt".to_string()),
                 FormatId::new("TMPlayer".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Premiere Markers".to_string(), "csv".to_string()),
+                FormatId::new("SubUrbia".to_string(), "json".to_string()),
+                FormatId::new("YouTube chapters".to_string(), "txt".to_string()),
                 FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
             ]
         );
     }
 
     #[test]
-    fn the_binary_registry_lists_avid_stl_and_detects_it() {
+    fn the_binary_registry_lists_its_formats_and_detects_avid_stl() {
         let ids = BinaryFormatRegistry::format_ids();
         assert_eq!(
             ids,
             vec![
                 FormatId::new("Avid STL".to_string(), "stl".to_string()),
                 FormatId::new("EBU STL".to_string(), "stl".to_string()),
+                FormatId::new("spt".to_string(), "spt".to_string()),
+                FormatId::new("sptx".to_string(), "sptx".to_string()),
             ]
         );
 
