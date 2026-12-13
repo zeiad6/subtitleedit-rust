@@ -13,6 +13,7 @@ mod app;
 mod document;
 mod fsutil;
 mod media;
+mod ocr;
 mod recent;
 mod recovery;
 

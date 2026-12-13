@@ -20,6 +20,7 @@ subtitle-engine = { path = "../../crates/subtitle-engine" }
 subtitle-formats = { path = "../../crates/subtitle-formats" }
 audio-engine = { path = "../../crates/audio-engine" }
 video-engine = { path = "../../crates/video-engine" }
+ocr-engine = { path = "../../crates/ocr-engine" }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

@@ -25,6 +25,7 @@ use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
 
 use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
+use crate::ocr::{self, OcrAsset};
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use subtitle_engine::validation::{ValidationIssue, ValidationSeverity, validate};
@@ -87,6 +88,24 @@ pub struct DesktopApp {
     media_generation: u64,
     /// A generation counter that makes a stale still-frame extraction harmless.
     preview_generation: u64,
+    /// The image chosen for OCR, before or after a recognition run.
+    ocr_image: Option<PathBuf>,
+    /// The last completed recognition run.
+    ocr: Option<OcrAsset>,
+    /// The Tesseract language argument for the next run.
+    ocr_language: String,
+    /// The first cue's start, as editable text.
+    ocr_start: String,
+    /// The duration each recognised line receives, as editable text.
+    ocr_cue_ms: String,
+    /// Whether Tesseract is running.
+    ocr_busy: bool,
+    /// Why the last OCR run failed, or an empty string.
+    ocr_error: String,
+    /// Whether the OCR panel occupies the right side.
+    show_ocr: bool,
+    /// A generation counter that makes a stale OCR result harmless.
+    ocr_generation: u64,
 }
 
 /// What the user did.
@@ -166,6 +185,24 @@ pub enum Message {
     PreviewLoaded(u64, Result<video_engine::Frame, String>),
     /// Show or hide the media panel.
     ToggleMedia,
+    /// Show or hide the OCR panel.
+    ToggleOcr,
+    /// Choose an image with burned-in subtitles.
+    OpenOcrImage,
+    /// The Tesseract language field changed.
+    OcrLanguageChanged(String),
+    /// The OCR first-cue start field changed.
+    OcrStartChanged(String),
+    /// The OCR per-line duration field changed.
+    OcrCueDurationChanged(String),
+    /// Run Tesseract over the chosen image.
+    RunOcr,
+    /// The background OCR run finished.
+    OcrLoaded(u64, Result<OcrAsset, String>),
+    /// Insert the recognised lines as timed cues.
+    OcrInsert,
+    /// Replace the selected cue with the recognised text.
+    OcrReplaceSelected,
 }
 
 impl DesktopApp {
@@ -208,6 +245,15 @@ impl DesktopApp {
             show_media: true,
             media_generation: 0,
             preview_generation: 0,
+            ocr_image: None,
+            ocr: None,
+            ocr_language: "eng".to_string(),
+            ocr_start: "0".to_string(),
+            ocr_cue_ms: format!("{:.0}", ocr::DEFAULT_CUE_DURATION_MS),
+            ocr_busy: false,
+            ocr_error: String::new(),
+            show_ocr: false,
+            ocr_generation: 0,
         }
     }
 
@@ -405,6 +451,39 @@ impl DesktopApp {
             }
             Message::ToggleMedia => {
                 self.show_media = !self.show_media;
+                if self.show_media {
+                    self.show_ocr = false;
+                }
+                Task::none()
+            }
+            Message::ToggleOcr => {
+                self.show_ocr = !self.show_ocr;
+                if self.show_ocr {
+                    self.show_media = false;
+                }
+                Task::none()
+            }
+            Message::OpenOcrImage => self.open_ocr_image(),
+            Message::OcrLanguageChanged(value) => {
+                self.ocr_language = value;
+                Task::none()
+            }
+            Message::OcrStartChanged(value) => {
+                self.ocr_start = value;
+                Task::none()
+            }
+            Message::OcrCueDurationChanged(value) => {
+                self.ocr_cue_ms = value;
+                Task::none()
+            }
+            Message::RunOcr => self.run_ocr(),
+            Message::OcrLoaded(generation, result) => self.ocr_loaded(generation, result),
+            Message::OcrInsert => {
+                self.insert_ocr_cues();
+                Task::none()
+            }
+            Message::OcrReplaceSelected => {
+                self.replace_selected_with_ocr();
                 Task::none()
             }
         }
@@ -1054,6 +1133,160 @@ impl DesktopApp {
         }
     }
 
+    /// Pick one image for OCR. A run already in flight is invalidated, so its
+    /// result cannot land under the newly chosen file.
+    fn open_ocr_image(&mut self) -> Task<Message> {
+        let picked = rfd::FileDialog::new()
+            .add_filter(
+                "Images",
+                &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"],
+            )
+            .set_title("Open an image with burned-in subtitles")
+            .pick_file();
+        let Some(path) = picked else {
+            self.status = "OCR image open cancelled".to_string();
+            return Task::none();
+        };
+        self.ocr_generation = self.ocr_generation.wrapping_add(1);
+        self.ocr_busy = false;
+        self.ocr = None;
+        self.ocr_error.clear();
+        self.show_ocr = true;
+        self.show_media = false;
+        self.status = format!("OCR image: {}", path.display());
+        self.ocr_image = Some(path);
+        Task::none()
+    }
+
+    /// Run real Tesseract over the chosen image as a background task.
+    fn run_ocr(&mut self) -> Task<Message> {
+        let Some(path) = self.ocr_image.clone() else {
+            self.ocr_error = "choose an image first".to_string();
+            self.status = self.ocr_error.clone();
+            return Task::none();
+        };
+        let language = self.ocr_language.trim().to_string();
+        if language.is_empty() {
+            self.ocr_error = "enter a Tesseract language code such as eng or ara".to_string();
+            self.status = self.ocr_error.clone();
+            return Task::none();
+        }
+        self.ocr_busy = true;
+        self.ocr_error.clear();
+        self.ocr_generation = self.ocr_generation.wrapping_add(1);
+        let generation = self.ocr_generation;
+        self.status = format!("Recognising {}…", path.display());
+        Task::perform(
+            async move { ocr::recognize(&path, &language) },
+            move |result| Message::OcrLoaded(generation, result),
+        )
+    }
+
+    fn ocr_loaded(&mut self, generation: u64, result: Result<OcrAsset, String>) -> Task<Message> {
+        if generation != self.ocr_generation {
+            return Task::none();
+        }
+        self.ocr_busy = false;
+        match result {
+            Ok(asset) => {
+                let name = asset.display_name();
+                let summary = asset.summary();
+                let lines = asset.line_count();
+                let start = self
+                    .selected
+                    .and_then(|index| self.document.paragraph(index))
+                    .map(|paragraph| paragraph.start_time.total_milliseconds())
+                    .unwrap_or(0.0);
+                self.ocr_start = time_code_text(&core::TimeCode::new(start));
+                self.ocr = Some(asset);
+                self.ocr_error.clear();
+                self.status = if lines == 0 {
+                    format!("OCR: {name} — {summary}; the image has no recognised text")
+                } else {
+                    format!("OCR: {name} — {summary}")
+                };
+            }
+            Err(error) => {
+                self.ocr = None;
+                self.ocr_error = error.clone();
+                self.status = format!("OCR failed: {error}");
+            }
+        }
+        Task::none()
+    }
+
+    /// Insert every recognised line as its own cue after the selected row.
+    fn insert_ocr_cues(&mut self) {
+        let Some(asset) = self.ocr.as_ref() else {
+            self.status = "Run OCR before inserting cues".to_string();
+            return;
+        };
+        let Some(start) = parse_time_code(&self.ocr_start) else {
+            self.status = "The OCR start must be a time such as 00:00:05,000".to_string();
+            return;
+        };
+        let duration = match self.ocr_cue_ms.trim().parse::<f64>() {
+            Ok(duration) if duration.is_finite() && duration > 0.0 => duration,
+            _ => {
+                self.status =
+                    "The OCR cue duration must be a positive number of milliseconds".to_string();
+                return;
+            }
+        };
+
+        let cues = ocr::cue_plan(asset, start, duration);
+        if cues.is_empty() {
+            self.status = "The OCR result has no text to insert".to_string();
+            return;
+        }
+        let entries: Vec<(String, f64, f64)> = cues
+            .iter()
+            .map(|cue| (cue.text.clone(), cue.start_ms, cue.end_ms))
+            .collect();
+        let total = asset.line_count();
+        let first_start = cues[0].start_ms;
+        let Some(index) = self.document.insert_cues(self.selected, &entries) else {
+            self.status = "The OCR result has no text to insert".to_string();
+            return;
+        };
+        self.selected = Some(index);
+        self.refresh_editor();
+        self.status = if total > entries.len() {
+            format!(
+                "Inserted the first {} of {total} OCR line(s) at {}",
+                entries.len(),
+                media::format_time(first_start)
+            )
+        } else {
+            format!(
+                "Inserted {} OCR cue(s) at {}",
+                entries.len(),
+                media::format_time(first_start)
+            )
+        };
+    }
+
+    /// Replace the selected cue's text with the bounded OCR text.
+    fn replace_selected_with_ocr(&mut self) {
+        let Some(index) = self.selected else {
+            self.status = "Select a row before replacing its text".to_string();
+            return;
+        };
+        let Some(asset) = self.ocr.as_ref() else {
+            self.status = "Run OCR before replacing text".to_string();
+            return;
+        };
+        let text = asset.replacement_text();
+        if text.is_empty() {
+            self.status = "The OCR result has no text to use".to_string();
+            return;
+        }
+        let lines = text.lines().count();
+        self.document.set_paragraph_text(index, text);
+        self.refresh_editor();
+        self.status = format!("Replaced row {} with {lines} OCR line(s)", index + 1);
+    }
+
     /// The application subscription: keyboard shortcuts and the autosave
     /// clock. The shortcuts dispatch the same messages the buttons do, and the
     /// clock writes only while the document is dirty.
@@ -1081,7 +1314,12 @@ impl DesktopApp {
         let editor_area = column![self.grid(), self.editor_panel()]
             .width(Length::Fill)
             .height(Length::Fill);
-        let body: Element<'_, Message> = if self.show_media {
+        let body: Element<'_, Message> = if self.show_ocr {
+            row![editor_area, self.ocr_panel()]
+                .spacing(6)
+                .height(Length::Fill)
+                .into()
+        } else if self.show_media {
             row![editor_area, self.media_panel()]
                 .spacing(6)
                 .height(Length::Fill)
@@ -1174,6 +1412,12 @@ impl DesktopApp {
                 "Show media"
             })
             .on_press(Message::ToggleMedia),
+            button(if self.show_ocr {
+                "Hide OCR"
+            } else {
+                "OCR panel"
+            })
+            .on_press(Message::ToggleOcr),
         ]
         .spacing(4);
 
@@ -1205,6 +1449,7 @@ impl DesktopApp {
                 space::horizontal(),
                 button(text(format!("Checks: {}", issue_summary(issues))))
                     .on_press(Message::ToggleIssues),
+                button("OCR").on_press(Message::ToggleOcr),
                 space::horizontal(),
                 text(self.document.format().name().to_string()).size(13),
                 space::horizontal(),
@@ -1389,6 +1634,108 @@ impl DesktopApp {
         .height(Length::Fixed(220.0))
         .style(container::rounded_box)
         .into()
+    }
+
+    /// The right-hand OCR panel: choose an image, run local Tesseract, review
+    /// the text, then insert timed cues or replace the selected cue.
+    fn ocr_panel(&self) -> Element<'_, Message> {
+        let header = row![
+            text("OCR — Tesseract").size(14),
+            space::horizontal(),
+            button("Close").on_press(Message::ToggleOcr),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let mut body = column![header].spacing(6);
+
+        let image_label = self
+            .ocr_image
+            .as_ref()
+            .map(|path| {
+                path.file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.display().to_string())
+            })
+            .unwrap_or_else(|| "No image selected".to_string());
+        body = body.push(text(image_label).size(12));
+        body = body.push(button("Open image…").on_press(Message::OpenOcrImage));
+        body = body.push(
+            row![
+                text("Language").size(11),
+                text_input("eng or ara", &self.ocr_language)
+                    .on_input(Message::OcrLanguageChanged)
+                    .width(Length::Fixed(110.0)),
+                button("Recognise").on_press(Message::RunOcr),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+
+        if self.ocr_busy {
+            body = body.push(text("Running Tesseract…").size(12));
+        } else if !self.ocr_error.is_empty() {
+            body = body.push(text(&self.ocr_error).size(12));
+        } else if let Some(asset) = &self.ocr {
+            body = body.push(text(asset.summary()).size(11));
+            let preview = asset.preview();
+            if preview.is_empty() {
+                body = body.push(text("No text was recognised in this image.").size(12));
+            } else {
+                body = body.push(text("Recognised text").size(11));
+                body = body.push(
+                    container(scrollable(text(preview).size(12)))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(150.0))
+                        .padding(4)
+                        .style(container::rounded_box),
+                );
+            }
+            body = body.push(
+                row![
+                    text("Start").size(11),
+                    text_input("00:00:00,000", &self.ocr_start)
+                        .on_input(Message::OcrStartChanged)
+                        .width(Length::Fixed(130.0)),
+                    text("Cue ms").size(11),
+                    text_input("2500", &self.ocr_cue_ms)
+                        .on_input(Message::OcrCueDurationChanged)
+                        .width(Length::Fixed(70.0)),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+            body = body.push(
+                row![
+                    button("Insert cues").on_press(Message::OcrInsert),
+                    button("Replace selected").on_press(Message::OcrReplaceSelected),
+                ]
+                .spacing(6),
+            );
+            body = body.push(
+                text(format!(
+                    "One cue per recognised line; at most {} lines and {} characters per line. \
+                     Nothing is written to the document until you press Insert or Replace.",
+                    ocr::MAX_CUES,
+                    ocr::MAX_CUE_CHARS
+                ))
+                .size(10),
+            );
+        } else {
+            body = body.push(
+                text(
+                    "Open an image with burned-in subtitles, set the Tesseract language, then \
+                     recognise. The image and text stay on this machine.",
+                )
+                .size(12),
+            );
+        }
+
+        container(scrollable(body))
+            .width(Length::Fixed(370.0))
+            .height(Length::Fill)
+            .padding(8)
+            .style(container::rounded_box)
+            .into()
     }
 
     /// The right-hand media panel: a still frame, the seek timeline, the cue
@@ -2068,5 +2415,135 @@ mod tests {
             app.media_preview.is_none(),
             "a stale frame must not replace the newer preview"
         );
+    }
+
+    fn ocr_asset(lines: &[(&str, i32)]) -> OcrAsset {
+        OcrAsset {
+            path: PathBuf::from("captions.png"),
+            language: "eng".to_string(),
+            result: ocr_engine::OcrResult {
+                image_width: 720,
+                image_height: 180,
+                regions: lines
+                    .iter()
+                    .map(|(text, y)| ocr_engine::OcrRegion {
+                        text: text.to_string(),
+                        bounding_box: (0, *y, 20, 10),
+                        confidence: 0.9,
+                    })
+                    .collect(),
+            },
+        }
+    }
+
+    #[test]
+    fn ocr_cues_insert_after_the_selected_row_with_the_entered_times() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("First".to_string()));
+        let _ = app.update(Message::TimingStartChanged("00:00:00,000".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:01,000".to_string()));
+        let _ = app.update(Message::ApplyTiming);
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("Second".to_string()));
+        let _ = app.update(Message::TimingStartChanged("00:00:02,000".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:03,000".to_string()));
+        let _ = app.update(Message::ApplyTiming);
+        let _ = app.update(Message::Select(0));
+
+        app.ocr_busy = true;
+        let _ = app.update(Message::OcrLoaded(
+            0,
+            Ok(ocr_asset(&[("third visually", 40), ("first visually", 0)])),
+        ));
+        assert!(!app.ocr_busy);
+        assert!(app.ocr.is_some());
+        assert_eq!(
+            app.ocr_start, "00:00:00,000",
+            "the start follows the selected cue"
+        );
+
+        let _ = app.update(Message::OcrStartChanged("00:00:10,000".to_string()));
+        let _ = app.update(Message::OcrCueDurationChanged("1000".to_string()));
+        let _ = app.update(Message::OcrInsert);
+
+        assert_eq!(app.document.paragraph_count(), 4);
+        let texts: Vec<&str> = app
+            .document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(
+            texts,
+            vec!["First", "first visually", "third visually", "Second"]
+        );
+        assert_eq!(app.selected, Some(1));
+        let first = app.document.paragraph(1).expect("the first OCR cue");
+        assert_eq!(first.start_time.total_milliseconds(), 10_000.0);
+        assert_eq!(first.end_time.total_milliseconds(), 11_000.0);
+        assert_eq!(
+            app.document
+                .paragraph(2)
+                .expect("the second OCR cue")
+                .start_time
+                .total_milliseconds(),
+            11_000.0
+        );
+        assert!(app.status.contains("Inserted 2 OCR cue"));
+    }
+
+    #[test]
+    fn replacing_the_selected_cue_uses_the_bounded_ocr_text() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("old text".to_string()));
+        let _ = app.update(Message::OcrLoaded(
+            0,
+            Ok(ocr_asset(&[("first", 0), ("second", 20)])),
+        ));
+        assert_eq!(app.selected, Some(0));
+
+        let _ = app.update(Message::OcrReplaceSelected);
+        assert_eq!(
+            app.document.paragraph(0).expect("row 0").text,
+            "first\nsecond"
+        );
+        assert_eq!(app.editing, "first\nsecond");
+        assert!(app.status.contains("2 OCR line"));
+    }
+
+    #[test]
+    fn an_ocr_failure_is_reported_and_a_stale_result_is_ignored() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::OcrLoaded(
+            0,
+            Err("Tesseract is unavailable".to_string()),
+        ));
+        assert!(app.ocr.is_none());
+        assert!(app.ocr_error.contains("unavailable"));
+        assert!(app.status.contains("OCR failed"));
+
+        app.ocr_busy = true;
+        app.ocr_generation = 2;
+        let _ = app.update(Message::OcrLoaded(1, Ok(ocr_asset(&[("stale", 0)]))));
+        assert!(app.ocr.is_none(), "a stale result must not appear");
+        assert!(app.ocr_busy, "the newer run is still in flight");
+    }
+
+    #[test]
+    fn the_ocr_and_media_panels_share_the_right_side_one_at_a_time() {
+        let mut app = DesktopApp::new();
+        assert!(app.show_media);
+        assert!(!app.show_ocr);
+
+        let _ = app.update(Message::ToggleOcr);
+        assert!(app.show_ocr);
+        assert!(!app.show_media);
+
+        let _ = app.update(Message::ToggleMedia);
+        assert!(app.show_media);
+        assert!(!app.show_ocr);
     }
 }

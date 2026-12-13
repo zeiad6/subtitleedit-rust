@@ -298,6 +298,58 @@ impl Document {
         self.dirty = true;
     }
 
+    /// Insert a batch of timed cues after `index` (or at the end when no row
+    /// is selected), as one undo step.
+    ///
+    /// Returns the index of the first inserted cue, or `None` when the batch is
+    /// empty. Times are sanitised here as well as in the caller: a non-finite
+    /// start becomes zero, an end before the start is raised to the start, and
+    /// the end is capped at the largest supported time. That keeps an OCR
+    /// result or any other generated batch from writing an invalid document.
+    pub fn insert_cues(
+        &mut self,
+        after: Option<usize>,
+        cues: &[(String, f64, f64)],
+    ) -> Option<usize> {
+        if cues.is_empty() {
+            return None;
+        }
+        let count = self.subtitle.paragraphs.len();
+        let position = match after {
+            Some(index) if count > 0 => index.saturating_add(1).min(count),
+            _ => count,
+        };
+        self.snapshot();
+        let mut first = None;
+        for (offset, (text, start, end)) in cues.iter().enumerate() {
+            let start = if start.is_finite() {
+                start.clamp(0.0, core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS)
+            } else {
+                0.0
+            };
+            let end = if end.is_finite() {
+                end.clamp(start, core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS)
+            } else {
+                start
+            };
+            let paragraph = Paragraph::new(
+                0,
+                text.clone(),
+                core::TimeCode::new(start),
+                core::TimeCode::new(end),
+            );
+            self.subtitle
+                .paragraphs
+                .insert(position + offset, paragraph);
+            if first.is_none() {
+                first = Some(position);
+            }
+        }
+        self.renumber();
+        self.dirty = true;
+        first
+    }
+
     /// Delete the paragraph at `index`.
     pub fn delete(&mut self, index: usize) {
         self.snapshot();
@@ -1445,5 +1497,81 @@ Testing SeConv subtitle converter.
         assert!(document.set_timing_ms(0, 2000.0, 1000.0).is_err());
         assert!(document.set_timing_ms(99, 0.0, 1000.0).is_err());
         assert!(document.set_timing_ms(0, 0.0, f64::INFINITY).is_err());
+    }
+
+    #[test]
+    fn a_cue_batch_inserts_after_the_selection_as_one_undo_step() {
+        let mut document = Document::new();
+        document.insert_after(0);
+        document.set_paragraph_text(0, "first");
+        document
+            .set_timing_ms(0, 0.0, 1000.0)
+            .expect("the first span");
+        document.insert_after(0);
+        document.set_paragraph_text(1, "second");
+        document
+            .set_timing_ms(1, 2000.0, 3000.0)
+            .expect("the second span");
+
+        let cues = vec![
+            ("A".to_string(), 10_000.0, 11_000.0),
+            ("B".to_string(), 11_000.0, 12_000.0),
+        ];
+        let first = document
+            .insert_cues(Some(0), &cues)
+            .expect("the batch inserts");
+        assert_eq!(first, 1);
+        assert_eq!(document.paragraph_count(), 4);
+        let texts: Vec<&str> = document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(texts, vec!["first", "A", "B", "second"]);
+        assert_eq!(document.paragraph(1).expect("row 1").number, 2);
+        assert_eq!(document.paragraph(3).expect("row 3").number, 4);
+        assert!(document.is_dirty());
+
+        document.undo().expect("one undo step reverses the batch");
+        assert_eq!(document.paragraph_count(), 2);
+        assert_eq!(document.paragraph(1).expect("row 1").text, "second");
+    }
+
+    #[test]
+    fn a_generated_cue_batch_is_time_sanitised() {
+        let mut document = Document::new();
+        let cues = vec![
+            ("negative".to_string(), -50.0, 500.0),
+            ("nan".to_string(), f64::NAN, f64::INFINITY),
+            ("inverted".to_string(), 2000.0, 1000.0),
+        ];
+        document
+            .insert_cues(None, &cues)
+            .expect("the batch inserts");
+
+        assert_eq!(
+            document
+                .paragraph(0)
+                .expect("row 0")
+                .start_time
+                .total_milliseconds(),
+            0.0
+        );
+        assert_eq!(
+            document
+                .paragraph(0)
+                .expect("row 0")
+                .end_time
+                .total_milliseconds(),
+            500.0
+        );
+        let nan = document.paragraph(1).expect("row 1");
+        assert_eq!(nan.start_time.total_milliseconds(), 0.0);
+        assert_eq!(nan.end_time.total_milliseconds(), 0.0);
+        let inverted = document.paragraph(2).expect("row 2");
+        assert_eq!(inverted.start_time.total_milliseconds(), 2000.0);
+        assert_eq!(inverted.end_time.total_milliseconds(), 2000.0);
+        assert!(document.insert_cues(None, &[]).is_none());
     }
 }
