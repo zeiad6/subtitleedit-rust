@@ -30,7 +30,7 @@ Test distribution, measured by summing each suite's result line:
 
 | Suite | Tests | | Suite | Tests |
 |---|---|---|---|---|
-| subtitle-formats (unit) | 223 | | cloud-providers | 17 |
+| subtitle-formats (unit) | 295 | | cloud-providers | 17 |
 | subtitle-formats (fixtures parity) | 10 | | video-engine | 13 |
 | subtitle-edit-desktop | 120 | | translation-engine | 12 |
 | subtitle-formats + subtitles total above | — | | audio-engine | 11 |
@@ -46,7 +46,7 @@ Test distribution, measured by summing each suite's result line:
 | gpu-runtime | 3 | | application | 8 |
 | model-runtime | 2 | | local-providers | 2 |
 
-Sum: 684. **No test is skipped or ignored** (0 ignored, 0 filtered out).
+Sum: 756. **No test is skipped or ignored** (0 ignored, 0 filtered out).
 
 ## B. Workspace shape, measured
 

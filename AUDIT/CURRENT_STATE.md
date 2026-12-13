@@ -46,7 +46,7 @@ Tesseract adapter to an editor panel, and the batch CLI wave before that made
 `convert` and `info` real. The validation wave ports all eleven C# character
 counters and exposes their thresholds, the checks panel repairs those findings,
 and the router now enforces its call timeout and jitters retries. Local gates
-pass at `455615e` with **680 tests** over 59 result lines, and the release-only
+pass at `3812463` with **756 tests** over 59 result lines, and the release-only
 subscription failure at `cd19f99` is fixed (D-057).
 
 Statuses: **PASS**, **FAIL**, **PARTIAL**, **BLOCKED**, **NOT IMPLEMENTED**,
@@ -60,7 +60,7 @@ the authority.
 | `cargo fmt --all --check` | PASS | Local run and hosted `fmt` job at `78794eb`, exit 0 |
 | `cargo check --workspace --all-targets --locked` | PASS | Local run and hosted `check` jobs at `78794eb`, exit 0 on Ubuntu, Windows and macOS |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run and hosted `clippy` jobs at `78794eb`, exit 0, zero warnings on Ubuntu, Windows and macOS |
-| `cargo test --workspace --locked` | PASS | Local run at `455615e`, exit 0; **680 tests** summed from 59 result lines, 0 failed |
+| `cargo test --workspace --locked` | PASS | Local run at `3812463`, exit 0; **756 tests** summed from 59 result lines, 0 failed |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `78794eb`, exit 0; the hosted Ubuntu check job at `78794eb` builds documentation with warnings denied |
 | `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 at `78794eb` over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `78794eb`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
@@ -108,7 +108,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 32 families (44 identifiers), **NOT IMPLEMENTED** for 385 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters, Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts; 276 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 33 families (45 identifiers), **NOT IMPLEMENTED** for 384 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts; 295 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
@@ -147,8 +147,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Known blockers
 
-1. **385 C# format identifiers** have no implementation; thirty-two Rust
-   families cover forty-four of the 429 identifiers. SCC is pop-on only
+1. **384 C# format identifiers** have no implementation; thirty-three Rust
+   families cover forty-five of the 429 identifiers. SCC is pop-on only
    (D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a

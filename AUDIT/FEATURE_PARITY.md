@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Twenty-eight Rust format families cover forty-four of the 429 C# identifiers. The
+Twenty-nine Rust format families cover forty-five of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -53,10 +53,11 @@ matrix below still describes the C# source; this table is the Rust status.
 | `Spt`, `Sptx` | `spt` | Done for both binary records; read-only, because the C# writers never write record content (D-061) | unit + detection |
 | `SubUrbia` | `suburbia` | Done for the JSON document's cues, comments and identifier; reads the joined lines, which the C# `StringBuilder` bug means it cannot (D-062) | unit + round trip |
 | `YouTubeChapters` | `youtube_chapters` | Done for the description list's `[h:]mm:ss[sep]title` lines, including the optional hours group's backtracking and the zero entry the writer adds | unit + round trip |
+| `YouTubeTimedText` | `youtube_timed_text` | Done for the `timedtext format="3"` document, its head pens, window positions and styles and its timed `<s>` runs; the `.srv3` and `.xml` alternate extensions are not representable in the `SubtitleFormat` trait and the named-colour table is hex plus a short name list | unit + round trip |
 | `NetflixTimedText` | `netflix_tt` | Done for the TTML 1.0 document carrying the `>Netflix Subtitle` title and a parseable `begin`; the C# loader's text cleanups and image/font fallbacks are not ported (D-060) | unit + detection |
 | `NetflixImsc11Japanese` | `netflix_tt` | Done for the `.xml` document carrying the Japanese profile styling marker; region definitions and ruby are read but the C# line-fallback rules are not reproduced (D-060) | unit + detection |
 
-The remaining 385 identifiers have no Rust implementation. A family count and
+The remaining 384 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 

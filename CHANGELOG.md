@@ -26,11 +26,14 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - YouTube chapters (`.txt`): the description list's `[h:]mm:ss[sep]title`
   lines, including the optional hours group's backtracking and the zero entry
   the writer adds when the first cue is not at zero.
+- YouTube timed text srv3 (`.ytt`): the `timedtext format="3"` document, its
+  head pens, window positions and styles, and its timed `<s>` runs, with the
+  quote-aware tag end the C# first-`>` search lacks.
 - Netflix Timed Text (`.dfxp`) and Netflix IMSC 1.1 Japanese (`.xml`): both
   TTML profiles, their regions, spans, referential styling and ruby (D-060).
 
-The workspace covers thirty-two format families over forty-four of the 429 C#
-identifiers; 385 remain.
+The workspace covers thirty-three format families over forty-five of the 429 C#
+identifiers; 384 remain.
 
 #### Changed
 
@@ -45,9 +48,10 @@ identifiers; 385 remain.
 
 #### Not delivered
 
-- The Final Cut Pro XML family (24 identifiers) and the srv3 `.ytt` format were
-  in this batch and produced no module; D-063 carries them in the queue with
-  their real sizes.
+- The Final Cut Pro XML family (24 identifiers) was in this batch and produced
+  no module; D-063 carries it in the queue with its real size. The srv3 `.ytt`
+  format did land, and the integration briefly dropped its registration while
+  the module was still being written, which is D-064.
 
 ### Validation spacing and gap parity — 2026-12-13
 

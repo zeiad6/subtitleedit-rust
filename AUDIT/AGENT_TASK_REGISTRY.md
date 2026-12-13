@@ -8,7 +8,7 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `455615e`; **680 tests** passing locally, re-measured
+`3fc0851`, PR #4, code head `455615e`; **756 tests** passing locally, re-measured
 at this head with 0 failed and 0 ignored. This head is not yet pushed.
 CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 `49153295890` are green at `78794eb`. The previous green set is CI
@@ -20,7 +20,7 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 
 | Earlier claim | Corrected state |
 |---|---|
-| Tests | **680 tests** registered and passing; summed from 59 result lines |
+| Tests | **756 tests** registered and passing; summed from 59 result lines |
 | Formats | **25 format families** covering 35 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
 | `apps/desktop` is a 43-line stub | **9,328 lines** across eleven files; a working editor shell with 120 tests, drag-and-drop, media, OCR, AI translation and preferences panels, recent files, autosave recovery, configurable shortcuts, hard-subtitle export and a timing/text checks panel with editable validation rules and a one-step repair action |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
@@ -83,7 +83,7 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
-| 2.1 | Format parity queue | Agent 03 → MAIN | IN PROGRESS | 32 families cover 44 of 429 identifiers; 385 remain. This wave added Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt, sptx, SubUrbia, YouTube chapters and the two Netflix TTML profiles. Next batch: the Final Cut Pro XML family and the srv3 `.ytt` format, both under-sized (D-063) |
+| 2.1 | Format parity queue | Agent 03 → MAIN | IN PROGRESS | 33 families cover 45 of 429 identifiers; 384 remain. This wave added Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt, sptx, SubUrbia, YouTube chapters, YouTube timed text (srv3) and the two Netflix TTML profiles. Next batch: the Final Cut Pro XML family, which is a batch of its own (D-063) |
 | 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
 | 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced. **Update 2026-12-13:** `moonshotai/kimi-k3.1-pro` is present in the live NVIDIA catalogue (`AUDIT/MODEL_AVAILABILITY.md`); a third attempt needs an API key, which this environment does not hold |
 | 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |
@@ -101,7 +101,7 @@ because 3.7 GB of free disk cannot hold three debug target trees.
 | # | Task | Agent / branch | File scope | C# identifiers | State |
 |---|---|---|---|---|---|
 | 3.1 | Final Cut Pro XML family | Agent 03a, `feature/format-fcp-xml` (`/tmp/opencode/wt-fcp`) | `crates/subtitle-formats/src/finalcutpro.rs` (new) | 24: `FinalCutProXml` and its version, gap, name, captions, text, image, test2, XCM and X variants | **NOT DELIVERED** — the branch is empty at `1786c8a`; back in the queue (D-063) |
-| 3.2 | NLE and web marker formats | Agent 03b, `feature/format-nle-text` (`/tmp/opencode/wt-nle`) | new modules in `crates/subtitle-formats/src/` | 9 scoped, 7 delivered: `AvidDvd`, `AvidLocationMarkers`, `AdobePremiereMarkersCsv`, `AdobePremierePrProj`, `Spt`, `Sptx`, `SubUrbia`, `YouTubeChapters` | **COMPLETED, limited** at `0552831`; `YouTubeTimedText` was declared and never written (D-063) |
+| 3.2 | NLE and web marker formats | Agent 03b, `feature/format-nle-text` (`/tmp/opencode/wt-nle`) | new modules in `crates/subtitle-formats/src/` | 9: `AvidDvd`, `AvidLocationMarkers`, `AdobePremiereMarkersCsv`, `AdobePremierePrProj`, `Spt`, `Sptx`, `SubUrbia`, `YouTubeChapters`, `YouTubeTimedText` | **COMPLETED** at `3812463`; 295 module tests. The integration briefly removed the `youtube_timed_text` declaration before the module arrived, which is D-064, and it is registered again |
 | 3.3 | Netflix TTML profiles | Agent 03c, `feature/format-netflix-tt` (`/tmp/opencode/wt-netflix`) | `crates/subtitle-formats/src/netflix_tt.rs` (new) | 2: `NetflixTimedText`, `NetflixImsc11Japanese` | **COMPLETED** at `4421189`; 19 module tests, three follow-up fixes |
 | 3.4 | Registry integration, order and identity | MAIN | `crates/subtitle-formats/src/lib.rs`, desktop Save-As tests | — | PENDING on 3.1–3.3 |
 | 3.5 | Independent review of the merged batch | a reviewer with quota | read-only | — | BLOCKED on an API key |
