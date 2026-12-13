@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use core::{Paragraph, Subtitle};
-use subtitle_engine::{merge_paragraphs, split_paragraph};
+use subtitle_engine::{merge_paragraphs, repair, split_paragraph};
 use subtitle_formats::text::decode_lines;
 use subtitle_formats::{
     BinaryFormatRegistry, BinarySubtitleFormat, FormatRegistry, SubtitleFormat,
@@ -588,6 +588,30 @@ impl Document {
         self.undo.len()
     }
 
+    /// Repair the document's timing and text findings in one undo step.
+    ///
+    /// The rules decide what a finding is, so the same thresholds the checks
+    /// panel reports are the ones the repairs answer. Cue numbers are rewritten
+    /// after a repair, because removing an empty cue moves every cue after it.
+    /// A repair that changes nothing takes no snapshot.
+    pub fn repair_issues(
+        &mut self,
+        rules: &subtitle_engine::validation::ValidationRules,
+    ) -> repair::RepairReport {
+        // The repairs run on a copy, so the undo stack holds the document as it
+        // was before them rather than the repaired result.
+        let mut working = self.subtitle.clone();
+        let report = repair::repair(&mut working, rules);
+        if report.is_empty() {
+            return report;
+        }
+        self.snapshot();
+        self.subtitle = working;
+        self.renumber();
+        self.dirty = true;
+        report
+    }
+
     /// Undo the last edit, returning the index the caller should select.
     pub fn undo(&mut self) -> Option<usize> {
         let previous = self.undo.pop()?;
@@ -893,6 +917,54 @@ Testing SeConv subtitle converter.
         let file = tempfile::NamedTempFile::new().expect("a temp file");
         std::fs::write(file.path(), fixture()).expect("the fixture is written");
         file.into_temp_path()
+    }
+
+    #[test]
+    fn repairing_issues_takes_one_snapshot_and_renumbers() {
+        use subtitle_engine::validation::ValidationRules;
+
+        let mut document = Document::new();
+        document.insert_after(0);
+        document.insert_after(1);
+        document.insert_after(2);
+        for index in 0..3 {
+            document.set_paragraph_text(index, format!("Cue number {index}"));
+        }
+        // A too-short cue, an empty one in the middle, and a long one at the
+        // end. The long cue holds five seconds, so the first pass takes it
+        // straight to its optimal time rather than capping it at the maximum
+        // and leaving a second pass to do the rest.
+        document
+            .set_timing_ms(0, 0.0, 200.0)
+            .expect("the timing is valid");
+        document
+            .set_timing_ms(1, 4_000.0, 4_500.0)
+            .expect("the timing is valid");
+        document
+            .set_timing_ms(2, 8_000.0, 13_000.0)
+            .expect("the timing is valid");
+        document.set_paragraph_text(1, "");
+        let snapshots_before = document.history_len();
+
+        let report = document.repair_issues(&ValidationRules::default());
+        assert!(report.applied_count() >= 2, "{report:?}");
+        assert_eq!(document.history_len(), snapshots_before + 1);
+        assert!(document.is_dirty());
+        // Removing the empty cue renumbers the ones after it.
+        assert_eq!(document.paragraph_count(), 2);
+        let numbers: Vec<i32> = document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.number)
+            .collect();
+        assert_eq!(numbers, vec![1, 2]);
+
+        // A second repair changes nothing and takes no snapshot.
+        let snapshots = document.history_len();
+        let second = document.repair_issues(&ValidationRules::default());
+        assert!(second.is_empty());
+        assert_eq!(document.history_len(), snapshots);
     }
 
     #[test]

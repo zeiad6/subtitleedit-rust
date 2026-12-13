@@ -31,6 +31,7 @@ use crate::preferences::{self, Preferences, ValidationFields, ValidationSettings
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use crate::translate::{self, TranslationConfig, TranslationReport};
+use subtitle_engine::repair::RepairReport;
 use subtitle_engine::validation::{
     CharacterCountStrategy, ValidationIssue, ValidationRules, ValidationSeverity, validate_with,
 };
@@ -228,6 +229,8 @@ pub enum Message {
     AutosaveTick,
     /// Open or close the timing and text checks.
     ToggleIssues,
+    /// Repair the document's timing and text findings.
+    FixIssues,
     /// Open a video or audio file for preview and waveform analysis.
     OpenMedia,
     /// The background media analysis finished.
@@ -590,6 +593,10 @@ impl DesktopApp {
             }
             Message::ToggleIssues => {
                 self.show_issues = !self.show_issues;
+                Task::none()
+            }
+            Message::FixIssues => {
+                self.fix_issues();
                 Task::none()
             }
             Message::OpenMedia => self.open_media(),
@@ -1146,6 +1153,37 @@ impl DesktopApp {
             self.preferences_error = format!("the preferences could not be saved: {error}");
             self.status = self.preferences_error.clone();
         }
+    }
+
+    /// Repair every timing and text finding the current rules describe.
+    ///
+    /// The repairs are applied as one undo step, the checks are recomputed from
+    /// the repaired document, and the status line names what changed, what
+    /// could not be repaired, or that the document was already clean.
+    fn fix_issues(&mut self) {
+        let rules = self.validation_rules();
+        let before = validate_with(self.document.subtitle(), &rules);
+        if before.is_empty() {
+            self.status = "No findings to repair".to_string();
+            return;
+        }
+        let report: RepairReport = self.document.repair_issues(&rules);
+        if report.is_empty() {
+            self.status = format!(
+                "{} finding(s) stayed: nothing could be repaired",
+                before.len()
+            );
+            return;
+        }
+        self.refresh_editor();
+        let mut status = format!("Repaired {} finding(s)", report.applied_count());
+        let unresolved = report.unresolved_count();
+        if unresolved > 0 {
+            status.push_str(&format!(
+                "; {unresolved} could not be repaired automatically"
+            ));
+        }
+        self.status = status;
     }
 
     /// Copy the live validation settings into the panel fields.
@@ -2236,6 +2274,7 @@ impl DesktopApp {
                     text("Timing and text checks").size(13),
                     space::horizontal(),
                     text(issue_summary(issues)).size(12),
+                    button("Fix all").on_press(Message::FixIssues),
                     button("Close").on_press(Message::ToggleIssues),
                 ]
                 .spacing(8)
@@ -3517,6 +3556,107 @@ mod tests {
         );
         assert!(path.is_file());
         assert!(app.status.contains("Preferences saved"));
+    }
+
+    #[test]
+    fn fixing_issues_repairs_the_document_as_one_undo_step() {
+        use subtitle_engine::validation::ValidationIssueKind;
+
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.insert_after(1);
+        app.document.insert_after(2);
+        // Row one is far too short, row two is too short, row three is too long.
+        app.document.set_paragraph_text(0, "Hi");
+        app.document
+            .set_timing_ms(0, 0.0, 200.0)
+            .expect("the timing is valid");
+        app.document.set_paragraph_text(1, "General Kenobi");
+        app.document
+            .set_timing_ms(1, 4_000.0, 4_200.0)
+            .expect("the timing is valid");
+        app.document
+            .set_paragraph_text(2, "Hello there and general kenobi");
+        app.document
+            .set_timing_ms(2, 8_000.0, 20_000.0)
+            .expect("the timing is valid");
+        let before = validate_with(app.document.subtitle(), &app.validation_rules());
+        assert!(
+            before
+                .iter()
+                .any(|issue| matches!(issue.kind, ValidationIssueKind::TooShort { .. })),
+            "the cue is too short to start with: {before:?}"
+        );
+
+        let _ = app.update(Message::FixIssues);
+        assert!(app.status.starts_with("Repaired"), "{}", app.status);
+        assert!(app.document.is_dirty());
+
+        let after = validate_with(app.document.subtitle(), &app.validation_rules());
+        assert!(
+            after
+                .iter()
+                .all(|issue| !matches!(issue.kind, ValidationIssueKind::TooShort { .. })),
+            "the short cue was extended: {after:?}"
+        );
+
+        // One undo step restores the whole document, repairs included.
+        app.document.undo();
+        assert!(
+            app.document
+                .subtitle()
+                .paragraphs
+                .iter()
+                .any(|paragraph| paragraph.end_time.total_milliseconds() == 200.0),
+            "the short cue is short again: {:?}",
+            app.document.subtitle().paragraphs
+        );
+        let undone = validate_with(app.document.subtitle(), &app.validation_rules());
+        assert_eq!(undone.len(), before.len());
+    }
+
+    #[test]
+    fn a_clean_document_reports_nothing_to_repair_and_takes_no_snapshot() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document
+            .set_paragraph_text(0, "Hello there and general kenobi");
+        // Thirty-one characters read as 2480 ms, so the cue is already at its
+        // own optimal time and no repair applies.
+        app.document
+            .set_timing_ms(0, 0.0, 2_480.0)
+            .expect("the timing is valid");
+        let before = app.document.subtitle().clone();
+
+        let _ = app.update(Message::FixIssues);
+        assert_eq!(app.status, "No findings to repair");
+        assert_eq!(app.document.subtitle(), &before);
+    }
+
+    #[test]
+    fn a_document_with_nothing_repairable_says_so() {
+        // Two cues back to back with no room to move either one.
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.insert_after(1);
+        app.document.set_paragraph_text(0, "Hello there");
+        app.document
+            .set_timing_ms(0, 0.0, 1_000.0)
+            .expect("the timing is valid");
+        app.document.set_paragraph_text(1, "General Kenobi is here");
+        // The later cue starts fifteen milliseconds before the first ends, so
+        // the near-equal-time branch does not apply and neither cue can give
+        // up the millisecond without falling under its own minimum.
+        app.document
+            .set_timing_ms(1, 985.0, 1_985.0)
+            .expect("the timing is valid");
+
+        let _ = app.update(Message::FixIssues);
+        assert!(
+            app.status.contains("could not be repaired"),
+            "{}",
+            app.status
+        );
     }
 
     #[test]
