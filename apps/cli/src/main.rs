@@ -1,23 +1,18 @@
 //! # CLI binary
 //!
-//! The `seconv` equivalent: convert, inspect and list subtitle formats from the
-//! command line. Subcommands are thin wrappers over the crates that own the
-//! behaviour — this file only decides what to call and what to print.
+//! Lists the subtitle formats this build registers. Conversion and inspection
+//! are not implemented; the desktop is the editing surface. When a CLI
+//! converter lands, it belongs here as a thin wrapper over the format crate,
+//! not as a second implementation.
 
-use clap::{Arg, Command};
+use clap::Command;
 use subtitle_formats::FormatRegistry;
 
 fn main() {
     let matches = Command::new("subtitle-edit-cli")
         .version(env!("CARGO_PKG_VERSION"))
-        .about("SubtitleRust command line")
-        .arg(
-            Arg::new("verbose")
-                .long("verbose")
-                .short('v')
-                .action(clap::ArgAction::Count)
-                .help("Report what the command is doing"),
-        )
+        .about("List the subtitle formats this build registers")
+        .arg_required_else_help(true)
         .subcommand(Command::new("formats").about("List registered subtitle formats"))
         .get_matches();
 
