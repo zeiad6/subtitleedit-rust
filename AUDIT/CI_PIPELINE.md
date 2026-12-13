@@ -9,7 +9,7 @@ passed.
 
 | Workflow | Triggers | Jobs |
 |---|---|---|
-| `ci.yml` | pull request, push to `main` | fmt; check, clippy and test on Ubuntu, Windows and macOS; desktop smoke test |
+| `ci.yml` | pull request, push to `main` | fmt; check, clippy and test on Ubuntu, Windows and macOS; documentation build on Ubuntu; desktop smoke test |
 | `security.yml` | weekly (Mon 04:00 UTC), manual | gitleaks full history, cargo-audit, cargo-deny, CodeQL (Rust, `build-mode: none`), SBOM |
 | `fuzz.yml` | weekly (Sat 03:00 UTC), manual | fuzz smoke: each `[[bin]]` in `fuzz/Cargo.toml`; libFuzzer stops itself after 150 s, and a crash or build error fails the job |
 | `release.yml` | tag `v*`, manual | build matrix (linux-x64, windows-x64, macos-arm64, macos-x64), SBOM, tag-gated `SHA256SUMS` + provenance + GitHub release |
@@ -22,10 +22,10 @@ proves archives and SBOMs, not publication.
 
 | Workflow | Run | Commit | Result |
 |---|---|---|---|
-| CI | `49062984208` | `1add578` | 11/11 jobs green |
-| Security | `49061749269` | `4b18d7e` | 5/5 jobs green, CodeQL included |
-| Release | `49061756112` | `4b18d7e` | four builds + SBOM green; `release` skipped |
-| Fuzz | `49062981219` | `1add578` | PASS, `fuzz-smoke` green; `49062619778` exposed D-037 first |
+| CI | `49068426999` | `8731d19` | 11/11 jobs green; Ubuntu check job builds docs |
+| Security | `49068433206` | `8731d19` | 5/5 jobs green, CodeQL included |
+| Release | `49068436201` | `8731d19` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49068429140` | `8731d19` | PASS with both targets; `49066141694` exposed D-041 first |
 
 The fuzz job only became real in this wave: `49062297987` and `49062492843`
 failed once the swallowed failure was removed, `49062619778` was the first run
@@ -77,7 +77,8 @@ reading the checked-in lockfile.
 
 Windows uses PowerShell `Compress-Archive` because the image has no `zip`
 binary. Linux and macOS produce `.tar.gz`. Both binaries, README, LICENSE and
-28 per-package SBOMs were verified from run `49061756112`.
+28 per-package SBOMs were verified from run `49061756112`; run `49068436201`
+at `8731d19` rebuilt all four targets and the SBOM set.
 
 ## Not verified
 

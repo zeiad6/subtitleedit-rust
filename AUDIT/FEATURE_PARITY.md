@@ -13,6 +13,30 @@ Every row carries a **Rust migration priority**:
 
 No feature is omitted because it is hard. Anything the prior audit could not verify is flagged **UNVERIFIED**.
 
+## Rust implementation status
+
+Twelve Rust format families cover fourteen of the 429 C# identifiers. The
+matrix below still describes the C# source; this table is the Rust status.
+
+| C# identifier(s) | Rust module | Status | Tests |
+|---|---|---|---|
+| `SubRip` | `srt` | Done | unit + original fixtures |
+| `WebVTT` | `vtt` | Done | unit + original fixtures |
+| `AdvancedSubStationAlpha` | `assa` | Done | unit + original fixture |
+| `YouTubeSbv` | `sbv` | Done | unit |
+| `MicroDvd` | `microdvd` | Done | unit |
+| `MPlayer2` | `mpl2` | Done | unit |
+| `TMPlayer` | `tmplayer` | Done | unit |
+| `Lrc` | `lrc` | Done | unit |
+| `Sami`, `SamiModern`, `SamiYouTube` | `sami` | Done for the shared on-disk family | unit |
+| `TimedText10` | `ttml` | Done for the practical TTML 1.0 subset | unit |
+| `RealTime` | `realtime` | Done | unit |
+| `SubViewer20` | `subviewer` | Done | unit |
+
+The remaining 415 identifiers have no Rust implementation. A family count and
+an identifier count are not interchangeable: one SAMI reader covers three C#
+class names, and several C# classes are variants of one on-disk shape.
+
 ---
 
 ## A. Subtitle formats — all 429 handlers

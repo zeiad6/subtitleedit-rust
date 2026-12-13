@@ -9,14 +9,21 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 #### Added
 
-- Five formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer and LRC. The build
-  now registers eight formats with round-trip and detection tests (55 unit and
-  7 parity tests).
+- Nine formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0,
+  RealText and SubViewer 2.0. The build now registers twelve format
+  families covering fourteen C# identifiers, with round-trip and detection
+  tests (93 unit and 9 parity tests in the format crate).
+- Legacy encoding detection through `chardetng` and `encoding_rs`: the original
+  windows-1251 fixture now keeps its Cyrillic text, and a new windows-1256
+  fixture keeps its Arabic text. Valid UTF-8 and BOM-selected UTF-16 are
+  unchanged.
+- A detection/parser/writer fuzz target that runs every registered format on
+  arbitrary decoded bytes, in addition to the existing time-code target.
 - Desktop merge and whole-document timing shift, both undoable; the desktop
-  suite is now 20 tests.
+  suite is now 21 tests, including Save-As through every new extension.
 - Hosted release dry runs for Linux x86_64, Windows x86_64, macOS arm64 and
   macOS x64, with both binaries, README, LICENSE, 28 per-package CycloneDX
-  SBOMs and published SHA-256 values for the dry-run archives.
+  SBOMs and SHA-256 values recorded in `AUDIT/FINAL_ENGINEERING_REPORT.md`.
 - CodeQL, gitleaks, cargo-audit, cargo-deny and SBOM results on GitHub-hosted
   runners, plus a fuzz smoke job that fails on a finding, bounds itself with
   libFuzzer and runs on the nightly toolchain `cargo-fuzz` requires.
@@ -34,10 +41,23 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   a time-code round-trip outside its display range. It now runs on a pinned
   nightly, fails on a finding, and its first genuinely executed run passed in
   `49062981219`.
+- The parser fuzz target found a panic in the ASS event splitter: it sliced at
+  byte nine, which cuts through any multibyte character after the keyword.
+  Payloads now start after the colon, so `Comment:` and `Picture:` no longer
+  lose a character either; the centisecond parser uses a checked slice.
+- The TTML writer hardcoded `xml:lang="en"`, so an Arabic or French document
+  came back as English. It now writes the first cue's language, keeps each
+  cue's own tag, and drops values that are not BCP-47-shaped. Untagged cues
+  also inherit the root `<tt>` language on read instead of losing it.
+- `cargo doc` now builds with warnings denied in the Ubuntu CI check job; the
+  first run of that gate exposed and fixed an unescaped generic in a core doc
+  comment.
 
 #### Known limits
 
-- 421 of the 429 C# format identifiers are still unimplemented.
+- 415 of the 429 C# format identifiers are still unimplemented. The twelve
+  shipped families cover fourteen identifiers; the parity matrix counts
+  identifiers, not families.
 - No local ASR/OCR/TTS/translation runtime, video preview, waveform or AI panel
   executes.
 - No installer or signed artifact exists, and tag-triggered publication has not

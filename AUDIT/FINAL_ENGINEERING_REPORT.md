@@ -8,8 +8,28 @@ Code head at verification: `1add578`
 Base: `main` at `3fc0851`
 Date: 2026-12-13 UTC
 Integration authority: the OpenCode integration agent. Kimi K3.1 Pro was
-unavailable; the delegated independent review exhausted its model quota and
-produced no report. That review is **BLOCKED**, not passed.
+unavailable; two delegated independent reviews produced no report (one
+exhausted its model quota, the other hit a provider usage limit). That review
+is **BLOCKED**, not passed.
+
+> **Wave 3 addendum (2026-12-13, later).** This report is the record at code
+> head `1add578`. After it, four more formats (SAMI, TTML 1.0, RealText,
+> SubViewer 2.0), legacy code-page detection, desktop file-dialog coverage and
+> a detection/parser/writer fuzz target landed. The fuzzer then found an ASS
+> panic, fixed at `99fa9e2`; `805edb2` added format detection to the target,
+> `53fbc87` locked its dependency resolution, `fdf18bc` stopped the TTML writer
+> from replacing the document language with English, `286e0c3` made untagged
+> cues inherit the root language, and `e9421d7` probes detection under every
+> registered extension. The workspace now has **355 tests**, twelve format
+> families covering fourteen of the 429 C# identifiers (**415 remain**), and
+> 1,891 desktop lines with 21 tests. At `8731d19`, CI `49068426999` is 11/11,
+> Security `49068433206` is 5/5, Fuzz `49068429140` passes both targets, and
+> Release `49068436201` builds four targets plus SBOMs; `CURRENT_STATE.md` and
+> `DEFECT_REGISTER.md` carry the record. The current gate set also builds
+> documentation with warnings denied (`cargo doc`), after that gate exposed an
+> unescaped generic at `8731d19`.
+> Counts below describe the `1add578` snapshot and must not be quoted as
+> current.
 
 ## 1. What this report covers
 

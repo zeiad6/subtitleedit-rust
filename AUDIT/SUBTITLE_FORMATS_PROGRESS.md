@@ -1,8 +1,8 @@
 # Subtitle Formats — Implementation Progress
 
-> **Historical wave record.** This page covers the first three formats only.
-> Eight formats now ship; current per-format evidence is in
-> `IMPLEMENTATION_STATUS.md` and `FEATURE_PARITY.md`.
+> **Historical wave record.** The sections below cover the first three
+> formats. Twelve format families now ship; when this page disagrees with
+> `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
 were verified by running the tests cited; nothing is claimed that did not pass.
@@ -79,21 +79,42 @@ defect found by the integration tests).
 | `remove_ssa_tags` drops untagged drawings | C# fast-path returns them unchanged; test corrected, tagged-drawing drop ported |
 | frames→ms rounding "away from zero gives 501" | C# arithmetic gives 500; test corrected |
 
-## Deliberately deferred (wave 3+)
+## Deliberately deferred at the time (now partly landed)
 
-1. **Non-UTF-8 encodings** (windows-1250/1251/1254, Russian/Danish samples):
-   needs `src/src/libse/DetectEncoding` ported. Fixture test documents the gap.
-2. **WebVTT** (header block, cue identifiers, cue settings, `WEBVTT` magic,
-   timestamp `.` separator, notes/comments).
-3. **ASS/SSA** (Sections, `[Events]` `Format:`/`Dialogue:` field order, styles,
-   `\N`/`\h` in text, actor/extra fields on `Paragraph`).
-4. **JSON-family formats** (`JsonTypeOnlyLoad` in C#) and the remaining 426
-   formats per `AUDIT/FEATURE_PARITY.md` priority order.
+1. **Non-UTF-8 encodings** — landed in the wave-3 batch via `chardetng` and
+   `encoding_rs`; the original windows-1251 fixture and a windows-1256 Arabic
+   fixture are parity tests.
+2. **WebVTT** — landed in wave 2 (header, identifiers, cue settings, magic,
+   notes).
+3. **ASS/SSA** — landed in wave 2 (sections, `Format:`/`Dialogue:` order,
+   styles, `\N`/`\h`, actor/extra).
+4. **JSON-family formats** (`JsonTypeOnlyLoad` in C#) remain unimplemented.
+
+## Wave 3 (2026-12-13)
+
+| Format | Scope | Tests |
+|---|---|---|
+| SAMI (`.smi`) | Classic open and closed forms, STYLE header, next-sync or estimated end, entities, malformed tags | 6 |
+| TTML 1.0 (`.ttml`, `.dfxp`) | Clock/offset/frame times, frame-rate multiplier, `dur`, language/region/style, round trip; document and cue language preserved; no styling/region interpretation | 9 |
+| RealText (`.rt`) | Short timestamps, explicit/implicit ends, 8 s ceiling, static timed Window, round trip | 7 |
+| SubViewer 2.0 (`.sub`) | INFORMATION header, `[br]`, SSA style tags, digit-count fractions, hundredths carry | 6 |
+| Markup helpers | Bounded tag/attribute scanning; no entity expansion or DTD | 4 |
+| Entity decoder | Single pass, bounded reference, NUL-to-replacement, unknown references preserved | 1 |
+| Legacy encodings | windows-1251 Cyrillic and windows-1256 Arabic fixtures | 2 parity |
+
+The crate now has 93 unit tests and 9 fixture-parity tests. The
+detection/parser/writer fuzz target found an ASS byte-slice panic on multibyte
+input, fixed at `99fa9e2` with three parser tests and a registry-level
+hostile-input test. `fdf18bc` stopped the TTML writer replacing the document
+language with English; `286e0c3` makes untagged cues inherit the root `<tt>`
+language. Fuzz `49068429140` now passes both targets while probing detection
+under every registered extension.
 
 ## Next batches (from FEATURE_PARITY.md)
 
-- Batch 2 (P0): WebVTT, SubStation Alpha, Timed Text / TTML, EBU STL (binary).
-- Batch 3 (P0/P1): the text formats with the widest test coverage in the C#
-  suites (Adobe, Advanced SubStation variants, Sami, MicroDVD, SubViewer, …).
-- Batch 4 (P1/P2): image formats (VobSub/BluRaySup/CDG) and container-embedded
-  subtitles (Matroska/MP4), which depend on `media-pipeline` landing first.
+- EBU STL (binary), SCC, EBU-TT/IMSC profiles and the remaining P0 broadcast
+  formats.
+- Adobe/Advanced SubStation variants and the text formats with the widest C#
+  fixture coverage.
+- Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles
+  (Matroska/MP4), which depend on `media-pipeline` landing first.
