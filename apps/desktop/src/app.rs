@@ -18,8 +18,8 @@ use iced::widget::image::Handle as ImageHandle;
 use iced::widget::scrollable::Viewport;
 use iced::widget::space;
 use iced::widget::{
-    Space, button, column, container, image as image_widget, row, scrollable, slider, text,
-    text_input,
+    Space, button, checkbox, column, container, image as image_widget, row, scrollable, slider,
+    text, text_input,
 };
 use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
 
@@ -30,6 +30,7 @@ use crate::ocr::{self, OcrAsset};
 use crate::preferences::{self, Preferences};
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
+use crate::translate::{self, TranslationConfig, TranslationReport};
 use subtitle_engine::validation::{ValidationIssue, ValidationSeverity, validate};
 
 /// Rows above which the grid stops building all of them.
@@ -127,6 +128,31 @@ pub struct DesktopApp {
     preferences_error: String,
     /// Whether the preferences panel occupies the right side.
     show_preferences: bool,
+    /// Whether the AI panel occupies the right side.
+    show_ai: bool,
+    /// The AI endpoint, model, credential variable and language pair.
+    ai_endpoint: String,
+    ai_model: String,
+    ai_credential_env: String,
+    ai_source: String,
+    ai_target: String,
+    /// Whether the user allows a remote endpoint.
+    ai_cloud_consent: bool,
+    /// Whether a translation run is in flight.
+    ai_busy: bool,
+    /// Why the last translation failed, or an empty string.
+    ai_error: String,
+    /// The cue selected when the run started, or `None` for the document.
+    ai_selection: Option<usize>,
+    /// The texts each cue held when the run started, so an edit made during a
+    /// run is never overwritten by its result.
+    ai_sources: Vec<(usize, String)>,
+    /// A generation counter that makes a stale translation harmless.
+    ai_generation: u64,
+    /// The stop flag for the run in flight, if any.
+    ai_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// How many cues the last successful run changed.
+    ai_applied: usize,
 }
 
 /// What the user did.
@@ -210,6 +236,26 @@ pub enum Message {
     ToggleOcr,
     /// Show or hide the preferences panel.
     TogglePreferences,
+    /// Show or hide the AI panel.
+    ToggleAi,
+    /// The AI endpoint, model, credential variable or language pair changed.
+    AiEndpointChanged(String),
+    AiModelChanged(String),
+    AiCredentialChanged(String),
+    AiSourceChanged(String),
+    AiTargetChanged(String),
+    /// The user allowed or refused a remote endpoint.
+    AiConsentToggled,
+    /// Translate every non-empty cue.
+    TranslateDocument,
+    /// Translate only the selected cue.
+    TranslateSelected,
+    /// The background translation finished.
+    AiFinished(u64, Result<TranslationReport, String>),
+    /// Abandon the translation run in flight.
+    CancelTranslation,
+    /// Persist the AI panel settings.
+    SaveAiSettings,
     /// The autosave field changed.
     PreferenceAutosaveChanged(String),
     /// One shortcut field changed; the first value is the action id.
@@ -258,6 +304,12 @@ impl DesktopApp {
         let shortcut_edits = preferences.shortcuts.clone();
         let preferences_autosave = preferences.autosave_secs.to_string();
         let dark = preferences.dark;
+        let ai_endpoint = preferences.ai_endpoint.clone();
+        let ai_model = preferences.ai_model.clone();
+        let ai_credential_env = preferences.ai_credential_env.clone();
+        let ai_source = preferences.ai_source.clone();
+        let ai_target = preferences.ai_target.clone();
+        let ai_cloud_consent = preferences.ai_cloud_consent;
         let recovery = RecoveryStore::default_store();
         let recoveries = recovery
             .as_ref()
@@ -310,6 +362,20 @@ impl DesktopApp {
             shortcut_edits,
             preferences_error: String::new(),
             show_preferences: false,
+            show_ai: false,
+            ai_endpoint,
+            ai_model,
+            ai_credential_env,
+            ai_source,
+            ai_target,
+            ai_cloud_consent,
+            ai_busy: false,
+            ai_error: String::new(),
+            ai_selection: None,
+            ai_sources: Vec::new(),
+            ai_generation: 0,
+            ai_cancel: None,
+            ai_applied: 0,
         }
     }
 
@@ -512,6 +578,7 @@ impl DesktopApp {
                 if self.show_media {
                     self.show_ocr = false;
                     self.show_preferences = false;
+                    self.show_ai = false;
                 }
                 Task::none()
             }
@@ -520,6 +587,7 @@ impl DesktopApp {
                 if self.show_ocr {
                     self.show_media = false;
                     self.show_preferences = false;
+                    self.show_ai = false;
                 }
                 Task::none()
             }
@@ -528,10 +596,75 @@ impl DesktopApp {
                 if self.show_preferences {
                     self.show_media = false;
                     self.show_ocr = false;
+                    self.show_ai = false;
                     self.shortcut_edits = self.preferences.shortcuts.clone();
                     self.preferences_autosave = self.preferences.autosave_secs.to_string();
                     self.preferences_error.clear();
                 }
+                Task::none()
+            }
+            Message::ToggleAi => {
+                self.show_ai = !self.show_ai;
+                if self.show_ai {
+                    self.show_media = false;
+                    self.show_ocr = false;
+                    self.show_preferences = false;
+                }
+                Task::none()
+            }
+            Message::AiEndpointChanged(value) => {
+                self.ai_endpoint = value;
+                Task::none()
+            }
+            Message::AiModelChanged(value) => {
+                self.ai_model = value;
+                Task::none()
+            }
+            Message::AiCredentialChanged(value) => {
+                self.ai_credential_env = value;
+                Task::none()
+            }
+            Message::AiSourceChanged(value) => {
+                self.ai_source = value;
+                Task::none()
+            }
+            Message::AiTargetChanged(value) => {
+                self.ai_target = value;
+                Task::none()
+            }
+            Message::AiConsentToggled => {
+                self.ai_cloud_consent = !self.ai_cloud_consent;
+                Task::none()
+            }
+            Message::TranslateDocument => self.start_translation(None),
+            Message::TranslateSelected => match self.selected {
+                Some(index) => self.start_translation(Some(index)),
+                None => {
+                    self.ai_error = "select a cue before translating one".to_string();
+                    self.status = self.ai_error.clone();
+                    Task::none()
+                }
+            },
+            Message::AiFinished(generation, result) => {
+                self.ai_finished(generation, result);
+                Task::none()
+            }
+            Message::CancelTranslation => {
+                if self.ai_busy {
+                    self.ai_generation = self.ai_generation.wrapping_add(1);
+                    self.ai_busy = false;
+                    self.ai_selection = None;
+                    self.ai_sources.clear();
+                    if let Some(cancel) = self.ai_cancel.take() {
+                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    self.status =
+                        "Translation cancelled; the in-flight result will be ignored".to_string();
+                }
+                Task::none()
+            }
+            Message::SaveAiSettings => {
+                self.save_ai_settings();
                 Task::none()
             }
             Message::PreferenceAutosaveChanged(value) => {
@@ -631,6 +764,7 @@ impl DesktopApp {
     fn new_document(&mut self) {
         self.document = Document::new();
         self.selected = None;
+        self.forget_ai_run();
         self.refresh_editor();
         self.autosave_status.clear();
         self.status = "New document".to_string();
@@ -866,6 +1000,7 @@ impl DesktopApp {
                 Ok(document) => {
                     self.document = document;
                     self.selected = None;
+                    self.forget_ai_run();
                     self.refresh_editor();
                     self.remember_recent(&path);
                     self.discard_recovery_for(Some(&path));
@@ -968,6 +1103,15 @@ impl DesktopApp {
                 return;
             }
         };
+        // The preferences panel owns theme, cadence and shortcuts; the AI
+        // panel owns its own settings and saves them separately.
+        let mut built = built;
+        built.ai_endpoint = self.preferences.ai_endpoint.clone();
+        built.ai_model = self.preferences.ai_model.clone();
+        built.ai_credential_env = self.preferences.ai_credential_env.clone();
+        built.ai_source = self.preferences.ai_source.clone();
+        built.ai_target = self.preferences.ai_target.clone();
+        built.ai_cloud_consent = self.preferences.ai_cloud_consent;
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error =
                 "the configuration directory is unknown, so preferences cannot be saved"
@@ -996,6 +1140,12 @@ impl DesktopApp {
         ));
         self.preferences_autosave = self.preferences.autosave_secs.to_string();
         self.shortcut_edits = self.preferences.shortcuts.clone();
+        self.ai_endpoint = self.preferences.ai_endpoint.clone();
+        self.ai_model = self.preferences.ai_model.clone();
+        self.ai_credential_env = self.preferences.ai_credential_env.clone();
+        self.ai_source = self.preferences.ai_source.clone();
+        self.ai_target = self.preferences.ai_target.clone();
+        self.ai_cloud_consent = self.preferences.ai_cloud_consent;
         self.preferences_error.clear();
         match self.preferences_path.clone() {
             Some(path) => match self.preferences.save(&path) {
@@ -1013,6 +1163,185 @@ impl DesktopApp {
         }
     }
 
+    /// Forget a translation that belongs to a document that is no longer open.
+    ///
+    /// The generation bump makes a result already in flight harmless even if it
+    /// arrives after the new document has loaded.
+    fn forget_ai_run(&mut self) {
+        self.ai_generation = self.ai_generation.wrapping_add(1);
+        self.ai_busy = false;
+        self.ai_selection = None;
+        self.ai_sources.clear();
+        self.ai_applied = 0;
+        self.ai_error.clear();
+        if let Some(cancel) = self.ai_cancel.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// Start a gated translation of the whole document or one cue.
+    ///
+    /// The panel's fields become the configuration at the moment the run
+    /// starts, so editing them while the task runs cannot change what it sends.
+    fn start_translation(&mut self, selection: Option<usize>) -> Task<Message> {
+        if self.ai_busy {
+            self.status = "A translation run is already in progress".to_string();
+            return Task::none();
+        }
+        let subtitle = match selection {
+            Some(index) => {
+                let Some(paragraph) = self.document.paragraph(index) else {
+                    self.ai_error = "select a cue before translating one".to_string();
+                    self.status = self.ai_error.clone();
+                    return Task::none();
+                };
+                core::Subtitle::new(vec![paragraph.clone()])
+            }
+            None => self.document.subtitle().clone(),
+        };
+        if subtitle.paragraphs.is_empty() {
+            self.ai_error = "the document has no cues to translate".to_string();
+            self.status = self.ai_error.clone();
+            return Task::none();
+        }
+        let config = TranslationConfig {
+            endpoint: self.ai_endpoint.clone(),
+            model: self.ai_model.clone(),
+            credential_env: self.ai_credential_env.clone(),
+            source: self.ai_source.clone(),
+            target: self.ai_target.clone(),
+            allow_cloud: self.ai_cloud_consent,
+        };
+        if let Err(error) = translate::validate(&subtitle, &config) {
+            self.ai_error = error.to_string();
+            self.status = format!("Translation not started: {}", self.ai_error);
+            return Task::none();
+        }
+        self.ai_busy = true;
+        self.ai_error.clear();
+        self.ai_applied = 0;
+        self.ai_selection = selection;
+        self.ai_sources = subtitle
+            .paragraphs
+            .iter()
+            .enumerate()
+            .map(|(index, paragraph)| {
+                let index = selection.unwrap_or(index);
+                (index, paragraph.text.clone())
+            })
+            .collect();
+        self.ai_generation = self.ai_generation.wrapping_add(1);
+        let generation = self.ai_generation;
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.ai_cancel = Some(cancel.clone());
+        let scope = if selection.is_some() {
+            "the selected cue".to_string()
+        } else {
+            format!("{} cue(s)", subtitle.paragraphs.len())
+        };
+        self.status = format!("Translating {scope} to {}…", config.target);
+        Task::perform(
+            async move {
+                translate::translate_cues_with_cancel(
+                    &subtitle,
+                    &config,
+                    std::sync::Arc::new(translate::EnvCredentials),
+                    Some(cancel),
+                )
+                .await
+                .map_err(|error| error.to_string())
+            },
+            move |result| Message::AiFinished(generation, result),
+        )
+    }
+
+    /// Apply a finished translation as one undo step, ignoring a stale run.
+    fn ai_finished(&mut self, generation: u64, result: Result<TranslationReport, String>) {
+        if generation != self.ai_generation {
+            return;
+        }
+        self.ai_busy = false;
+        self.ai_cancel = None;
+        let sources = std::mem::take(&mut self.ai_sources);
+        match result {
+            Ok(mut report) => {
+                if let Some(selected) = self.ai_selection {
+                    report.translations = report
+                        .translations
+                        .into_iter()
+                        .next()
+                        .map(|(_, text)| vec![(selected, text)])
+                        .unwrap_or_default();
+                }
+                let requested = report.translations.len();
+                report.translations.retain(|(index, _)| {
+                    sources.iter().any(|(source_index, source_text)| {
+                        source_index == index
+                            && self
+                                .document
+                                .paragraph(*index)
+                                .is_some_and(|paragraph| paragraph.text == *source_text)
+                    })
+                });
+                let skipped = requested.saturating_sub(report.translations.len());
+                let changed = self.document.replace_texts(&report.translations);
+                self.refresh_editor();
+                self.ai_applied = changed;
+                self.status = if changed == 0 && skipped > 0 {
+                    format!("{skipped} cue(s) changed during the run, so nothing was applied")
+                } else if skipped > 0 {
+                    format!(
+                        "Translated {changed} cue(s) with {}; {skipped} edited during the run kept its text",
+                        report.model
+                    )
+                } else if changed == 0 {
+                    "The provider returned no changed text".to_string()
+                } else {
+                    format!("Translated {changed} cue(s) with {}", report.model)
+                };
+            }
+            Err(error) => {
+                self.ai_error = error.clone();
+                self.status = format!("Translation failed: {error}");
+            }
+        }
+    }
+
+    /// Validate and write the AI panel fields without touching the other
+    /// preference fields.
+    fn save_ai_settings(&mut self) {
+        let mut preferences = self.preferences.clone();
+        preferences.ai_endpoint = self.ai_endpoint.clone();
+        preferences.ai_model = self.ai_model.clone();
+        preferences.ai_credential_env = self.ai_credential_env.clone();
+        preferences.ai_source = self.ai_source.clone();
+        preferences.ai_target = self.ai_target.clone();
+        preferences.ai_cloud_consent = self.ai_cloud_consent;
+        let preferences = preferences.sanitized();
+        self.ai_endpoint = preferences.ai_endpoint.clone();
+        self.ai_model = preferences.ai_model.clone();
+        self.ai_credential_env = preferences.ai_credential_env.clone();
+        self.ai_source = preferences.ai_source.clone();
+        self.ai_target = preferences.ai_target.clone();
+        self.ai_cloud_consent = preferences.ai_cloud_consent;
+        self.preferences = preferences;
+        let Some(path) = self.preferences_path.clone() else {
+            self.ai_error =
+                "the configuration directory is unknown, so AI settings cannot be saved"
+                    .to_string();
+            self.status = self.ai_error.clone();
+            return;
+        };
+        if let Err(error) = self.preferences.save(&path) {
+            self.ai_error = format!("the AI settings could not be saved: {error}");
+            self.status = self.ai_error.clone();
+            return;
+        }
+        self.ai_error.clear();
+        self.status = format!("AI settings saved to {}", path.display());
+    }
+
+    /// Refresh the recovery list from the store.
     fn refresh_recoveries(&mut self) {
         self.recoveries = self
             .recovery
@@ -1124,6 +1453,7 @@ impl DesktopApp {
             .unwrap_or_else(|| "untitled".to_string());
         self.document = document;
         self.selected = None;
+        self.forget_ai_run();
         self.refresh_editor();
         let _ = store.remove(&entry);
         self.refresh_recoveries();
@@ -1179,6 +1509,7 @@ impl DesktopApp {
         self.show_media = true;
         self.show_ocr = false;
         self.show_preferences = false;
+        self.show_ai = false;
         self.status = format!("Analysing {}…", path.display());
         Task::perform(async move { media::load_media(&path) }, move |result| {
             Message::MediaLoaded(generation, result)
@@ -1334,6 +1665,7 @@ impl DesktopApp {
         self.show_ocr = true;
         self.show_media = false;
         self.show_preferences = false;
+        self.show_ai = false;
         self.status = format!("OCR image: {}", path.display());
         self.ocr_image = Some(path);
     }
@@ -1563,14 +1895,17 @@ impl DesktopApp {
     /// clock. The shortcuts dispatch the same messages the buttons do, and the
     /// clock writes only while the document is dirty.
     pub fn subscription(&self) -> Subscription<Message> {
-        let preferences = self.preferences.clone();
+        // `.with` carries the bindings into the stream: `filter_map` itself
+        // must stay non-capturing, which iced enforces at compile time.
         Subscription::batch([
-            iced::keyboard::listen().filter_map(move |event| match event {
-                iced::keyboard::Event::KeyPressed { key, modifiers, .. } => preferences
-                    .action_for(modifiers, key)
-                    .and_then(message_for_action),
-                _ => None,
-            }),
+            iced::keyboard::listen()
+                .with(self.preferences.clone())
+                .filter_map(|(preferences, event)| match event {
+                    iced::keyboard::Event::KeyPressed { key, modifiers, .. } => preferences
+                        .action_for(modifiers, key)
+                        .and_then(message_for_action),
+                    _ => None,
+                }),
             iced::window::events().filter_map(|(_window, event)| match event {
                 iced::window::Event::FileDropped(path) => Some(Message::FileDropped(path)),
                 _ => None,
@@ -1593,6 +1928,11 @@ impl DesktopApp {
             .height(Length::Fill);
         let body: Element<'_, Message> = if self.show_preferences {
             row![editor_area, self.preferences_panel()]
+                .spacing(6)
+                .height(Length::Fill)
+                .into()
+        } else if self.show_ai {
+            row![editor_area, self.ai_panel()]
                 .spacing(6)
                 .height(Length::Fill)
                 .into()
@@ -1707,6 +2047,7 @@ impl DesktopApp {
                 "Preferences"
             })
             .on_press(Message::TogglePreferences),
+            button(if self.show_ai { "Hide AI" } else { "AI panel" }).on_press(Message::ToggleAi),
         ]
         .spacing(4);
 
@@ -1739,6 +2080,7 @@ impl DesktopApp {
                 button(text(format!("Checks: {}", issue_summary(issues))))
                     .on_press(Message::ToggleIssues),
                 button("OCR").on_press(Message::ToggleOcr),
+                button("AI").on_press(Message::ToggleAi),
                 button("Preferences").on_press(Message::TogglePreferences),
                 space::horizontal(),
                 text(self.document.format().name().to_string()).size(13),
@@ -1928,6 +2270,116 @@ impl DesktopApp {
 
     /// The right-hand preferences panel: theme, autosave cadence and every
     /// configurable shortcut, with one Save for the validated set.
+    /// The right-hand AI panel: an OpenAI-compatible endpoint behind the
+    /// privacy gate, translating the whole document or the selected cue.
+    fn ai_panel(&self) -> Element<'_, Message> {
+        let header = row![
+            text("AI translation").size(14),
+            space::horizontal(),
+            button("Close").on_press(Message::ToggleAi),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let mut body = column![header].spacing(6);
+
+        body = body.push(
+            row![
+                text("Endpoint").size(12).width(Length::Fixed(110.0)),
+                text_input("http://127.0.0.1:8080/v1", &self.ai_endpoint)
+                    .on_input(Message::AiEndpointChanged)
+                    .width(Length::Fill),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text("Model").size(12).width(Length::Fixed(110.0)),
+                text_input("gpt-4o-mini", &self.ai_model)
+                    .on_input(Message::AiModelChanged)
+                    .width(Length::Fill),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text("Token variable").size(12).width(Length::Fixed(110.0)),
+                text_input("SUBTITLE_RUST_AI_API_KEY", &self.ai_credential_env)
+                    .on_input(Message::AiCredentialChanged)
+                    .width(Length::Fill),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text("Languages").size(12).width(Length::Fixed(110.0)),
+                text_input("auto", &self.ai_source)
+                    .on_input(Message::AiSourceChanged)
+                    .width(Length::Fixed(80.0)),
+                text("→").size(12),
+                text_input("ar", &self.ai_target)
+                    .on_input(Message::AiTargetChanged)
+                    .width(Length::Fixed(80.0)),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            checkbox(self.ai_cloud_consent)
+                .label("This endpoint is remote; I allow cue text to leave this machine")
+                .on_toggle(|_| Message::AiConsentToggled)
+                .size(14)
+                .text_size(11),
+        );
+
+        let selected = self
+            .selected
+            .map(|index| format!("cue {}", index + 1))
+            .unwrap_or_else(|| "no cue selected".to_string());
+        let busy = self.ai_busy;
+        body = body.push(
+            row![
+                button("Translate document")
+                    .on_press_maybe((!busy).then_some(Message::TranslateDocument)),
+                button("Translate selected")
+                    .on_press_maybe((!busy).then_some(Message::TranslateSelected)),
+                button("Cancel").on_press_maybe(busy.then_some(Message::CancelTranslation)),
+                button("Save AI settings").on_press(Message::SaveAiSettings),
+            ]
+            .spacing(6),
+        );
+        body = body.push(text(format!("Selection: {selected}")).size(11));
+        if self.ai_busy {
+            body = body.push(text("A translation run is in progress…").size(11));
+        }
+        if !self.ai_error.is_empty() {
+            body = body.push(text(&self.ai_error).size(11));
+        }
+        if self.ai_applied > 0 && !self.ai_busy {
+            body = body
+                .push(text(format!("The last run changed {} cue(s).", self.ai_applied)).size(11));
+        }
+        body = body.push(
+            text(
+                "A loopback endpoint such as 127.0.0.1 runs under Local Only and sends nothing \
+                 off this machine. A remote endpoint needs the box above. The token variable is \
+                 a name, never a token: its value is read when a call is made and is not stored. \
+                 Leave it empty for a local server that needs no token. One run translates at \
+                 most 200 non-empty cues, and a failed run applies nothing.",
+            )
+            .size(10),
+        );
+
+        container(scrollable(body))
+            .width(Length::Fixed(400.0))
+            .height(Length::Fill)
+            .padding(8)
+            .style(container::rounded_box)
+            .into()
+    }
+
     fn preferences_panel(&self) -> Element<'_, Message> {
         let header = row![
             text("Preferences").size(14),
@@ -2933,6 +3385,256 @@ mod tests {
             "the file on disk matches the live defaults"
         );
         assert!(app.status.contains("defaults"));
+    }
+
+    #[test]
+    fn the_ai_panel_shares_the_right_side_with_preferences_ocr_and_media() {
+        let mut app = DesktopApp::new();
+        assert!(app.show_media);
+        let _ = app.update(Message::ToggleAi);
+        assert!(app.show_ai);
+        assert!(!app.show_media);
+        assert!(!app.show_ocr);
+        assert!(!app.show_preferences);
+
+        let _ = app.update(Message::TogglePreferences);
+        assert!(app.show_preferences);
+        assert!(!app.show_ai);
+
+        let _ = app.update(Message::ToggleAi);
+        assert!(app.show_ai);
+
+        let _ = app.update(Message::ToggleOcr);
+        assert!(app.show_ocr);
+        assert!(!app.show_ai);
+
+        let _ = app.update(Message::ToggleMedia);
+        assert!(app.show_media);
+        assert!(!app.show_ocr);
+    }
+
+    #[test]
+    fn translating_the_selection_without_one_is_refused() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello");
+        let _ = app.update(Message::TranslateSelected);
+        assert!(!app.ai_busy);
+        assert!(app.ai_error.contains("select a cue"), "{}", app.ai_error);
+    }
+
+    #[test]
+    fn an_empty_endpoint_stops_a_translation_before_a_task_starts() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello");
+        let _ = app.update(Message::TranslateDocument);
+        assert!(!app.ai_busy);
+        assert!(app.ai_error.contains("endpoint"), "{}", app.ai_error);
+    }
+
+    #[test]
+    fn a_finished_translation_applies_as_one_undo_and_a_stale_run_is_ignored() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello");
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(1, "goodbye");
+        let undo_before = app.document.history_len();
+
+        app.ai_generation = 4;
+        app.ai_busy = true;
+        app.ai_selection = None;
+        app.ai_sources = vec![(0, "hello".to_string()), (1, "goodbye".to_string())];
+        let report = TranslationReport {
+            translations: vec![(0, "مرحبا".to_string()), (1, "وداعا".to_string())],
+            model: "test-model".to_string(),
+            calls: 2,
+        };
+        app.ai_finished(4, Ok(report));
+        assert!(!app.ai_busy);
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "مرحبا");
+        assert_eq!(app.document.paragraph(1).expect("row 1").text, "وداعا");
+        assert_eq!(app.ai_applied, 2);
+        assert_eq!(
+            app.document.history_len(),
+            undo_before + 1,
+            "the batch is one undo step"
+        );
+        assert!(app.status.contains("test-model"));
+
+        app.ai_busy = true;
+        app.ai_generation = 8;
+        app.ai_finished(
+            7,
+            Ok(TranslationReport {
+                translations: vec![(0, "stale".to_string())],
+                model: "stale".to_string(),
+                calls: 1,
+            }),
+        );
+        assert!(app.ai_busy, "a stale result leaves the current run alone");
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "مرحبا");
+
+        let undo = app.document.undo().expect("one undo restores both cues");
+        assert_eq!(undo, 1);
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "hello");
+        assert_eq!(app.document.paragraph(1).expect("row 1").text, "goodbye");
+    }
+
+    #[test]
+    fn a_selected_cue_translation_replaces_only_that_cue() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "first");
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(1, "second");
+
+        app.ai_generation = 2;
+        app.ai_busy = true;
+        app.ai_selection = Some(1);
+        app.ai_sources = vec![(1, "second".to_string())];
+        app.ai_finished(
+            2,
+            Ok(TranslationReport {
+                translations: vec![(0, "الثاني".to_string())],
+                model: "test-model".to_string(),
+                calls: 1,
+            }),
+        );
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "first");
+        assert_eq!(app.document.paragraph(1).expect("row 1").text, "الثاني");
+        assert_eq!(app.ai_applied, 1);
+    }
+
+    #[test]
+    fn a_cue_edited_during_a_run_keeps_the_edit_and_is_not_overwritten() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello");
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(1, "goodbye");
+
+        app.ai_generation = 5;
+        app.ai_busy = true;
+        app.ai_selection = None;
+        app.ai_sources = vec![(0, "hello".to_string()), (1, "goodbye".to_string())];
+        app.document.set_paragraph_text(1, "my own edit");
+        app.ai_finished(
+            5,
+            Ok(TranslationReport {
+                translations: vec![(0, "مرحبا".to_string()), (1, "وداعا".to_string())],
+                model: "test-model".to_string(),
+                calls: 2,
+            }),
+        );
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "مرحبا");
+        assert_eq!(
+            app.document.paragraph(1).expect("row 1").text,
+            "my own edit",
+            "an edit made during the run wins over the stale translation"
+        );
+        assert_eq!(app.ai_applied, 1);
+        assert!(app.status.contains("kept its text"), "{}", app.status);
+    }
+
+    #[test]
+    fn a_new_document_forgets_a_translation_run_that_is_still_in_flight() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello");
+        app.ai_generation = 11;
+        app.ai_busy = true;
+        app.ai_sources = vec![(0, "hello".to_string())];
+        app.ai_selection = Some(0);
+        app.new_document();
+        assert!(!app.ai_busy);
+        assert!(app.ai_sources.is_empty());
+        assert_ne!(app.ai_generation, 11);
+
+        app.ai_finished(
+            11,
+            Ok(TranslationReport {
+                translations: vec![(0, "stale".to_string())],
+                model: "stale".to_string(),
+                calls: 1,
+            }),
+        );
+        assert_eq!(app.ai_applied, 0);
+        assert_eq!(app.document.paragraph_count(), 0);
+    }
+
+    #[test]
+    fn cancelling_a_run_ignores_the_result_that_arrives_later() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello");
+        app.ai_generation = 9;
+        app.ai_busy = true;
+        app.ai_sources = vec![(0, "hello".to_string())];
+        let _ = app.update(Message::CancelTranslation);
+        assert!(!app.ai_busy);
+        assert!(app.ai_sources.is_empty());
+        assert!(app.status.contains("cancelled"));
+
+        app.ai_finished(
+            9,
+            Ok(TranslationReport {
+                translations: vec![(0, "مرحبا".to_string())],
+                model: "test-model".to_string(),
+                calls: 1,
+            }),
+        );
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "hello");
+        assert_eq!(app.ai_applied, 0);
+    }
+
+    #[test]
+    fn a_failed_translation_reports_the_error_and_changes_nothing() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello");
+        app.ai_generation = 3;
+        app.ai_busy = true;
+        app.ai_finished(3, Err("the endpoint refused the request".to_string()));
+        assert!(!app.ai_busy);
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "hello");
+        assert_eq!(app.ai_applied, 0);
+        assert!(app.ai_error.contains("refused"));
+    }
+
+    #[test]
+    fn ai_settings_save_without_changing_the_other_preferences() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        app.dark = false;
+        app.preferences.dark = false;
+        let shortcuts_before = app.preferences.shortcuts.clone();
+
+        app.ai_endpoint = "http://127.0.0.1:8080/v1".to_string();
+        app.ai_model = "local-model".to_string();
+        app.ai_source = "en".to_string();
+        app.ai_target = "ar".to_string();
+        app.ai_cloud_consent = false;
+        let _ = app.update(Message::SaveAiSettings);
+        assert!(app.ai_error.is_empty(), "{}", app.ai_error);
+        assert!(app.status.contains("AI settings saved"));
+
+        let loaded = Preferences::load(&path);
+        assert_eq!(loaded.ai_endpoint, "http://127.0.0.1:8080/v1");
+        assert_eq!(loaded.ai_model, "local-model");
+        assert_eq!(loaded.ai_source, "en");
+        assert_eq!(loaded.ai_target, "ar");
+        assert!(!loaded.ai_cloud_consent);
+        assert!(!loaded.dark);
+        assert_eq!(loaded.shortcuts, shortcuts_before);
+
+        app.ai_endpoint = "not a url".to_string();
+        let _ = app.update(Message::SaveAiSettings);
+        assert!(app.ai_endpoint.is_empty(), "an invalid endpoint is cleared");
+        assert!(app.status.contains("AI settings saved"));
     }
 
     #[test]

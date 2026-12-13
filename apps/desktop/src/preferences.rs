@@ -39,7 +39,7 @@ pub const ACTIONS: &[(&str, &str)] = &[
 ];
 
 /// One parsed key binding.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Shortcut {
     /// The platform command modifier (`Ctrl` or `⌘`).
     pub command: bool,
@@ -156,7 +156,7 @@ pub fn parse_shortcut(spec: &str) -> Result<Shortcut, String> {
 }
 
 /// The editor preferences stored in `preferences.json`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     /// Use the dark theme.
@@ -166,6 +166,18 @@ pub struct Preferences {
     /// Action id to shortcut text. Unknown actions and invalid specs are
     /// dropped on load.
     pub shortcuts: BTreeMap<String, String>,
+    /// OpenAI-compatible base URL for the AI panel.
+    pub ai_endpoint: String,
+    /// Chat model used by the AI panel.
+    pub ai_model: String,
+    /// Environment variable that holds the bearer token, never the token.
+    pub ai_credential_env: String,
+    /// Source language, or `auto`.
+    pub ai_source: String,
+    /// Target language.
+    pub ai_target: String,
+    /// Whether the user allows a remote endpoint.
+    pub ai_cloud_consent: bool,
 }
 
 impl Default for Preferences {
@@ -180,6 +192,12 @@ impl Default for Preferences {
                         .map(|shortcut| (action.to_string(), shortcut.to_spec()))
                 })
                 .collect(),
+            ai_endpoint: String::new(),
+            ai_model: "gpt-4o-mini".to_string(),
+            ai_credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
+            ai_source: "auto".to_string(),
+            ai_target: "ar".to_string(),
+            ai_cloud_consent: false,
         }
     }
 }
@@ -224,6 +242,23 @@ impl Preferences {
                     .to_spec()
             });
         }
+        self.ai_endpoint = self.ai_endpoint.trim().to_string();
+        if !self.ai_endpoint.is_empty() && !valid_endpoint(&self.ai_endpoint) {
+            self.ai_endpoint.clear();
+        }
+        self.ai_model = self.ai_model.trim().to_string();
+        if self.ai_model.is_empty() {
+            self.ai_model = "gpt-4o-mini".to_string();
+        }
+        self.ai_credential_env = self.ai_credential_env.trim().to_string();
+        self.ai_source = self.ai_source.trim().to_string();
+        if self.ai_source.is_empty() {
+            self.ai_source = "auto".to_string();
+        }
+        self.ai_target = self.ai_target.trim().to_string();
+        if self.ai_target.is_empty() {
+            self.ai_target = "ar".to_string();
+        }
         self
     }
 
@@ -266,6 +301,12 @@ impl Preferences {
             dark,
             autosave_secs,
             shortcuts,
+            ai_endpoint: String::new(),
+            ai_model: "gpt-4o-mini".to_string(),
+            ai_credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
+            ai_source: "auto".to_string(),
+            ai_target: "ar".to_string(),
+            ai_cloud_consent: false,
         })
     }
 
@@ -308,6 +349,12 @@ impl Preferences {
         }
         None
     }
+}
+
+/// Whether a stored endpoint is a shape the AI panel can use.
+fn valid_endpoint(endpoint: &str) -> bool {
+    (endpoint.starts_with("http://") || endpoint.starts_with("https://"))
+        && !endpoint.chars().any(char::is_whitespace)
 }
 
 /// The default binding for one action.
@@ -456,17 +503,43 @@ mod tests {
     }
 
     #[test]
+    fn ai_settings_are_trimmed_and_an_invalid_endpoint_is_cleared() {
+        let preferences = Preferences {
+            ai_endpoint: "  not a url  ".to_string(),
+            ai_model: "   ".to_string(),
+            ai_credential_env: "  KEY  ".to_string(),
+            ai_source: String::new(),
+            ai_target: "  ".to_string(),
+            ..Preferences::default()
+        };
+        let preferences = preferences.sanitized();
+
+        assert!(preferences.ai_endpoint.is_empty());
+        assert_eq!(preferences.ai_model, "gpt-4o-mini");
+        assert_eq!(preferences.ai_credential_env, "KEY");
+        assert_eq!(preferences.ai_source, "auto");
+        assert_eq!(preferences.ai_target, "ar");
+        assert!(!preferences.ai_cloud_consent);
+    }
+
+    #[test]
     fn a_saved_file_round_trips_and_a_corrupt_file_falls_back() {
         let directory = tempfile::tempdir().expect("a temp directory");
         let path = directory.path().join("preferences.json");
         let mut specs: BTreeMap<String, String> = Preferences::default().shortcuts;
         specs.insert("find".to_string(), "Alt+F".to_string());
         let preferences = Preferences::build(false, 120, &specs).expect("the set is valid");
+        let mut preferences = preferences;
+        preferences.ai_endpoint = "http://127.0.0.1:8080/v1".to_string();
+        preferences.ai_target = "en".to_string();
+        preferences.ai_cloud_consent = true;
         preferences.save(&path).expect("the preferences save");
 
         let loaded = Preferences::load(&path);
         assert_eq!(loaded, preferences);
         assert_eq!(loaded.shortcut("find"), parse_shortcut("Alt+F").ok());
+        assert_eq!(loaded.ai_endpoint, "http://127.0.0.1:8080/v1");
+        assert!(loaded.ai_cloud_consent);
 
         std::fs::write(&path, b"{not json").expect("the corrupt fixture writes");
         assert_eq!(Preferences::load(&path), Preferences::default());

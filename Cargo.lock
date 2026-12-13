@@ -3208,7 +3208,9 @@ dependencies = [
 name = "subtitle-edit-desktop"
 version = "0.1.0"
 dependencies = [
+ "ai-orchestrator",
  "audio-engine",
+ "cloud-providers",
  "core",
  "iced",
  "ocr-engine",
@@ -3219,6 +3221,7 @@ dependencies = [
  "subtitle-formats",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "video-engine",
 ]
 

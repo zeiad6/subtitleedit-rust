@@ -273,6 +273,35 @@ impl Document {
         self.dirty = true;
     }
 
+    /// Replace several cue texts in one undo step.
+    ///
+    /// Out-of-range indices are ignored and a text equal to the current one is
+    /// not a change. A call that would change nothing takes no snapshot.
+    /// Returns the number of cues actually changed.
+    pub fn replace_texts(&mut self, replacements: &[(usize, String)]) -> usize {
+        let changed: Vec<(usize, &str)> = replacements
+            .iter()
+            .filter_map(|(index, text)| {
+                self.subtitle
+                    .paragraphs
+                    .get(*index)
+                    .filter(|paragraph| paragraph.text != *text)
+                    .map(|_| (*index, text.as_str()))
+            })
+            .collect();
+        if changed.is_empty() {
+            return 0;
+        }
+        self.snapshot();
+        for (index, text) in &changed {
+            if let Some(paragraph) = self.subtitle.paragraphs.get_mut(*index) {
+                paragraph.text = (*text).to_string();
+            }
+        }
+        self.dirty = true;
+        changed.len()
+    }
+
     /// Insert a paragraph after `index`.
     ///
     /// An empty document accepts its first paragraph at index 0; an index past
@@ -533,6 +562,12 @@ impl Document {
             self.renumber();
             self.dirty = true;
         }
+    }
+
+    /// How many undo snapshots the bounded history holds.
+    #[cfg(test)]
+    pub fn history_len(&self) -> usize {
+        self.undo.len()
     }
 
     /// Undo the last edit, returning the index the caller should select.
@@ -1497,6 +1532,40 @@ Testing SeConv subtitle converter.
         assert!(document.set_timing_ms(0, 2000.0, 1000.0).is_err());
         assert!(document.set_timing_ms(99, 0.0, 1000.0).is_err());
         assert!(document.set_timing_ms(0, 0.0, f64::INFINITY).is_err());
+    }
+
+    #[test]
+    fn a_translated_batch_replaces_texts_as_one_undo_step() {
+        let mut document = Document::new();
+        document.insert_after(0);
+        document.set_paragraph_text(0, "hello");
+        document.insert_after(0);
+        document.set_paragraph_text(1, "goodbye");
+        let undo_before = document.history_len();
+
+        let changed = document.replace_texts(&[
+            (0, "مرحبا".to_string()),
+            (1, "وداعا".to_string()),
+            (9, "ignored".to_string()),
+        ]);
+        assert_eq!(changed, 2);
+        assert_eq!(document.paragraph(0).expect("row 0").text, "مرحبا");
+        assert_eq!(document.paragraph(1).expect("row 1").text, "وداعا");
+        assert_eq!(
+            document.history_len(),
+            undo_before + 1,
+            "one snapshot covers the whole batch"
+        );
+
+        document.undo().expect("one undo restores both texts");
+        assert_eq!(document.paragraph(0).expect("row 0").text, "hello");
+        assert_eq!(document.paragraph(1).expect("row 1").text, "goodbye");
+
+        assert_eq!(
+            document.replace_texts(&[(0, "hello".to_string())]),
+            0,
+            "an unchanged text is not a change"
+        );
     }
 
     #[test]

@@ -18,6 +18,7 @@ mod ocr;
 mod preferences;
 mod recent;
 mod recovery;
+mod translate;
 
 use app::DesktopApp;
 

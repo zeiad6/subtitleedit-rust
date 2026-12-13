@@ -21,6 +21,8 @@ subtitle-formats = { path = "../../crates/subtitle-formats" }
 audio-engine = { path = "../../crates/audio-engine" }
 video-engine = { path = "../../crates/video-engine" }
 ocr-engine = { path = "../../crates/ocr-engine" }
+ai-orchestrator = { path = "../../crates/ai-orchestrator" }
+cloud-providers = { path = "../../crates/cloud-providers" }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
@@ -38,3 +40,4 @@ iced = { version = "=0.14.0", default-features = false, features = [
 
 [dev-dependencies]
 tempfile = "3.27.0"
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
