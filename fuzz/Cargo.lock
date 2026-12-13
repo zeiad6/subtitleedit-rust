@@ -112,6 +112,15 @@ version = "0.0.1"
 dependencies = [
  "core",
  "libfuzzer-sys",
+ "subtitle-formats",
+]
+
+[[package]]
+name = "subtitle-formats"
+version = "0.1.0"
+dependencies = [
+ "core",
+ "thiserror",
 ]
 
 [[package]]

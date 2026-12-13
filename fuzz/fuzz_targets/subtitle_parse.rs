@@ -1,0 +1,28 @@
+//! Parser fuzz target for every registered subtitle format.
+//!
+//! Arbitrary bytes are decoded the way an opened file is decoded, split into
+//! lines, and handed to every loader. An accepted document is written back, so
+//! the writer is exercised on whatever the reader accepted as well. A crash,
+//! hang or panic in either direction is a finding; the target asserts nothing
+//! about how a hostile file should be rejected.
+
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+use subtitle_formats::text::decode;
+use subtitle_formats::{FormatRegistry, Subtitle};
+
+fuzz_target!(|data: &[u8]| {
+    let (text, _encoding) = decode(data);
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+
+    for format in FormatRegistry::all() {
+        let mut subtitle = Subtitle::empty();
+        if format
+            .load_subtitle(&mut subtitle, &lines, "fuzz.srt")
+            .is_ok()
+        {
+            let _ = format.to_text(&subtitle, String::new());
+        }
+    }
+});
