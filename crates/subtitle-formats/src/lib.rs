@@ -12,9 +12,12 @@ pub use core::{Paragraph, Subtitle, TimeCode};
 
 pub mod adobe_encore;
 pub mod assa;
+pub mod avid_caption;
 pub mod avidstl;
 pub mod ebu;
+pub mod ebu_tt;
 pub mod ebuttd;
+pub mod jacosub;
 pub mod lrc;
 mod markup;
 pub mod microdvd;
@@ -23,8 +26,10 @@ pub mod realtime;
 pub mod sami;
 pub mod sbv;
 pub mod scc;
+pub mod spruce;
 pub mod srt;
 pub mod subviewer;
+pub mod subviewer1;
 pub mod text;
 pub mod tmplayer;
 pub mod ttml;
@@ -173,6 +178,9 @@ pub mod formats {
     /// EBU-TT-D — the real implementation lives in [`crate::ebuttd`].
     pub use crate::ebuttd::EbuTtD;
 
+    /// EBU-TT Part 1 — the real implementation lives in [`crate::ebu_tt`].
+    pub use crate::ebu_tt::EbuTt;
+
     /// TTML 1.0 / DFXP — the real implementation lives in [`crate::ttml`].
     pub use crate::ttml::Ttml;
 
@@ -185,6 +193,20 @@ pub mod formats {
     /// The six Adobe Encore line layouts — the real implementation lives in
     /// [`crate::adobe_encore`].
     pub use crate::adobe_encore::{AdobeEncore, AdobeEncoreVariant};
+
+    /// Avid Caption and Avid Caption Drop Frame — the real implementation
+    /// lives in [`crate::avid_caption`].
+    pub use crate::avid_caption::AvidCaption;
+
+    /// JACOsub — the real implementation lives in [`crate::jacosub`].
+    pub use crate::jacosub::JacoSub;
+
+    /// Spruce Subtitle File and Spruce Subtitle With Space — the real
+    /// implementation lives in [`crate::spruce`].
+    pub use crate::spruce::Spruce;
+
+    /// SubViewer 1.0 — the real implementation lives in [`crate::subviewer1`].
+    pub use crate::subviewer1::SubViewer1;
 }
 
 /// The binary formats that ship with this build.
@@ -249,18 +271,24 @@ impl FormatRegistry {
             // EBU-TT-D is a TTML profile: its marker must win before the
             // generic TTML handler claims the document.
             Box::new(formats::EbuTtD),
+            Box::new(formats::EbuTt),
             Box::new(formats::Ttml),
             Box::new(formats::RealTime),
             Box::new(formats::ScenaristClosedCaptions),
             Box::new(formats::SubViewer2),
+            Box::new(formats::SubViewer1),
             Box::new(formats::Srt),
             Box::new(formats::Ass),
             Box::new(formats::Vtt),
             Box::new(formats::Sbv),
-            Box::new(formats::MicroDvd),
-            Box::new(formats::MPlayer2),
-            Box::new(formats::TmPlayer),
-            Box::new(formats::Lrc),
+            // The frame-based formats carry a marker or a shape of their own,
+            // but their `hh:mm:ss:ff` times also parse as a loose TMPlayer
+            // line. They must be asked before TMPlayer for detection to work.
+            Box::new(formats::AvidCaption::new(false)),
+            Box::new(formats::AvidCaption::new(true)),
+            Box::new(formats::Spruce::new(false)),
+            Box::new(formats::Spruce::new(true)),
+            Box::new(formats::JacoSub),
             Box::new(formats::AdobeEncore::new(
                 formats::AdobeEncoreVariant::Standard,
             )),
@@ -277,6 +305,10 @@ impl FormatRegistry {
             Box::new(formats::AdobeEncore::new(
                 formats::AdobeEncoreVariant::WithLineNumbersNtsc,
             )),
+            Box::new(formats::MicroDvd),
+            Box::new(formats::MPlayer2),
+            Box::new(formats::TmPlayer),
+            Box::new(formats::Lrc),
         ]
     }
 
@@ -314,24 +346,31 @@ mod tests {
             vec![
                 FormatId::new("SAMI".to_string(), "smi".to_string()),
                 FormatId::new("EBU-TT-D".to_string(), "xml".to_string()),
+                FormatId::new("EBU-TT".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
                 FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
+                FormatId::new("SubViewer 1.0".to_string(), "sub".to_string()),
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
                 FormatId::new("WebVTT".to_string(), "vtt".to_string()),
                 FormatId::new("YouTube sbv".to_string(), "sbv".to_string()),
-                FormatId::new("MicroDVD".to_string(), "sub".to_string()),
-                FormatId::new("MPlayer2".to_string(), "txt".to_string()),
-                FormatId::new("TMPlayer".to_string(), "txt".to_string()),
-                FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
+                FormatId::new("Avid Caption".to_string(), "txt".to_string()),
+                FormatId::new("Avid Caption Drop Frame".to_string(), "txt".to_string()),
+                FormatId::new("Spruce Subtitle File".to_string(), "stl".to_string()),
+                FormatId::new("Spruce Subtitle With Space".to_string(), "stl".to_string()),
+                FormatId::new("JACOsub".to_string(), "jss".to_string()),
                 FormatId::new("Adobe Encore".to_string(), "txt".to_string()),
                 FormatId::new("Adobe Encore (line#/tabs/n)".to_string(), "txt".to_string()),
                 FormatId::new("Adobe Encore (line/tabs)".to_string(), "txt".to_string()),
                 FormatId::new("Adobe Encore (tabs)".to_string(), "txt".to_string()),
                 FormatId::new("Adobe Encore w. line#".to_string(), "txt".to_string()),
                 FormatId::new("Adobe Encore NTSC".to_string(), "txt".to_string()),
+                FormatId::new("MicroDVD".to_string(), "sub".to_string()),
+                FormatId::new("MPlayer2".to_string(), "txt".to_string()),
+                FormatId::new("TMPlayer".to_string(), "txt".to_string()),
+                FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
             ]
         );
     }
@@ -383,7 +422,7 @@ mod tests {
 
     #[test]
     fn each_new_format_is_detected_from_its_own_shape() {
-        let cases: [(&str, &str, &str); 11] = [
+        let cases: [(&str, &str, &str); 19] = [
             ("0:00:07.500,0:00:13.500\nhello", "a.sbv", "YouTube sbv"),
             ("{0}{48}hello", "a.sub", "MicroDVD"),
             ("[0][48]hello", "a.txt", "MPlayer2"),
@@ -414,6 +453,38 @@ mod tests {
                 "Scenarist_SCC V1.0\n\n00:00:01:00\t9420 9420 94ae 94ae 9470 9470 c1c2 942f 942f",
                 "a.scc",
                 "Scenarist Closed Captions",
+            ),
+            (
+                "<begin subtitles>\n00:00:01:00 00:00:03:00\nhello\n<end subtitles>",
+                "a.txt",
+                "Avid Caption",
+            ),
+            (
+                "<begin subtitles>\n00:00:01;00 00:00:03;00\nhello\n<end subtitles>",
+                "a.txt",
+                "Avid Caption Drop Frame",
+            ),
+            (
+                "$FontName = Arial\n$VertAlign = Bottom\n00:00:01:00,00:00:03:00,hello",
+                "a.stl",
+                "Spruce Subtitle File",
+            ),
+            (
+                "$FontName = Arial\n$VertAlign = Bottom\n00:00:01:00, 00:00:03:00, hello",
+                "a.stl",
+                "Spruce Subtitle With Space",
+            ),
+            (
+                "[BEGIN]\n[00:00:01]\nhello\n[00:00:02]",
+                "a.sub",
+                "SubViewer 1.0",
+            ),
+            ("0:00:01.00 0:00:02.00 D hello", "a.jss", "JACOsub"),
+            ("00:00:01:00 00:00:03:00 hello", "a.txt", "Adobe Encore"),
+            (
+                "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ebuttm=\"urn:ebu:tt:metadata\"><head><metadata><ebuttm:documentMetadata><ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion></ebuttm:documentMetadata></metadata></head><body><div><p begin=\"00:00:01.000\" end=\"00:00:02.000\">hello</p></div></body></tt>",
+                "a.xml",
+                "EBU-TT",
             ),
         ];
         for (source, file_name, expected) in cases {

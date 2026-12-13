@@ -276,10 +276,17 @@ pub fn frames_to_milliseconds_max_999(frames: f64) -> f64 {
 
 /// [`frames_to_milliseconds_max_999`] at an explicit frame rate.
 pub fn frames_to_milliseconds_max_999_at(frames: f64, frame_rate: f64) -> f64 {
+    frames_to_milliseconds_at(frames, frame_rate).min(999.0)
+}
+
+/// Convert frames to milliseconds - the C# `SubtitleFormat.FramesToMilliseconds`
+/// at an explicit frame rate.
+///
+/// Unlike the Max999 form this does not clamp, so an out-of-range frame field
+/// carries into the next second exactly as the C# `TimeCode` constructor does.
+pub fn frames_to_milliseconds_at(frames: f64, frame_rate: f64) -> f64 {
     let rate = frame_for_calculation(frame_rate);
-    (frames * (core::TimeCode::BASE_UNIT / rate))
-        .round()
-        .min(999.0)
+    (frames * (core::TimeCode::BASE_UNIT / rate)).round()
 }
 
 /// The exact NTSC rate the C# `GetFrameForCalculation` uses for 23.976,

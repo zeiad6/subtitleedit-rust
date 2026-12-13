@@ -43,11 +43,11 @@ const DEFAULT_FRAME_RATE: f64 = 30.0;
 pub struct Ttml;
 
 /// A `<p>` element: tag bounds and the content range that follows it.
-struct ParagraphRange {
-    tag_start: usize,
-    tag_end: usize,
-    content_end: usize,
-    self_closing: bool,
+pub(crate) struct ParagraphRange {
+    pub(crate) tag_start: usize,
+    pub(crate) tag_end: usize,
+    pub(crate) content_end: usize,
+    pub(crate) self_closing: bool,
 }
 
 impl Ttml {
@@ -173,7 +173,7 @@ impl Ttml {
     }
 
     /// All non-self-closing and self-closing `<p>` elements in the document.
-    fn paragraph_ranges(all: &str, lowercased: &str) -> Vec<ParagraphRange> {
+    pub(crate) fn paragraph_ranges(all: &str, lowercased: &str) -> Vec<ParagraphRange> {
         let mut ranges = Vec::new();
         let mut search = 0;
         while let Some(position) = find_ascii_case_insensitive(lowercased, "<p", search) {
@@ -384,6 +384,12 @@ impl SubtitleFormat for Ttml {
         let all = lines.join("\n");
         let lowercased = all.to_ascii_lowercase();
         if lowercased.contains(OLD_NAMESPACE) || !lowercased.contains(TTML_NAMESPACE) {
+            return false;
+        }
+        // EBU-TT Part 1 is a profile with its own loader; the distribution
+        // profile marker is checked there too. The generic handler must not
+        // claim either, or detection order would silently decide.
+        if lowercased.contains("documentebutversion") {
             return false;
         }
         let frame_rate = Ttml::frame_rate(&all, &lowercased);
