@@ -881,6 +881,7 @@ Testing SeConv subtitle converter.
         let directory = tempfile::tempdir().expect("a temp directory");
         let cases = [
             ("out.smi", "SAMI"),
+            ("out.xml", "EBU-TT-D"),
             ("out.ttml", "Timed Text 1.0"),
             ("out.dfxp", "Timed Text 1.0"),
             ("out.rt", "RealTime"),

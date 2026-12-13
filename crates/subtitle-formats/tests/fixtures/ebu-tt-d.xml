@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tt:tt xmlns:tt="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling"
+       xmlns:ttp="http://www.w3.org/ns/ttml#parameter" xmlns:ebuttm="urn:ebu:tt:metadata"
+       xmlns:ebutts="urn:ebu:tt:style" ttp:timeBase="media" ttp:cellResolution="32 15" xml:lang="de">
+  <tt:head>
+    <tt:metadata>
+      <ebuttm:documentMetadata>
+        <ebuttm:conformsToStandard>urn:ebu:tt:distribution:2014-01</ebuttm:conformsToStandard>
+      </ebuttm:documentMetadata>
+    </tt:metadata>
+    <tt:styling>
+      <tt:style xml:id="s0" tts:fontFamily="Verdana, Arial" tts:fontSize="160%"/>
+      <tt:style xml:id="s1" tts:color="#FFFFFF" tts:backgroundColor="#000000c2" ebutts:linePadding="0.5c"/>
+      <tt:style xml:id="s2" tts:fontStyle="italic"/>
+    </tt:styling>
+    <tt:layout>
+      <tt:region xml:id="r0" tts:origin="10% 10%" tts:extent="80% 80%" tts:displayAlign="after"/>
+    </tt:layout>
+  </tt:head>
+  <tt:body tts:textAlign="center" style="s0">
+    <tt:div>
+      <tt:p xml:id="sub0" begin="00:00:01.240" end="00:00:03.120" region="r0">
+        <tt:span style="s1">Erste Zeile</tt:span>
+        <tt:br/>
+        <tt:span style="s1 s2">kursive zweite Zeile</tt:span>
+      </tt:p>
+    </tt:div>
+  </tt:body>
+</tt:tt>

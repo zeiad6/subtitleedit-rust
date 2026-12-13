@@ -197,8 +197,8 @@ impl DesktopApp {
             .add_filter(
                 "Subtitles",
                 &[
-                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "ttml", "dfxp", "rt", "lrc",
-                    "txt",
+                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt",
+                    "lrc", "txt",
                 ],
             )
             .set_title("Open a subtitle file")
@@ -218,8 +218,8 @@ impl DesktopApp {
             .add_filter(
                 "Subtitles",
                 &[
-                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "ttml", "dfxp", "rt", "lrc",
-                    "txt",
+                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt",
+                    "lrc", "txt",
                 ],
             )
             .set_title("Save as")

@@ -10,7 +10,7 @@
 
 use std::fs;
 
-use subtitle_formats::formats::{Ass, Srt, Vtt};
+use subtitle_formats::formats::{Ass, EbuTtD, Srt, Vtt};
 use subtitle_formats::text::decode;
 use subtitle_formats::{Subtitle, SubtitleFormat};
 
@@ -111,6 +111,48 @@ fn a_windows_1256_arabic_fixture_is_detected_and_remains_arabic() {
     assert_eq!(
         subtitle.get_paragraph(0).unwrap().text,
         "مرحبا بالعالم، هذه ترجمة عربية."
+    );
+}
+
+#[test]
+fn ebu_tt_d_broadcaster_fixture_matches_the_csharp_expectations() {
+    // This is the prefixed, referentially styled document from the original
+    // EbuTtDTest.LoadsExternalSample, not a writer-generated fixture.
+    let (_text, lines) = read("ebu-tt-d.xml");
+    assert!(EbuTtD.is_mine(&lines, "ebu-tt-d.xml"));
+    let mut subtitle = Subtitle::empty();
+    EbuTtD
+        .load_subtitle(&mut subtitle, &lines, "ebu-tt-d.xml")
+        .unwrap();
+    assert_eq!(subtitle.len(), 1);
+    let paragraph = subtitle.get_paragraph(0).unwrap();
+    assert_eq!(paragraph.start_time.total_milliseconds(), 1240.0);
+    assert_eq!(paragraph.end_time.total_milliseconds(), 3120.0);
+    assert_eq!(paragraph.text, "Erste Zeile\n<i>kursive zweite Zeile</i>");
+    assert_eq!(paragraph.language, "de");
+
+    let written = EbuTtD.to_text(&subtitle, String::new()).unwrap();
+    let written_lines: Vec<String> = written.lines().map(str::to_string).collect();
+    let mut reread = Subtitle::empty();
+    EbuTtD
+        .load_subtitle(&mut reread, &written_lines, "round-trip.xml")
+        .unwrap();
+    assert_eq!(reread.get_paragraph(0).unwrap().text, paragraph.text);
+    assert_eq!(
+        reread
+            .get_paragraph(0)
+            .unwrap()
+            .start_time
+            .total_milliseconds(),
+        1240.0
+    );
+    assert_eq!(
+        reread
+            .get_paragraph(0)
+            .unwrap()
+            .end_time
+            .total_milliseconds(),
+        3120.0
     );
 }
 

@@ -11,6 +11,7 @@
 pub use core::{Paragraph, Subtitle, TimeCode};
 
 pub mod assa;
+pub mod ebuttd;
 pub mod lrc;
 mod markup;
 pub mod microdvd;
@@ -135,6 +136,9 @@ pub mod formats {
     /// SubViewer 2.0 — the real implementation lives in [`crate::subviewer`].
     pub use crate::subviewer::SubViewer2;
 
+    /// EBU-TT-D — the real implementation lives in [`crate::ebuttd`].
+    pub use crate::ebuttd::EbuTtD;
+
     /// TTML 1.0 / DFXP — the real implementation lives in [`crate::ttml`].
     pub use crate::ttml::Ttml;
 
@@ -158,6 +162,9 @@ impl FormatRegistry {
             // SubViewer file must not be taken for SBV just because both use a
             // `hh:mm:ss.ff,hh:mm:ss.ff` line.
             Box::new(formats::Sami),
+            // EBU-TT-D is a TTML profile: its marker must win before the
+            // generic TTML handler claims the document.
+            Box::new(formats::EbuTtD),
             Box::new(formats::Ttml),
             Box::new(formats::RealTime),
             Box::new(formats::SubViewer2),
@@ -205,6 +212,7 @@ mod tests {
             ids,
             vec![
                 FormatId::new("SAMI".to_string(), "smi".to_string()),
+                FormatId::new("EBU-TT-D".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
@@ -222,30 +230,38 @@ mod tests {
 
     #[test]
     fn each_new_format_is_detected_from_its_own_shape() {
-        let cases: [(&str, &str); 9] = [
-            ("0:00:07.500,0:00:13.500\nhello", "YouTube sbv"),
-            ("{0}{48}hello", "MicroDVD"),
-            ("[0][48]hello", "MPlayer2"),
-            ("00:00:07:hello", "TMPlayer"),
-            ("[00:07.50]hello", "LRC Lyrics"),
+        let cases: [(&str, &str, &str); 10] = [
+            ("0:00:07.500,0:00:13.500\nhello", "a.sbv", "YouTube sbv"),
+            ("{0}{48}hello", "a.sub", "MicroDVD"),
+            ("[0][48]hello", "a.txt", "MPlayer2"),
+            ("00:00:07:hello", "a.txt", "TMPlayer"),
+            ("[00:07.50]hello", "a.lrc", "LRC Lyrics"),
             (
                 "<SAMI><BODY><SYNC Start=1000><P>hello</BODY></SAMI>",
+                "a.smi",
                 "SAMI",
             ),
             (
                 "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><p begin=\"1s\">hello</p></body></tt>",
+                "a.ttml",
                 "Timed Text 1.0",
             ),
             (
+                "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ebutts=\"urn:ebu:tt:style\" ttp:timeBase=\"media\"><body><p begin=\"1s\" end=\"2s\"><span>hello</span></p></body></tt>",
+                "a.xml",
+                "EBU-TT-D",
+            ),
+            (
                 "[INFORMATION]\n[SUBTITLE]\n00:00:01.00,00:00:02.00\nhello",
+                "a.sub",
                 "SubViewer 2.0",
             ),
-            ("<Window><Time begin=\"1\" />hello", "RealTime"),
+            ("<Window><Time begin=\"1\" />hello", "a.rt", "RealTime"),
         ];
-        for (source, expected) in cases {
+        for (source, file_name, expected) in cases {
             let lines: Vec<String> = source.lines().map(str::to_string).collect();
             let detected =
-                FormatRegistry::detect_best(&lines, "a.txt").expect("a format claims the file");
+                FormatRegistry::detect_best(&lines, file_name).expect("a format claims the file");
             assert_eq!(detected.name(), expected, "source: {source:?}");
         }
     }

@@ -52,7 +52,7 @@ struct ParagraphRange {
 
 impl Ttml {
     /// The document frame rate from the `<tt>` element.
-    fn frame_rate(all: &str, lowercased: &str) -> f64 {
+    pub(crate) fn frame_rate(all: &str, lowercased: &str) -> f64 {
         let mut rate = DEFAULT_FRAME_RATE;
         let Some(position) = find_ascii_case_insensitive(lowercased, "<tt", 0) else {
             return rate;
@@ -96,7 +96,7 @@ impl Ttml {
     }
 
     /// Parse a TTML time expression into milliseconds.
-    fn parse_time(text: &str, frame_rate: f64) -> Option<f64> {
+    pub(crate) fn parse_time(text: &str, frame_rate: f64) -> Option<f64> {
         let text = text.trim();
         if text.is_empty() || !frame_rate.is_finite() || frame_rate <= 0.0 {
             return None;
@@ -281,7 +281,7 @@ impl Ttml {
     }
 
     /// Serialize a time code as a TTML clock time.
-    fn format_time(time: &TimeCode) -> String {
+    pub(crate) fn format_time(time: &TimeCode) -> String {
         let total = time.total_milliseconds().clamp(0.0, MAX_TOTAL_MILLIS) as i64;
         let millis = total % 1000;
         let seconds = total / 1000 % 60;
@@ -295,7 +295,7 @@ impl Ttml {
     /// TTML carries BCP-47 tags: letters, digits and hyphens. Anything else
     /// came from a hostile or malformed attribute and is dropped rather than
     /// copied into the output, where a quote would end the attribute early.
-    fn valid_language(code: &str) -> Option<&str> {
+    pub(crate) fn valid_language(code: &str) -> Option<&str> {
         (!code.is_empty()
             && code.len() <= 35
             && code
@@ -323,7 +323,7 @@ impl Ttml {
     }
 
     /// The first usable cue language, or `en` when the document carries none.
-    fn document_language(subtitle: &Subtitle) -> &str {
+    pub(crate) fn document_language(subtitle: &Subtitle) -> &str {
         subtitle
             .paragraphs
             .iter()
