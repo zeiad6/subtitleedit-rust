@@ -5,6 +5,50 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Format parity batch — 2026-12-13
+
+#### Added
+
+- Avid DVD (`.txt`): the `number start end` cue lines, the Sonic Scenarist
+  bitmap exclusion and the `.dost` extension check.
+- Avid location markers (`.txt`): the tab-separated marker list, and the C#
+  `FixShortDisplayTimes` repair that gives a point marker a display time.
+- Adobe Premiere Markers (`.csv`): the export header, tab-separated fields and
+  drop-frame clocks.
+- Adobe Premiere PrProj (`.xml`): the gzip-wrapped project XML's text clips.
+  Read-only, as the C# `ToText` throws `NotImplementedException`.
+- Softiture / DVD Studio Pro `spt` and `sptx` (`.spt`, `.sptx`): both binary
+  records, their frame clocks at the C# default 23.976 rate and the italic
+  flag. Read-only, because the C# writers never write record content (D-061).
+- SubUrbia (`.json`): cues, comments and the document identifier, with the
+  `<br />` line-break placeholder and the `\uXXXX` escapes the C# decoders
+  accept (D-062).
+- YouTube chapters (`.txt`): the description list's `[h:]mm:ss[sep]title`
+  lines, including the optional hours group's backtracking and the zero entry
+  the writer adds when the first cue is not at zero.
+- Netflix Timed Text (`.dfxp`) and Netflix IMSC 1.1 Japanese (`.xml`): both
+  TTML profiles, their regions, spans, referential styling and ruby (D-060).
+
+The workspace covers thirty-two format families over forty-four of the 429 C#
+identifiers; 385 remain.
+
+#### Changed
+
+- The registry round-trip test now names the writers that refuse and the format
+  that reads back one cue more than it was written, and compares a cue's
+  visible text after the format's own alignment decoration is removed. An
+  unlisted writer that starts refusing, or an unlisted format that changes its
+  cue count, fails the assertion rather than being absorbed into it.
+- Both Netflix readers are asked before the generic TTML handler, which would
+  otherwise claim their namespace and drop the profile's styling, and after the
+  EBU-TT readers, so a Save-As to `.xml` still writes EBU-TT-D.
+
+#### Not delivered
+
+- The Final Cut Pro XML family (24 identifiers) and the srv3 `.ytt` format were
+  in this batch and produced no module; D-063 carries them in the queue with
+  their real sizes.
+
 ### Validation spacing and gap parity — 2026-12-13
 
 #### Changed

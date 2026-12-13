@@ -21,22 +21,27 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **680 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **743 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — twenty-five real readers/writers covering thirty-five
+- **Subtitle formats** — thirty-two real readers/writers covering forty-four
   C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
   (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
-  draft 2006-04 and 2006-10 (`.xml`), RealText (`.rt`), SubViewer 1.0 and 2.0
+  draft 2006-04 and 2006-10 (`.xml`), Netflix Timed Text (`.dfxp`) and Netflix
+  IMSC 1.1 Japanese (`.xml`), RealText (`.rt`), SubViewer 1.0 and 2.0
   (`.sub`), Avid STL (`.stl`, binary), EBU STL (`.stl`, binary, open and
   teletext subtitles), Scenarist Closed Captions (`.scc`, pop-on captions),
   Scenarist (`.txt`, frame clocks), Sony DVD Architect (`.sub`, centisecond
-  clocks), Avid Caption and Avid Caption Drop Frame (`.txt`),
-  Spruce and Spruce With Space (`.stl`, text), JACOsub (`.jss`) and the six
-  Adobe Encore `.txt` line layouts.
-  Each is detection- and round-trip-tested; **394 of the 429 C# identifiers
-  remain** (see `AUDIT/FEATURE_PARITY.md`).
+  clocks), Avid Caption and Avid Caption Drop Frame (`.txt`), Avid DVD
+  (`.txt`), Avid location markers (`.txt`), Adobe Premiere Markers (`.csv`),
+  Adobe Premiere PrProj (`.xml`, read-only), Softiture/DVD Studio Pro `spt`
+  and `sptx` (`.spt`/`.sptx`, read-only), Spruce and Spruce With Space
+  (`.stl`, text), JACOsub (`.jss`), SubUrbia (`.json`), YouTube chapters
+  (`.txt`) and the six Adobe Encore `.txt` line layouts.
+  Each is detection- and round-trip-tested, and a registry-wide test asserts
+  that every registered writer keeps its cues across a write-and-read cycle;
+  **385 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
