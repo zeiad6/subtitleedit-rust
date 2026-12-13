@@ -12,12 +12,17 @@ pub use core::{Paragraph, Subtitle, TimeCode};
 
 pub mod assa;
 pub mod lrc;
+mod markup;
 pub mod microdvd;
 pub mod mpl2;
+pub mod realtime;
+pub mod sami;
 pub mod sbv;
 pub mod srt;
+pub mod subviewer;
 pub mod text;
 pub mod tmplayer;
+pub mod ttml;
 pub mod vtt;
 
 use std::fmt;
@@ -123,10 +128,23 @@ pub mod formats {
 
     /// LRC lyrics — the real implementation lives in [`crate::lrc`].
     pub use crate::lrc::Lrc;
+
+    /// SAMI — the real implementation lives in [`crate::sami`].
+    pub use crate::sami::Sami;
+
+    /// SubViewer 2.0 — the real implementation lives in [`crate::subviewer`].
+    pub use crate::subviewer::SubViewer2;
+
+    /// TTML 1.0 / DFXP — the real implementation lives in [`crate::ttml`].
+    pub use crate::ttml::Ttml;
+
+    /// RealText — the real implementation lives in [`crate::realtime`].
+    pub use crate::realtime::RealTime;
 }
 
 /// The formats that ship with the application, and the detection helpers over
-/// them. Mirrors the C# `FormatRegistry` (~330 instances, built once).
+/// them. This is the Rust registry; the C# `FormatRegistry` still enumerates
+/// 429 identifiers, and `AUDIT/FEATURE_PARITY.md` tracks the difference.
 pub struct FormatRegistry;
 
 impl FormatRegistry {
@@ -136,6 +154,13 @@ impl FormatRegistry {
     /// can serve every file of a batch conversion.
     pub fn all() -> Vec<Box<dyn SubtitleFormat>> {
         vec![
+            // Specific containers claim before the looser text formats: a
+            // SubViewer file must not be taken for SBV just because both use a
+            // `hh:mm:ss.ff,hh:mm:ss.ff` line.
+            Box::new(formats::Sami),
+            Box::new(formats::Ttml),
+            Box::new(formats::RealTime),
+            Box::new(formats::SubViewer2),
             Box::new(formats::Srt),
             Box::new(formats::Ass),
             Box::new(formats::Vtt),
@@ -179,6 +204,10 @@ mod tests {
         assert_eq!(
             ids,
             vec![
+                FormatId::new("SAMI".to_string(), "smi".to_string()),
+                FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
+                FormatId::new("RealTime".to_string(), "rt".to_string()),
+                FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
                 FormatId::new("WebVTT".to_string(), "vtt".to_string()),
@@ -193,12 +222,25 @@ mod tests {
 
     #[test]
     fn each_new_format_is_detected_from_its_own_shape() {
-        let cases: [(&str, &str); 5] = [
+        let cases: [(&str, &str); 9] = [
             ("0:00:07.500,0:00:13.500\nhello", "YouTube sbv"),
             ("{0}{48}hello", "MicroDVD"),
             ("[0][48]hello", "MPlayer2"),
             ("00:00:07:hello", "TMPlayer"),
             ("[00:07.50]hello", "LRC Lyrics"),
+            (
+                "<SAMI><BODY><SYNC Start=1000><P>hello</BODY></SAMI>",
+                "SAMI",
+            ),
+            (
+                "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><p begin=\"1s\">hello</p></body></tt>",
+                "Timed Text 1.0",
+            ),
+            (
+                "[INFORMATION]\n[SUBTITLE]\n00:00:01.00,00:00:02.00\nhello",
+                "SubViewer 2.0",
+            ),
+            ("<Window><Time begin=\"1\" />hello", "RealTime"),
         ];
         for (source, expected) in cases {
             let lines: Vec<String> = source.lines().map(str::to_string).collect();

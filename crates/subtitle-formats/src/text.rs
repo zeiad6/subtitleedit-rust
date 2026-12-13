@@ -283,6 +283,70 @@ fn is_only_drawing_characters(s: &str) -> bool {
     s.chars().all(|c| c.is_ascii_digit() || "-lm .".contains(c))
 }
 
+/// Decode the XML/HTML character references subtitle files carry.
+///
+/// The five XML entities, `&nbsp;` and numeric references (decimal and hex) are
+/// decoded; an unknown or unterminated reference is left byte-for-byte as it
+/// appeared, which is what `WebUtility.HtmlDecode` does. Decoding is a single
+/// left-to-right pass, so `&amp;lt;` becomes the text `&lt;`, not `<`.
+///
+/// A numeric reference to NUL becomes U+FFFD: XML forbids NUL and injecting it
+/// into an in-memory string would only hide the damage.
+pub fn decode_html_entities(input: &str) -> String {
+    /// Longest reference accepted: `#x10FFFF` plus the two delimiters.
+    const MAX_ENTITY_LENGTH: usize = 12;
+
+    let mut output = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(ampersand) = rest.find('&') {
+        output.push_str(&rest[..ampersand]);
+        let after = &rest[ampersand + 1..];
+        let semicolon = after
+            .char_indices()
+            .take(MAX_ENTITY_LENGTH)
+            .find(|(_, c)| *c == ';')
+            .map(|(index, _)| index);
+        if let Some(semicolon) = semicolon
+            && let Some(decoded) = decode_entity(&after[..semicolon])
+        {
+            output.push(decoded);
+            rest = &after[semicolon + 1..];
+            continue;
+        }
+        output.push('&');
+        rest = after;
+    }
+    output.push_str(rest);
+    output
+}
+
+/// The character an entity name stands for, if it is one this decoder knows.
+fn decode_entity(entity: &str) -> Option<char> {
+    let named = match entity.to_ascii_lowercase().as_str() {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "nbsp" => Some('\u{00A0}'),
+        _ => None,
+    };
+    if named.is_some() {
+        return named;
+    }
+
+    let value = entity.strip_prefix('#')?;
+    let code = match value.strip_prefix('x').or_else(|| value.strip_prefix('X')) {
+        Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+        None => value.parse::<u32>().ok()?,
+    };
+    if code == 0 {
+        Some('\u{FFFD}')
+    } else {
+        char::from_u32(code)
+    }
+}
+
 /// Remove the HTML-style tags the internal paragraph text uses.
 ///
 /// A `<` without a following `>` is literal text, not a tag, so a cue that
@@ -403,6 +467,26 @@ mod tests {
         // unchanged (verified against Utilities.RemoveSsaTags).
         assert_eq!(remove_ssa_tags("m 0 0 l 1 1", true, false), "m 0 0 l 1 1");
         assert_eq!(remove_ssa_tags("{\\p1}m 0 0 l 1 1", true, false), "");
+    }
+
+    #[test]
+    fn html_entities_decode_once_and_unknown_references_survive() {
+        assert_eq!(
+            decode_html_entities("&lt;b&gt;Tom &amp; Jerry&lt;/b&gt;"),
+            "<b>Tom & Jerry</b>"
+        );
+        assert_eq!(decode_html_entities("&amp;lt;"), "&lt;");
+        assert_eq!(
+            decode_html_entities("&quot;x&quot; &apos;y&apos;"),
+            "\"x\" 'y'"
+        );
+        assert_eq!(decode_html_entities("a&nbsp;b"), "a\u{00A0}b");
+        assert_eq!(decode_html_entities("&#65;&#x62;&#X63;"), "Abc");
+        assert_eq!(decode_html_entities("&#0;"), "\u{FFFD}");
+        assert_eq!(decode_html_entities("&#x110000;"), "&#x110000;");
+        assert_eq!(decode_html_entities("&unknown; &#; &;"), "&unknown; &#; &;");
+        assert_eq!(decode_html_entities("5 & 6"), "5 & 6");
+        assert_eq!(decode_html_entities("&"), "&");
     }
 
     #[test]
