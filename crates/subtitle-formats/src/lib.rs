@@ -22,6 +22,7 @@ pub mod lrc;
 mod markup;
 pub mod microdvd;
 pub mod mpl2;
+pub mod netflix_tt;
 pub mod realtime;
 pub mod sami;
 pub mod sbv;
@@ -153,6 +154,9 @@ pub mod formats {
 
     /// Advanced SubStation Alpha (ASS) — the real implementation lives in [`crate::assa`].
     pub use crate::assa::Ass;
+
+    /// The two Netflix TTML profiles — the real implementations live in [`crate::netflix_tt`].
+    pub use crate::netflix_tt::{NetflixImsc11Japanese, NetflixTimedText};
 
     /// WebVTT — the real implementation lives in [`crate::vtt`].
     pub use crate::vtt::Vtt;
@@ -290,6 +294,13 @@ impl FormatRegistry {
             // generic TTML handler claims the document.
             Box::new(formats::EbuTtD),
             Box::new(formats::EbuTt),
+            // Both Netflix profiles are TTML 1.0 documents carrying a
+            // Netflix-specific marker, and both must be asked before the
+            // generic TTML handler claims their namespace. They sit after the
+            // EBU-TT readers, which stay first for `.xml` and keep the writer
+            // a Save-As to that extension resolves to.
+            Box::new(formats::NetflixTimedText),
+            Box::new(formats::NetflixImsc11Japanese),
             Box::new(formats::Ttml),
             // The two early TTML drafts have their own namespaces; both generic
             // TTML handlers above reject them before this point.
@@ -377,6 +388,8 @@ mod tests {
                 FormatId::new("SAMI".to_string(), "smi".to_string()),
                 FormatId::new("EBU-TT-D".to_string(), "xml".to_string()),
                 FormatId::new("EBU-TT".to_string(), "xml".to_string()),
+                FormatId::new("Netflix Timed Text".to_string(), "dfxp".to_string()),
+                FormatId::new("Netflix IMSC 1.1 Japanese".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
                 FormatId::new("Timed Text draft 2006-04".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text draft 2006-10".to_string(), "xml".to_string()),
