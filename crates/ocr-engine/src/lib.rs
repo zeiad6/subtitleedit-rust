@@ -7,9 +7,49 @@
 //! - Extract text from an image file, returning text with spatial bounds
 //! - OCR on video frames (keyframe extraction + OCR)
 //! - Language selection and script detection
+//!
+//! ## Backend and exact limits
+//!
+//! The backend is the locally installed `tesseract` command-line tool. There is
+//! no linked OCR library, no bundled model, no network access and no
+//! simulation: [`ocr_image`] runs real inference and parses the tool's TSV.
+//!
+//! - **Tesseract version dependency:** developed and tested against Tesseract
+//!   5.5.4; any locally installed Tesseract 4.x or 5.x that emits the standard
+//!   TSV rows can be used. Newer or older output formats are not parsed.
+//! - **TSV only:** the `tsv` config is requested and only word-level TSV rows
+//!   are consumed. Plain text, hOCR, ALTO and page-image outputs are not
+//!   requested or understood.
+//! - **Line grouping:** word rows are grouped by page, block, paragraph and
+//!   line. Non-empty words with confidence `>= 0` are joined with single
+//!   spaces; the bounding box is the union of the word boxes; confidence is
+//!   the mean word confidence divided by 100 and clamped to `[0.0, 1.0]`.
+//! - **Size limits:** images are capped at 64 MiB, TSV stdout at 16 MiB and
+//!   stderr excerpts at 8 KiB. A normal OCR run is killed and reaped after 120
+//!   seconds; runtime probes have a 10 second deadline.
+//! - **Languages:** language arguments must be Tesseract codes (`eng`, `ara`,
+//!   `chi_sim`, or `+`-joined combinations such as `eng+ara`). The matching
+//!   `traineddata` files must already be installed where the local Tesseract
+//!   finds them; this crate does not download models.
+//! - **Image formats:** PNG, JPEG, TIFF, BMP, WebP and the other formats the
+//!   installed Tesseract/Leptonica build supports. This crate does not decode
+//!   images itself.
+//! - **Video:** frame extraction, keyframes and subtitle timing remain a
+//!   separate pipeline. This crate performs one image at a time and assigns no
+//!   times; [`regions_to_subtitle`] leaves paragraphs untimed.
+//!
+//! The executable is resolved from `SUBTITLE_RUST_TESSERACT`, then `PATH`.
+//! [`TesseractOcr`] can also be built from an explicit binary path.
+
+mod tesseract;
+mod tsv;
 
 use core::{Paragraph, Subtitle, TimeCode};
 use std::path::Path;
+
+pub use tesseract::{
+    DEFAULT_TIMEOUT, MAX_IMAGE_BYTES, MAX_STDERR_BYTES, MAX_TSV_BYTES, TESSERACT_ENV, TesseractOcr,
+};
 
 /// A text region detected by OCR, with its position and confidence.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,23 +108,23 @@ pub fn regions_to_subtitle(regions: &[OcrRegion]) -> Subtitle {
 /// Perform OCR on an image file, returning detected text regions.
 ///
 /// # Arguments
-/// - `image_path`: path to the image file (PNG, JPEG, BMP, etc.)
-/// - `language`: optional BCP-47 language code (e.g. "en", "zh", "fr"). If `None`,
-///   the engine uses its default language.
+/// - `image_path`: path to the image file (PNG, JPEG, BMP, etc., as supported
+///   by the installed Tesseract/Leptonica build).
+/// - `language`: optional Tesseract language argument (e.g. `eng`, `ara`,
+///   `chi_sim`, `eng+ara`). If `None`, the default provider uses `eng`.
 ///
-/// No OCR backend is registered in this build, so the call reports that instead
-/// of returning an empty result that would read as "the image holds no text".
-pub fn ocr_image(
-    _image_path: &Path,
-    _language: Option<&str>,
-) -> Result<OcrResult, ocr_error::Error> {
-    Err(ocr_error::Error::Ocr(
-        "no OCR engine is registered in this build".to_string(),
-    ))
+/// This is a thin wrapper around [`TesseractOcr::discover`] followed by
+/// [`TesseractOcr::ocr_file`]. It reports [`ocr_error::Error::EngineUnavailable`]
+/// when Tesseract cannot be found or started, rather than returning an empty
+/// result that would read as "the image holds no text".
+pub fn ocr_image(image_path: &Path, language: Option<&str>) -> Result<OcrResult, ocr_error::Error> {
+    TesseractOcr::discover()?.ocr_file(image_path, language)
 }
 
 /// Error type for OCR engine operations.
 pub mod ocr_error {
+    use std::time::Duration;
+
     /// The image file could not be read or is unsupported.
     #[derive(Debug, thiserror::Error)]
     pub enum Error {
@@ -97,8 +137,21 @@ pub mod ocr_error {
         /// The specified language is not supported by the OCR engine.
         #[error("Unsupported language: {0}")]
         UnsupportedLanguage(String),
+        /// The Tesseract executable is missing or could not be started.
+        #[error("Tesseract is unavailable: {0}")]
+        EngineUnavailable(String),
+        /// The OCR process exceeded its wall-clock limit and was killed.
+        #[error("OCR timed out after {0:?}")]
+        Timeout(Duration),
+        /// The OCR process produced more output than the parser accepts.
+        #[error("OCR output exceeded the {limit} byte limit")]
+        OutputTooLarge {
+            /// The cap that was crossed, in bytes.
+            limit: usize,
+        },
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,8 +197,11 @@ mod tests {
     }
 
     #[test]
-    fn ocr_reports_a_missing_engine() {
-        let error = ocr_image(Path::new("a.png"), None).expect_err("no engine");
-        assert!(matches!(error, ocr_error::Error::Ocr(_)));
+    fn default_provider_reports_a_missing_binary_without_panicking() {
+        let provider = TesseractOcr::new("/nonexistent/subtitlerust/tesseract");
+        let error = provider
+            .ocr_bytes(b"not an image", Some("eng"))
+            .expect_err("missing binary must fail");
+        assert!(matches!(error, ocr_error::Error::EngineUnavailable(_)));
     }
 }
