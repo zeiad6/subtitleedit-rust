@@ -25,8 +25,6 @@
 //!   The C# writer silently falls back to a replacement/question-mark encoding.
 //! * A combining accent is never split across two TTI blocks: padding is
 //!   inserted before the split, and the padding is ignored on load.
-//! * `Đ` is written as the shared `Đ/Ð` code E2h and reads back as `Ð`; the
-//!   standard assigns one code to both letters.
 //! * Chinese (`LanguageCode=75`) writes 16-bit Unicode in the C# code. This
 //!   port refuses such a header instead of writing bytes the reader only
 //!   half-understands.
@@ -36,9 +34,17 @@
 //!   date; the C# writer auto-detects a language and uses local time.
 //! * Detection accepts a 1,024-byte header-only file, because this writer can
 //!   produce one for an empty subtitle. The C# detector rejects it as short.
+//! * A cue that rounds past the last frame of 99:59:59 is refused instead of
+//!   wrapping past the hour field; the C# writer writes the byte it computes
+//!   without a range check.
+//!
+//! # Limits shared with the C# implementation
+//!
+//! * `Đ` is written as the shared `Đ/Ð` code E2h and reads back as `Ð`; the
+//!   standard assigns one code to both letters.
 //! * Colour tags read from a file whose header says open subtitling are not
-//!   written back unless the header says teletext; the C# writer behaves the
-//!   same way and the colours have no open-subtitling representation.
+//!   written back unless the header says teletext; the colours have no
+//!   open-subtitling representation.
 //! * An en dash is written to the 0D0h code, which ISO 6937 and the C# reader
 //!   define as an em dash, so it reads back as an em dash.
 
