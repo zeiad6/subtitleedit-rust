@@ -448,6 +448,18 @@ mod tests {
     }
 
     #[test]
+    fn time_code_display_round_trips_only_within_its_documented_range() {
+        let max = TimeCode::MAX_TIME_CODE_TOTAL_MILLIS;
+        assert_eq!(TimeCode::new(max).to_string(), "99:59:59,999");
+
+        // Outside the documented range Display must still not panic, but it
+        // does not promise to preserve the value.
+        for outside in [-1.0, -8.988_465_674_311_334e307, max + 1.0, 9.0e307] {
+            let _ = TimeCode::new(outside).to_string();
+        }
+    }
+
+    #[test]
     fn time_code_reports_milliseconds_and_seconds() {
         let time_code = TimeCode::from_millis(1500.0);
         assert_eq!(time_code.total_milliseconds(), 1500.0);
