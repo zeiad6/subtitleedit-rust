@@ -1,5 +1,13 @@
 Architecture Review — Kimi K3.1 Pro, independent
 
+> **Attribution note, 2026-12-13.** The session record says Kimi K3.1 Pro was
+> unavailable in this environment, and the later delegated review produced no
+> report after exhausting its quota. The reviewer identity claimed in this
+> historical page therefore cannot be confirmed. The findings themselves were
+> re-checked against the code and the fixed rows cite commits and tests; treat
+> the attribution, not the code evidence, as unverified. No independent review
+> is counted as passed in `CURRENT_STATE.md`.
+
 The mission names this review as a backlog item that was never performed. It
 was run on 2026-12-11 by an independent reviewer (Kimi K3.1 Pro) against the
 source at `15994de`, with instruction to inspect the code rather than restate

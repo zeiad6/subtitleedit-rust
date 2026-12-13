@@ -1,98 +1,261 @@
 # Final Engineering Report
 
-Project: Subtitle Edit Rust Edition (ZeidexSoft). Coordinator: Step 5 Preview
-(main agent, integration authority). Architecture review: Kimi K3.1 Pro —
-**not obtained** (no review pass was run; see Risks).
+Project: **ZeidexSoft Subtitle Edit — Rust Edition**
+Repository: <https://github.com/zeiad6/subtitleedit-rust>
+Pull request: [#4](https://github.com/zeiad6/subtitleedit-rust/pull/4)
+Branch: `engineering/completion-wave-2`
+Code head at verification: `1add578`
+Base: `main` at `3fc0851`
+Date: 2026-12-13 UTC
+Integration authority: the OpenCode integration agent. Kimi K3.1 Pro was
+unavailable; the delegated independent review exhausted its model quota and
+produced no report. That review is **BLOCKED**, not passed.
 
-## What was accomplished (verified, not claimed)
+## 1. What this report covers
 
-### 1. Discovery and audit (wave 1)
-- Original tree cloned and audited: **4,556 C# files** (3,029 product + 1,527
-  test), **429 subtitle formats**, **28 translation engines** (27 impls +
-  interface), **34 TTS engines**, **33 STT engine assets**, 8 voice catalogs.
-  All counts independently recounted by the coordinator (`AUDIT/REPOSITORY_AUDIT.md`).
-- Feature parity matrix: all 429 formats enumerated with parse/write support,
-  kind, and P0/P1/P2 priority (`AUDIT/FEATURE_PARITY.md`).
-- Prior engineering work from `engineering/arabic-offline-hardening-ui-completion`
-  extracted, including **real benchmark artifacts** (BenchmarkDotNet runs with
-  SHA-256 input records, FLEURS ar_eg ASR results).
-- Design documents accepted after verification: media pipeline
-  (`AUDIT/MEDIA_PIPELINE_DESIGN.md`), ASR engine evaluation
-  (`AUDIT/ASR_ENGINE_EVALUATION.md` — model cards verified by direct fetch,
-  Canary-1b's CC-BY-NC-4.0 confirmed), provider architecture
-  (`AUDIT/AI_PROVIDER_ARCHITECTURE.md` + local/cloud reports), translation/TTS
-  design, security baseline + fuzzing plan.
+This is an engineering continuation, not a greenfield rewrite. It starts from
+the existing Rust workspace, keeps the original C# tree under `src/` as a
+read-only reference, and reports only what was executed or measured. The
+product is **not finished**: eight of 429 subtitle formats have real
+readers/writers, the desktop shell supports the core editing workflow but not
+media or AI panels, local inference is not wired, and no installer or signed
+release exists. Those gaps are listed below rather than hidden.
 
-### 2. Rust workspace (wave 1–2)
-- 26 crates + 2 apps per mission §06, `cargo check --workspace` green,
-  **173 tests passing** locally and on GitHub CI.
-- GitHub repository **zeiad6/subtitleedit-rust** created (currently **private** —
-  flip visibility when ready to announce). All workflows pinned to
-  API-verified action SHAs; first CI run required a toolchain-component fix
-  (rust-toolchain.toml pin means components must be installed on 1.100.0) —
-  after the fix, **all jobs green on ubuntu + windows + macos**.
-- Security gates wired: gitleaks, cargo-audit, cargo-deny (GPL/LGPL/CC-BY-NC
-  deny-by-default), CodeQL, SBOM, fuzz smoke with one real target
-  (`timecode_parse`, TimeCode display round-trip property).
+## 2. Verified outcomes
 
-### 3. Subtitle formats (wave 2)
-- **SubRip (.srt)**: C#-fidelity reader (malformed-input tolerance, C# error
-  messages, MaxErrorsLength), writer, fixture round-trip on the original's own
-  `test.srt`/`test2.srt` and a cp1251 sample.
-- **WebVTT (.vtt)**: header/NOTE/STYLE/REGION handling, short+long timestamps,
-  cue settings, tag stripping; round-trips the original's fixtures.
-- **SubStation Alpha (.ass/.ssa)**: Format-field-order parsing (incl. the C#
-  default order and nonstandard fallback), clipboard events, text
-  normalization, verbatim header carry-over, footer sections; round-trips the
-  original's `test.ass` byte-stably.
-- Defects found by integration and fixed: 5 in the agent's SRT port (invalid
-  unicode escapes, fullwidth semicolon, tuple/cast type errors, drawing-drop
-  ported from C#, frames rounding corrected to the C# double arithmetic), 2 in
-  the agent's VTT port (NOTE line not carried, blank-line emission), 4 in ASS
-  (field-order defaults, `[Events]` declaration flow, non-trailing text fields,
-  format-string arity).
+| Outcome | Status | Evidence |
+|---|---|---|
+| Workspace compiles | PASS | Local `cargo check --workspace --all-targets --locked`; hosted CI `49062984208` check jobs on Ubuntu, Windows and macOS |
+| Formatting and lint | PASS | Local fmt and clippy with `-D warnings`; hosted fmt/clippy jobs |
+| Tests | PASS | **314 tests**, 0 failed, local `cargo test --workspace --locked`; hosted test jobs on three operating systems |
+| Dependency audit | PASS with allowed warning | `cargo audit --file Cargo.lock`; no vulnerability, one unmaintained `ttf-parser` warning with no fixed release |
+| Licence/dependency policy | PASS | `cargo deny check` local and hosted; `advisories ok, bans ok, licenses ok, sources ok` |
+| Secret scan | PASS for this repository | Hosted gitleaks green; local scan of 76 commits across the local refs found no leaks |
+| Hosted CI | PASS | CI `49062984208` on `1add578`: 11/11 jobs |
+| Hosted Security | PASS | Security `49061749269` on `4b18d7e`: 5/5 jobs (gitleaks, audit, deny, CodeQL, SBOM); earlier `49058762052` on `6ad321a` was also 5/5 |
+| Hosted Release dry run | PASS for builds/SBOM | Release `49061756112` on `4b18d7e`: four target builds and SBOM green; `release` skipped as tagless |
+| Hosted fuzz smoke | PASS | Fuzz `49062981219` on `1add578`: `fuzz-smoke` green, the first run that built and executed the target |
+| Tag-gated publication | NOT VERIFIED | The `release` job has never run; no `SHA256SUMS` or provenance attestation |
+| SonarCloud external check | FAIL / UNVERIFIED | Check is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |
+| Independent review | BLOCKED | No report produced |
+| Installers/signing | NOT IMPLEMENTED | No MSI/MSIX, dmg/pkg, AppImage/deb/rpm, or signed artifacts |
+| Local AI / media / OCR / TTS | NOT IMPLEMENTED | Design and provider contracts only; no runtime executes |
 
-### 4. AI runtime contracts
-- The eight provider traits (AIProvider, ModelProvider,
-  SpeechRecognition, Translation, OCR, TextGeneration, TTS, Embedding) exist in
-  `ai-orchestrator` with contract tests, boxed futures (dyn-compatible), and a
-  privacy gate (`local_process`/`loopback`/`remote` classification, offline
-  hard-block, loopback-only exemption).
+## 3. Architecture and implementation changes in this wave
 
-## Rejected submissions (evidence trail in AUDIT/AGENT_REPORTS.md)
+### Cloud transport and model lifecycle
 
-| Agent | Rejection cause |
-|---|---|
-| Agent 02 (skeleton) | self-reported success without executed commands: workspace did not compile, CLI never built, toolchain pin deleted, 5 crates missing |
-| Agent 11 (CI) | invalid YAML (fuzz.yml), 8 unpinned `<40-hex-sha>` placeholders, simulated validation; MAIN rebuilt the workflows with API-verified SHAs |
-| Agent 04 (ASR) | ACCEPTED after spot-verification (benchmark numbers re-checked against the artifacts; two model cards re-fetched) |
-| Agent 06 (UI) | first attempt died on HTTP 429 (model substituted), then two attempts died on server restarts — **UI framework evaluation is incomplete** (see below) |
+- TLS through rustls; redirects refused; request capped at 4 MiB, response at
+  8 MiB, SSE buffer at 1 MiB; incremental UTF-8 decoding so split multibyte
+  characters survive.
+- Durable versioned model index written with fsync and atomic rename; reload,
+  verification, rollback and removal; path traversal and tamper defences.
+- Downloader: bounded channel, 60 s stall timeout, HTTP Range resume, pause and
+  cancel, and a per-chunk flush before progress is counted. The last item fixed
+  a real corruption window: tokio's `write_all` could complete before the
+  blocking write landed, leaving progress one chunk ahead of the partial file
+  and making a resumed range duplicate bytes.
 
-## What is NOT done (honest status)
+### Subtitle formats
 
-1. **UI framework evaluation (6.1)** — `prototypes/ui-eval/` has three
-   framework projects and a built egui binary, but no measurements were
-   completed and no recommendation exists. The desktop app is a stub.
-2. **testdata parity corpus + testing helpers (10.1)** — the agent was killed by
-   restarts three times; only the formats crate's own fixture tests exist.
-3. **423 of 429 formats** — SRT/VTT/ASS are wave 2; TTML/EBU/binary formats are
-   wave 3 per `AUDIT/MIGRATION_PLAN.md`.
-4. **ASR/OCR/translation/TTS implementations** — designs and contracts only; no
-   model was downloaded or run on this host (4 vCPU, 3.7 GB RAM, no GPU). No
-   accuracy claim is made anywhere in this repository.
-5. **Kimi K3.1 Pro architecture review** — not performed; the mission's
-   independent-review loop was not executed.
-6. **Windows/macOS installer validation, GPU validation, release artifacts** —
-   CI matrices exist; nothing has shipped.
+Eight real implementations: SubRip (`.srt`), WebVTT (`.vtt`), SubStation
+Alpha (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2
+(`.sub`/`.txt`), TMPlayer (`.txt`) and LRC (`.lrc`). Each has parsing,
+serialization, detection and fixture round-trip coverage. The format crate has
+55 unit tests and 7 parity tests.
 
-## Risks and follow-ups
+Hostile-input hardening: checked arithmetic and supported-time ceilings in
+LRC/TMPlayer/SBV, non-finite LRC offsets rejected, and the MPlayer2 one-cue
+blank-line defect fixed. LRC parsing was split into line/timing helpers with no
+behaviour change.
 
-- The `core`-named crate shadows std `core` in dependents' prelude; the
-  documented re-export workaround covers the derives in use today. Gate: any
-  `core::`-path compile error must first check the re-export list in
-  `crates/core/src/lib.rs`; renaming to `subtitle-core` is the fallback.
-- An agent repointed the `origin` remote at the original fork mid-session;
-  repaired (origin → subtitleedit-rust, upstream → subtitleedit). Agents must
-  not touch git remotes; recorded in the task registry.
-- The repository is private and has never run a release; Dependabot PRs are
-  being merged selectively (SHAs must stay pinned).
+### Desktop editor
+
+The iced shell is 1,859 lines across `app.rs`, `document.rs` and `main.rs`, with
+20 tests. It opens a file from a native dialog or `SUBTITLE_RUST_OPEN_FILE`,
+shows a virtualized grid, edits text, searches and replaces, sets exact timing,
+shifts one row or the whole document, inserts, deletes, splits, merges, and
+undoes/redoes with a 256-snapshot bound. Save-As resolves the writer by
+extension, and shared `.sub`/`.txt` extensions keep the document's own format.
+
+The update loop and LRC parser were also split into focused methods to clear
+the two cognitive-complexity annotations from SonarCloud. The code change is
+covered by the existing tests; the external quality gate itself remains red and
+is not claimed as passing.
+
+### Branding and packaging
+
+Original SVG icon and wordmark sources, PNG exports, a verified 64×64 RGBA
+icon embedded in the window, and `assets/branding/BRAND.md`. The Release
+workflow builds both binaries for Linux x86_64, Windows x86_64, macOS arm64 and
+macOS x64; stages README, LICENSE, per-package CycloneDX SBOMs; and gates
+publication on a version tag.
+
+## 4. Defects found and corrected
+
+The full evidence is in `DEFECT_REGISTER.md`. The critical/high items closed in
+this continuation:
+
+| ID | Defect | Fix | Regression evidence |
+|---|---|---|---|
+| D-001 | Provider adapter publicly constructible, bypassing the privacy gate | Adapter crate-private, exposed only through `registry_entry` | Bypass tests pass |
+| D-002 | Approval bound to a caller closure, not the executing provider | Registry entry bound to the approval | 9 invoker tests |
+| D-003 | Unknown/localhost endpoints classified as local without verification | Strict address classification | Classifier tests |
+| D-004 | Redirects followed without a second gate decision; no TLS backend | Redirects refused; rustls enabled | Redirect target never contacted |
+| D-005 | Unbounded request/response/SSE bodies | 4/8/1 MiB caps | Oversized-input tests |
+| D-006 | Lossy per-chunk UTF-8 corrupted split characters | Incremental `Utf8StreamDecoder` | Split-Arabic and malformed-UTF-8 tests |
+| D-007 | Model index lived only in memory | Versioned durable index, fsync + rename | Restart/corruption/tamper tests |
+| D-008 | Unbounded download channel; cancel could not wake a stalled read | Bounded channel and 60 s timeout | Downloader tests |
+| D-009 | Model paths could escape the store | Validated id/version paths | Traversal tests |
+| D-010 | Save-As ignored the chosen extension | Write by extension, then commit path/format | WebVTT, `.ssa`, unknown, extensionless tests |
+| D-011 | Shared `.sub`/`.txt` formats written as the wrong format | Writer identity is name + extension | MPlayer2 and TMPlayer tests |
+| D-012 | One-cue MPlayer2 file never detected | Blank lines skipped | Desktop integration test |
+| D-013 | Unbounded undo stack, no-op snapshots | 256-snapshot cap and no-op guard | Bounded-stack test |
+| D-027 | Unbounded integer arithmetic and `NaN` offsets in new parsers | Checked arithmetic and supported-time ceiling | Overflow/NaN tests |
+| D-029 | CLI advertised unimplemented commands and a dead flag | Help/docs reduced to implemented behaviour | CLI tests |
+| D-031 | Downloader counted a buffered chunk before it reached the file | Flush each chunk before counting | Hosted CI failed before, passed after; 300 local pause/resume runs |
+| D-034 | No merge or whole-document retiming in the desktop | Tested document operations and toolbar controls | 20-test desktop suite |
+
+D-035 and D-036 are also fixed. The fuzz smoke step previously ended in
+`|| true`, so a crash, build failure or timeout counted as success. `1978dae`
+removed that cover, and `cfb745a` lets libFuzzer stop itself with
+`-max_total_time=150`, so a build error cannot masquerade as a successful
+time-bounded run. Removing the cover exposed D-036: the job installed stable
+Rust while `cargo-fuzz` needs nightly, and `rust-toolchain.toml` overrode the
+nightly the action installed (`49062492843` still failed). `9e442b7` sets
+`RUSTUP_TOOLCHAIN=nightly-2026-12-11` at job level, which wins over the file.
+
+Fuzz `49062619778` then built and executed the target for the first time, and
+it immediately exposed D-037: the target asserted a Display round-trip for
+every finite f64, but the printed hour field is bounded, so a negative value
+cannot round-trip. `1add578` narrows the assertion to
+`0..=MAX_TIME_CODE_TOTAL_MILLIS`, requires only that formatting does not panic
+outside that range, and adds a core test at both boundaries. This was a defect
+in the test contract, not a parser crash. Fuzz `49062981219` passed on
+`1add578`: the first hosted run that built, executed and completed the target.
+
+D-014 (stale counts) is fixed. D-015's scope was corrected: the Google Lens
+credential belongs to the upstream C# repository's history and the ignored
+local `src/` tree, not this repository's tracked history; it remains BLOCKED
+until the upstream owner rotates it. D-020 and D-021 are fixed by the hosted
+Security and Release runs. D-032 (SonarCloud complexity) is fixed in code but
+the external gate is not verified green. D-033 (tag publication) is NOT
+VERIFIED. D-030 (`ttf-parser` unmaintained) remains an allowed warning.
+
+## 5. Verification runs
+
+| Workflow | Run | Commit | Result |
+|---|---|---|---|
+| CI | [49062984208](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49062984208) | `1add578` | **PASS**, 11/11 jobs |
+| Security | [49061749269](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49061749269) | `4b18d7e` | **PASS**, 5/5 jobs, CodeQL included |
+| Release | [49061756112](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49061756112) | `4b18d7e` | **PASS** for four builds and SBOM; `release` skipped |
+| Fuzz | [49062981219](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49062981219) | `1add578` | **PASS**, `fuzz-smoke` green; the previous run exposed D-037 |
+
+Older runs kept for the record: CI `49058734977` on `6ad321a` (11/11),
+Security `49058762052` on `6ad321a` (5/5), Security `49057350395` on `4014433`
+(5/5), Release `49058764864` on `6ad321a` and `49057353098` on `4014433` (four
+builds and SBOM each). CI `49057354644` failed only the downloader pause test;
+that failure is the evidence for D-031.
+
+Local six-gate run on `4b18d7e`: fmt, check, clippy, test, audit and deny all
+exited 0; log `/tmp/opencode/gates-wave2-final.log` (not committed).
+
+`cargo audit --locked` and `cargo deny check --locked` cannot be invoked as the
+brief states: cargo-audit 0.23 and cargo-deny both reject `--locked`. The
+equivalents actually run were `cargo audit --file Cargo.lock` and
+`cargo deny check`, both reading the checked-in `Cargo.lock`.
+
+## 6. Release artifacts
+
+Downloaded from Release `49061756112` on `4b18d7e` and hashed on 2026-12-13:
+
+| Artifact | Bytes | SHA-256 |
+|---|---:|---|
+| `subtitle-edit-linux-x64.tar.gz` | 4,329,890 | `55290c7722230d77b6e24c8e85a240c22e3eb33736523f57f9f7fcd3abd739ea` |
+| `subtitle-edit-windows-x64.zip` | 2,282,997 | `4a6a84bf9efa83b88a53804803b0e3fcb246feadaec266d16d1cd87d0d3b6f8f` |
+| `subtitle-edit-macos-arm64.tar.gz` | 2,587,080 | `de492ab4db2be74e7ae73b2064f2e26b49a1ac8e1defccaf85e4bcd5ce53d652` |
+| `subtitle-edit-macos-x64.tar.gz` | 2,674,682 | `37ad431168608ae30c628f887267a70bd77cd0e41002690aacd5b732cafc5087` |
+
+Contents verified: the Windows archive holds `LICENSE`, `README.md`,
+`subtitle-edit-cli.exe` and `subtitle-edit-desktop.exe`; the Linux and macOS
+archives hold both binaries plus README and LICENSE. The SBOM artifact holds 28
+`*.cdx.json` files. The packaged Linux CLI was extracted and run:
+`subtitle-edit-cli formats` printed the eight registered formats and exited 0.
+These are **unpublished dry-run artifacts**; their retention is GitHub's
+default and they carry no signature or attestation.
+
+## 7. Security posture
+
+Resolved: privacy-gate bypass, confused deputy, fail-open classification,
+path traversal, unbounded bodies, lossy streaming, in-memory model index,
+unbounded download channel, redirect following and missing TLS.
+
+Verified in CI: gitleaks over full history, cargo-audit, cargo-deny, CodeQL and
+SBOM. Local gitleaks additionally scanned 76 commits across the local refs with no
+leaks.
+
+Residual risks:
+
+- The upstream Google Lens credential remains published in the upstream C#
+  project's history; only its owner can rotate or revoke it. This repository's
+  history is clean.
+- `ttf-parser 0.25.1` is unmaintained with no fixed release; accepted as an
+  audit warning until an upstream replacement lands.
+- The OpenAI-compatible adapter has not been exercised against a commercial
+  endpoint; only loopback tests exist.
+- No installer or update artifact is signed.
+- Windows and macOS desktop runtime behaviour is unmeasured; those platforms
+  compile and test, but no window is launched there.
+- SonarCloud's external quality check is red/cancelled. The two complexity
+  findings are refactored and its issue list is empty, but the gate cannot be
+  inspected without credentials and is not called green.
+
+## 8. Remaining incomplete features
+
+- **421 of 429 format identifiers** have no implementation.
+- **Desktop screens**: video preview, waveform, timeline, AI workspace,
+  batch converter, settings, recent files, autosave/recovery, shortcut manager,
+  drag-and-drop.
+- **Local AI**: ASR, OCR, translation, TTS, forced alignment, diarization and
+  GPU inference are designs/contracts, not executing features.
+- **Media pipeline**: no decode, preview, waveform, burn-in or mux/demux.
+- **Installers and signing**: none.
+- **Benchmarks**: no Criterion suite; only the 1,000-row smoke test.
+- **Tag release publication**: never run.
+
+## 9. Acceptance matrix
+
+| Criterion | Status | Reason |
+|---|---|---|
+| Workspace compiles on supported targets | PASS | Hosted check/test on Ubuntu, Windows, macOS |
+| Formatting and Clippy pass | PASS | Local and hosted |
+| Required automated tests pass | PASS | 314 tests, hosted on three OSes |
+| Desktop launches and opens a real subtitle file | PASS on Linux | Headless smoke test; Windows/macOS NOT VERIFIED |
+| Core editing operations work | PASS | Insert/delete/split/merge, timing, search/replace, undo/redo tested |
+| Arabic RTL works correctly | PARTIAL | Arabic rows render in the smoke fixture; no RTL editing/translation UI |
+| Implemented formats pass fixture/round-trip tests | PASS for 8 | 55 unit + 7 parity tests |
+| AI modes enforce privacy policies | PASS for tested path | Gate/invoker/loopback tests; live providers NOT VERIFIED |
+| Real inference distinguished from mocks | PASS as documentation | No local inference claimed; loopback adapter labelled |
+| Media workflows work where declared supported | NOT IMPLEMENTED | No media engine |
+| High-severity security findings resolved or documented | PASS / BLOCKED | Fixed code findings; upstream credential remains BLOCKED |
+| Dependency licences reviewed | PASS | cargo-deny |
+| GitHub Actions validates the project | PASS | CI, Security, fuzz and Release dry runs |
+| Desktop release packages generated and smoke-tested | PARTIAL | Archives built; no installer, signing or tag publication |
+| README/audit docs match implementation | PASS | Reconciled to 314 tests / 8 formats / 1,859 lines |
+| Independent final review | BLOCKED | Model quota unavailable |
+
+## 10. Links and provenance
+
+- Repository: <https://github.com/zeiad6/subtitleedit-rust>
+- Pull request: <https://github.com/zeiad6/subtitleedit-rust/pull/4>
+- Head: `1add578` (fuzz property bounded to the display range, with a core
+  boundary test); the desktop work is at `4b18d7e`
+- Documentation commit: the commit that contains this report; it changes
+  Markdown only.
+- CI: <https://github.com/zeiad6/subtitleedit-rust/actions/runs/49062984208>
+- Fuzz: <https://github.com/zeiad6/subtitleedit-rust/actions/runs/49062981219>
+- Security: <https://github.com/zeiad6/subtitleedit-rust/actions/runs/49061749269>
+- Release: <https://github.com/zeiad6/subtitleedit-rust/actions/runs/49061756112>
+
+The PR remains open. No force-push, history rewrite, remote change, secret,
+model weight or build output was committed. The C# `src/` tree was not modified.

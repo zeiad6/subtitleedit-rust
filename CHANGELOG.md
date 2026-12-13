@@ -5,7 +5,47 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
-### Added
+### Completion wave — 2026-12-13
+
+#### Added
+
+- Five formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer and LRC. The build
+  now registers eight formats with round-trip and detection tests (55 unit and
+  7 parity tests).
+- Desktop merge and whole-document timing shift, both undoable; the desktop
+  suite is now 20 tests.
+- Hosted release dry runs for Linux x86_64, Windows x86_64, macOS arm64 and
+  macOS x64, with both binaries, README, LICENSE, 28 per-package CycloneDX
+  SBOMs and published SHA-256 values for the dry-run archives.
+- CodeQL, gitleaks, cargo-audit, cargo-deny and SBOM results on GitHub-hosted
+  runners, plus a fuzz smoke job that fails on a finding, bounds itself with
+  libFuzzer and runs on the nightly toolchain `cargo-fuzz` requires.
+
+#### Fixed
+
+- The model downloader counted a buffered chunk before it reached the file,
+  which could corrupt a resumed download; each chunk is flushed first.
+- The desktop could not merge rows or retime the whole document.
+- LRC/TMPlayer/SBV arithmetic is checked and offsets must be finite; hostile
+  input cannot overflow a debug build or poison a timestamp.
+- A one-cue MPlayer2 file is detected; blank trailing lines are not errors.
+- The undo stack is bounded at 256 snapshots and ignores no-op edits.
+- The fuzz job built with the wrong toolchain, swallowed failures and asserted
+  a time-code round-trip outside its display range. It now runs on a pinned
+  nightly, fails on a finding, and its first genuinely executed run passed in
+  `49062981219`.
+
+#### Known limits
+
+- 421 of the 429 C# format identifiers are still unimplemented.
+- No local ASR/OCR/TTS/translation runtime, video preview, waveform or AI panel
+  executes.
+- No installer or signed artifact exists, and tag-triggered publication has not
+  run.
+- Windows and macOS compile and test, but their desktop windows are not
+  launched in CI.
+
+### Added (earlier wave — counts and format list are historical)
 - Cargo workspace: 26 crates + CLI + desktop stub, toolchain pinned to 1.100.0,
   workspace lints (clippy `-D warnings`), rustfmt config.
 - GitHub CI: fmt/clippy/test/check across ubuntu+windows+macos; security scans
@@ -40,7 +80,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   insert/delete/split, undo/redo, a virtualized 10,000-row grid and a text
   editor, all driving a document model that is tested without a window.
 
-### Fixed
+### Fixed (earlier wave)
 - Workspace passes `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, and `cargo test --workspace` (173 tests) locally and on
   all three CI operating systems.

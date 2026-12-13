@@ -1,5 +1,10 @@
 # Security Baseline — SubtitleRust (Rust reengineering of Subtitle Edit)
 
+> **Historical baseline.** This threat model was written before the Rust
+> workspace existed, so its "commands Wave 2 must run" are plans, not results.
+> Current gates and residual risks are in `CURRENT_STATE.md`,
+> `SECURITY_AUDIT.md` and `DEFECT_REGISTER.md`.
+
 Owner: AGENT 09 — security & supply chain. Written before the Cargo workspace
 exists (Agent 02 creates it). Nothing here has been executed: there is no
 `Cargo.lock` yet, so `cargo audit` / `cargo deny` are **commands Wave 2 must

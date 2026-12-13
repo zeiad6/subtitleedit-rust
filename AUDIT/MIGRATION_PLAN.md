@@ -1,5 +1,11 @@
 # Migration Plan — Subtitle Edit C# → Rust
 
+> **Historical plan.** The phases and format counts below are the original
+> migration plan. Current implementation state is in `CURRENT_STATE.md` and
+> `IMPLEMENTATION_STATUS.md`. In particular, this repository's gitleaks run is
+> green; the Google Lens credential is in the upstream C# history and the
+> ignored local `src/` tree, not this repository's tracked history.
+
 **Owner:** Agent 01 (Repository Audit). Downstream agents per `AUDIT/AGENT_REGISTRY.md` execute the phases.
 **Baseline:** `AUDIT/REPOSITORY_AUDIT.md` (architecture), `AUDIT/FEATURE_PARITY.md` (429 formats + engines + features), `AUDIT/RUST_ARCHITECTURE.md` (target crates).
 **Rule:** every phase ends with an acceptance gate; a phase is "done" only when its gate passes on a clean build. No phase claims a number it did not measure.

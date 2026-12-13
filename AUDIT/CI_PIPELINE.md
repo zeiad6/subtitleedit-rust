@@ -1,17 +1,35 @@
 # CI Pipeline
 
-Documents `.github/` as built. Nothing has run on GitHub yet — every claim about
-workflow behavior is UNVERIFIED until the first push. Actions are pinned to
-immutable release-tag SHAs resolved via the GitHub API on 2026-12-11.
+Documents `.github/` as built and as executed. Actions are pinned to immutable
+release-tag or branch-head SHAs resolved via the GitHub API on 2026-12-11.
+Hosted evidence is cited by run id; a workflow existing is not evidence that it
+passed.
 
 ## Workflows
 
 | Workflow | Triggers | Jobs |
 |---|---|---|
-| `ci.yml` | pull_request, push to main | fmt (ubuntu), clippy / test / check on ubuntu + windows + macos (fail-fast: off) |
-| `security.yml` | weekly (Mon 04:00 UTC), manual | gitleaks full-history, cargo-audit, cargo-deny, CodeQL (rust, manual build), SBOM (cargo cyclonedx) |
-| `fuzz.yml` | weekly (Sat 03:00 UTC), manual | fuzz smoke: each `[[bin]]` in fuzz/Cargo.toml, 180 s × 100k runs |
-| `release.yml` | tag `v*`, manual | build matrix (linux-x64, windows-x64, macos-arm64, macos-x64), SBOM, SHA256SUMS, build provenance attestation, GitHub release |
+| `ci.yml` | pull request, push to `main` | fmt; check, clippy and test on Ubuntu, Windows and macOS; desktop smoke test |
+| `security.yml` | weekly (Mon 04:00 UTC), manual | gitleaks full history, cargo-audit, cargo-deny, CodeQL (Rust, `build-mode: none`), SBOM |
+| `fuzz.yml` | weekly (Sat 03:00 UTC), manual | fuzz smoke: each `[[bin]]` in `fuzz/Cargo.toml`; libFuzzer stops itself after 150 s, and a crash or build error fails the job |
+| `release.yml` | tag `v*`, manual | build matrix (linux-x64, windows-x64, macos-arm64, macos-x64), SBOM, tag-gated `SHA256SUMS` + provenance + GitHub release |
+
+A manual Release dispatch is a **packaging dry run**: build and SBOM run, but
+the `release` job is skipped because no tag exists. That is why a green dry run
+proves archives and SBOMs, not publication.
+
+## Hosted evidence
+
+| Workflow | Run | Commit | Result |
+|---|---|---|---|
+| CI | `49062984208` | `1add578` | 11/11 jobs green |
+| Security | `49061749269` | `4b18d7e` | 5/5 jobs green, CodeQL included |
+| Release | `49061756112` | `4b18d7e` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49062981219` | `1add578` | PASS, `fuzz-smoke` green; `49062619778` exposed D-037 first |
+
+The fuzz job only became real in this wave: `49062297987` and `49062492843`
+failed once the swallowed failure was removed, `49062619778` was the first run
+to build and execute the target, and `49062981219` is the first green run.
 
 ## Pinned actions (SHA → version)
 
@@ -31,28 +49,40 @@ immutable release-tag SHAs resolved via the GitHub API on 2026-12-11.
 
 Note: `dtolnay/rust-toolchain` publishes branch refs, not release tags; the SHA
 pins the branch head as of the date above. `rust-toolchain.toml` (1.100.0) is
-the authoritative toolchain pin and overrides whatever the action installs.
+the authoritative toolchain pin for the workspace and overrides whatever the
+action installs. The fuzz job is the exception: it sets
+`RUSTUP_TOOLCHAIN=nightly-2026-12-11` at job level, which takes precedence over
+the file and gives `cargo-fuzz` the nightly it requires.
 
 ## Permissions model
 
 - Top-level `permissions: contents: read` in every workflow.
-- `codeql` job adds `security-events: write`; `release` job adds
-  `id-token: write` + `attestations: write` for provenance attestation.
+- `codeql` adds `security-events: write`; `release` adds `id-token: write` and
+  `attestations: write` for provenance.
 - No workflow uses `pull_request_target`; no secrets are referenced except the
   automatic `GITHUB_TOKEN`.
 
 ## Security scans
 
-gitleaks → secrets (config at .gitleaks.toml); cargo-audit → RUSTSEC advisories;
-cargo-deny → licenses/ban list (config at deny.toml; GPL/LGPL/CC-BY-NC deny-by-default
-per AUDIT/SECURITY_BASELINE.md); CodeQL → static analysis; cargo cyclonedx → SBOM.
+gitleaks → secrets (config in `.gitleaks.toml`); cargo-audit → RUSTSEC
+advisories; cargo-deny → licences/bans/sources (config in `deny.toml`); CodeQL
+→ static analysis; cargo-cyclonedx → SBOM.
 
-## UNVERIFIED
+`cargo audit --locked` and `cargo deny check --locked` from the original brief
+are not valid invocations: cargo-audit 0.23 and cargo-deny reject `--locked`.
+The workflows run `cargo audit --file Cargo.lock` and `cargo deny check`, both
+reading the checked-in lockfile.
 
-- No workflow has executed; YAML validity was checked locally with
-  `python3 -c "yaml.safe_load(...)"` for all five files, but semantics (step
-  correctness, runner availability, tool versions) are unproven.
-- macOS x64 uses `macos-13`; whether that runner image is still offered by
-  GitHub at release time is UNVERIFIED.
-- Windows zip step requires `zip` on the runner (present on windows-latest images;
-  not re-verified here).
+## Packaging
+
+Windows uses PowerShell `Compress-Archive` because the image has no `zip`
+binary. Linux and macOS produce `.tar.gz`. Both binaries, README, LICENSE and
+28 per-package SBOMs were verified from run `49061756112`.
+
+## Not verified
+
+- Tag-triggered publication: the `release` job has never run.
+- Fuzz duration and coverage: the smoke run is a bounded check, not a campaign.
+- macOS x64 uses `macos-15-intel`; availability at a future release date is not
+  guaranteed.
+- No installer (MSI/MSIX, dmg/pkg, AppImage/deb/rpm) is built.

@@ -1,5 +1,9 @@
 # Subtitle Formats — Implementation Progress
 
+> **Historical wave record.** This page covers the first three formats only.
+> Eight formats now ship; current per-format evidence is in
+> `IMPLEMENTATION_STATUS.md` and `FEATURE_PARITY.md`.
+
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
 were verified by running the tests cited; nothing is claimed that did not pass.
 

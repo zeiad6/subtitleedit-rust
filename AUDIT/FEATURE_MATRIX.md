@@ -1,5 +1,8 @@
 # Feature Matrix
 
+> **Historical C# snapshot.** This matrix measures the upstream C# tree, not the
+> Rust workspace. Current Rust status is in `CURRENT_STATE.md`.
+
 What the snapshot actually contains, measured from source on 2026-12-07, and where the Arabic-first
 and offline-first work changes it. "Verified" means a test or a command was run on this host;
 "read" means the code was read but not executed (no model, no GPU, or the wrong OS).

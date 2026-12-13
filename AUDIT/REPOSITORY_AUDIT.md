@@ -1,5 +1,10 @@
 # Repository Audit — Subtitle Edit (upstream snapshot, ZeidexSoft derivative)
 
+> **Historical C# audit.** This page describes the upstream C# tree at the
+> snapshot named below. Rust workspace status is in `CURRENT_STATE.md`; the
+> historical Google Lens credential it records is not in this repository's
+> tracked history.
+
 **Audited tree:** `/home/kali/Downloads/SubtitleRust` (READ-ONLY `src/`).
 **Audited snapshot (per prior reports):** `772d63c044f57680aae3cdfb8fa336f1eeba6faf` (2026-12-06, `main`), UI string version `v5.5.0-beta21`; later review head `a3c2b35ffe`.
 **Host of verification:** aarch64 Ubuntu 26.04 in PRoot on Android/Termux, 3 cores, 10 GB RAM, no GPU, .NET SDK 10.0.404. Anything not executed on this host is marked **UNVERIFIED**.

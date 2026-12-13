@@ -4,62 +4,72 @@ States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED,
 SUPERSEDED.
 
 Owners are the mission's model assignments where a specialist is available, and
-MAIN (Step 5 Preview, this session) otherwise. Every state below was verified by
+MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
-Snapshot 2026-12-12: branch `engineering/completion-wave-2`, base `3fc0851`,
-311 tests passing locally, remote CI pending.
+Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
+`3fc0851`, code head `1add578`, PR #4; **314 tests** passing locally; hosted CI
+`49062984208` green on Ubuntu, Windows and macOS, and Fuzz `49062981219` green.
 
 ## Corrections to the earlier registry
 
 | Earlier claim | Corrected state |
 |---|---|
-| 249 tests | **311 tests** registered; 311 passed in the local full run |
+| 249 tests | **314 tests** registered and passing; 314 summed from the result lines |
 | 3 formats | **8 formats**: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC |
-| `apps/desktop` is a 43-line stub | **1,671 lines** across three files; it is a working editor shell with 18 tests |
+| `apps/desktop` is a 43-line stub | **1,859 lines** across three files; a working editor shell with 20 tests |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
-| Remote CI green implies current branch green | The green run is on `main` at `3fc0851`; this branch must run its own CI |
+| Remote CI green implies current branch green | The branch now has its own green run, `49062984208` on `1add578` |
+| Kimi completed the architecture review | **Not obtained**; Kimi was unavailable and the delegated review exhausted its quota. No independent pass is claimed |
+| Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; this repository's 76-commit local history scans clean |
 
 ## Completed and verified
 
 | # | Task | Owner | State | Evidence |
 |---|---|---|---|---|
-| 0.1 | Repository baseline verification | MAIN | COMPLETED | 26 crates, 311 tests, 8 formats, desktop shell; see `CURRENT_STATE.md` |
+| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 314 tests, 8 formats, desktop shell; see `CURRENT_STATE.md` |
 | 0.2 | UI framework evaluation | Agent 06 → MAIN | COMPLETED | `UI_FRAMEWORK_EVALUATION.md`; egui + iced measured, Slint blocked |
-| 0.3 | UI framework selection | Kimi (review) + MAIN | COMPLETED | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers |
+| 0.3 | UI framework selection | MAIN (Kimi unavailable) | COMPLETED | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; independent review blocked |
 | 5.1 | Provider traits, gate, invoker, router | MAIN | COMPLETED | `ee6d7e3`–`4e9e7df`, 42 tests |
 | 5.2 | Provider migration mappings | MAIN | COMPLETED | 32 translation entries, 35 STT identifiers |
-| 5.3 | Model store + download + HTTP Range | MAIN | COMPLETED | digest-verified; now with a durable index and stall timeout |
-| 5.4 | First real adapter (OpenAI-compatible) | MAIN | COMPLETED | loopback tests; TLS/redirect/size/UTF-8 hardening in this wave |
+| 5.3 | Model store + download + HTTP Range | MAIN | COMPLETED | digest-verified; durable index, stall timeout, per-chunk flush |
+| 5.4 | First real adapter (OpenAI-compatible) | MAIN | COMPLETED | loopback tests; TLS/redirect/size/UTF-8 hardening |
 | 5.5 | FAST/BALANCED/MAXIMUM profiles | MAIN | COMPLETED | `41616a5`, 7 tests |
-| F | Independent architecture review | Kimi + MAIN | COMPLETED | 8 defects fixed at `cbcf1a1`; remaining findings tracked |
-| W1 | Desktop shell on iced | MAIN | COMPLETED (shell) | opens a 1,000-row Arabic SRT headless; screenshot and CI smoke test |
+| F | Architecture review and fixes | MAIN (Kimi unavailable) | COMPLETED for local review | 8 defects fixed at `cbcf1a1`; independent pass blocked |
+| W1 | Desktop shell on iced | MAIN | COMPLETED (shell) | opens a 1,000-row Arabic SRT headless; screenshot and hosted CI desktop job |
 | W1b | Bind the adapter to the approval | MAIN | COMPLETED | `20ddc0b`, `3fc0851`; 9 invoker tests |
-| W2a | Document edit operations | MAIN | COMPLETED | insert/delete/split/undo/redo; 16 document tests |
-| W2b | Search, replace and timing | MAIN | COMPLETED | find-next, replace one/all, exact timing, ±100 ms; tested |
-| W3a | Eight P0 formats | Agent 03 → MAIN | COMPLETED | SRT, VTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC; 50 unit + 7 parity tests |
+| W2a | Document edit operations | MAIN | COMPLETED | insert/delete/split/merge/undo/redo; 20 desktop tests |
+| W2b | Search, replace and timing | MAIN | COMPLETED | find-next, replace one/all, exact timing, per-row and whole-document shifts |
+| W3a | Eight P0 formats | Agent 03 → MAIN | COMPLETED | SRT, VTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC; 55 unit + 7 parity tests |
 | W8 | Brand identity and logo | MAIN | COMPLETED | `assets/branding/`; window icon embedded |
+| 9.1 | CI-06 security gates | Agent 09 | COMPLETED | gitleaks, audit, deny, CodeQL and SBOM green in `49058762052` and again in `49061749269`; local cargo-deny also passes |
 | 12.1 | Transport hardening | MAIN | COMPLETED | rustls, no redirects, body/SSE caps, incremental UTF-8 |
 | 12.2 | Store and downloader hardening | MAIN | COMPLETED | durable index, atomic writes, bounded channel, stall timeout |
 | 12.3 | Save/format identity defects | MAIN | COMPLETED | Save-As by extension; shared-extension identity; MPlayer2 detection |
+| 12.4 | Downloader progress/file consistency | MAIN | COMPLETED | `e67232d`; failed hosted CI before the fix, then green in `49058734977` and `49061539958` |
+| 12.5 | Fuzz smoke must fail on a finding and build on nightly | MAIN | COMPLETED | `1978dae` removed the swallowed failure; `cfb745a` bounds the run with libFuzzer; `9e442b7` forces nightly with `RUSTUP_TOOLCHAIN`. Fuzz `49062619778` built and ran the target, exposing D-037; `49062981219` passed |
+| 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49062981219` passed |
+| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | `49062984208` on `1add578`, 11/11 jobs; `49061539958` on `4b18d7e` was earlier proof |
+| 13.2 | Release packaging dry run | MAIN | COMPLETED | `49061756112` on `4b18d7e`; four targets, both binaries and 28 SBOMs. `49057353098` and `49058764864` are earlier proof |
+| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 314/8/1,859 |
+| 14.1 | Complexity refactor for SonarCloud | MAIN | COMPLETED in code | `c43e74e` and `4b18d7e`; tests pass; external gate not green (see below) |
 
 ## In progress / review required
 
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
-| 9.1 | CI-06 security gates | Agent 09 | IN PROGRESS | cargo-audit clean with one unmaintained warning; cargo-deny must run in the Security workflow; input policy enforced |
 | 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 8 of 429; next batch not chosen |
 | 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
-| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | REVIEW_REQUIRED | push and PR must run; no remote pass claimed yet |
-| 13.2 | Release packaging proof | MAIN | REVIEW_REQUIRED | workflow stages both binaries; needs a hosted run |
-| 13.3 | Docs reconciliation | MAIN | IN_PROGRESS | README, status, plan, registry, current state and defect register updated in this wave |
+| 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced |
+| 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |
+| 13.5 | Tag-gated release publication | MAIN | NOT VERIFIED | `release` job is tag-gated and was skipped on both dry runs; no checksum manifest or attestation exists |
 
 ## Not started, with what unblocks each
 
 | # | Task | Owner | Unblocked by |
 |---|---|---|---|
-| W2c | Merge control, bulk retime, recent files, autosave, shortcuts | MAIN | none; next desktop slice |
+| W2c | Recent files, autosave/recovery, drag-and-drop, shortcut manager | MAIN | none; next desktop slice |
 | W4 | Local ASR adapter | Agent 04 | licensed model/runtime download |
 | W5 | Media engine (ffmpeg/mpv, waveform, preview) | Agent 07 | panel surface and runtime design |
 | W6 | OCR pipeline | Agent 07 | OCR workspace |
@@ -75,5 +85,6 @@ Snapshot 2026-12-12: branch `engineering/completion-wave-2`, base `3fc0851`,
 | B2 | Slint measurement | no C++ toolchain; disk pressure | provide a runner with a toolchain |
 | B3 | Scroll-latency measurement | no window manager under Xvfb; synthetic events undelivered | run with a WM or real hardware |
 | B4 | Live-provider tests | paid API availability | keep out of PR validation; run in a protected job |
-| B5 | Historical Google Lens credential | rotation is the credential owner's action | owner rotates/revokes; finding not suppressed |
+| B5 | Upstream Google Lens credential | rotation is the credential owner's action | upstream owner rotates/revokes; finding not suppressed |
 | B6 | Windows/macOS desktop runtime | hosted runners cannot show a window; no interactive session | add a platform-specific smoke test where feasible |
+| B7 | Independent review | model quota unavailable in this environment | provide a reviewer with sufficient quota |

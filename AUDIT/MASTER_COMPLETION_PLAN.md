@@ -2,28 +2,30 @@ Master Completion Plan — ZeidexSoft Subtitle Edit
 
 Continuation mission. This plan supersedes `IMPLEMENTATION_PLAN.md`, which
 described the original C# tree and is retained as a historical baseline. It was
-last reconciled against the repository on 2026-12-12, on branch
-`engineering/completion-wave-2` (base `3fc0851`). Every state below was checked
-by reading the code or running the cited command; the gate record is
-`AUDIT/CURRENT_STATE.md`.
+last reconciled against the repository on 2026-12-13 UTC, on branch
+`engineering/completion-wave-2` (base `3fc0851`, code head `1add578`). Every
+state below was checked by reading the code or running the cited command; the
+gate record is `AUDIT/CURRENT_STATE.md`.
 
 ## 1. Verified baseline
 
 | Claim in the brief | Verified state |
 |---|---|
-| ~26-crate Rust workspace | **26 crates**, plus CLI and desktop; `cargo check --workspace --all-targets --locked` clean |
+| ~26-crate Rust workspace | **28 members**: 26 crates plus CLI and desktop; `cargo check --workspace --all-targets --locked` clean |
 | SRT, WebVTT, ASS/SSA implemented | **8 formats** now: those three plus SBV, MicroDVD, MPlayer2, TMPlayer and LRC |
 | Original C# kept as read-only reference | `src/`, gitignored, present |
 | AI provider abstractions and privacy contracts exist | Done: 8 traits, gate, invoker, router, durable model store, one real adapter |
-| Desktop application incomplete | Shell exists and edits; 1,671 lines across `apps/desktop/src/`. No video, waveform, timeline or AI panel |
+| Desktop application incomplete | Shell exists and edits; **1,859 lines** across `apps/desktop/src/`. Merge and whole-document timing are now real operations. No video, waveform, timeline or AI panel |
 | Format parity backlog | **421 of 429 formats unported**; the eight shipped formats have round-trip tests |
 | Inference implementations not integrated | No local runtime adapter; the OpenAI-compatible adapter is tested only against a loopback server |
-| Kimi architecture review not performed | Completed; 8 defects fixed, remaining findings tracked in `ARCHITECTURE_REVIEW.md` and `DEFECT_REGISTER.md` |
+| Kimi architecture review performed | **Not obtained.** Kimi K3.1 Pro was unavailable, and the delegated read-only review exhausted its quota. No independent pass is claimed |
 | UI framework selection not made | Made — iced, on measured numbers; scroll latency and Slint remain blocked axes |
 
-Tests: **311** registered and passing locally. Dependency audit: clean of
+Tests: **314** registered and passing locally; the same workspace passed hosted
+CI `49062984208` on Ubuntu, Windows and macOS, and Fuzz `49062981219` on the same
+code. Dependency audit: clean of
 vulnerabilities, one unmaintained transitive warning (`ttf-parser`). Licence
-policy and this branch's remote CI are still unverified.
+policy and branch CI are now verified.
 
 ## 2. Dependency graph for the remaining work
 
@@ -48,16 +50,18 @@ when an agent reports it. File scopes are non-overlapping.
 
 | # | Workstream | File scope | State | Acceptance / evidence |
 |---|---|---|---|---|
-| W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | **PASS (shell)** | window opens; grid renders 1,000 rows; open/save round-trips; Linux smoke test exists. Branch CI pending |
-| W2 | Core editing workflows | `apps/desktop/src/`, `crates/subtitle-engine/` | **PARTIAL** | search/replace, exact/relative timing, insert/delete/split, bounded undo/redo tested. **Merge has an engine function but no desktop control; no bulk retime** |
+| W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | **PASS (shell)** | window opens; grid renders 1,000 rows; open/save round-trips; hosted CI `49062984208` desktop job green |
+| W2 | Core editing workflows | `apps/desktop/src/`, `crates/subtitle-engine/` | **PARTIAL** | search/replace, exact and whole-document timing, insert/delete/split/**merge**, bounded undo/redo tested; recent files, autosave and configurable shortcuts remain |
 | W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (8/429)** | each shipped format has a fixture round-trip and detection test; 421 remain |
 | W4 | Local ASR adapter | `crates/local-providers/`, `crates/asr-engine/` | **BLOCKED** | needs a licensed runtime/model; no execution claimed |
 | W5 | Media engine | `crates/media-pipeline/`, `crates/audio-engine/`, `crates/video-engine/` | **NOT STARTED** | no waveform or preview |
 | W6 | OCR pipeline | `crates/ocr-engine/` | **NOT STARTED** | no recogniser wired |
 | W7 | Translation/TTS execution | `crates/translation-engine/`, `crates/tts-engine/` | **NOT STARTED** | provider mapping exists; no editor execution |
 | W8 | Brand identity | `assets/branding/` | **PASS** | SVG sources, PNG exports, raw RGBA icon, guide; window icon embedded |
-| W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives, per-package SBOMs, checksums, provenance. No installers; tagless dry run not yet completed |
+| W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49061756112`; tag publication and installers remain |
 | W10 | Performance evidence | `benches/` (Criterion) | **NOT STARTED** | no benches; scroll latency unmeasured |
+| W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | gitleaks, audit, deny, CodeQL and SBOM green in `49061749269`; the fuzz smoke passed in `49062981219` after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
+| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 314 tests / 8 formats / 1,859 desktop lines; hosted run IDs recorded |
 
 ## 4. Security work that gates the AI surface
 
@@ -66,13 +70,14 @@ unverified loopback names, path traversal, cancel-discard, desktop lints,
 confused-deputy approval and direct adapter construction.
 
 Hardened in this wave: TLS, refused redirects, bounded request/response/SSE
-sizes, incremental UTF-8, durable model index, bounded download channel and a
-stall timeout.
+sizes, incremental UTF-8, durable model index, bounded download channel, a
+stall timeout, and a downloader that flushes each chunk before reporting it.
 
 Still open or unverified: router `call_timeout` is unread, negotiation is
-unbounded, retry jitter is absent; `cargo deny` has not run locally; the
-historical Google Lens credential remains in git history and needs owner
-rotation.
+unbounded, retry jitter is absent; the upstream Google Lens credential needs
+its owner's rotation; Windows/macOS desktop runtime behaviour is unmeasured;
+SonarCloud's external check is red for a reason its dashboard will not show
+without credentials.
 
 ## 5. What is explicitly NOT going to happen
 
@@ -84,12 +89,16 @@ rotation.
   real or is labelled deferred.
 - **No installer/signing claim** until a hosted runner produces and verifies
   the artifact.
+- **No tag-release claim** until the tag-gated publication job actually runs.
 
 ## 6. Sequencing
 
-1. Commit, push and open a PR for the current wave; require CI green.
-2. Dispatch the Security workflow for gitleaks, audit, deny, CodeQL and SBOM.
-3. Prove packaging on a hosted runner (package job or tagged release).
-4. Continue W3 (next priority formats) and W2 (merge, bulk retime, recent,
-   autosave, keyboard).
-5. Start W4–W7 only when their runtimes, models and panel surfaces are ready.
+1. Finish the documentation commit and keep branch CI green.
+2. Continue W3 with TTML, EBU STL, SAMI and SCC.
+3. Continue W2 with recent files, autosave/recovery, drag-and-drop and
+   configurable shortcuts.
+4. Start W4–W7 only when their runtimes, models and panel surfaces are ready.
+5. Run a tagged release only when installers and signing are ready; until then
+   the tagless dry run is the packaging proof.
+6. Obtain an independent review when a model or reviewer with sufficient quota
+   is available.

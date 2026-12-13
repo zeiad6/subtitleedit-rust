@@ -21,8 +21,8 @@ every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **311 tests** are registered; the current
-  wave's gates are recorded in `AUDIT/CURRENT_STATE.md`.
+  edition 2024, toolchain 1.100.0. **314 tests** pass locally and in hosted CI;
+  the gate record is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — eight real readers/writers: SubRip (`.srt`), WebVTT
   (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD
   (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`) and LRC (`.lrc`). Each is
@@ -30,20 +30,21 @@ What exists today:
   `AUDIT/FEATURE_PARITY.md`).
 - **Desktop editor** — open through native dialogs, save/save-as with the
   format chosen by extension, virtualized grid, text editor, search and
-  replace, exact and relative timing edits, insert/delete/split, bounded
-  undo/redo, light/dark themes, and a brand window icon. There is no video
-  preview, waveform, timeline or AI panel yet.
+  replace, exact timing, per-row and whole-document shifts, insert/delete/
+  split/merge, bounded undo/redo, light/dark themes, and a brand window icon.
+  There is no video preview, waveform, timeline or AI panel yet.
 - **AI plumbing** — the eight provider traits, privacy gate and gated invoker,
   provider router, durable model store, bounded downloader, and one real
   OpenAI-compatible adapter with TLS, refused redirects, request/response caps
   and incremental UTF-8 streaming. No local inference runtime executes yet,
   and no commercial endpoint is exercised by CI.
-- **Release packaging** — a tagless dry run has built and uploaded portable
+- **Release packaging** — tagless dry runs have built and uploaded portable
   archives for Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 on
   GitHub-hosted runners, each with both binaries, plus 28 per-package
   CycloneDX SBOMs. The tag-gated publication step that adds `SHA256SUMS` and
   build provenance has not run; publication and signing remain unproven. There
-  are no platform installers.
+  are no platform installers. Artifact SHA-256 values are recorded in
+  `AUDIT/FINAL_ENGINEERING_REPORT.md`.
 - **Branding** — original icon and wordmark sources, raster exports, the
   embedded window-icon pixels, and a guide in `assets/branding/BRAND.md`.
 - `src/` — the original C# implementation, kept as the read-only functional
@@ -79,6 +80,30 @@ workflow lists the exact package set. The shell can be launched with a file:
 ```sh
 SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
 ```
+
+## Verification
+
+The current code head passed the six required local gates and these
+GitHub-hosted runs:
+
+- CI [49062984208](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49062984208)
+  — 11/11 jobs on Ubuntu, Windows and macOS.
+- Security [49061749269](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49061749269)
+  — gitleaks, cargo-audit, cargo-deny, CodeQL and SBOM, 5/5 jobs.
+- Release [49061756112](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49061756112)
+  — four target builds and SBOMs; publication skipped because the dispatch had
+  no tag.
+- Fuzz [49062981219](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49062981219)
+  — the first hosted smoke run to build and execute a target; it fails on a
+  finding, forces the nightly toolchain `cargo-fuzz` needs past the workspace
+  pin, and tests the time-code range it documents.
+
+`cargo audit --locked` and `cargo deny check --locked` from the original brief
+cannot be invoked as written: cargo-audit 0.23 and cargo-deny both reject
+`--locked`. The equivalents actually run are `cargo audit --file Cargo.lock` and
+`cargo deny check`, which read the checked-in lockfile. SonarCloud's external
+check is red/cancelled and is not reported as passing; details are in
+`AUDIT/CURRENT_STATE.md`.
 
 ## Documentation
 
