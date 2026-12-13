@@ -180,7 +180,7 @@ pub fn remove_ssa_tags(
 }
 
 /// The text encoding a byte slice was read with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Encoding {
     /// No BOM (or a UTF-8 BOM): UTF-8, invalid bytes replaced.
     Utf8,
@@ -188,6 +188,8 @@ pub enum Encoding {
     Utf16Le,
     /// UTF-16 big endian BOM.
     Utf16Be,
+    /// A single-byte code page chosen by the detector, named as .NET names it.
+    Other(String),
 }
 
 impl fmt::Display for Encoding {
@@ -197,6 +199,7 @@ impl fmt::Display for Encoding {
         let name = match self {
             Encoding::Utf8 => "utf-8",
             Encoding::Utf16Le | Encoding::Utf16Be => "utf-16",
+            Encoding::Other(name) => name,
         };
         f.write_str(name)
     }
@@ -204,11 +207,13 @@ impl fmt::Display for Encoding {
 
 /// Decode subtitle bytes into text and report the encoding used.
 ///
-/// The byte-order mark decides: UTF-8, UTF-16 LE and UTF-16 BE are honoured
-/// (the BOM itself is dropped), anything else is read as UTF-8 with invalid
-/// bytes replaced - the same result `File.ReadAllText(path, Encoding.UTF8)`
-/// gives. The windows-125x code pages are a documented follow-up: without a
-/// code page table they would decode as UTF-8 replacements.
+/// The byte-order mark decides first: UTF-8, UTF-16 LE and UTF-16 BE are
+/// honoured and the BOM itself is dropped. Valid UTF-8 without a BOM stays
+/// UTF-8. When the bytes are not valid UTF-8, `chardetng` chooses a legacy
+/// code page and `encoding_rs` decodes it, so windows-1251, windows-1250,
+/// windows-1252 and windows-1256 Arabic files keep their letters instead of
+/// becoming replacement characters. An input the detector still reads as
+/// UTF-8 falls back to lossy UTF-8, the old behaviour.
 pub fn decode(bytes: &[u8]) -> (String, Encoding) {
     if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         return (decode_utf8(&bytes[3..]), Encoding::Utf8);
@@ -219,7 +224,21 @@ pub fn decode(bytes: &[u8]) -> (String, Encoding) {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         return (decode_utf16(&bytes[2..], false), Encoding::Utf16Be);
     }
-    (decode_utf8(bytes), Encoding::Utf8)
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return (text.to_string(), Encoding::Utf8);
+    }
+
+    let mut detector = chardetng::EncodingDetector::new();
+    detector.feed(bytes, true);
+    let encoding = detector.guess(None, true);
+    if encoding == encoding_rs::UTF_8 {
+        return (decode_utf8(bytes), Encoding::Utf8);
+    }
+    let (text, _, _) = encoding.decode(bytes);
+    (
+        text.into_owned(),
+        Encoding::Other(encoding.name().to_string()),
+    )
 }
 
 /// Decode subtitle bytes into the lines a format reader takes.
@@ -509,9 +528,11 @@ mod tests {
     }
 
     #[test]
-    fn invalid_utf8_is_replaced_not_fatal() {
-        let (text, _) = decode(&[b'a', 0xFF, b'b']);
-        assert_eq!(text, "a\u{FFFD}b");
+    fn invalid_utf8_falls_back_to_a_legacy_code_page_without_replacement() {
+        let (text, encoding) = decode(&[b'a', 0xFF, b'b']);
+        assert_eq!(text, "aÿb");
+        assert_eq!(encoding.to_string(), "windows-1252");
+        assert!(!text.contains('\u{FFFD}'));
     }
 
     #[test]
