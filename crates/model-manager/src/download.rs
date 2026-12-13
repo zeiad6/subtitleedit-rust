@@ -21,12 +21,21 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::io::AsyncWriteExt;
 
 use crate::store::{DownloadControl, DownloadState};
 
 /// How many bytes are read per chunk. Large enough for throughput, small
 /// enough that a pause is noticed promptly.
 const CHUNK_SIZE: usize = 64 * 1024;
+
+/// How long one chunk may take before the transfer is treated as stalled.
+///
+/// A connection that is open but silent would otherwise hold a download - and
+/// the task driving it - forever.
+const DEFAULT_CHUNK_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A boxed future, so the source trait stays dyn-compatible the way
 /// [`ai_orchestrator::providers`] does it.
@@ -75,6 +84,9 @@ pub enum DownloadError {
     #[error("the download was cancelled")]
     Cancelled,
 
+    #[error("the source stopped sending for longer than the transfer's timeout")]
+    Stalled,
+
     #[error("io: {0}")]
     Io(String),
 }
@@ -106,6 +118,7 @@ pub struct Downloader {
     partial_path: PathBuf,
     expected_length: Option<u64>,
     progress: Progress,
+    chunk_timeout: Duration,
 }
 
 impl Downloader {
@@ -124,7 +137,15 @@ impl Downloader {
             partial_path: partial_path.into(),
             expected_length: None,
             progress: Progress::default(),
+            chunk_timeout: DEFAULT_CHUNK_TIMEOUT,
         }
+    }
+
+    /// Override how long a single chunk may take. The UI uses the default; a
+    /// test uses a short bound rather than waiting a minute to see a stall.
+    pub fn with_chunk_timeout(mut self, timeout: Duration) -> Self {
+        self.chunk_timeout = timeout;
+        self
     }
 
     pub fn progress(&self) -> Progress {
@@ -147,7 +168,7 @@ impl Downloader {
             self.progress.total_bytes = Some(total);
         }
 
-        let received = self.resume_offset();
+        let received = self.resume_offset().await;
         self.progress.received_bytes = received;
         if let Some(total) = self.expected_length
             && received > total
@@ -158,10 +179,11 @@ impl Downloader {
             });
         }
 
-        let mut file = std::fs::OpenOptions::new()
+        let mut file = tokio::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.partial_path)
+            .await
             .map_err(io_error)?;
 
         let mut stream = self.source.bytes_from(received).await?;
@@ -194,7 +216,11 @@ impl Downloader {
                 return Ok(self.progress);
             }
 
-            let (remaining, chunk) = stream.next().await;
+            let (remaining, chunk) =
+                match tokio::time::timeout(self.chunk_timeout, stream.next()).await {
+                    Ok(step) => step,
+                    Err(_elapsed) => return Err(DownloadError::Stalled),
+                };
             stream = remaining;
             let Some(chunk) = chunk else {
                 break;
@@ -216,7 +242,7 @@ impl Downloader {
                 }
             }
             let chunk = chunk?;
-            std::io::Write::write_all(&mut file, &chunk).map_err(io_error)?;
+            file.write_all(&chunk).await.map_err(io_error)?;
             self.progress.received_bytes += chunk.len() as u64;
 
             if let (Some(total), received) = (self.expected_length, self.progress.received_bytes)
@@ -239,13 +265,15 @@ impl Downloader {
                 expected: total,
             });
         }
+        file.flush().await.map_err(io_error)?;
         self.control.finish();
         Ok(self.progress)
     }
 
     /// The offset a resume starts from: the partial file's length.
-    fn resume_offset(&self) -> u64 {
-        std::fs::metadata(&self.partial_path)
+    async fn resume_offset(&self) -> u64 {
+        tokio::fs::metadata(&self.partial_path)
+            .await
             .map(|metadata| metadata.len())
             .unwrap_or(0)
     }
@@ -701,5 +729,49 @@ mod tests {
             // And the file is the whole model, not the resumed half twice.
             assert_eq!(read_capped(&partial, 4 * 1024 * 1024), bytes);
         });
+    }
+
+    #[test]
+    fn a_silent_connection_stalls_instead_of_hanging_forever() {
+        block_on(async {
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("model.partial");
+            let control = DownloadControl::new();
+            let mut downloader = Downloader::new(Arc::new(PendingSource), control, &partial)
+                .with_chunk_timeout(Duration::from_millis(10));
+
+            let error = match downloader.run().await {
+                Ok(progress) => panic!("the stream should stall, got {progress:?}"),
+                Err(error) => error,
+            };
+            assert_eq!(error, DownloadError::Stalled);
+        });
+    }
+
+    /// A source that opens a connection and then never sends a byte.
+    struct PendingSource;
+
+    impl ByteSource for PendingSource {
+        fn length(&self) -> SourceFuture<Result<Option<u64>, DownloadError>> {
+            Box::pin(async { Ok(None) })
+        }
+
+        fn bytes_from(
+            &self,
+            _offset: u64,
+        ) -> SourceFuture<Result<Box<dyn ByteChunks>, DownloadError>> {
+            Box::pin(async { Ok(Box::new(PendingChunks) as Box<dyn ByteChunks>) })
+        }
+    }
+
+    struct PendingChunks;
+
+    impl ByteChunks for PendingChunks {
+        fn next(self: Box<Self>) -> SourceFuture<ChunkStep> {
+            Box::pin(async {
+                std::future::pending::<()>().await;
+                unreachable!("a pending future never resumes")
+            })
+        }
     }
 }

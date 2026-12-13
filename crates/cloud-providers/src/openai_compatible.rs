@@ -39,6 +39,22 @@ use ai_orchestrator::providers::{
 /// The default bound for one call, before the caller's policy overrides it.
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// How long a single read may stall before the transport gives up.
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The largest response body this adapter will buffer.
+///
+/// A provider's answer is a short translation, a model list or a generation;
+/// 8 MiB is far above any of them and below what an unwell or hostile
+/// endpoint would need to exhaust the editor's memory.
+const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
+
+/// The largest request body this adapter will send.
+const MAX_REQUEST_BYTES: usize = 4 * 1024 * 1024;
+
+/// The largest unterminated server-sent-event line the adapter buffers.
+const MAX_SSE_BUFFER_BYTES: usize = 1024 * 1024;
+
 /// Where a bearer token comes from.
 ///
 /// The seam the OS credential store implements. The provider never sees a
@@ -181,6 +197,7 @@ impl Endpoint {
 
     /// One chat-completions call.
     async fn chat(&self, body: serde_json::Value) -> Result<serde_json::Value, ProviderError> {
+        ensure_request_size(&body)?;
         let mut request = self.client.post(self.url("/chat/completions")).json(&body);
         if let Some(token) = self.token()? {
             request = request.bearer_auth(token);
@@ -195,12 +212,12 @@ impl Endpoint {
             // body can echo the request it was given.
             return Err(map_status(status.as_u16()));
         }
-        response
-            .json::<serde_json::Value>()
-            .await
-            .map_err(|_| ProviderError::InvalidResponse {
+        let bytes = read_body_limited(response, &self.id).await?;
+        serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| {
+            ProviderError::InvalidResponse {
                 provider: self.id.clone(),
-            })
+            }
+        })
     }
 
     /// Pull the text out of a chat-completions response.
@@ -276,6 +293,11 @@ impl OpenAiCompatibleProvider {
         };
         let client = reqwest::Client::builder()
             .timeout(CALL_TIMEOUT)
+            .read_timeout(READ_TIMEOUT)
+            // A redirect is a second destination the privacy gate never saw.
+            // Refusing it is stricter than re-gating it, and a configured
+            // endpoint that redirects must be corrected by the user.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("an HTTP client builds");
         let id = descriptor.id.clone();
@@ -350,7 +372,8 @@ impl AIProvider for OpenAiCompatibleProvider {
             if !status.is_success() {
                 return Err(map_status(status.as_u16()));
             }
-            let body = response.json::<serde_json::Value>().await.map_err(|_| {
+            let bytes = read_body_limited(response, &endpoint.id).await?;
+            let body = serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| {
                 ProviderError::InvalidResponse {
                     provider: endpoint.id.clone(),
                 }
@@ -388,7 +411,8 @@ impl ModelProvider for OpenAiCompatibleProvider {
             if !response.status().is_success() {
                 return Err(map_status(response.status().as_u16()));
             }
-            let body = response.json::<serde_json::Value>().await.map_err(|_| {
+            let bytes = read_body_limited(response, &endpoint.id).await?;
+            let body = serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|_| {
                 ProviderError::InvalidResponse {
                     provider: endpoint.id.clone(),
                 }
@@ -511,7 +535,7 @@ impl TextGenerationProvider for OpenAiCompatibleProvider {
     fn generate_stream(
         &self,
         request: TextGenerationRequest,
-        events: tokio::sync::mpsc::UnboundedSender<GenerationEvent>,
+        mut events: tokio::sync::mpsc::Sender<GenerationEvent>,
     ) -> ProviderFuture<Result<(), ProviderError>> {
         let model = request
             .model
@@ -525,6 +549,7 @@ impl TextGenerationProvider for OpenAiCompatibleProvider {
                 "messages": messages,
                 "stream": true,
             });
+            ensure_request_size(&body)?;
             let mut http = endpoint
                 .client
                 .post(endpoint.url("/chat/completions"))
@@ -538,60 +563,81 @@ impl TextGenerationProvider for OpenAiCompatibleProvider {
                 return Err(map_status(status.as_u16()));
             }
 
-            let _ = events.send(GenerationEvent::Started);
+            if events.send(GenerationEvent::Started).await.is_err() {
+                return Err(ProviderError::Cancelled);
+            }
+
+            // Bytes arrive in transport chunks that do not respect character
+            // boundaries: an Arabic letter can be split across two. Decode
+            // incrementally rather than lossy per chunk, or the text gains
+            // replacement characters that no later stage can undo.
+            let mut decoder = Utf8StreamDecoder::default();
             let mut buffer = String::new();
-            // `chunk()` is reqwest's own body iterator: the next piece of the
-            // response as it arrives, without pulling in a streams crate.
             loop {
-                let chunk = match response.chunk().await {
+                // The receiver may go away while the stream is idle. Waiting
+                // only on the next chunk would hold the connection open until
+                // the provider decides to speak again.
+                let chunk = tokio::select! {
+                    _ = events.closed() => return Err(ProviderError::Cancelled),
+                    chunk = response.chunk() => chunk,
+                };
+                let chunk = match chunk {
                     Ok(Some(chunk)) => chunk,
                     Ok(None) => break,
                     Err(error) => {
                         let mapped = map_transport(&error);
-                        let _ = events.send(GenerationEvent::Failed {
-                            message: mapped.to_string(),
-                        });
+                        let _ = events
+                            .send(GenerationEvent::Failed {
+                                message: mapped.to_string(),
+                            })
+                            .await;
                         return Err(mapped);
                     }
                 };
-                buffer.push_str(&String::from_utf8_lossy(&chunk));
+                buffer.push_str(&decoder.push(&chunk));
+                if buffer.len() > MAX_SSE_BUFFER_BYTES && !buffer.contains('\n') {
+                    return Err(ProviderError::InvalidResponse {
+                        provider: endpoint.id.clone(),
+                    });
+                }
                 // Server-sent events: one JSON object per "data:" line, and
                 // "[DONE]" at the end.
                 while let Some(line_end) = buffer.find('\n') {
                     let line = buffer[..line_end].trim().to_string();
                     buffer.drain(..=line_end);
-                    let Some(payload) = line.strip_prefix("data:") else {
-                        continue;
-                    };
-                    let payload = payload.trim();
-                    if payload == "[DONE]" {
-                        let _ = events.send(GenerationEvent::Finished {
-                            finish_reason: Some("stop".to_string()),
-                        });
-                        return Ok(());
-                    }
-                    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(payload) else {
-                        continue;
-                    };
-                    if let Some(text) = parsed
-                        .get("choices")
-                        .and_then(|choices| choices.get(0))
-                        .and_then(|choice| choice.get("delta"))
-                        .and_then(|delta| delta.get("content"))
-                        .and_then(|content| content.as_str())
-                        && !text.is_empty()
-                    {
-                        let sent = events.send(GenerationEvent::Delta { text: text.into() });
-                        if sent.is_err() {
-                            // The receiver went away: that is the cancellation.
-                            return Err(ProviderError::Cancelled);
+                    match handle_sse_line(&line, &mut events, &endpoint.id).await? {
+                        SseStep::Continue => {}
+                        SseStep::Done => {
+                            let _ = events
+                                .send(GenerationEvent::Finished {
+                                    finish_reason: Some("stop".to_string()),
+                                })
+                                .await;
+                            return Ok(());
                         }
                     }
                 }
             }
-            let _ = events.send(GenerationEvent::Finished {
-                finish_reason: Some("stop".to_string()),
-            });
+
+            // A final event without a trailing newline is still an event.
+            let tail = decoder.finish();
+            buffer.push_str(&tail);
+            if !buffer.trim().is_empty()
+                && handle_sse_line(buffer.trim(), &mut events, &endpoint.id).await? == SseStep::Done
+            {
+                let _ = events
+                    .send(GenerationEvent::Finished {
+                        finish_reason: Some("stop".to_string()),
+                    })
+                    .await;
+                return Ok(());
+            }
+
+            let _ = events
+                .send(GenerationEvent::Finished {
+                    finish_reason: Some("stop".to_string()),
+                })
+                .await;
             Ok(())
         })
     }
@@ -613,6 +659,167 @@ impl SpeechRecognitionProvider for OpenAiCompatibleProvider {
             })
         })
     }
+}
+
+/// One step of the server-sent-event parser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SseStep {
+    Continue,
+    Done,
+}
+
+/// Consume one complete SSE line, sending any delta it carries.
+async fn handle_sse_line(
+    line: &str,
+    events: &mut tokio::sync::mpsc::Sender<GenerationEvent>,
+    provider: &str,
+) -> Result<SseStep, ProviderError> {
+    let Some(payload) = line.strip_prefix("data:") else {
+        // A comment, an event name or a blank separator carries no delta.
+        return Ok(SseStep::Continue);
+    };
+    let payload = payload.trim();
+    if payload.is_empty() {
+        return Ok(SseStep::Continue);
+    }
+    if payload == "[DONE]" {
+        return Ok(SseStep::Done);
+    }
+    let parsed = serde_json::from_str::<serde_json::Value>(payload).map_err(|_| {
+        ProviderError::InvalidResponse {
+            provider: provider.to_string(),
+        }
+    })?;
+    if let Some(text) = parsed
+        .get("choices")
+        .and_then(|choices| choices.get(0))
+        .and_then(|choice| choice.get("delta"))
+        .and_then(|delta| delta.get("content"))
+        .and_then(|content| content.as_str())
+        && !text.is_empty()
+        && events
+            .send(GenerationEvent::Delta { text: text.into() })
+            .await
+            .is_err()
+    {
+        return Err(ProviderError::Cancelled);
+    }
+    Ok(SseStep::Continue)
+}
+
+/// An incremental UTF-8 decoder.
+///
+/// Transport chunks split at byte boundaries, not character boundaries. This
+/// retains an incomplete trailing sequence until the next chunk completes it,
+/// and emits one replacement character for a genuinely malformed sequence.
+#[derive(Default)]
+struct Utf8StreamDecoder {
+    pending: Vec<u8>,
+}
+
+impl Utf8StreamDecoder {
+    fn push(&mut self, bytes: &[u8]) -> String {
+        let mut data = std::mem::take(&mut self.pending);
+        data.extend_from_slice(bytes);
+        let mut decoded = String::new();
+        let mut start = 0;
+        while start < data.len() {
+            match std::str::from_utf8(&data[start..]) {
+                Ok(valid) => {
+                    decoded.push_str(valid);
+                    start = data.len();
+                }
+                Err(error) => {
+                    let valid_end = start + error.valid_up_to();
+                    if let Ok(valid) = std::str::from_utf8(&data[start..valid_end]) {
+                        decoded.push_str(valid);
+                    }
+                    match error.error_len() {
+                        Some(length) => {
+                            decoded.push('\u{FFFD}');
+                            start = valid_end + length;
+                        }
+                        None => {
+                            self.pending.extend_from_slice(&data[valid_end..]);
+                            return decoded;
+                        }
+                    }
+                }
+            }
+        }
+        decoded
+    }
+
+    fn finish(&mut self) -> String {
+        let pending = std::mem::take(&mut self.pending);
+        String::from_utf8_lossy(&pending).into_owned()
+    }
+}
+
+/// Refuse a request body above the adapter's bound before any socket opens.
+///
+/// The body is serialized into a counting sink, not a `String`: a caller who
+/// pasted a huge text must be refused without first allocating the whole JSON.
+fn ensure_request_size(body: &serde_json::Value) -> Result<(), ProviderError> {
+    struct Limited {
+        remaining: usize,
+    }
+
+    impl std::io::Write for Limited {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if bytes.len() > self.remaining {
+                return Err(std::io::Error::other("the request is too large"));
+            }
+            self.remaining -= bytes.len();
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut sink = Limited {
+        remaining: MAX_REQUEST_BYTES,
+    };
+    serde_json::to_writer(&mut sink, body).map_err(|_| ProviderError::Provider {
+        provider: "openai-compatible".to_string(),
+        status: None,
+        message: "the request is larger than this adapter sends".to_string(),
+    })
+}
+
+/// Read a response body with a hard cap.
+///
+/// `Response::json` would buffer whatever the server sends. A provider that
+/// answers a 2 MiB translation with an 8 GiB error page must not take the
+/// editor with it.
+async fn read_body_limited(
+    mut response: reqwest::Response,
+    provider: &str,
+) -> Result<Vec<u8>, ProviderError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
+    {
+        return Err(ProviderError::InvalidResponse {
+            provider: provider.to_string(),
+        });
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| map_transport(&error))?
+    {
+        if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+            return Err(ProviderError::InvalidResponse {
+                provider: provider.to_string(),
+            });
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 /// A transport error becomes the class the router can act on.
@@ -642,6 +849,11 @@ fn map_status(status: u16) -> ProviderError {
             message: "quota".to_string(),
         },
         429 => ProviderError::RateLimited,
+        300..=399 => ProviderError::Provider {
+            provider: "openai-compatible".to_string(),
+            status: Some(status),
+            message: "the endpoint redirected; redirects are refused".to_string(),
+        },
         _ => ProviderError::Provider {
             provider: "openai-compatible".to_string(),
             status: Some(status),
@@ -949,7 +1161,7 @@ mod tests {
                         data: [DONE]\n\n";
             let server = FakeServer::answering(body);
             let provider = OpenAiCompatibleProvider::anonymous("compat", server.base_url());
-            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let (tx, mut rx) = tokio::sync::mpsc::channel(16);
 
             let streamed = tokio::spawn(async move {
                 provider
@@ -1151,5 +1363,110 @@ mod tests {
         // The rendered spec has nowhere to keep a key.
         let rendered = format!("{spec:?}");
         assert!(!rendered.contains("sk-"), "no secret can appear in a spec");
+    }
+
+    #[test]
+    fn a_utf8_character_split_across_chunks_is_not_replaced() {
+        let text = "مرحبا بك في محرر الترجمة";
+        let bytes = text.as_bytes();
+        // Split inside a two-byte Arabic letter, the case a per-chunk lossy
+        // decode corrupts.
+        let split = 1;
+        let mut decoder = Utf8StreamDecoder::default();
+        let mut decoded = decoder.push(&bytes[..split]);
+        decoded.push_str(&decoder.push(&bytes[split..]));
+        decoded.push_str(&decoder.finish());
+        assert_eq!(decoded, text);
+        assert!(!decoded.contains('\u{FFFD}'));
+    }
+
+    #[test]
+    fn a_malformed_utf8_sequence_becomes_one_replacement_character() {
+        let mut decoder = Utf8StreamDecoder::default();
+        let decoded = decoder.push(&[b'a', 0xff, b'b']);
+        assert_eq!(decoded, "a\u{FFFD}b");
+    }
+
+    #[test]
+    fn an_oversized_request_is_refused_without_opening_a_socket() {
+        let small = serde_json::json!({ "text": "hello" });
+        assert!(ensure_request_size(&small).is_ok());
+        let large = serde_json::json!({ "text": "x".repeat(MAX_REQUEST_BYTES) });
+        assert!(ensure_request_size(&large).is_err());
+    }
+
+    #[test]
+    fn a_redirect_is_refused_and_the_target_is_never_contacted() {
+        block_on(async {
+            let target = FakeServer::answering(CHAT_OK);
+            let location = format!("{}/chat/completions", target.base_url());
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+            let port = listener.local_addr().expect("an address").port();
+            std::thread::spawn(move || {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut buffer = [0u8; 1024];
+                    let _ = std::io::Read::read(&mut stream, &mut buffer);
+                    let response = format!(
+                        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    let _ = std::io::Write::write_all(&mut stream, response.as_bytes());
+                }
+            });
+            let provider =
+                OpenAiCompatibleProvider::anonymous("compat", format!("http://127.0.0.1:{port}"));
+
+            let error = provider
+                .translate(TranslationRequest {
+                    text: "Hello".to_string(),
+                    source: None,
+                    target: "ar".to_string(),
+                    model: None,
+                })
+                .await
+                .unwrap_err();
+
+            assert!(
+                matches!(
+                    error,
+                    ProviderError::Provider {
+                        status: Some(302),
+                        ..
+                    }
+                ),
+                "a redirect is a refused destination, not a second request: {error:?}"
+            );
+            assert!(
+                target.requests().is_empty(),
+                "the redirect target never saw a request"
+            );
+        });
+    }
+
+    #[test]
+    fn a_malformed_stream_event_is_an_error_not_silence() {
+        block_on(async {
+            let server = FakeServer::answering("data: not-json\n\n");
+            let provider = OpenAiCompatibleProvider::anonymous("compat", server.base_url());
+            let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+            let streaming = tokio::spawn(async move {
+                provider
+                    .generate_stream(
+                        TextGenerationRequest {
+                            prompt: "hi".to_string(),
+                            system: None,
+                            model: None,
+                            json_schema: None,
+                            max_tokens: None,
+                        },
+                        tx,
+                    )
+                    .await
+            });
+
+            // Drain the channel so the bounded sender never blocks.
+            while rx.recv().await.is_some() {}
+            let error = streaming.await.expect("the task joins").unwrap_err();
+            assert!(matches!(error, ProviderError::InvalidResponse { .. }));
+        });
     }
 }

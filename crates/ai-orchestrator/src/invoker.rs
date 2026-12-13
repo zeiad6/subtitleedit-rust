@@ -13,15 +13,14 @@
 //!
 //! Two properties are structural here rather than conventional:
 //!
-//! - **A denial never reaches the provider.** The gate runs before the caller's
-//!   closure is invoked, so a refused candidate is not asked to do anything -
+//! - **A denial never reaches the provider.** The gate runs before the
+//!   adapter is resolved, so a refused candidate is not asked to do anything -
 //!   not even to report an error.
 //! - **Every call is gated on its own.** There is no cached approval: a
 //!   fallback candidate passes the same gate as the original, so a fallback
 //!   list cannot route around a denial.
 //!
-//! What is deferred to the next increment: the router that orders candidates
-//! and classifies failures to walk them, and the credential store the
+//! What is deferred to the next increment: the credential store the
 //! restricted transport would draw from. The trait for both is already fixed
 //! by `crate::privacy` and `crate::providers`.
 

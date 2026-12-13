@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
 
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::Sender;
 
 use crate::privacy::{PrivacyDenial, ProviderLocation};
 
@@ -441,10 +441,13 @@ pub trait TextGenerationProvider: ModelProvider {
 
     /// Stream a generation into `events`. Returns when the stream ends, or
     /// with [`ProviderError::Cancelled`] when the receiver was dropped.
+    ///
+    /// The channel is bounded: a slow consumer applies backpressure to the
+    /// provider instead of letting an unattended stream grow without limit.
     fn generate_stream(
         &self,
         request: TextGenerationRequest,
-        events: UnboundedSender<GenerationEvent>,
+        events: Sender<GenerationEvent>,
     ) -> ProviderFuture<Result<(), ProviderError>>;
 }
 
@@ -749,7 +752,7 @@ mod tests {
         fn generate_stream(
             &self,
             _request: TextGenerationRequest,
-            events: UnboundedSender<GenerationEvent>,
+            events: Sender<GenerationEvent>,
         ) -> ProviderFuture<Result<(), ProviderError>> {
             let calls = Arc::clone(&self.stream_calls);
             Box::pin(async move {
@@ -757,6 +760,7 @@ mod tests {
                 for chunk in ["gen", "erated"] {
                     if events
                         .send(GenerationEvent::Delta { text: chunk.into() })
+                        .await
                         .is_err()
                     {
                         // The receiver went away: that is the cancellation.
@@ -767,6 +771,7 @@ mod tests {
                     .send(GenerationEvent::Finished {
                         finish_reason: Some("stop".into()),
                     })
+                    .await
                     .map_err(|_| ProviderError::Cancelled)
             })
         }
@@ -965,7 +970,7 @@ mod tests {
     fn dropping_the_receiver_cancels_a_stream() {
         block_on(async {
             let provider = FakeProvider::text_provider();
-            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+            let (tx, rx) = tokio::sync::mpsc::channel(16);
             let streaming = tokio::spawn({
                 let provider = provider.clone();
                 async move { provider.generate_stream(generation_request(), tx).await }
@@ -985,7 +990,7 @@ mod tests {
     fn a_stream_delivers_every_event_and_finishes() {
         block_on(async {
             let provider = FakeProvider::text_provider();
-            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let (tx, mut rx) = tokio::sync::mpsc::channel(16);
             let streaming = tokio::spawn({
                 let provider = provider.clone();
                 async move { provider.generate_stream(generation_request(), tx).await }

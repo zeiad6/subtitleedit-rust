@@ -22,10 +22,23 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+/// The file the installed index is persisted in, under the store root.
+const INDEX_FILE: &str = "index.json";
+
+/// The index schema this build writes and reads.
+const INDEX_VERSION: u32 = 1;
+
+/// The largest index this build will read.
+///
+/// An index is metadata for a few dozen models; a file above this bound is not
+/// one this build wrote, and reading it would be an unbounded read.
+const MAX_INDEX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// What one model is, before it is on this machine.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,7 +85,7 @@ impl ModelDescriptor {
 }
 
 /// One model that is installed and verified on this machine.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledModel {
     pub id: String,
     pub version: String,
@@ -81,6 +94,13 @@ pub struct InstalledModel {
     pub sha256: String,
     pub license: String,
     pub commercial_use_restricted: bool,
+}
+
+/// The persisted form of the installed index.
+#[derive(Serialize, Deserialize)]
+struct StoreIndex {
+    version: u32,
+    models: Vec<InstalledModel>,
 }
 
 /// What went wrong with a store operation.
@@ -97,6 +117,12 @@ pub enum StoreError {
 
     #[error("the model's {label} cannot be used in a path: {value:?}")]
     InvalidPath { label: String, value: String },
+
+    #[error("the installed index is not readable: {0}")]
+    CorruptIndex(String),
+
+    #[error("the installed index version {found} is newer than this build supports ({supported})")]
+    UnsupportedIndex { found: u32, supported: u32 },
 
     #[error("the publisher states no digest for {id}, so it cannot be installed")]
     NoDigest { id: String },
@@ -258,14 +284,121 @@ pub struct ModelStore {
 
 impl ModelStore {
     /// Open a store rooted at `root`, creating it if it does not exist.
+    ///
+    /// The index is read from disk, so an installed model survives a restart.
+    /// Each record's path is recomputed from its validated id and version -
+    /// the stored path is not trusted - and a record whose file is missing or
+    /// the wrong size is dropped. The digest is not re-read here (that would
+    /// hash every model at start-up); [`ModelStore::verify`] does that on
+    /// demand.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self, StoreError> {
         let root = root.into();
         fs::create_dir_all(&root)?;
-        Ok(Self {
+        let mut store = Self {
             root,
             catalog: Catalog::new(),
             installed: HashMap::new(),
-        })
+        };
+        store.load_index()?;
+        Ok(store)
+    }
+
+    fn index_path(&self) -> PathBuf {
+        self.root.join(INDEX_FILE)
+    }
+
+    fn load_index(&mut self) -> Result<(), StoreError> {
+        let path = self.index_path();
+        if !path.exists() {
+            return Ok(());
+        }
+        let bytes = read_capped(&path, MAX_INDEX_BYTES)?;
+        let index: StoreIndex = serde_json::from_slice(&bytes)
+            .map_err(|error| StoreError::CorruptIndex(error.to_string()))?;
+        if index.version > INDEX_VERSION {
+            return Err(StoreError::UnsupportedIndex {
+                found: index.version,
+                supported: INDEX_VERSION,
+            });
+        }
+        if index.version != INDEX_VERSION {
+            return Err(StoreError::CorruptIndex(format!(
+                "index version {} is not readable by this build",
+                index.version
+            )));
+        }
+
+        let mut changed = false;
+        for mut model in index.models {
+            // A record is data on disk; a tampered path must never address a
+            // file outside the store. Recompute it from the validated pair.
+            let expected = match self.model_path(&model.id, &model.version) {
+                Ok(path) => path,
+                Err(_) => {
+                    changed = true;
+                    continue;
+                }
+            };
+            if model.path != expected {
+                changed = true;
+                model.path = expected;
+            }
+            let usable = fs::metadata(&model.path)
+                .map(|metadata| metadata.is_file() && metadata.len() == model.size_bytes)
+                .unwrap_or(false)
+                && model.sha256.len() == 64;
+            if !usable {
+                changed = true;
+                continue;
+            }
+            // A duplicated id in a hand-edited index must not let a stale
+            // record shadow the one that is actually installed.
+            if self.installed.insert(model.id.clone(), model).is_some() {
+                changed = true;
+            }
+        }
+        if changed {
+            self.persist_index()?;
+        }
+        Ok(())
+    }
+
+    fn persist_index(&self) -> Result<(), StoreError> {
+        let mut models: Vec<InstalledModel> = self.installed.values().cloned().collect();
+        models.sort_by(|left, right| left.id.cmp(&right.id));
+        let index = StoreIndex {
+            version: INDEX_VERSION,
+            models,
+        };
+        let encoded =
+            serde_json::to_vec_pretty(&index).map_err(|error| StoreError::Io(error.to_string()))?;
+        let destination = self.index_path();
+        let temporary = self.root.join(format!("{INDEX_FILE}.tmp"));
+        {
+            let mut file = File::create(&temporary)?;
+            file.write_all(&encoded)?;
+            // A crash after the rename must leave a complete index; syncing
+            // the bytes before the rename is what makes that true.
+            file.sync_all()?;
+        }
+        fs::rename(&temporary, &destination)?;
+        Ok(())
+    }
+
+    /// Re-hash an installed model and report whether its bytes still match the
+    /// digest recorded at install time.
+    ///
+    /// `None` means no model with that id is installed. Hashing a multi-GB
+    /// model is deliberately explicit rather than part of `open`.
+    pub fn verify(&self, id: &str) -> Result<Option<bool>, StoreError> {
+        let Some(model) = self.installed.get(id) else {
+            return Ok(None);
+        };
+        if !model.path.is_file() {
+            return Ok(Some(false));
+        }
+        let actual = Self::digest_of(&model.path)?;
+        Ok(Some(actual.eq_ignore_ascii_case(&model.sha256)))
     }
 
     pub fn root(&self) -> &Path {
@@ -415,6 +548,14 @@ impl ModelStore {
         };
         self.installed
             .insert(installed.id.clone(), installed.clone());
+        if let Err(error) = self.persist_index() {
+            // The index is the durable record. If it cannot be written, the
+            // install is not complete: remove the file rather than leave a
+            // model the next start-up cannot see.
+            self.installed.remove(&installed.id);
+            let _ = fs::remove_file(&installed.path);
+            return Err(error);
+        }
         Ok(installed)
     }
 
@@ -426,6 +567,7 @@ impl ModelStore {
         if installed.path.exists() {
             fs::remove_file(&installed.path)?;
         }
+        self.persist_index()?;
         Ok(())
     }
 
@@ -456,10 +598,30 @@ impl ModelStore {
     }
 }
 
+/// Read a file with a hard cap, so a corrupt or hostile index is not read into
+/// memory without a bound.
+fn read_capped(path: &Path, cap: u64) -> Result<Vec<u8>, StoreError> {
+    let mut file = File::open(path)?;
+    let mut bytes = Vec::new();
+    let mut chunk = vec![0u8; 64 * 1024];
+    loop {
+        if bytes.len() as u64 > cap {
+            return Err(StoreError::Io(format!(
+                "the index is larger than {cap} bytes"
+            )));
+        }
+        let want = (cap.saturating_add(1) - bytes.len() as u64).min(chunk.len() as u64) as usize;
+        let read = file.read(&mut chunk[..want])?;
+        if read == 0 {
+            return Ok(bytes);
+        }
+        bytes.extend_from_slice(&chunk[..read]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as _;
 
     fn write_staged(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
         let path = dir.join(name);
@@ -835,5 +997,125 @@ mod tests {
 
         assert!(model.license_restricted());
         assert_eq!(model.license, "CC-BY-NC-4.0");
+    }
+
+    #[test]
+    fn an_installed_model_survives_a_restart() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let root = dir.path().join("models");
+        let staged = write_staged(dir.path(), "staged", b"abc");
+        {
+            let mut store = ModelStore::open(&root).expect("a store");
+            store
+                .install_staged(
+                    &descriptor("whisper-tiny", ABC_DIGEST, 3),
+                    &staged,
+                    &roomy_machine(),
+                )
+                .expect("installed");
+        }
+
+        let reopened = ModelStore::open(&root).expect("the store reopens");
+        assert_eq!(reopened.installed().len(), 1);
+        let model = reopened.installed().get("whisper-tiny").expect("present");
+        assert_eq!(model.sha256, ABC_DIGEST);
+        assert_eq!(reopened.storage_used(), 3);
+        assert_eq!(
+            reopened.verify("whisper-tiny").expect("verification runs"),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn a_removal_survives_a_restart() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let root = dir.path().join("models");
+        let staged = write_staged(dir.path(), "staged", b"abc");
+        {
+            let mut store = ModelStore::open(&root).expect("a store");
+            store
+                .install_staged(
+                    &descriptor("whisper-tiny", ABC_DIGEST, 3),
+                    &staged,
+                    &roomy_machine(),
+                )
+                .expect("installed");
+            store.remove("whisper-tiny").expect("removed");
+        }
+        let reopened = ModelStore::open(&root).expect("the store reopens");
+        assert!(reopened.installed().is_empty());
+    }
+
+    #[test]
+    fn a_tampered_index_path_cannot_address_a_file_outside_the_store() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let root = dir.path().join("models");
+        std::fs::create_dir_all(&root).expect("the root");
+        let outside = write_staged(dir.path(), "outside", b"abc");
+        let index = StoreIndex {
+            version: INDEX_VERSION,
+            models: vec![InstalledModel {
+                id: "whisper-tiny".to_string(),
+                version: "1".to_string(),
+                path: outside.clone(),
+                size_bytes: 3,
+                sha256: ABC_DIGEST.to_string(),
+                license: "MIT".to_string(),
+                commercial_use_restricted: false,
+            }],
+        };
+        std::fs::write(
+            root.join(INDEX_FILE),
+            serde_json::to_vec(&index).expect("the index serialises"),
+        )
+        .expect("the index is written");
+
+        let store = ModelStore::open(&root).expect("the store opens");
+        assert!(
+            store.installed().is_empty(),
+            "the stored path is not trusted"
+        );
+        assert!(outside.exists(), "the outside file is not touched");
+    }
+
+    #[test]
+    fn a_corrupt_index_is_reported_rather_than_silently_ignored() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let root = dir.path().join("models");
+        std::fs::create_dir_all(&root).expect("the root");
+        std::fs::write(root.join(INDEX_FILE), b"{not json").expect("the bad index is written");
+
+        let error = match ModelStore::open(&root) {
+            Ok(_) => panic!("the corrupt index must be refused"),
+            Err(error) => error,
+        };
+        assert!(matches!(error, StoreError::CorruptIndex(_)), "{error:?}");
+    }
+
+    #[test]
+    fn an_installed_file_whose_size_changed_is_dropped_on_open() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let root = dir.path().join("models");
+        let staged = write_staged(dir.path(), "staged", b"abc");
+        let model_path = {
+            let mut store = ModelStore::open(&root).expect("a store");
+            let model = store
+                .install_staged(
+                    &descriptor("whisper-tiny", ABC_DIGEST, 3),
+                    &staged,
+                    &roomy_machine(),
+                )
+                .expect("installed");
+            model.path
+        };
+        let mut bytes = read_capped(&model_path, 16).expect("the model is readable");
+        bytes.push(0);
+        std::fs::write(&model_path, bytes).expect("the model is tampered with");
+
+        let reopened = ModelStore::open(&root).expect("the store reopens");
+        assert!(
+            reopened.installed().is_empty(),
+            "a wrong-sized install is not reported as usable"
+        );
     }
 }
