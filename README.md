@@ -208,12 +208,24 @@ check is red/cancelled and is not reported as passing; details are in
 
 ## Documentation
 
-- `AUDIT/CURRENT_STATE.md` — what is verified now, and on what evidence.
+- `AUDIT/CURRENT_STATE_REPORT.md` — the coordinator's snapshot: gates run,
+  counts measured, what is verified, blocked and not implemented.
+- `AUDIT/CURRENT_STATE.md` — the hosted run record the snapshot points at.
 - `AUDIT/DEFECT_REGISTER.md` — every known defect and its state.
-- `AUDIT/ARCHITECTURE_REVIEW.md` — the independent review and the fixes that
-  followed it.
+- `AUDIT/TECHNICAL_DEBT.md` — the debt register, ranked by what it blocks.
+- `AUDIT/UPDATED_ROADMAP.md` — the live phase ordering; supersedes
+  `MASTER_COMPLETION_PLAN.md`, which is kept as the wave-2 record.
 - `AUDIT/IMPLEMENTATION_STATUS.md` — per-area status with exact limits.
-- `AUDIT/MASTER_COMPLETION_PLAN.md` — remaining workstreams and acceptance.
+- `AUDIT/AGENT_TASK_REGISTRY.md` — task ownership and agent state, including
+  the wave-3 format batch.
+- `AUDIT/DEVELOPMENT_TOOLCHAIN.md` — the verified toolchain, and the tools this
+  environment does not have.
+- `AUDIT/MODEL_AVAILABILITY.md` — the NVIDIA catalogue measured live, and which
+  identifiers the earlier documentation spelled wrong.
+- `AUDIT/BENCHMARK_RESULTS.md` — what was measured, and what is deliberately
+  not claimed.
+- `AUDIT/SECURITY_REVIEW.md` — posture, advisories, privacy enforcement.
+- `AUDIT/RELEASE_READINESS.md` — the readiness matrix and the blockers.
 - `AUDIT/FEATURE_PARITY.md` — the 429-identifier format matrix.
 - `docs/screenshots/` — how the desktop evidence was captured.
 

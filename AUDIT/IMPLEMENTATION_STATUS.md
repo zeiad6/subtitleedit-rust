@@ -9,11 +9,14 @@ retained as a historical baseline. This file describes the Rust workspace.
 an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
-Snapshot 2026-12-13 UTC: code head `78794eb` on branch
-`engineering/completion-wave-2` (base `3fc0851`), PR #4. The local seven-gate
-run was executed against this head; a local pass is signal, and GitHub Actions
-is the authority. CI `49153219352` is 11/11 green, Security `49153293097` is 5/5 green, Fuzz
-`49153295310` passes and Release `49153295890` builds four targets plus the
+Snapshot 2026-12-13 UTC: code head `1786c8a` on branch
+`engineering/completion-wave-2` (base `3fc0851`), PR #4. The seven local gates
+were re-run against this head and pass with **678 tests**
+(`AUDIT/CURRENT_STATE_REPORT.md` §A). This head is **not yet pushed**, so the
+hosted runs named below were recorded on `78794eb` and earlier heads; a local
+pass is signal, and GitHub Actions is the authority. CI `49153219352` is 11/11
+green, Security `49153293097` is 5/5 green, Fuzz `49153295310` passes and
+Release `49153295890` builds four targets plus the
 SBOM at `78794eb`. The previous complete set at `6dcf5de` remains
 the prior evidence, and `0a9bfe2` predates the drag-and-drop, burn-in,
 preferences and AI-panel code; the `cd19f99` set failed in the desktop release

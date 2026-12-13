@@ -1,0 +1,107 @@
+# Model Availability — measured 2026-12-13
+
+The coordinator (Step 5 Preview) verified the NVIDIA hosted catalogue itself
+rather than relying on the mission brief's model list. Every identifier below
+was checked against the live endpoint; nothing is assumed.
+
+## How it was measured
+
+```sh
+curl -s https://integrate.api.nvidia.com/v1/models     # 200 OK, 33 models
+curl -s -o /dev/null -w '%{http_code}' https://integrate.api.nvidia.com/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"stepfun-ai/step-5-preview","messages":[{"role":"user","content":"hi"}],"max_tokens":1}'
+# HTTP 401 Unauthorized access
+```
+
+The catalogue listing is public. **Inference is not**: without an API key every
+call returns HTTP 401, and this environment holds no `NVIDIA_API_KEY`.
+Therefore no hosted model has been *executed* from this environment; what is
+verified below is identifier existence, and nothing more.
+
+## The live catalogue, all 33 identifiers
+
+```
+bigcode/starcoder2-15b                          nvidia/nemotron-3.5-bolt-e4b
+fastino/gliner2-pii                             nvidia/nemotron-3.5-content-safety
+google/gemma-3-12b-it                           nvidia/nemotron-3.5-embed-1b
+google/gemma-3-4b-it                            nvidia/nemotron-3.5-embed-8b
+minimaxai/minimax-m3.1-flash                    nvidia/nemotron-3.5-lightning-30b-a3b
+mistralai/mistral-large-4-1t-a52b               nvidia/nemotron-3.5-super-vl-120b-a12b
+moonshotai/kimi-k3.1-pro                        nvidia/nemotron-3-ultra-550b-a55b
+nvidia/ai-synthetic-video-detector             nvidia/nv-embedqa-mistral-7b-v2
+nvidia/cosmos-reason2-8b                        nvidia/nvclip
+nvidia/embed-qa-4                               nvidia/riva-translate-4b-instruct-v2
+nvidia/ising-calibration-1.5-31b                perplexity-ai/pplx-decider-v1.3
+nvidia/llama-3.1-nemoguard-8b-topic-control     poolside/laguna-xs-2.1
+nvidia/llama-3.1-nemotron-safety-guard-8b-v3    snowflake/arctic-embed-l
+nvidia/llama-3.2-nemoretriever-1b-vlm-embed-v1  stepfun-ai/step-5-preview
+nvidia/llama-3.2-nv-embedqa-1b-v1               thinkingmachines/inkling-2-mini
+nvidia/nemotron-3-nano-omni-30b-a3b-reasoning   thinkingmachines/inkling-2-small
+                                               z-ai/glm-5.3-flash
+```
+
+## Brief candidates, checked one by one
+
+| Candidate as written in the brief | Verified identifier | Status |
+|---|---|---|
+| Step 5 Preview (primary coordinator) | `stepfun-ai/step-5-preview` | **VERIFIED in catalogue** |
+| `minimaxai/minimax-m3.1-flash` | `minimaxai/minimax-m3.1-flash` | **VERIFIED** |
+| `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | **VERIFIED** |
+| `nvidia/nemotron-3.5-lightning-30b-a3b` | `nvidia/nemotron-3.5-lightning-30b-a3b` | **VERIFIED** |
+| `z-ai/glm-5-3-flash` | **`z-ai/glm-5.3-flash`** — the brief's spelling is wrong | **CORRECTED** |
+| `poolside/laguna-xs-2.1` | `poolside/laguna-xs-2.1` | **VERIFIED** |
+| Mistral Large 4 | **`mistralai/mistral-large-4-1t-a52b`** — the brief's spelling is wrong | **CORRECTED** |
+| `nvidia/riva-translate-4b-instruct-v2` | `nvidia/riva-translate-4b-instruct-v2` | **VERIFIED** |
+| `nvidia/ising-calibration-1.5-31b` | `nvidia/ising-calibration-1.5-31b` | **VERIFIED** |
+| `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3-ultra-550b-a55b` | **VERIFIED** |
+| `nvidia/nemotron-3.5-content-safety` | `nvidia/nemotron-3.5-content-safety` | **VERIFIED** |
+| Nemotron Safety Guard 8B v3.1 | **`nvidia/llama-3.1-nemotron-safety-guard-8b-v3`** | **CORRECTED identifier** |
+| PaliGemma | **ABSENT from the catalogue** | **NOT AVAILABLE hosted** |
+| Nemotron 3 Nano Omni | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | **VERIFIED** |
+| `nvidia/nemotron-3.5-bolt-e4b` | `nvidia/nemotron-3.5-bolt-e4b` | **VERIFIED** |
+| `thinkingmachines/inkling-2-small` | `thinkingmachines/inkling-2-small` | **VERIFIED** |
+| `thinkingmachines/inkling-2-mini` | `thinkingmachines/inkling-2-mini` | **VERIFIED** |
+| Kimi K3.1 Pro (earlier waves recorded it unavailable) | `moonshotai/kimi-k3.1-pro` | **NOW AVAILABLE in the catalogue** |
+
+## What could not be verified, and why
+
+| Claim | Status | Reason |
+|---|---|---|
+| Context length, modalities, function calling, licence of each model | **UNVERIFIED** | the catalogue listing carries only `id`, `object`, `created`, `owned_by`; the per-model metadata endpoint was not interrogated |
+| Free hosted endpoint vs paid partner endpoint | **UNVERIFIED** | pricing is not in the listing; no key to probe |
+| Downloadable weights | **UNVERIFIED** | no weights were downloaded; a catalogue listing is not proof of a free download |
+| Tool-calling support of `stepfun-ai/step-5-preview` | **UNVERIFIED** | a 401 replaces any inference attempt |
+| Any inference result | **BLOCKED** | HTTP 401 on every unauthenticated call |
+
+No key was requested, generated or stored for this audit. The rule stands: a
+key belongs to the operator through `NVIDIA_API_KEY` or a secret manager, never
+in source, logs, fixtures or commits.
+
+## Routing that follows from the measurements
+
+The routing table in the brief is adopted, with the corrections above and the
+honest limit that no route has been *executed* from this environment:
+
+| Task | Model | Basis |
+|---|---|---|
+| Coordination and integration | `stepfun-ai/step-5-preview` | verified identifier |
+| Complex implementation | `minimaxai/minimax-m3.1-flash` | verified identifier |
+| Parallel implementation | `nvidia/nemotron-3.5-lightning-30b-a3b` | verified identifier |
+| Independent review | `moonshotai/kimi-k3.1-pro` | now present in the catalogue, where earlier waves recorded it unavailable; still **UNVERIFIED** because no key exists to run it |
+| Visual review | `nvidia/nemotron-3.5-super-vl-120b-a12b` | verified identifier |
+| Translation evaluation | `nvidia/riva-translate-4b-instruct-v2` | verified identifier |
+| Safety evaluation | `nvidia/nemotron-3.5-content-safety` | verified identifier |
+| Debugging and independent review | `z-ai/glm-5.3-flash` | verified identifier, spelling corrected |
+| Long-running engineering | `poolside/laguna-xs-2.1` | verified identifier |
+| Audio/video experiments | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | verified identifier |
+| Lightweight tasks | `nvidia/nemotron-3.5-bolt-e4b` | verified identifier |
+| PaliGemma OCR experiment | — | **NOT PURSUED**: absent from the catalogue; local Tesseract already runs (W5b) |
+
+## Consequence for this repository
+
+The AI provider surface stays exactly where it was: the traits, gate, invoker,
+router, model store and one OpenAI-compatible adapter are implemented and
+tested against a loopback server, and **no hosted provider is claimed to work**.
+Wiring a hosted NVIDIA adapter is task 4.2 in `AUDIT/UPDATED_ROADMAP.md` and is
+blocked on a key, not on code.

@@ -8,7 +8,8 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `fdf512c`; **678 tests** passing locally.
+`3fc0851`, PR #4, code head `1786c8a`; **678 tests** passing locally, re-measured
+at this head with 0 failed and 0 ignored. This head is not yet pushed.
 CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 `49153295890` are green at `78794eb`. The previous green set is CI
 `49146658591`, Security `49146697196`, Fuzz `49146706987` and Release
@@ -84,9 +85,31 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 |---|---|---|---|---|
 | 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 25 families cover 35 of 429 identifiers; 394 remain; next batch is the text formats with the widest C# fixture coverage |
 | 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
-| 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced |
+| 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced. **Update 2026-12-13:** `moonshotai/kimi-k3.1-pro` is present in the live NVIDIA catalogue (`AUDIT/MODEL_AVAILABILITY.md`); a third attempt needs an API key, which this environment does not hold |
 | 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |
 | 13.5 | Tag-gated release publication | MAIN | NOT VERIFIED | `release` job is tag-gated and was skipped on both dry runs; no checksum manifest or attestation exists |
+
+## Wave 3 — format parity batch, opened 2026-12-13 at `1786c8a`
+
+Coordination model: three format agents run in isolated git worktrees under
+`/tmp/opencode/`, each owning a disjoint set of **new** module files and a
+disjoint set of C# identifiers. MAIN owns `FormatRegistry` ordering, the
+registry unit test, the desktop Save-As tests and every merge, so no two agents
+edit the same region of `lib.rs`. Each agent shares one `CARGO_TARGET_DIR`,
+because 3.7 GB of free disk cannot hold three debug target trees.
+
+| # | Task | Agent / branch | File scope | C# identifiers | State |
+|---|---|---|---|---|---|
+| 3.1 | Final Cut Pro XML family | Agent 03a, `feature/format-fcp-xml` (`/tmp/opencode/wt-fcp`) | `crates/subtitle-formats/src/finalcutpro.rs` (new) | 24: `FinalCutProXml` and its version, gap, name, captions, text, image, test2, XCM and X variants | IN PROGRESS |
+| 3.2 | NLE and web marker formats | Agent 03b, `feature/format-nle-text` (`/tmp/opencode/wt-nle`) | new modules in `crates/subtitle-formats/src/` | 9: `AvidDvd`, `AvidLocationMarkers`, `AdobePremiereMarkersCsv`, `AdobePremierePrProj`, `Spt`, `Sptx`, `SubUrbia`, `YouTubeChapters`, `YouTubeTimedText` | IN PROGRESS |
+| 3.3 | Netflix TTML profiles | Agent 03c, `feature/format-netflix-tt` (`/tmp/opencode/wt-netflix`) | `crates/subtitle-formats/src/netflix_tt.rs` (new) | 2: `NetflixTimedText`, `NetflixImsc11Japanese` | IN PROGRESS |
+| 3.4 | Registry integration, order and identity | MAIN | `crates/subtitle-formats/src/lib.rs`, desktop Save-As tests | — | PENDING on 3.1–3.3 |
+| 3.5 | Independent review of the merged batch | a reviewer with quota | read-only | — | BLOCKED on an API key |
+
+Acceptance for 3.1–3.3, per identifier: a detection test, a parse test, a
+round-trip test, and a negative test that an unrelated document is not claimed.
+A family is counted only when its fixture round-trips — the same rule
+`FEATURE_PARITY.md` applies to the 25 families already shipped.
 
 ## Not started, with what unblocks each
 
