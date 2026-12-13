@@ -20,6 +20,7 @@ pub mod mpl2;
 pub mod realtime;
 pub mod sami;
 pub mod sbv;
+pub mod scc;
 pub mod srt;
 pub mod subviewer;
 pub mod text;
@@ -175,6 +176,9 @@ pub mod formats {
 
     /// RealText — the real implementation lives in [`crate::realtime`].
     pub use crate::realtime::RealTime;
+
+    /// Scenarist Closed Captions — the real implementation lives in [`crate::scc`].
+    pub use crate::scc::ScenaristClosedCaptions;
 }
 
 /// The binary formats that ship with this build.
@@ -233,6 +237,7 @@ impl FormatRegistry {
             Box::new(formats::EbuTtD),
             Box::new(formats::Ttml),
             Box::new(formats::RealTime),
+            Box::new(formats::ScenaristClosedCaptions),
             Box::new(formats::SubViewer2),
             Box::new(formats::Srt),
             Box::new(formats::Ass),
@@ -281,6 +286,7 @@ mod tests {
                 FormatId::new("EBU-TT-D".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
+                FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
@@ -324,7 +330,7 @@ mod tests {
 
     #[test]
     fn each_new_format_is_detected_from_its_own_shape() {
-        let cases: [(&str, &str, &str); 10] = [
+        let cases: [(&str, &str, &str); 11] = [
             ("0:00:07.500,0:00:13.500\nhello", "a.sbv", "YouTube sbv"),
             ("{0}{48}hello", "a.sub", "MicroDVD"),
             ("[0][48]hello", "a.txt", "MPlayer2"),
@@ -351,6 +357,11 @@ mod tests {
                 "SubViewer 2.0",
             ),
             ("<Window><Time begin=\"1\" />hello", "a.rt", "RealTime"),
+            (
+                "Scenarist_SCC V1.0\n\n00:00:01:00\t9420 9420 94ae 94ae 9470 9470 c1c2 942f 942f",
+                "a.scc",
+                "Scenarist Closed Captions",
+            ),
         ];
         for (source, file_name, expected) in cases {
             let lines: Vec<String> = source.lines().map(str::to_string).collect();

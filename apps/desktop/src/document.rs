@@ -1027,6 +1027,30 @@ Testing SeConv subtitle converter.
     }
 
     #[test]
+    fn a_scenarist_caption_round_trips_through_save_as() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let srt = directory.path().join("clip.srt");
+        std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:03,000\nHello, world!\n")
+            .expect("the fixture is written");
+
+        let mut document = Document::load(&srt).expect("the fixture loads");
+        let scc = directory.path().join("clip.scc");
+        document.save_as(&scc).expect("the SCC save works");
+        assert_eq!(
+            document.format().name(),
+            "Scenarist Closed Captions",
+            "the save switched the writer to SCC"
+        );
+
+        let reloaded = Document::load(&scc).expect("the SCC file loads");
+        assert_eq!(reloaded.format().name(), "Scenarist Closed Captions");
+        let paragraph = reloaded.paragraph(0).expect("row 0");
+        assert_eq!(paragraph.text, "Hello, world!");
+        assert_eq!(paragraph.start_time.total_milliseconds(), 1000.0);
+        assert_eq!(paragraph.end_time.total_milliseconds(), 3000.0);
+    }
+
+    #[test]
     fn a_failed_save_as_leaves_the_path_and_format_alone() {
         let path = write_fixture();
         let mut document = Document::load(&path).expect("the fixture loads");
