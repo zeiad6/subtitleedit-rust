@@ -20,7 +20,7 @@
 //!   ASSA/SSA, because a brace block is real text in the other formats;
 //! - the desktop shell edits the thresholds and the counting strategy, and its
 //!   checks panel can hand the findings to [`crate::repair`], which applies
-//! them as one undo step.
+//!   them as one undo step.
 
 use std::collections::HashMap;
 
