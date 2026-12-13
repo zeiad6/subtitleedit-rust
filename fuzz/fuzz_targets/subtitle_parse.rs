@@ -18,8 +18,13 @@ fuzz_target!(|data: &[u8]| {
 
     // Detection calls every format's `is_mine`, which is a separate input
     // surface from loading: a file that only claims to be a format still
-    // reaches its scanner.
-    let _ = FormatRegistry::detect_best(&lines, "fuzz.srt");
+    // reaches its scanner. Probe under each format's own extension as well as
+    // an extensionless name, because several scanners branch on the suffix.
+    let _ = FormatRegistry::detect_best(&lines, "fuzz");
+    for format in FormatRegistry::all() {
+        let file_name = format!("fuzz.{}", format.extension());
+        let _ = FormatRegistry::detect_best(&lines, &file_name);
+    }
 
     for format in FormatRegistry::all() {
         let mut subtitle = Subtitle::empty();
