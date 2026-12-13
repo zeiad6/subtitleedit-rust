@@ -324,9 +324,14 @@ fn issue(index: usize, number: i32, kind: ValidationIssueKind) -> ValidationIssu
 }
 
 /// The visible text of a cue: SSA override blocks and HTML tags removed,
-/// `\N`/`\h` normalized, drawings dropped.
+/// `\N`/`\h` normalized.
+///
+/// This is the C# default count's tag handling: only `{\...}` blocks (and Kara
+/// Effector blocks) are overrides, so a literal `{hello}` stays as text, and a
+/// pure ASS drawing is not dropped here. The drawing is not rendered text, but
+/// the C# calculator counts it and this port does not silently diverge.
 fn visible_text(text: &str) -> String {
-    strip_html_tags(&remove_ssa_tags(text, true, true))
+    strip_html_tags(&remove_ssa_tags(text, false, false))
 }
 
 /// Count the text elements a reader sees, not bytes and not UTF-16 units.
@@ -481,6 +486,14 @@ mod tests {
         let issues = validate(&document);
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].kind, ValidationIssueKind::EmptyText);
+    }
+
+    #[test]
+    fn a_literal_brace_block_is_still_text() {
+        // The C# default count removes ASSA override blocks, not every brace
+        // block: "{hello}" is visible text in a non-ASSA document.
+        let document = subtitle(vec![paragraph(1, "{hello}", 0.0, 2_000.0)]);
+        assert!(validate(&document).is_empty());
     }
 
     #[test]
