@@ -15,11 +15,17 @@
 
 ```sh
 cargo fmt --all --check
+cargo check --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
 CI runs these on ubuntu, windows, and macos; a red CI blocks the merge.
+
+The media tests need `ffmpeg`/`ffprobe` and the OCR integration test needs
+`tesseract` with `eng.traineddata`. Each test skips and passes when its tool is
+missing, so contributors without them still get a green suite; install the
+tools to exercise the real decode and recognition paths.
 
 ## Where to put things
 

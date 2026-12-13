@@ -108,24 +108,32 @@ workflow lists the exact package set. The shell can be launched with a file:
 SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
 ```
 
+The media tests generate and probe a clip with `ffmpeg`/`ffprobe`, and the OCR
+integration test runs an installed `tesseract` with `eng.traineddata`. Each
+prints a skip and passes when the tool is absent, so the full suite needs no
+external binaries; install those tools to exercise the real paths.
+
 ## Verification
 
-Code head `2197c00` passed the seven required local gates and these
-GitHub-hosted runs:
+Code head `9672464` passed the seven required local gates. The evidence-docs
+head `e11e96b` passed these GitHub-hosted runs:
 
-- CI [49085653022](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49085653022)
+- CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242)
   — 11/11 jobs on Ubuntu, Windows and macOS. The Ubuntu check job also builds
   the documentation with warnings denied.
-- Security [49085718915](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49085718915)
+- Security [49136663258](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136663258)
   — gitleaks, cargo-audit, cargo-deny, CodeQL and SBOM, 5/5 jobs.
-- Release [49085718407](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49085718407)
+- Release [49136674811](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136674811)
   — four target builds and SBOMs; publication skipped because the dispatch had
   no tag.
-- Fuzz [49085718211](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49085718211)
-  — both `timecode_parse` and `subtitle_parse` pass 100,000 runs each. The
-  parser target probes detection under every registered extension, fails on a
-  finding, and forces the nightly toolchain `cargo-fuzz` needs past the
-  workspace pin.
+- Fuzz [49136669136](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136669136)
+  — both `timecode_parse` and `subtitle_parse` pass. The parser target probes
+  detection under every registered extension, fails on a finding, and forces
+  the nightly toolchain `cargo-fuzz` needs past the workspace pin.
+- The documentation head `8339702` passed CI
+  [49138020970](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49138020970)
+  (11/11); later documentation commits change Markdown only. `CURRENT_STATE.md`
+  is the running record.
 
 `cargo audit --locked` and `cargo deny check --locked` from the original brief
 cannot be invoked as written: cargo-audit 0.23 and cargo-deny both reject
