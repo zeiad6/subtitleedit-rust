@@ -26,11 +26,14 @@ pub mod realtime;
 pub mod sami;
 pub mod sbv;
 pub mod scc;
+pub mod scenarist;
+pub mod sony_dvd_architect;
 pub mod spruce;
 pub mod srt;
 pub mod subviewer;
 pub mod subviewer1;
 pub mod text;
+pub mod timed_text_drafts;
 pub mod tmplayer;
 pub mod ttml;
 pub mod vtt;
@@ -190,6 +193,21 @@ pub mod formats {
     /// Scenarist Closed Captions — the real implementation lives in [`crate::scc`].
     pub use crate::scc::ScenaristClosedCaptions;
 
+    /// Scenarist — the real implementation lives in [`crate::scenarist`].
+    pub use crate::scenarist::Scenarist;
+
+    /// Sony DVD Architect — the real implementation lives in
+    /// [`crate::sony_dvd_architect`].
+    pub use crate::sony_dvd_architect::SonyDvdArchitect;
+
+    /// Timed Text draft 2006-04 — the real implementation lives in
+    /// [`crate::timed_text_drafts`].
+    pub use crate::timed_text_drafts::TimedText200604;
+
+    /// Timed Text draft 2006-10 — the real implementation lives in
+    /// [`crate::timed_text_drafts`].
+    pub use crate::timed_text_drafts::TimedText200610;
+
     /// The six Adobe Encore line layouts — the real implementation lives in
     /// [`crate::adobe_encore`].
     pub use crate::adobe_encore::{AdobeEncore, AdobeEncoreVariant};
@@ -273,8 +291,16 @@ impl FormatRegistry {
             Box::new(formats::EbuTtD),
             Box::new(formats::EbuTt),
             Box::new(formats::Ttml),
+            // The two early TTML drafts have their own namespaces; both generic
+            // TTML handlers above reject them before this point.
+            Box::new(formats::TimedText200604),
+            Box::new(formats::TimedText200610),
             Box::new(formats::RealTime),
             Box::new(formats::ScenaristClosedCaptions),
+            // Scenarist shares `.txt` with TMPlayer, whose loose
+            // `HH:MM:SS:text` shape also matches a Scenarist cue line. The
+            // specific reader must be asked first.
+            Box::new(formats::Scenarist),
             Box::new(formats::SubViewer2),
             Box::new(formats::SubViewer1),
             Box::new(formats::Srt),
@@ -288,6 +314,10 @@ impl FormatRegistry {
             Box::new(formats::AvidCaption::new(true)),
             Box::new(formats::Spruce::new(false)),
             Box::new(formats::Spruce::new(true)),
+            // Sony DVD Architect shares `.sub` with MicroDVD and SubViewer, and
+            // its `hh:mm:ss:cs - hh:mm:ss:cs` line is also a loose TMPlayer
+            // line. It is specific enough to claim before those fallbacks.
+            Box::new(formats::SonyDvdArchitect),
             Box::new(formats::JacoSub),
             Box::new(formats::AdobeEncore::new(
                 formats::AdobeEncoreVariant::Standard,
@@ -348,8 +378,11 @@ mod tests {
                 FormatId::new("EBU-TT-D".to_string(), "xml".to_string()),
                 FormatId::new("EBU-TT".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
+                FormatId::new("Timed Text draft 2006-04".to_string(), "xml".to_string()),
+                FormatId::new("Timed Text draft 2006-10".to_string(), "xml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
                 FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
+                FormatId::new("Scenarist".to_string(), "txt".to_string()),
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
                 FormatId::new("SubViewer 1.0".to_string(), "sub".to_string()),
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
@@ -360,6 +393,7 @@ mod tests {
                 FormatId::new("Avid Caption Drop Frame".to_string(), "txt".to_string()),
                 FormatId::new("Spruce Subtitle File".to_string(), "stl".to_string()),
                 FormatId::new("Spruce Subtitle With Space".to_string(), "stl".to_string()),
+                FormatId::new("Sony DVDArchitect".to_string(), "sub".to_string()),
                 FormatId::new("JACOsub".to_string(), "jss".to_string()),
                 FormatId::new("Adobe Encore".to_string(), "txt".to_string()),
                 FormatId::new("Adobe Encore (line#/tabs/n)".to_string(), "txt".to_string()),
