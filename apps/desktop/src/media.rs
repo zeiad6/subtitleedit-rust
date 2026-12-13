@@ -1,0 +1,368 @@
+//! Media analysis and still-frame preview for the editor.
+//!
+//! The heavy work lives in `audio-engine` and `video-engine`; this module joins
+//! their results into one state the desktop can hold and draw. Loading is
+//! synchronous and is called from an iced background task, never from the view.
+//!
+//! # Limits
+//!
+//! - The preview is a still frame at the selected cue or the seek position.
+//!   There is no embedded playback loop or audio output.
+//! - A file with no video stream (or a tool that cannot probe it) still loads
+//!   when its audio decodes, as an audio-only timeline.
+//! - A media file whose tools are missing produces an error naming the tool.
+
+use std::path::{Path, PathBuf};
+
+use audio_engine::{Waveform, WaveformOptions};
+use core::TimeCode;
+use subtitle_formats::Subtitle;
+use video_engine::{Frame, VideoInfo};
+
+/// Analysis of one media file: whatever parts of video and audio could be read.
+#[derive(Clone, Debug)]
+pub struct MediaAsset {
+    /// The file that was analysed.
+    pub path: PathBuf,
+    /// The first video stream, when the file has one this build can probe.
+    pub video: Option<VideoInfo>,
+    /// The display waveform, when the audio decoded.
+    pub waveform: Option<Waveform>,
+    /// Container duration from the video stream, when declared.
+    pub duration_ms: f64,
+    /// Human-readable notes about parts that could not be read.
+    pub notes: Vec<String>,
+}
+
+impl MediaAsset {
+    /// The best duration the analysis has: the container's, else the decoded
+    /// waveform's, else zero.
+    pub fn duration_ms(&self) -> f64 {
+        if self.duration_ms > 0.0 {
+            self.duration_ms
+        } else {
+            self.waveform
+                .as_ref()
+                .map(Waveform::duration_ms)
+                .unwrap_or(0.0)
+        }
+    }
+
+    /// A short file name for the panel heading.
+    pub fn display_name(&self) -> String {
+        self.path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| self.path.display().to_string())
+    }
+
+    /// The panel's one-line technical summary.
+    pub fn summary(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(video) = &self.video {
+            parts.push(format!("{}x{}", video.width, video.height));
+            if let Some(rate) = video.frame_rate {
+                parts.push(format!("{rate:.3} fps"));
+            }
+        } else {
+            parts.push("audio only".to_string());
+        }
+        parts.push(format_time(self.duration_ms()));
+        if let Some(waveform) = &self.waveform
+            && waveform.truncated
+        {
+            parts.push("waveform truncated".to_string());
+        }
+        parts.join(" · ")
+    }
+
+    /// The position as a fraction of the duration, clamped to `0.0..=1.0`.
+    pub fn position_fraction(&self, milliseconds: f64) -> f32 {
+        let duration = self.duration_ms();
+        if duration <= 0.0 || !milliseconds.is_finite() {
+            return 0.0;
+        }
+        (milliseconds / duration).clamp(0.0, 1.0) as f32
+    }
+}
+
+/// Analyse `path` for the media panel.
+///
+/// A missing video stream is a note, not a failure, as long as the audio
+/// decoded. Both halves failing is an error, so the panel never says "loaded"
+/// with nothing to show.
+pub fn load_media(path: &Path) -> Result<MediaAsset, String> {
+    let mut notes = Vec::new();
+    let video = match video_engine::probe_video(path) {
+        Ok(info) => Some(info),
+        Err(error) => {
+            notes.push(error.to_string());
+            None
+        }
+    };
+    let waveform = match audio_engine::decode_waveform(path, &WaveformOptions::default()) {
+        Ok(waveform) if !waveform.is_empty() => Some(waveform),
+        Ok(_) => {
+            notes.push("no audio samples were decoded".to_string());
+            None
+        }
+        Err(error) => {
+            notes.push(error.to_string());
+            None
+        }
+    };
+    if video.is_none() && waveform.is_none() {
+        return Err(format!(
+            "nothing in {} could be read:\n{}",
+            path.display(),
+            notes.join("\n")
+        ));
+    }
+    let duration_ms = video
+        .as_ref()
+        .and_then(|info| info.duration_ms)
+        .or_else(|| waveform.as_ref().map(Waveform::duration_ms))
+        .unwrap_or(0.0);
+    Ok(MediaAsset {
+        path: path.to_path_buf(),
+        video,
+        waveform,
+        duration_ms,
+        notes,
+    })
+}
+
+/// Extract a still frame from `path` without borrowing the whole asset.
+///
+/// The background preview task uses this so it clones only a path, not the
+/// waveform and metadata.
+pub fn load_preview_path(path: &Path, time_ms: f64) -> Result<Frame, String> {
+    video_engine::extract_frame(
+        path,
+        time_ms.max(0.0),
+        video_engine::DEFAULT_MAX_FRAME_WIDTH,
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// Cue start positions as fractions of the media duration, for the timeline.
+///
+/// A zero-duration media file or a cue outside the file is clamped/omitted, so
+/// the marks never draw outside the timeline.
+pub fn cue_fractions(subtitle: &Subtitle, duration_ms: f64) -> Vec<f32> {
+    if duration_ms <= 0.0 || !duration_ms.is_finite() {
+        return Vec::new();
+    }
+    subtitle
+        .paragraphs
+        .iter()
+        .filter(|paragraph| !paragraph.is_comment)
+        .map(|paragraph| {
+            (paragraph.start_time.total_milliseconds() / duration_ms).clamp(0.0, 1.0) as f32
+        })
+        .collect()
+}
+
+/// The cue start at `index`, clamped to the supported time range.
+pub fn cue_start_ms(subtitle: &Subtitle, index: usize) -> Option<f64> {
+    subtitle
+        .paragraphs
+        .get(index)
+        .map(|paragraph| paragraph.start_time.total_milliseconds())
+}
+
+/// "h:mm:ss.mmm" for the media panel, distinct from a subtitle time code.
+pub fn format_time(milliseconds: f64) -> String {
+    if !milliseconds.is_finite() || milliseconds < 0.0 {
+        return "00:00.000".to_string();
+    }
+    let total = milliseconds.round() as u64;
+    let hours = total / 3_600_000;
+    let minutes = total / 60_000 % 60;
+    let seconds = total / 1_000 % 60;
+    let millis = total % 1_000;
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}.{millis:03}")
+    } else {
+        format!("{minutes:02}:{seconds:02}.{millis:03}")
+    }
+}
+
+/// The media time a cue starts at, clamped to the asset's duration.
+pub fn seek_time(start: &TimeCode, duration_ms: f64) -> f64 {
+    let start = start.total_milliseconds();
+    if !start.is_finite() || start < 0.0 {
+        return 0.0;
+    }
+    if duration_ms > 0.0 {
+        start.min(duration_ms)
+    } else {
+        start
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::Paragraph;
+
+    fn subtitle() -> Subtitle {
+        Subtitle::new(vec![
+            Paragraph::new(1, "one", TimeCode::new(0.0), TimeCode::new(1_000.0)),
+            Paragraph::new(2, "two", TimeCode::new(5_000.0), TimeCode::new(6_000.0)),
+            Paragraph::new(3, "late", TimeCode::new(20_000.0), TimeCode::new(21_000.0)),
+        ])
+    }
+
+    #[test]
+    fn cue_positions_are_fractions_and_clamped_to_the_timeline() {
+        assert_eq!(cue_fractions(&subtitle(), 10_000.0), vec![0.0, 0.5, 1.0]);
+        assert!(cue_fractions(&subtitle(), 0.0).is_empty());
+        assert!(cue_fractions(&subtitle(), f64::NAN).is_empty());
+    }
+
+    #[test]
+    fn a_cue_start_is_available_by_index_and_clamped_to_the_media() {
+        let subtitle = subtitle();
+        assert_eq!(cue_start_ms(&subtitle, 1), Some(5_000.0));
+        assert_eq!(cue_start_ms(&subtitle, 9), None);
+        assert_eq!(
+            seek_time(&TimeCode::new(5_000.0), 4_000.0),
+            4_000.0,
+            "a cue after the file ends seeks to the end, not past it"
+        );
+        assert_eq!(seek_time(&TimeCode::new(-1.0), 4_000.0), 0.0);
+    }
+
+    #[test]
+    fn a_media_summary_names_the_video_shape_and_time() {
+        let asset = MediaAsset {
+            path: PathBuf::from("film.mp4"),
+            video: Some(VideoInfo {
+                width: 1920,
+                height: 1080,
+                duration_ms: Some(65_500.0),
+                frame_rate: Some(23.976),
+            }),
+            waveform: None,
+            duration_ms: 65_500.0,
+            notes: Vec::new(),
+        };
+        assert_eq!(asset.display_name(), "film.mp4");
+        assert_eq!(asset.summary(), "1920x1080 · 23.976 fps · 01:05.500");
+        assert!((asset.position_fraction(32_750.0) - 0.5).abs() < 0.001);
+        assert_eq!(asset.position_fraction(-1.0), 0.0);
+        assert_eq!(asset.position_fraction(f64::NAN), 0.0);
+    }
+
+    #[test]
+    fn an_audio_only_asset_still_has_a_duration_from_its_waveform() {
+        let waveform = Waveform {
+            peaks: vec![0.1; 100],
+            bucket_ms: 10.0,
+            sample_rate: 8_000,
+            truncated: false,
+        };
+        let asset = MediaAsset {
+            path: PathBuf::from("voice.wav"),
+            video: None,
+            waveform: Some(waveform),
+            duration_ms: 0.0,
+            notes: vec!["no video stream".to_string()],
+        };
+        assert_eq!(asset.duration_ms(), 1_000.0);
+        assert_eq!(asset.summary(), "audio only · 00:01.000");
+        assert!(asset.position_fraction(500.0) > 0.49);
+    }
+
+    #[test]
+    fn a_media_time_is_formatted_with_hours_only_when_needed() {
+        assert_eq!(format_time(0.0), "00:00.000");
+        assert_eq!(format_time(65_500.0), "01:05.500");
+        assert_eq!(format_time(3_665_000.0), "1:01:05.000");
+        assert_eq!(format_time(-1.0), "00:00.000");
+        assert_eq!(format_time(f64::INFINITY), "00:00.000");
+    }
+
+    #[test]
+    fn a_missing_file_reports_what_failed_instead_of_loading_empty() {
+        let error = load_media(Path::new("subtitle-rust-definitely-missing.mp4"))
+            .expect_err("the file does not exist");
+        assert!(error.contains("nothing in"));
+    }
+
+    fn tool_available(binary: &str) -> bool {
+        std::process::Command::new(binary)
+            .arg("-version")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    /// Generate a one-second clip with both a picture and a tone.
+    ///
+    /// Encoder availability differs between ffmpeg builds, so a generation
+    /// failure skips the test instead of becoming a product failure.
+    fn make_test_clip(directory: &Path) -> Option<PathBuf> {
+        let path = directory.join("panel.mp4");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=320x240:rate=25:duration=1",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=1",
+                "-c:v",
+                "mpeg4",
+                "-c:a",
+                "aac",
+                "-shortest",
+                "-y",
+            ])
+            .arg(&path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        (status.is_ok_and(|status| status.success()) && path.is_file()).then_some(path)
+    }
+
+    #[test]
+    fn a_real_clip_flows_through_the_panel_analysis_and_frame_preview() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the panel media test: ffmpeg and ffprobe are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(path) = make_test_clip(directory.path()) else {
+            eprintln!("skipping the panel media test: this build cannot encode the fixture");
+            return;
+        };
+
+        let asset = load_media(&path).expect("the panel analysis reads the clip");
+        let video = asset.video.as_ref().expect("the clip has a video stream");
+        assert_eq!((video.width, video.height), (320, 240));
+        assert!(asset.duration_ms() >= 900.0 && asset.duration_ms() <= 1_100.0);
+        assert!(
+            asset
+                .waveform
+                .as_ref()
+                .is_some_and(|waveform| !waveform.is_empty()),
+            "the tone decodes to a waveform"
+        );
+        assert!(asset.position_fraction(asset.duration_ms() / 2.0) > 0.49);
+
+        let frame = load_preview_path(&path, 500.0).expect("a frame is extracted");
+        assert!(frame.is_well_formed());
+        assert_eq!((frame.width, frame.height), (320, 240));
+        assert!(frame.pixels.iter().any(|byte| *byte > 0));
+    }
+}

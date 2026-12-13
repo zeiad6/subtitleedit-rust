@@ -13,12 +13,18 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use iced::widget::canvas::{self, Canvas, Frame as CanvasFrame, Geometry};
+use iced::widget::image::Handle as ImageHandle;
 use iced::widget::scrollable::Viewport;
 use iced::widget::space;
-use iced::widget::{Space, button, column, container, row, scrollable, text, text_input};
-use iced::{Alignment, Element, Length, Subscription, Theme};
+use iced::widget::{
+    Space, button, column, container, image as image_widget, row, scrollable, slider, text,
+    text_input,
+};
+use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
 
 use crate::document::{Document, DocumentError};
+use crate::media::{self, MediaAsset};
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use subtitle_engine::validation::{ValidationIssue, ValidationSeverity, validate};
@@ -63,6 +69,24 @@ pub struct DesktopApp {
     autosave_status: String,
     /// Whether the timing and text checks are open.
     show_issues: bool,
+    /// The loaded media, when the user opened one.
+    media: Option<MediaAsset>,
+    /// Why the last media load failed, or an empty string.
+    media_error: String,
+    /// Whether an analysis or preview task is in flight.
+    media_busy: bool,
+    /// The seek position on the media timeline, in milliseconds.
+    media_position_ms: f64,
+    /// The current still frame, kept as a renderer handle rather than pixels.
+    media_preview: Option<ImageHandle>,
+    /// Why the last frame extraction failed, or an empty string.
+    media_preview_error: String,
+    /// Whether the media panel occupies the right side.
+    show_media: bool,
+    /// A generation counter that makes a stale media analysis harmless.
+    media_generation: u64,
+    /// A generation counter that makes a stale still-frame extraction harmless.
+    preview_generation: u64,
 }
 
 /// What the user did.
@@ -128,6 +152,20 @@ pub enum Message {
     AutosaveTick,
     /// Open or close the timing and text checks.
     ToggleIssues,
+    /// Open a video or audio file for preview and waveform analysis.
+    OpenMedia,
+    /// The background media analysis finished.
+    MediaLoaded(u64, Result<MediaAsset, String>),
+    /// The user moved the media timeline.
+    MediaSeek(f64),
+    /// Extract a still frame at the current seek position.
+    PreviewAtPosition,
+    /// Move the seek position to the selected cue and extract its frame.
+    PreviewAtCue,
+    /// The background frame extraction finished.
+    PreviewLoaded(u64, Result<video_engine::Frame, String>),
+    /// Show or hide the media panel.
+    ToggleMedia,
 }
 
 impl DesktopApp {
@@ -161,6 +199,15 @@ impl DesktopApp {
             autosave: Autosave::default(),
             autosave_status: String::new(),
             show_issues: false,
+            media: None,
+            media_error: String::new(),
+            media_busy: false,
+            media_position_ms: 0.0,
+            media_preview: None,
+            media_preview_error: String::new(),
+            show_media: true,
+            media_generation: 0,
+            preview_generation: 0,
         }
     }
 
@@ -216,38 +263,150 @@ impl DesktopApp {
     }
 
     /// The update half of the Elm loop.
-    pub fn update(&mut self, message: Message) {
+    ///
+    /// Commands that run a tool (media analysis, still-frame extraction) return
+    /// an iced [`Task`], so ffmpeg never blocks the render loop. A command with
+    /// no background work returns [`Task::none`].
+    pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Open => self.open(),
-            Message::Save => self.save(),
-            Message::SaveAs => self.save_as(),
-            Message::New => self.new_document(),
-            Message::Select(index) => self.select(index),
-            Message::Edit(text) => self.edit(text),
-            Message::Insert => self.insert(),
-            Message::Delete => self.delete(),
-            Message::Split => self.split(),
-            Message::Merge => self.merge(),
-            Message::Undo => self.undo(),
-            Message::Redo => self.redo(),
-            Message::ToggleTheme => self.dark = !self.dark,
-            Message::Scrolled(viewport) => self.scrolled(viewport),
-            Message::SearchChanged(value) => self.search = value,
-            Message::ReplacementChanged(value) => self.replacement = value,
-            Message::FindNext => self.find_next(),
-            Message::ReplaceCurrent => self.replace_current(),
-            Message::ReplaceAll => self.replace_all(),
-            Message::TimingStartChanged(value) => self.timing_start = value,
-            Message::TimingEndChanged(value) => self.timing_end = value,
-            Message::ApplyTiming => self.apply_timing(),
-            Message::ShiftTiming(delta) => self.shift_timing(delta),
-            Message::ShiftAllTiming(delta) => self.shift_all_timing(delta),
-            Message::OpenRecent(path) => self.open_recent(path),
-            Message::ClearRecent => self.clear_recent(),
-            Message::RestoreDraft => self.restore_draft(),
-            Message::DiscardDrafts => self.discard_drafts(),
-            Message::AutosaveTick => self.autosave_tick(),
-            Message::ToggleIssues => self.show_issues = !self.show_issues,
+            Message::Open => {
+                self.open();
+                Task::none()
+            }
+            Message::Save => {
+                self.save();
+                Task::none()
+            }
+            Message::SaveAs => {
+                self.save_as();
+                Task::none()
+            }
+            Message::New => {
+                self.new_document();
+                Task::none()
+            }
+            Message::Select(index) => {
+                self.select(index);
+                self.seek_to_selected_cue()
+            }
+            Message::Edit(text) => {
+                self.edit(text);
+                Task::none()
+            }
+            Message::Insert => {
+                self.insert();
+                Task::none()
+            }
+            Message::Delete => {
+                self.delete();
+                Task::none()
+            }
+            Message::Split => {
+                self.split();
+                Task::none()
+            }
+            Message::Merge => {
+                self.merge();
+                Task::none()
+            }
+            Message::Undo => {
+                self.undo();
+                Task::none()
+            }
+            Message::Redo => {
+                self.redo();
+                Task::none()
+            }
+            Message::ToggleTheme => {
+                self.dark = !self.dark;
+                Task::none()
+            }
+            Message::Scrolled(viewport) => {
+                self.scrolled(viewport);
+                Task::none()
+            }
+            Message::SearchChanged(value) => {
+                self.search = value;
+                Task::none()
+            }
+            Message::ReplacementChanged(value) => {
+                self.replacement = value;
+                Task::none()
+            }
+            Message::FindNext => {
+                self.find_next();
+                Task::none()
+            }
+            Message::ReplaceCurrent => {
+                self.replace_current();
+                Task::none()
+            }
+            Message::ReplaceAll => {
+                self.replace_all();
+                Task::none()
+            }
+            Message::TimingStartChanged(value) => {
+                self.timing_start = value;
+                Task::none()
+            }
+            Message::TimingEndChanged(value) => {
+                self.timing_end = value;
+                Task::none()
+            }
+            Message::ApplyTiming => {
+                self.apply_timing();
+                Task::none()
+            }
+            Message::ShiftTiming(delta) => {
+                self.shift_timing(delta);
+                Task::none()
+            }
+            Message::ShiftAllTiming(delta) => {
+                self.shift_all_timing(delta);
+                Task::none()
+            }
+            Message::OpenRecent(path) => {
+                self.open_recent(path);
+                Task::none()
+            }
+            Message::ClearRecent => {
+                self.clear_recent();
+                Task::none()
+            }
+            Message::RestoreDraft => {
+                self.restore_draft();
+                Task::none()
+            }
+            Message::DiscardDrafts => {
+                self.discard_drafts();
+                Task::none()
+            }
+            Message::AutosaveTick => {
+                self.autosave_tick();
+                Task::none()
+            }
+            Message::ToggleIssues => {
+                self.show_issues = !self.show_issues;
+                Task::none()
+            }
+            Message::OpenMedia => self.open_media(),
+            Message::MediaLoaded(generation, result) => self.media_loaded(generation, result),
+            Message::MediaSeek(value) => {
+                if value.is_finite() {
+                    self.media_position_ms = value.max(0.0);
+                }
+                Task::none()
+            }
+            Message::PreviewAtPosition => self.preview_at(self.media_position_ms),
+            Message::PreviewAtCue => self.seek_to_selected_cue(),
+            Message::PreviewLoaded(generation, result) => {
+                self.preview_loaded(generation, result);
+                Task::none()
+            }
+            Message::ToggleMedia => {
+                self.show_media = !self.show_media;
+                Task::none()
+            }
         }
     }
 
@@ -746,6 +905,155 @@ impl DesktopApp {
         }
     }
 
+    /// Ask for a media file, then analyse it off the render thread.
+    fn open_media(&mut self) -> Task<Message> {
+        let picked = rfd::FileDialog::new()
+            .add_filter(
+                "Media",
+                &[
+                    "mp4", "m4v", "mkv", "mov", "webm", "avi", "wmv", "flv", "m4a", "mp3", "wav",
+                    "flac", "ogg", "opus", "aac",
+                ],
+            )
+            .set_title("Open a video or audio file")
+            .pick_file();
+        let Some(path) = picked else {
+            self.status = "Media open cancelled".to_string();
+            return Task::none();
+        };
+        self.media_busy = true;
+        self.media_error.clear();
+        self.media_preview_error.clear();
+        self.media_generation = self.media_generation.wrapping_add(1);
+        let generation = self.media_generation;
+        self.status = format!("Analysing {}…", path.display());
+        Task::perform(async move { media::load_media(&path) }, move |result| {
+            Message::MediaLoaded(generation, result)
+        })
+    }
+
+    fn media_loaded(
+        &mut self,
+        generation: u64,
+        result: Result<MediaAsset, String>,
+    ) -> Task<Message> {
+        if generation != self.media_generation {
+            return Task::none();
+        }
+        self.media_busy = false;
+        match result {
+            Ok(asset) => {
+                let name = asset.display_name();
+                let summary = asset.summary();
+                let duration = asset.duration_ms();
+                let has_video = asset.video.is_some();
+                let note = asset.notes.first().cloned();
+                self.media = Some(asset);
+                self.media_error.clear();
+                self.media_preview = None;
+                self.media_preview_error.clear();
+                self.media_position_ms = self
+                    .selected
+                    .and_then(|index| self.document.paragraph(index))
+                    .map(|paragraph| media::seek_time(&paragraph.start_time, duration))
+                    .unwrap_or(0.0);
+                self.status = match note {
+                    Some(note) => format!("Media: {name} — {summary} ({note})"),
+                    None => format!("Media: {name} — {summary}"),
+                };
+                if has_video {
+                    self.preview_at(self.media_position_ms)
+                } else {
+                    Task::none()
+                }
+            }
+            Err(error) => {
+                self.media = None;
+                self.media_preview = None;
+                self.media_error = error.clone();
+                self.status = format!("Could not open media: {error}");
+                Task::none()
+            }
+        }
+    }
+
+    /// Move the timeline to the selected cue and preview its still frame.
+    fn seek_to_selected_cue(&mut self) -> Task<Message> {
+        let Some(asset) = self.media.as_ref() else {
+            return Task::none();
+        };
+        let duration = asset.duration_ms();
+        let has_video = asset.video.is_some();
+        let position = self
+            .selected
+            .and_then(|index| media::cue_start_ms(self.document.subtitle(), index))
+            .map(|start| {
+                if duration > 0.0 {
+                    start.min(duration)
+                } else {
+                    start
+                }
+            })
+            .unwrap_or(self.media_position_ms);
+        self.media_position_ms = position;
+        if has_video {
+            self.preview_at(position)
+        } else {
+            Task::none()
+        }
+    }
+
+    /// Extract a still frame without borrowing the whole media asset.
+    fn preview_at(&mut self, time_ms: f64) -> Task<Message> {
+        let Some(asset) = self.media.as_ref() else {
+            return Task::none();
+        };
+        if asset.video.is_none() {
+            return Task::none();
+        }
+        let path = asset.path.clone();
+        let duration = asset.duration_ms();
+        let time_ms = if duration > 0.0 {
+            time_ms.clamp(0.0, duration)
+        } else {
+            time_ms.max(0.0)
+        };
+        self.media_position_ms = time_ms;
+        self.media_preview_error.clear();
+        self.preview_generation = self.preview_generation.wrapping_add(1);
+        let generation = self.preview_generation;
+        Task::perform(
+            async move { media::load_preview_path(&path, time_ms) },
+            move |result| Message::PreviewLoaded(generation, result),
+        )
+    }
+
+    fn preview_loaded(&mut self, generation: u64, result: Result<video_engine::Frame, String>) {
+        if generation != self.preview_generation {
+            return;
+        }
+        match result {
+            Ok(frame) if frame.is_well_formed() => {
+                self.media_preview = Some(ImageHandle::from_rgba(
+                    frame.width,
+                    frame.height,
+                    frame.pixels,
+                ));
+                self.media_preview_error.clear();
+                self.status = format!("Preview at {}", media::format_time(frame.time_ms));
+            }
+            Ok(_) => {
+                self.media_preview_error =
+                    "the preview tool returned an incomplete frame".to_string();
+                self.status = self.media_preview_error.clone();
+            }
+            Err(error) => {
+                self.media_preview_error = error.clone();
+                self.status = format!("Preview failed: {error}");
+            }
+        }
+    }
+
     /// The application subscription: keyboard shortcuts and the autosave
     /// clock. The shortcuts dispatch the same messages the buttons do, and the
     /// clock writes only while the document is dirty.
@@ -769,11 +1077,19 @@ impl DesktopApp {
         if !self.recent.is_empty() {
             layout = layout.push(self.recent_bar());
         }
-        layout = layout
-            .push(self.toolbar(&issues))
-            .push(self.search_bar())
-            .push(self.grid())
-            .push(self.editor_panel());
+        layout = layout.push(self.toolbar(&issues)).push(self.search_bar());
+        let editor_area = column![self.grid(), self.editor_panel()]
+            .width(Length::Fill)
+            .height(Length::Fill);
+        let body: Element<'_, Message> = if self.show_media {
+            row![editor_area, self.media_panel()]
+                .spacing(6)
+                .height(Length::Fill)
+                .into()
+        } else {
+            editor_area.into()
+        };
+        layout = layout.push(body);
         if self.show_issues {
             layout = layout.push(self.issues_panel(&issues));
         }
@@ -851,7 +1167,13 @@ impl DesktopApp {
             } else {
                 "Dark theme"
             })
-            .on_press(Message::ToggleTheme)
+            .on_press(Message::ToggleTheme),
+            button(if self.show_media {
+                "Hide media"
+            } else {
+                "Show media"
+            })
+            .on_press(Message::ToggleMedia),
         ]
         .spacing(4);
 
@@ -1069,6 +1391,128 @@ impl DesktopApp {
         .into()
     }
 
+    /// The right-hand media panel: a still frame, the seek timeline, the cue
+    /// markers and the decoded waveform.
+    fn media_panel(&self) -> Element<'_, Message> {
+        let header = row![
+            text("Media preview").size(14),
+            space::horizontal(),
+            button("Open…").on_press(Message::OpenMedia),
+            button("Hide").on_press(Message::ToggleMedia),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let mut body = column![header].spacing(6);
+
+        if self.media_busy {
+            body = body.push(text("Analysing media…").size(12));
+        } else if !self.media_error.is_empty() {
+            body = body.push(text(&self.media_error).size(12));
+            body = body.push(button("Choose another…").on_press(Message::OpenMedia));
+        } else if let Some(asset) = &self.media {
+            body = body.push(text(asset.display_name()).size(13));
+            body = body.push(text(asset.summary()).size(11));
+
+            if asset.video.is_some() {
+                match &self.media_preview {
+                    Some(handle) => {
+                        body = body.push(
+                            image_widget(handle.clone())
+                                .width(Length::Fill)
+                                .height(Length::Fixed(180.0))
+                                .content_fit(iced::ContentFit::Contain),
+                        );
+                    }
+                    None => {
+                        body = body.push(
+                            container(text("No still frame yet").size(12))
+                                .width(Length::Fill)
+                                .height(Length::Fixed(180.0))
+                                .center(Length::Fill)
+                                .style(container::rounded_box),
+                        );
+                    }
+                }
+                if !self.media_preview_error.is_empty() {
+                    body = body.push(text(&self.media_preview_error).size(11));
+                }
+            } else {
+                body = body.push(text("Audio only — no video stream to preview").size(12));
+            }
+
+            let duration = asset.duration_ms();
+            if duration > 0.0 {
+                body = body.push(
+                    slider(
+                        0.0..=duration,
+                        self.media_position_ms.clamp(0.0, duration),
+                        Message::MediaSeek,
+                    )
+                    .on_release(Message::PreviewAtPosition),
+                );
+                body = body.push(
+                    row![
+                        text(media::format_time(self.media_position_ms)).size(11),
+                        space::horizontal(),
+                        text(media::format_time(duration)).size(11),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                );
+                let mut controls = row![].spacing(6);
+                if asset.video.is_some() {
+                    controls =
+                        controls.push(button("Frame here").on_press(Message::PreviewAtPosition));
+                }
+                controls = controls.push(
+                    button(if asset.video.is_some() {
+                        "Frame at selected cue"
+                    } else {
+                        "Seek to selected cue"
+                    })
+                    .on_press(Message::PreviewAtCue),
+                );
+                body = body.push(controls);
+            }
+
+            if let Some(waveform) = &asset.waveform {
+                let cues = media::cue_fractions(self.document.subtitle(), asset.duration_ms());
+                body = body.push(text("Waveform and cue starts").size(11));
+                body = body.push(
+                    Canvas::new(WaveformCanvas {
+                        waveform: Some(waveform),
+                        position: asset.position_fraction(self.media_position_ms),
+                        cues,
+                    })
+                    .width(Length::Fill)
+                    .height(Length::Fixed(90.0)),
+                );
+            } else {
+                body = body.push(text("No waveform was decoded").size(11));
+            }
+
+            for note in asset.notes.iter().take(2) {
+                body = body.push(text(format!("Note: {note}")).size(10));
+            }
+        } else {
+            body = body.push(
+                text(
+                    "No media loaded. Open a video or audio file to see a still frame \
+                     at the selected cue and its waveform.",
+                )
+                .size(12),
+            );
+            body = body.push(button("Open media…").on_press(Message::OpenMedia));
+        }
+
+        container(scrollable(body))
+            .width(Length::Fixed(370.0))
+            .height(Length::Fill)
+            .padding(8)
+            .style(container::rounded_box)
+            .into()
+    }
+
     fn status_bar(&self) -> Element<'_, Message> {
         let dirty = if self.document.is_dirty() {
             "unsaved changes"
@@ -1087,6 +1531,84 @@ impl DesktopApp {
             .padding([4, 10])
             .width(Length::Fill)
             .into()
+    }
+}
+
+/// The media timeline drawing: waveform peaks, cue starts and the playhead.
+///
+/// The canvas owns the cue fractions but borrows the waveform from the loaded
+/// asset. It draws one column per horizontal pixel, which keeps a ten-hour
+/// file as cheap as a ten-second one.
+struct WaveformCanvas<'a> {
+    waveform: Option<&'a audio_engine::Waveform>,
+    position: f32,
+    cues: Vec<f32>,
+}
+
+impl canvas::Program<Message> for WaveformCanvas<'_> {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = CanvasFrame::new(renderer, bounds.size());
+        let palette = theme.palette();
+        frame.fill_rectangle(Point::ORIGIN, bounds.size(), palette.background);
+        let middle = bounds.height / 2.0;
+        frame.fill_rectangle(
+            Point::new(0.0, middle),
+            Size::new(bounds.width, 1.0),
+            iced::Color {
+                a: 0.25,
+                ..palette.text
+            },
+        );
+
+        if let Some(waveform) = self.waveform
+            && !waveform.is_empty()
+        {
+            let columns = bounds.width.round().max(1.0) as usize;
+            let peaks = waveform.peaks_for_width(columns);
+            let maximum = peaks.iter().copied().fold(0.0_f32, f32::max).max(0.001);
+            let half = (bounds.height - 6.0).max(1.0) / 2.0;
+            for (column, peak) in peaks.iter().enumerate() {
+                let height = (peak / maximum).sqrt() * half;
+                if height <= 0.0 {
+                    continue;
+                }
+                frame.fill_rectangle(
+                    Point::new(column as f32, middle - height),
+                    Size::new(1.0, height * 2.0),
+                    palette.primary,
+                );
+            }
+        }
+
+        for cue in &self.cues {
+            let x = cue.clamp(0.0, 1.0) * bounds.width;
+            frame.fill_rectangle(
+                Point::new(x, 0.0),
+                Size::new(1.0, bounds.height),
+                iced::Color {
+                    a: 0.22,
+                    ..palette.text
+                },
+            );
+        }
+
+        let playhead = self.position.clamp(0.0, 1.0) * bounds.width;
+        frame.fill_rectangle(
+            Point::new(playhead - 1.0, 0.0),
+            Size::new(2.0, bounds.height),
+            palette.danger,
+        );
+
+        vec![frame.into_geometry()]
     }
 }
 
@@ -1339,11 +1861,11 @@ mod tests {
         let mut app = DesktopApp::new();
         assert_eq!(app.document.paragraph_count(), 0);
 
-        app.update(Message::Insert);
+        let _ = app.update(Message::Insert);
         assert_eq!(app.document.paragraph_count(), 1);
         assert_eq!(app.selected, Some(0));
 
-        app.update(Message::Edit("first line".to_string()));
+        let _ = app.update(Message::Edit("first line".to_string()));
         assert_eq!(app.document.paragraph(0).expect("row 0").text, "first line");
         assert!(app.document.is_dirty());
     }
@@ -1353,12 +1875,12 @@ mod tests {
         use subtitle_engine::validation::ValidationIssueKind;
 
         let mut app = DesktopApp::new();
-        app.update(Message::Insert);
-        app.update(Message::Edit("First line".to_string()));
-        app.update(Message::Insert);
-        app.update(Message::Edit("Second line".to_string()));
-        app.update(Message::TimingStartChanged("1500".to_string()));
-        app.update(Message::ApplyTiming);
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("First line".to_string()));
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("Second line".to_string()));
+        let _ = app.update(Message::TimingStartChanged("1500".to_string()));
+        let _ = app.update(Message::ApplyTiming);
 
         let issues = validate(app.document.subtitle());
         assert!(
@@ -1372,17 +1894,17 @@ mod tests {
         assert_eq!(issue_summary(&issues), "1 error");
 
         assert!(!app.show_issues);
-        app.update(Message::ToggleIssues);
+        let _ = app.update(Message::ToggleIssues);
         assert!(app.show_issues);
-        app.update(Message::ToggleIssues);
+        let _ = app.update(Message::ToggleIssues);
         assert!(!app.show_issues);
     }
 
     #[test]
     fn a_clean_document_says_no_issues() {
         let mut app = DesktopApp::new();
-        app.update(Message::Insert);
-        app.update(Message::Edit("Hello".to_string()));
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("Hello".to_string()));
         assert_eq!(
             issue_summary(&validate(app.document.subtitle())),
             "no issues"
@@ -1423,6 +1945,128 @@ mod tests {
         assert_eq!(
             issue_summary(&[finding(ValidationSeverity::Error)]),
             "1 error"
+        );
+    }
+
+    fn audio_asset(path: &str, duration_ms: f64) -> MediaAsset {
+        MediaAsset {
+            path: PathBuf::from(path),
+            video: None,
+            waveform: Some(audio_engine::Waveform {
+                peaks: vec![0.2; 100],
+                bucket_ms: 10.0,
+                sample_rate: 8_000,
+                truncated: false,
+            }),
+            duration_ms,
+            notes: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_failed_media_load_reports_the_error_and_keeps_no_asset() {
+        let mut app = DesktopApp::new();
+        app.media_busy = true;
+        let _ = app.update(Message::MediaLoaded(
+            0,
+            Err("ffmpeg was not found".to_string()),
+        ));
+
+        assert!(!app.media_busy);
+        assert!(app.media.is_none());
+        assert_eq!(app.media_error, "ffmpeg was not found");
+        assert!(app.status.contains("Could not open media"));
+    }
+
+    #[test]
+    fn opening_audio_only_media_seeks_to_the_selected_cue_without_a_preview() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("A cue".to_string()));
+        let _ = app.update(Message::TimingStartChanged("00:00:05,000".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:06,000".to_string()));
+        let _ = app.update(Message::ApplyTiming);
+
+        let _ = app.update(Message::MediaLoaded(
+            0,
+            Ok(audio_asset("voice.wav", 10_000.0)),
+        ));
+
+        assert!(app.media.is_some());
+        assert!(app.media_error.is_empty());
+        assert_eq!(app.media_position_ms, 5_000.0);
+        assert!(app.media_preview.is_none(), "audio-only media has no frame");
+        assert!(app.status.starts_with("Media: voice.wav"));
+    }
+
+    #[test]
+    fn a_malformed_preview_frame_is_reported_instead_of_drawn() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::PreviewLoaded(
+            0,
+            Err("ffmpeg exited with 1".to_string()),
+        ));
+
+        assert!(app.media_preview.is_none());
+        assert!(app.media_preview_error.contains("ffmpeg exited"));
+
+        let _ = app.update(Message::PreviewLoaded(
+            0,
+            Ok(video_engine::Frame {
+                width: 2,
+                height: 2,
+                pixels: vec![0; 15],
+                time_ms: 0.0,
+            }),
+        ));
+
+        assert!(app.media_preview.is_none());
+        assert!(app.media_preview_error.contains("incomplete frame"));
+    }
+
+    #[test]
+    fn a_complete_preview_frame_becomes_a_drawable_handle() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::PreviewLoaded(
+            0,
+            Ok(video_engine::Frame {
+                width: 2,
+                height: 2,
+                pixels: vec![255; 16],
+                time_ms: 1_500.0,
+            }),
+        ));
+
+        assert!(app.media_preview.is_some());
+        assert!(app.media_preview_error.is_empty());
+        assert_eq!(app.status, "Preview at 00:01.500");
+    }
+
+    #[test]
+    fn a_result_from_an_abandoned_load_or_seek_is_ignored() {
+        let mut app = DesktopApp::new();
+        app.media_busy = true;
+        app.media_generation = 2;
+        let _ = app.update(Message::MediaLoaded(
+            1,
+            Ok(audio_asset("stale.wav", 1_000.0)),
+        ));
+        assert!(app.media.is_none(), "a stale analysis must not appear");
+        assert!(app.media_busy, "the newer analysis is still running");
+
+        app.preview_generation = 3;
+        let _ = app.update(Message::PreviewLoaded(
+            2,
+            Ok(video_engine::Frame {
+                width: 1,
+                height: 1,
+                pixels: vec![255; 4],
+                time_ms: 100.0,
+            }),
+        ));
+        assert!(
+            app.media_preview.is_none(),
+            "a stale frame must not replace the newer preview"
         );
     }
 }
