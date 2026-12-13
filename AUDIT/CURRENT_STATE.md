@@ -1,14 +1,18 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `e93e567` on branch
-`engineering/completion-wave-2` (base `3fc0851`), PR #4. Hosted at this head:
-CI [49166748938](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49166748938)
-is 11/11 green, Security
+Snapshot: 2026-12-13 UTC. Code head `d608f58` on branch
+`engineering/completion-wave-2` (base `3fc0851`), PR #4. Hosted at the immediately preceding head
+`0b5f4d9`, which carries the same code: CI
+[49169605231](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49169605231)
+is 11/11 green. At `e93e567`, the previous push, Security
 [49167199563](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49167199563)
-is 5/5 green and Fuzz
+is 5/5 green, Fuzz
 [49167196083](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49167196083)
-passes both targets. This page is the short, evidence-backed answer to "what is
-actually true right now?"; the deeper per-area record is
+passes both targets, and CI
+[49166748938](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49166748938)
+is 11/11 green. The security and fuzz runs dispatched for the current head are
+recorded when they finish. This page is the short, evidence-backed answer to
+"what is actually true right now?"; the deeper per-area record is
 `IMPLEMENTATION_STATUS.md` and every open defect is in `DEFECT_REGISTER.md`.
 
 **Correction to the previous snapshot:** the sentence this page carried before,
@@ -52,7 +56,7 @@ the authority.
 | `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 at `78794eb` over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `78794eb`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
 | `cargo build --release -p subtitle-edit-desktop --locked` | PASS | Local exit 0 at `78794eb`; this is the check that failed at `cd19f99` before the subscription fix (D-057) |
-| GitHub CI on this branch | PASS | CI [49165668906](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49165668906) at `455615e` and CI [49166748938](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49166748938) at `e93e567`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and the documentation build. CI [49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352) at `78794eb`: **11/11 jobs** green. CI [49146658591](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146658591) at `6dcf5de` is the previous green set. CI [49160045681](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49160045681) at `fdf512c` **failed the clippy job on all three operating systems** (D-059), fixed at `5ef17de`. CI [49144055728](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144055728) at `cd19f99` failed in the desktop release build |
+| GitHub CI on this branch | PASS | CI [49165668906](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49165668906) at `455615e` and CI [49169605231](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49169605231) at `0b5f4d9`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and the documentation build. CI [49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352) at `78794eb`: **11/11 jobs** green. CI [49146658591](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146658591) at `6dcf5de` is the previous green set. CI [49160045681](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49160045681) at `fdf512c` **failed the clippy job on all three operating systems** (D-059), fixed at `5ef17de`. CI [49144055728](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144055728) at `cd19f99` failed in the desktop release build |
 | GitHub Security on this code | PASS | Security [49167199563](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49167199563) at `e93e567`, dispatched on this branch head: **5/5 jobs green** (gitleaks, CodeQL, audit, deny, SBOM). Security [49153293097](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153293097) at `78794eb`: **5/5 jobs green**. Security [49146697196](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146697196) at `6dcf5de` is the previous scheduled green set; Security [49144077238](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144077238) at `cd19f99` is the earlier set |
 | Release dry run | PASS for builds and SBOMs | Release [49153295890](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295890) at `78794eb`: four target builds and the SBOM job green, with `release` skipped because the dispatch is tagless. Release [49146713304](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146713304) at `6dcf5de` is the previous green set; Release [49144093279](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144093279) at `cd19f99` failed in the desktop release build (D-057) |
 | Fuzz smoke | PASS | Fuzz [49167196083](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49167196083) at `e93e567`: `fuzz-smoke` green with both targets, dispatched on this branch head. Fuzz [49153295310](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295310) at `78794eb` is the previous green run. |
