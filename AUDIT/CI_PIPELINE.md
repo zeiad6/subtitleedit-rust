@@ -22,10 +22,10 @@ proves archives and SBOMs, not publication.
 
 | Workflow | Run | Commit | Result |
 |---|---|---|---|
-| CI | `49068426999` | `8731d19` | 11/11 jobs green; Ubuntu check job builds docs |
-| Security | `49068433206` | `8731d19` | 5/5 jobs green, CodeQL included |
-| Release | `49068436201` | `8731d19` | four builds + SBOM green; `release` skipped |
-| Fuzz | `49068429140` | `8731d19` | PASS with both targets; `49066141694` exposed D-041 first |
+| CI | `49074294291` | `45ca6d6` | 11/11 jobs green; Ubuntu check job builds docs |
+| Security | `49074299908` | `45ca6d6` | 5/5 jobs green, CodeQL included |
+| Release | `49074304841` | `45ca6d6` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49074302261` | `45ca6d6` | PASS with both targets; `49066141694` exposed D-041 first |
 
 The fuzz job only became real in this wave: `49062297987` and `49062492843`
 failed once the swallowed failure was removed, `49062619778` was the first run
@@ -77,8 +77,8 @@ reading the checked-in lockfile.
 
 Windows uses PowerShell `Compress-Archive` because the image has no `zip`
 binary. Linux and macOS produce `.tar.gz`. Both binaries, README, LICENSE and
-28 per-package SBOMs were verified from run `49061756112`; run `49068436201`
-at `8731d19` rebuilt all four targets and the SBOM set.
+28 per-package SBOMs were verified from run `49061756112`; run `49074304841`
+at `45ca6d6` rebuilt all four targets and the SBOM set.
 
 ## Not verified
 

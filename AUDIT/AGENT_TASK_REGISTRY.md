@@ -8,19 +8,19 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4; **355 tests** passing locally; the hosted CI run named in
+`3fc0851`, PR #4; **367 tests** passing locally; the hosted CI run named in
 `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 
 ## Corrections to the earlier registry
 
 | Earlier claim | Corrected state |
 |---|---|
-| 249 tests | **355 tests** registered and passing; summed from the result lines |
-| 3 formats | **12 format families** covering 14 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, RealText, SubViewer 2.0 |
+| 249 tests | **367 tests** registered and passing; summed from the result lines |
+| 3 formats | **13 format families** covering 15 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0 |
 | `apps/desktop` is a 43-line stub | **1,891 lines** across three files; a working editor shell with 21 tests |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
-| Remote CI green implies current branch green | The branch now has its own green run, `49068426999` on `8731d19` |
+| Remote CI green implies current branch green | The branch now has its own green run, `49074294291` on `45ca6d6` |
 | Kimi completed the architecture review | **Not obtained**; Kimi was unavailable and the delegated review exhausted its quota. No independent pass is claimed |
 | Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; this repository's local history scans clean |
 
@@ -28,7 +28,7 @@ Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
 
 | # | Task | Owner | State | Evidence |
 |---|---|---|---|---|
-| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 355 tests, 12 format families, desktop shell; see `CURRENT_STATE.md` |
+| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 367 tests, 13 format families, desktop shell; see `CURRENT_STATE.md` |
 | 0.2 | UI framework evaluation | Agent 06 → MAIN | COMPLETED | `UI_FRAMEWORK_EVALUATION.md`; egui + iced measured, Slint blocked |
 | 0.3 | UI framework selection | MAIN (Kimi unavailable) | COMPLETED | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; independent review blocked |
 | 5.1 | Provider traits, gate, invoker, router | MAIN | COMPLETED | `ee6d7e3`–`4e9e7df`, 42 tests |
@@ -42,7 +42,8 @@ Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
 | W2a | Document edit operations | MAIN | COMPLETED | insert/delete/split/merge/undo/redo; 21 desktop tests |
 | W2b | Search, replace and timing | MAIN | COMPLETED | find-next, replace one/all, exact timing, per-row and whole-document shifts |
 | W3a | Eight P0 formats | Agent 03 → MAIN | COMPLETED | SRT, VTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC; 55 unit + 7 parity tests |
-| W3b | Four more formats and legacy encodings | MAIN | COMPLETED | SAMI, TTML 1.0, RealText, SubViewer 2.0; windows-1251/1256 detection; 93 unit + 9 parity tests |
+| W3b | Four more formats and legacy encodings | MAIN | COMPLETED | SAMI, TTML 1.0, RealText, SubViewer 2.0; windows-1251/1256 detection |
+| W3c | EBU-TT-D distribution profile | MAIN | COMPLETED | `45ca6d6`; referential/inline styles, regions, language inheritance, C#-compatible detection; 11 module tests + the original `EbuTtDTest` sample, 104 unit + 10 parity tests in the crate |
 | W8 | Brand identity and logo | MAIN | COMPLETED | `assets/branding/`; window icon embedded |
 | 9.1 | CI-06 security gates | Agent 09 | COMPLETED | gitleaks, audit, deny, CodeQL and SBOM green in `49058762052` and again in `49061749269`; local cargo-deny also passes |
 | 12.1 | Transport hardening | MAIN | COMPLETED | rustls, no redirects, body/SSE caps, incremental UTF-8 |
@@ -50,17 +51,17 @@ Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
 | 12.3 | Save/format identity defects | MAIN | COMPLETED | Save-As by extension; shared-extension identity; MPlayer2 detection |
 | 12.4 | Downloader progress/file consistency | MAIN | COMPLETED | `e67232d`; failed hosted CI before the fix, then green in `49058734977` and `49061539958` |
 | 12.5 | Fuzz smoke must fail on a finding and build on nightly | MAIN | COMPLETED | `1978dae` removed the swallowed failure; `cfb745a` bounds the run with libFuzzer; `9e442b7` forces nightly with `RUSTUP_TOOLCHAIN`. Fuzz `49062619778` built and ran the target, exposing D-037; `49062981219` passed |
-| 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49068429140` passed both targets |
-| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | `49068426999` on `8731d19`, 11/11 jobs; `49061539958` on `4b18d7e` was earlier proof |
-| 13.2 | Release packaging dry run | MAIN | COMPLETED | `49068436201` on `8731d19`; four targets, both binaries and 28 SBOMs. `49057353098` and `49058764864` are earlier proof |
-| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 355/12 families/1,891 |
+| 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49074302261` passed both targets |
+| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | `49074294291` on `45ca6d6`, 11/11 jobs; `49061539958` on `4b18d7e` was earlier proof |
+| 13.2 | Release packaging dry run | MAIN | COMPLETED | `49074304841` on `45ca6d6`; four targets, both binaries and 28 SBOMs. `49057353098` and `49058764864` are earlier proof |
+| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 367/13 families/1,891 |
 | 14.1 | Complexity refactor for SonarCloud | MAIN | COMPLETED in code | `c43e74e` and `4b18d7e`; tests pass; external gate not green (see below) |
 
 ## In progress / review required
 
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
-| 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 12 families cover 14 of 429 identifiers; next batch not chosen |
+| 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 13 families cover 15 of 429 identifiers; 414 remain; next batch is EBU STL and SCC |
 | 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
 | 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced |
 | 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |

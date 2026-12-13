@@ -31,6 +31,16 @@ is **BLOCKED**, not passed.
 > Counts below describe the `1add578` snapshot and must not be quoted as
 > current.
 
+> **Wave 4 addendum (2026-12-13, later still).** EBU-TT-D landed at `45ca6d6`
+> as the thirteenth family and fifteenth C# identifier, with 11 module tests
+> and the original `EbuTtDTest` external sample as a committed parity fixture.
+> The format crate now has 104 unit and 10 parity tests, and the workspace 367
+> tests. Two implementation-review defects were fixed before the hosted run: a
+> multibyte colour value could split a UTF-8 boundary, and a real space between
+> two spans was dropped. Detection follows the C# markers and excludes EBU-TT
+> Part 1 and Netflix IMSC 1.1 Japanese. **414 of the 429 identifiers remain.**
+> The gate and hosted-run record at this head is `CURRENT_STATE.md`.
+
 ## 1. What this report covers
 
 This is an engineering continuation, not a greenfield rewrite. It starts from

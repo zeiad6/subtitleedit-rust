@@ -21,15 +21,15 @@ every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **355 tests** pass locally and in hosted CI;
+  edition 2024, toolchain 1.100.0. **367 tests** pass locally and in hosted CI;
   the gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — twelve real readers/writers covering fourteen C#
+- **Subtitle formats** — thirteen real readers/writers covering fifteen C#
   identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
-  (`.ttml`/`.dfxp`), RealText (`.rt`) and SubViewer 2.0 (`.sub`). Each is
-  detection- and round-trip-tested; **415 of the 429 C# identifiers remain**
-  (see `AUDIT/FEATURE_PARITY.md`).
+  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), RealText (`.rt`) and SubViewer 2.0
+  (`.sub`). Each is detection- and round-trip-tested; **414 of the 429 C#
+  identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
@@ -91,15 +91,15 @@ SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
 The current code head passed the seven required local gates and these
 GitHub-hosted runs:
 
-- CI [49068426999](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49068426999)
+- CI [49074294291](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49074294291)
   — 11/11 jobs on Ubuntu, Windows and macOS. The Ubuntu check job also builds
   the documentation with warnings denied.
-- Security [49068433206](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49068433206)
+- Security [49074299908](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49074299908)
   — gitleaks, cargo-audit, cargo-deny, CodeQL and SBOM, 5/5 jobs.
-- Release [49068436201](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49068436201)
+- Release [49074304841](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49074304841)
   — four target builds and SBOMs; publication skipped because the dispatch had
   no tag.
-- Fuzz [49068429140](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49068429140)
+- Fuzz [49074302261](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49074302261)
   — both `timecode_parse` and `subtitle_parse` pass. The parser target probes
   detection under every registered extension, fails on a finding, and forces
   the nightly toolchain `cargo-fuzz` needs past the workspace pin.

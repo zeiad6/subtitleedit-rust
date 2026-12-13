@@ -1,6 +1,6 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `8731d19` on branch
+Snapshot: 2026-12-13 UTC. Code head `45ca6d6` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. A documentation-only
 commit may sit above that head; it changes no Rust code, and its CI result is
 visible on the PR. This page is the short,
@@ -16,17 +16,17 @@ the authority.
 
 | Gate | Status | Evidence / exact limit |
 |---|---|---|
-| `cargo fmt --all --check` | PASS | Local run, exit 0; hosted CI `49068426999` `fmt` job green |
+| `cargo fmt --all --check` | PASS | Local run, exit 0; hosted CI `49074294291` `fmt` job green |
 | `cargo check --workspace --all-targets --locked` | PASS | Local run, exit 0; hosted `check` jobs green on Ubuntu, Windows and macOS |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run, exit 0, zero warnings; hosted `clippy` jobs green on three operating systems |
-| `cargo test --workspace --locked` | PASS | Local run, exit 0; **355 tests** summed from 55 result lines. Hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| `cargo test --workspace --locked` | PASS | Local run, exit 0; **367 tests** summed from 55 result lines. Hosted CI runs the same workspace on Ubuntu, Windows and macOS |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run, exit 0 after backticking a generic in `core`; the Ubuntu CI check job now runs this build |
 | `cargo audit --file Cargo.lock` | PASS, with warning | Exit 0 over 408 dependencies. One allowed warning: `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent. Hosted Security `audit` job green |
 | `cargo deny check` | PASS | Local cargo-deny 0.22.3: `advisories ok, bans ok, licenses ok, sources ok`; hosted Security `deny` job green. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
-| GitHub CI on this branch | PASS | CI `49068426999` on `8731d19`: **11/11 jobs** green on Ubuntu, Windows and macOS; the Ubuntu check job includes the documentation build |
-| GitHub Security on this code | PASS | Security `49068433206` on `8731d19`: gitleaks, audit, deny, CodeQL and SBOM, **5/5 jobs** green |
-| Release dry run | PASS for builds and SBOMs | Release `49068436201` on `8731d19`: four target builds and SBOM green; `release` skipped because the dispatch is tagless |
-| Fuzz smoke | PASS | Fuzz `49068429140` on `8731d19`: `fuzz-smoke` green after running both `timecode_parse` and `subtitle_parse`, including `detect_best` under each registered extension. Fuzz `49066141694` found D-041, now fixed and regression-tested. The job fails on a finding (D-035), forces nightly past the workspace toolchain pin (D-036), and bounds the time-code properties (D-037) |
+| GitHub CI on this branch | PASS | CI `49074294291` on `45ca6d6`: **11/11 jobs** green on Ubuntu, Windows and macOS; the Ubuntu check job includes the documentation build |
+| GitHub Security on this code | PASS | Security `49074299908` on `45ca6d6`: gitleaks, audit, deny, CodeQL and SBOM, **5/5 jobs** green |
+| Release dry run | PASS for builds and SBOMs | Release `49074304841` on `45ca6d6`: four target builds and SBOM green; `release` skipped because the dispatch is tagless |
+| Fuzz smoke | PASS | Fuzz `49074302261` on `45ca6d6`: `fuzz-smoke` green after running both `timecode_parse` and `subtitle_parse`, including `detect_best` under each registered extension. Fuzz `49066141694` found D-041, now fixed and regression-tested. The job fails on a finding (D-035), forces nightly past the workspace toolchain pin (D-036), and bounds the time-code properties (D-037) |
 | Tag-gated publication | **NOT VERIFIED** | The `release` job has never run; no GitHub Release, `SHA256SUMS` or provenance attestation exists |
 | SonarCloud external check | **FAIL / UNVERIFIED** | Check run `150914112783` on `4b18d7e` is `cancelled` with "last analysis has failed". Its issues API reports 0 open issues on PR #4, including the two complexity findings. No token is available to inspect the quality gate, so it is not reported as green. It is not one of the required gates |
 | Independent repository review | BLOCKED | Two delegated read-only review attempts returned no report: the first exhausted its model quota, the second hit the provider's free usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
@@ -35,17 +35,17 @@ the authority.
 
 | Workflow | Run | Code | Result |
 |---|---|---|---|
-| CI | [49068426999](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49068426999) | `8731d19` | PASS, 11/11 jobs |
-| Release | [49068436201](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49068436201) | `8731d19` | PASS for four builds and SBOM; `release` skipped |
-| Security | [49068433206](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49068433206) | `8731d19` | PASS, 5/5 jobs (gitleaks, audit, deny, CodeQL, SBOM) |
-| Fuzz | [49068429140](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49068429140) | `8731d19` | PASS, `timecode_parse` and `subtitle_parse`; previous run `49066141694` found D-041 |
+| CI | [49074294291](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49074294291) | `45ca6d6` | PASS, 11/11 jobs |
+| Release | [49074304841](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49074304841) | `45ca6d6` | PASS for four builds and SBOM; `release` skipped |
+| Security | [49074299908](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49074299908) | `45ca6d6` | PASS, 5/5 jobs (gitleaks, audit, deny, CodeQL, SBOM) |
+| Fuzz | [49074302261](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49074302261) | `45ca6d6` | PASS, `timecode_parse` and `subtitle_parse`; previous run `49066141694` found D-041 |
 
 ## Product surface
 
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 12 families (14 identifiers), **NOT IMPLEMENTED** for 415 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, RealText, SubViewer 2.0; 93 unit + 9 fixture-parity tests in the format crate. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 13 families (15 identifiers), **NOT IMPLEMENTED** for 414 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0; 104 unit + 10 fixture-parity tests in the format crate. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each new format is detected from its own shape; the MPlayer2 one-cue blank-line defect is fixed and regression-tested |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, unknown and extensionless cases tested |
@@ -73,15 +73,15 @@ the authority.
 | Confused-deputy approval | PASS (fixed) | `20ddc0b`; approval bound to registry entry |
 | Redirect / TLS / size / UTF-8 hardening | PASS (tested) | Loopback tests; no external endpoint |
 | Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. A local scan across the local refs found no leaks, and hosted gitleaks is green. The upstream owner must rotate/revoke the published key |
-| Secret scanning | PASS | Hosted gitleaks `49058762052`, `49061749269` and the `gitleaks` job of `49068433206`; local `gitleaks detect` over the local refs, "no leaks found" |
+| Secret scanning | PASS | Hosted gitleaks `49058762052`, `49061749269` and the `gitleaks` job of `49074299908`; local `gitleaks detect` over the local refs, "no leaks found" |
 | Dependency advisories | PASS with allowed warning | `cargo audit`; `ttf-parser` unmaintained, no fixed release |
 | Licence policy | PASS | cargo-deny local and hosted |
 | Installer/update signing | NOT IMPLEMENTED | No signed artifacts |
 
 ## Known blockers
 
-1. **415 C# format identifiers** have no implementation; twelve Rust families
-   cover fourteen of the 429 identifiers.
+1. **414 C# format identifiers** have no implementation; thirteen Rust
+   families cover fifteen of the 429 identifiers.
 2. **Local ASR/OCR/TTS/translation execution** needs licensed runtimes and
    models; none is claimed.
 3. **Media panels** (video, waveform, timeline) are unbuilt.
@@ -101,9 +101,9 @@ the authority.
 ## Next actions, in order
 
 1. Commit this documentation update and let CI validate it.
-2. Take the next P0 broadcast batch: EBU STL (binary), EBU-TT/D profiles and
-   SCC are the highest-value remaining rows; EBU STL is the largest and
-   exercises binary persistence the text formats do not.
+2. Take the next P0 broadcast batch: EBU STL (binary) and SCC are the
+   highest-value remaining rows; EBU STL is the largest and exercises binary
+   persistence the text formats do not.
 3. Add recent files, autosave/recovery, drag-and-drop and configurable keyboard
    shortcuts to the desktop shell.
 4. Wire a real local ASR runtime and a media panel only when their models and

@@ -102,18 +102,31 @@ defect found by the integration tests).
 | Entity decoder | Single pass, bounded reference, NUL-to-replacement, unknown references preserved | 1 |
 | Legacy encodings | windows-1251 Cyrillic and windows-1256 Arabic fixtures | 2 parity |
 
-The crate now has 93 unit tests and 9 fixture-parity tests. The
+At the end of wave 3 the crate had 93 unit tests and 9 fixture-parity tests. The
 detection/parser/writer fuzz target found an ASS byte-slice panic on multibyte
 input, fixed at `99fa9e2` with three parser tests and a registry-level
 hostile-input test. `fdf18bc` stopped the TTML writer replacing the document
 language with English; `286e0c3` makes untagged cues inherit the root `<tt>`
-language. Fuzz `49068429140` now passes both targets while probing detection
+language. Fuzz `49074302261` now passes both targets while probing detection
 under every registered extension.
+
+## Wave 4 (2026-12-13)
+
+| Format | Scope | Tests |
+|---|---|---|
+| EBU-TT-D (`.xml`) | Distribution-profile markers, prefixed or unprefixed TTML, clock/offset/`dur` times, nested spans, referential and inline italic/bold/colour, `xml:lang` inheritance, top/bottom regions, round trip; detection excludes EBU-TT Part 1 and Netflix IMSC 1.1 Japanese | 11 |
+
+The EbuTtD reader follows the C# `ReadParagraph`/`BuildText` semantics: whitespace-only
+text inside a span is a separator, layout indentation is not, and white is the
+default colour. The format crate now has 104 unit tests and 10 fixture-parity
+tests. Two implementation-review defects were fixed before the first hosted run:
+a multibyte colour value could split a UTF-8 boundary in `parse_color`, and a
+real space between two spans was dropped with the indentation. Both have
+regression tests.
 
 ## Next batches (from FEATURE_PARITY.md)
 
-- EBU STL (binary), SCC, EBU-TT/IMSC profiles and the remaining P0 broadcast
-  formats.
+- EBU STL (binary), SCC, EBU-TT Part 1 and the remaining P0 broadcast formats.
 - Adobe/Advanced SubStation variants and the text formats with the widest C#
   fixture coverage.
 - Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles

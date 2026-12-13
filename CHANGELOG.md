@@ -9,10 +9,15 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 #### Added
 
-- Nine formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0,
-  RealText and SubViewer 2.0. The build now registers twelve format
-  families covering fourteen C# identifiers, with round-trip and detection
-  tests (93 unit and 9 parity tests in the format crate).
+- EBU-TT-D (`.xml`): a real reader/writer for the distribution profile, with
+  prefixed or unprefixed TTML, clock/offset/`dur` times, nested spans,
+  referential and inline italic/bold/colour, `xml:lang` inheritance and
+  top/bottom regions. Detection follows the C# markers and excludes EBU-TT
+  Part 1 and Netflix IMSC 1.1 Japanese.
+- Nine more formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI,
+  TTML 1.0, RealText and SubViewer 2.0. With EBU-TT-D, the build registers
+  thirteen format families covering fifteen C# identifiers, with round-trip
+  and detection tests (104 unit and 10 parity tests in the format crate).
 - Legacy encoding detection through `chardetng` and `encoding_rs`: the original
   windows-1251 fixture now keeps its Cyrillic text, and a new windows-1256
   fixture keeps its Arabic text. Valid UTF-8 and BOM-selected UTF-16 are
@@ -52,11 +57,14 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - `cargo doc` now builds with warnings denied in the Ubuntu CI check job; the
   first run of that gate exposed and fixed an unescaped generic in a core doc
   comment.
+- EBU-TT-D rejects a multibyte colour value instead of slicing through a UTF-8
+  character, and keeps a real space between two spans instead of dropping it
+  with the layout indentation.
 
 #### Known limits
 
-- 415 of the 429 C# format identifiers are still unimplemented. The twelve
-  shipped families cover fourteen identifiers; the parity matrix counts
+- 414 of the 429 C# format identifiers are still unimplemented. The thirteen
+  shipped families cover fifteen identifiers; the parity matrix counts
   identifiers, not families.
 - No local ASR/OCR/TTS/translation runtime, video preview, waveform or AI panel
   executes.

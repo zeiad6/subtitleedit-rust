@@ -200,7 +200,7 @@ bytes and container context. SRT detection performs a full parse on a
 on every call.
 
 **Not started** — this is the format-parity workstream's design brief, and it
-should be settled before the 415 remaining C# format identifiers are written
+should be settled before the 414 remaining C# format identifiers are written
 against the current interface.
 
 ## What the reviewer checked and found sound

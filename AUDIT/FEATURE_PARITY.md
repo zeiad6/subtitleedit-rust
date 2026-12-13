@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Twelve Rust format families cover fourteen of the 429 C# identifiers. The
+Thirteen Rust format families cover fifteen of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -30,10 +30,11 @@ matrix below still describes the C# source; this table is the Rust status.
 | `Lrc` | `lrc` | Done | unit |
 | `Sami`, `SamiModern`, `SamiYouTube` | `sami` | Done for the shared on-disk family | unit |
 | `TimedText10` | `ttml` | Done for the practical TTML 1.0 subset | unit |
+| `EbuTtD` | `ebuttd` | Done for the EBU-TT-D distribution profile | unit + original test sample |
 | `RealTime` | `realtime` | Done | unit |
 | `SubViewer20` | `subviewer` | Done | unit |
 
-The remaining 415 identifiers have no Rust implementation. A family count and
+The remaining 414 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
