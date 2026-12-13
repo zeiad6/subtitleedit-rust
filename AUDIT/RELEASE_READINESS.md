@@ -10,7 +10,7 @@ and this page says why in numbers rather than adjectives.
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
 | Workspace builds | **READY** | `cargo check --workspace --locked` exit 0 | — |
-| Test suite green | **READY** | 678 tests, 0 failed, 0 ignored | keep it green |
+| Test suite green | **READY** | 680 tests, 0 failed, 0 ignored | keep it green |
 | fmt, clippy, docs | **READY** | all three exit 0 with warnings denied | — |
 | Cross-platform compile + test | **PARTIAL** | hosted CI is 11/11 on Ubuntu, Windows and macOS at `78794eb` (recorded, not re-run at this head) | re-run on the current head |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell; hosted runners show no window | a platform smoke test |

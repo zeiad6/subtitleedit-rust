@@ -11,7 +11,7 @@ means no measurement exists and none is inferred.
 
 Snapshot 2026-12-13 UTC: code head `1786c8a` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. The seven local gates
-were re-run against this head and pass with **678 tests**
+were re-run against this head and pass with **680 tests**
 (`AUDIT/CURRENT_STATE_REPORT.md` §A). This head is **not yet pushed**, so the
 hosted runs named below were recorded on `78794eb` and earlier heads; a local
 pass is signal, and GitHub Actions is the authority. CI `49153219352` is 11/11
@@ -28,7 +28,7 @@ build and is retained as history.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **678 tests**, 0 failed, summed from 59 test-binary result lines in `cargo test --workspace --locked` at `fdf512c`. The desktop suite is 120, the engine suite 49 and the router suite 47; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Tests | Done | **680 tests**, 0 failed, summed from 59 test-binary result lines in `cargo test --workspace --locked` at `455615e`. The desktop suite is 120, the engine suite 51 and the router suite 47; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
 | Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `78794eb`, and `cargo build --release -p subtitle-edit-desktop --locked` does too. The Ubuntu CI check job runs the documentation build |
 | Dependency advisories | Done, with warnings | 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192, no fixed release). `lru 0.16.4` carries RUSTSEC-2026-0253 but is outside the resolved feature graph: the desktop uses iced's `tiny-skia` renderer, and `cargo tree -i lru` prints nothing (D-055). cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |

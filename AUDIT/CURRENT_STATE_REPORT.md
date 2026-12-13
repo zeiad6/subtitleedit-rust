@@ -21,7 +21,7 @@ Run on 2026-12-13, toolchain `1.100.0` from `rust-toolchain.toml`:
 | `cargo fmt --all --check` | VERIFIED PASS | exit 0, no findings |
 | `cargo check --workspace --locked` | VERIFIED PASS | `Finished dev profile ... in 10.14s`, exit 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | VERIFIED PASS | `Finished dev profile ... in 3.16s`, exit 0 |
-| `cargo test --workspace --locked` | VERIFIED PASS | **678 tests, 0 failed**, summed over 59 result lines; 32 suites hold tests, 27 are empty (doc-test and harness targets) |
+| `cargo test --workspace --locked` | VERIFIED PASS | **680 tests, 0 failed**, summed over 59 result lines; 32 suites hold tests, 27 are empty (doc-test and harness targets) |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | VERIFIED PASS | exit 0, 28 documents generated |
 | `cargo audit --file Cargo.lock` | VERIFIED PASS, 2 allowed warnings | carried from `AUDIT/CURRENT_STATE.md` at `78794eb`: no vulnerability; `ttf-parser` unmaintained (RUSTSEC-2026-0192), no fixed release; `lru 0.16.4` (RUSTSEC-2026-0253) unsound only in the optional wgpu branch this workspace does not compile (D-055) |
 | `cargo deny check` | VERIFIED PASS | carried from the previous wave: advisories, bans, licenses, sources ok |
@@ -34,7 +34,7 @@ Test distribution, measured by summing each suite's result line:
 | subtitle-formats (fixtures parity) | 10 | | video-engine | 13 |
 | subtitle-edit-desktop | 120 | | translation-engine | 12 |
 | subtitle-formats + subtitles total above | — | | audio-engine | 11 |
-| subtitle-engine | 49 | | core | 10 |
+| subtitle-engine | 51 | | core | 10 |
 | ai-orchestrator | 47 | | settings | 10 |
 | model-manager | 35 | | cli (integration) | 6 |
 | ocr-engine (unit + tesseract) | 20 | | forced-alignment | 6 |
@@ -46,7 +46,7 @@ Test distribution, measured by summing each suite's result line:
 | gpu-runtime | 3 | | application | 8 |
 | model-runtime | 2 | | local-providers | 2 |
 
-Sum: 678. **No test is skipped or ignored** (0 ignored, 0 filtered out).
+Sum: 680. **No test is skipped or ignored** (0 ignored, 0 filtered out).
 
 ## B. Workspace shape, measured
 

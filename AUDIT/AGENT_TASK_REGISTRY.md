@@ -8,7 +8,7 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `1786c8a`; **678 tests** passing locally, re-measured
+`3fc0851`, PR #4, code head `455615e`; **680 tests** passing locally, re-measured
 at this head with 0 failed and 0 ignored. This head is not yet pushed.
 CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 `49153295890` are green at `78794eb`. The previous green set is CI
@@ -20,7 +20,7 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 
 | Earlier claim | Corrected state |
 |---|---|
-| Tests | **678 tests** registered and passing; summed from 59 result lines |
+| Tests | **680 tests** registered and passing; summed from 59 result lines |
 | Formats | **25 format families** covering 35 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
 | `apps/desktop` is a 43-line stub | **9,328 lines** across eleven files; a working editor shell with 120 tests, drag-and-drop, media, OCR, AI translation and preferences panels, recent files, autosave recovery, configurable shortcuts, hard-subtitle export and a timing/text checks panel with editable validation rules and a one-step repair action |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |

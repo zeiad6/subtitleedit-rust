@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **678 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **680 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — twenty-five real readers/writers covering thirty-five
   C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -159,8 +159,10 @@ real paths.
 
 ## Verification
 
-`fdf512c` passed the seven required local gates with **678 tests**. Hosted at
-this head: CI
+`455615e` passed the seven required local gates with **680 tests**. The hosted
+runs attributed to heads in this section are recorded at the head that produced
+them, not at the head reading about them: the last full green set is at
+`78794eb` — CI
 [49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352)
 (11/11), Security
 [49153293097](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153293097)
@@ -168,8 +170,9 @@ this head: CI
 [49153295310](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295310)
 and Release
 [49153295890](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295890)
-(four builds plus SBOM; `release` skipped as tagless). The previous set at
-`6dcf5de` remains
+(four builds plus SBOM; `release` skipped as tagless). `CURRENT_STATE.md` is the
+running record, including the failure at `fdf512c` recorded there and the commit
+that fixed it. The previous full set at `6dcf5de` remains
 [49146658591](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146658591)
 / [49146697196](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146697196)
 / [49146706987](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146706987)

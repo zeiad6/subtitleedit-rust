@@ -1,11 +1,21 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `fdf512c` on branch
-`engineering/completion-wave-2` (base `3fc0851`), PR #4. Hosted runs for this
-head are recorded below; CI, Security, Fuzz and Release are all green. This page is the short,
+Snapshot: 2026-12-13 UTC. Code head `455615e` on branch
+`engineering/completion-wave-2` (base `3fc0851`), PR #4. This page is the short,
 evidence-backed answer to "what is actually true right now?". The deeper
 per-area record is `IMPLEMENTATION_STATUS.md`; every open defect is in
 `DEFECT_REGISTER.md`.
+
+**Correction to the previous snapshot:** the sentence this page carried before,
+"hosted runs for this head are recorded below; CI, Security, Fuzz and Release
+are all green", was wrong for `fdf512c`. Hosted CI run `49160045681` (CI #87)
+at `fdf512c` **failed the clippy job on Ubuntu, Windows and macOS**, because
+clippy on all three reads a doc comment's unindented continuation line as a
+paragraph and reports `doc_lazy_continuation`. There were no Security, Fuzz or
+Release runs at `fdf512c` at all. `5ef17de` indents that line; it was never
+pushed before this wave, so the failure was never seen on the branch head. The
+green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
+`e11e96b` and `ff7d84c`, and none of them is a green run at `fdf512c`.
 
 The desktop now opens files dropped on the window, exports a hard-subtitled
 copy through ffmpeg's real `subtitles` filter, persists the theme, autosave
@@ -18,7 +28,7 @@ Tesseract adapter to an editor panel, and the batch CLI wave before that made
 `convert` and `info` real. The validation wave ports all eleven C# character
 counters and exposes their thresholds, the checks panel repairs those findings,
 and the router now enforces its call timeout and jitters retries. Local gates
-pass at `fdf512c` with **678 tests** over 59 result lines, and the release-only
+pass at `455615e` with **680 tests** over 59 result lines, and the release-only
 subscription failure at `cd19f99` is fixed (D-057).
 
 Statuses: **PASS**, **FAIL**, **PARTIAL**, **BLOCKED**, **NOT IMPLEMENTED**,
@@ -32,12 +42,12 @@ the authority.
 | `cargo fmt --all --check` | PASS | Local run and hosted `fmt` job at `78794eb`, exit 0 |
 | `cargo check --workspace --all-targets --locked` | PASS | Local run and hosted `check` jobs at `78794eb`, exit 0 on Ubuntu, Windows and macOS |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run and hosted `clippy` jobs at `78794eb`, exit 0, zero warnings on Ubuntu, Windows and macOS |
-| `cargo test --workspace --locked` | PASS | Local run at `fdf512c`, exit 0; **678 tests** summed from 59 result lines, 0 failed |
+| `cargo test --workspace --locked` | PASS | Local run at `455615e`, exit 0; **680 tests** summed from 59 result lines, 0 failed |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `78794eb`, exit 0; the hosted Ubuntu check job at `78794eb` builds documentation with warnings denied |
 | `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 at `78794eb` over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `78794eb`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
 | `cargo build --release -p subtitle-edit-desktop --locked` | PASS | Local exit 0 at `78794eb`; this is the check that failed at `cd19f99` before the subscription fix (D-057) |
-| GitHub CI on this branch | PASS | CI [49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352) at `78794eb`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and the documentation build. CI [49146658591](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146658591) at `6dcf5de` is the previous green set. CI [49144055728](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144055728) at `cd19f99` failed in the desktop release build |
+| GitHub CI on this branch | PASS | CI [49165668906](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49165668906) at `455615e`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and the documentation build. CI [49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352) at `78794eb`: **11/11 jobs** green. CI [49146658591](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146658591) at `6dcf5de` is the previous green set. CI [49160045681](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49160045681) at `fdf512c` **failed the clippy job on all three operating systems** (D-059), fixed at `5ef17de`. CI [49144055728](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144055728) at `cd19f99` failed in the desktop release build |
 | GitHub Security on this code | PASS | Security [49153293097](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153293097) at `78794eb`: **5/5 jobs green** (gitleaks, CodeQL, audit, deny, SBOM). Security [49146697196](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146697196) at `6dcf5de` is the previous green set; Security [49144077238](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144077238) at `cd19f99` is the earlier set |
 | Release dry run | PASS for builds and SBOMs | Release [49153295890](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295890) at `78794eb`: four target builds and the SBOM job green, with `release` skipped because the dispatch is tagless. Release [49146713304](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146713304) at `6dcf5de` is the previous green set; Release [49144093279](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144093279) at `cd19f99` failed in the desktop release build (D-057) |
 | Fuzz smoke | PASS | Fuzz [49153295310](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295310) at `78794eb`: `fuzz-smoke` green with both targets. Fuzz [49146706987](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146706987) at `6dcf5de` is the previous green run |
