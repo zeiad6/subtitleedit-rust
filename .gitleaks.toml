@@ -9,6 +9,11 @@
 
 title = "gitleaks config — SubtitleRust"
 
+# Use the built-in detector set. Without this block a custom config replaces
+# the default rules, so every secret would go unreported: silence, not safety.
+[extend]
+useDefault = true
+
 [allowlist]
 description = "Placeholder/example strings and non-secret fixtures only. Never add a real key pattern here."
 
@@ -42,8 +47,12 @@ paths = [
 # approval. Deleting the source line is not rotation.
 
 # Per-rule tightening: generic-api-key fires on many shapes; keep it on but
-# allow only the placeholder regexes above.
-[[rules.generic-api-key.allowlist]]
-regexes = [
-    '''(?i)(your[_-]?api[_-]?key|placeholder|dummy|example|changeme|xxx+)''',
-]
+# allow only the placeholder regexes above. Extending a default rule means
+# naming it in a [[rules]] table; the rest of its definition is inherited.
+[[rules]]
+id = "generic-api-key"
+
+    [rules.allowlist]
+    regexes = [
+        '''(?i)(your[_-]?api[_-]?key|placeholder|dummy|example|changeme|xxx+)''',
+    ]
