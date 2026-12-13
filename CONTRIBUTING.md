@@ -8,7 +8,9 @@
 - Every claim of "works", "fast", or "accurate" must come with a command you
   ran. Paste the output in the PR description. No exceptions.
 - Never commit secrets, API keys, or model weights. Cloud credentials belong in
-  the OS keychain at runtime, never in the repo.
+  the OS keychain at runtime, never in the repo. Until the keychain source lands
+  (D-058), the desktop AI panel reads the token from a named environment
+  variable at call time and saves only the variable name.
 - One logical change per commit, with a message that says why before what.
 
 ## Local gates

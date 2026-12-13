@@ -4,7 +4,7 @@ Project: **ZeidexSoft Subtitle Edit — Rust Edition**
 Repository: <https://github.com/zeiad6/subtitleedit-rust>
 Pull request: [#4](https://github.com/zeiad6/subtitleedit-rust/pull/4)
 Branch: `engineering/completion-wave-2`
-Code head at verification: `1add578`
+Code head at verification: `78794eb`
 Base: `main` at `3fc0851`
 Date: 2026-12-13 UTC
 Integration authority: the OpenCode integration agent. Kimi K3.1 Pro was
@@ -133,7 +133,7 @@ is **BLOCKED**, not passed.
 > inference, media panel, installer, signed artifact or tag-published release,
 > and Windows/macOS runtime remains NOT VERIFIED.
 
-> **Wave 8 addendum (2026-12-13, current).** The media/OCR/format wave adds
+> **Wave 8 addendum (2026-12-13).** The media/OCR/format wave adds
 > ffmpeg waveform and still-frame preview (`293b3b4`), a real local Tesseract
 > adapter with a committed-PNG integration test (`bf56007`), and Scenarist,
 > Sony DVD Architect and both early Timed Text drafts (`9672464`). The
@@ -149,7 +149,7 @@ is **BLOCKED**, not passed.
 > surface, no local ASR/TTS runtime, no installer, no signed artifact and no
 > tag-published release. Windows/macOS runtime remains NOT VERIFIED.
 
-> **Wave 9 addendum (2026-12-13, current).** The batch CLI wave replaces the
+> **Wave 9 addendum (2026-12-13).** The batch CLI wave replaces the
 > formats-only binary with a real converter and inspector (`347c765`).
 > `convert` handles one input or a batch through the same registries as the
 > desktop, including binary Avid and EBU STL input and output; it plans the
@@ -179,25 +179,56 @@ is **BLOCKED**, not passed.
 > playback, installer, signed artifact or tag-published release. Windows and
 > macOS runtime behaviour remains NOT VERIFIED.
 
-> **Wave 11 addendum (2026-12-13, current).** The desktop now accepts a file
-> dropped on the window (`ee4586d`): a subtitle opens in the editor, an image
-> fills the OCR panel, and a video or audio file starts media analysis; a
-> folder is refused with a reason. The media panel exports a hard-subtitled
-> copy through ffmpeg's real `subtitles` filter, writing the document as SRT
-> into a private temporary directory, copying the subtitle under a neutral
-> name so filter metacharacters in the real path cannot alter the graph, and
-> removing the workspace on success or failure. The source video is never
-> replaced and the audio stream is copied. `a5a0694` adds a preferences panel
-> backed by `preferences.json`: theme, autosave interval and seven command
-> shortcuts, with the whole panel validated before an atomic write, no
-> duplicate bindings, load-time repair and Restore defaults. The workspace is
-> **621 tests** over 59 result lines; the desktop suite is **94** and the
-> desktop source **7,163 lines**. All seven local gates pass at `a5a0694`; CI
-> `49141628291`, Security `49141657379`, Fuzz `49141663844` and Release
-> `49141670561` are green at `0a9bfe2`, one documentation commit before this
-> slice. There is still no media playback or audio output, no AI workspace, no
-> local ASR/TTS runtime, no installer, signed artifact or tag-published
-> release, and Windows/macOS runtime remains NOT VERIFIED.
+> **Wave 12 addendum (2026-12-13).** `6dcf5de` adds the desktop AI
+> panel. It translates the whole document or the selected cue through the
+> existing OpenAI-compatible adapter and the privacy-gated invoker, never by
+> calling the provider directly. A loopback endpoint runs under Local Only; a
+> remote endpoint needs the translation category opt-in and the panel's
+> explicit consent checkbox. A run sends one request per non-empty cue in
+> document order, is capped at 200 cues of 20,000 characters, and applies
+> nothing unless every cue succeeds; a success replaces the texts as one undo
+> step. A cue edited while the run is in flight keeps the user's text, and a new
+> document, a restored draft or Cancel invalidates the generation, with Cancel
+> also setting a stop flag checked before the next provider call. The endpoint,
+> model, token variable *name*, languages and consent persist; the token value
+> is read from that environment variable per call and never stored (keyring
+> storage is D-058). The same commit fixes the release-only build failure at
+> `cd19f99`: the shortcut subscription captured `preferences` inside
+> `filter_map`, which iced's zero-sized-closure check rejects in release
+> codegen, so CI `49144055728` and Release `49144093279` failed while debug
+> tests passed (D-057). The workspace is **639 tests** over 59 result lines; the
+> desktop suite is **112** and the desktop source **8,532 lines**. All seven
+> local gates and the release build pass at `6dcf5de`. There is still no media
+> playback or audio output, no local ASR/TTS runtime, no installer, signed
+> artifact or tag-published release, and Windows/macOS runtime remains NOT
+> VERIFIED.
+
+> **Wave 13 addendum (2026-12-13, current).** The validation/router wave ports
+> all eleven C# `TextLengthCalculator` strategies into `subtitle-engine` under
+> their C# class names, including the CJK half/full-width weights, composition
+> counts, Arabic-diacritic filters and the shared zero-width/BiDi skip list.
+> The desktop preferences panel persists and strictly validates the strategy,
+> CPS, line length, line count, duration bounds and gap; Save refuses a bad
+> field by name, and live checks use the saved rules. An ASSA/SSA source now
+> ignores brace comments while other formats keep them as text (D-054 fixed).
+> The router enforces `call_timeout` on negotiation and every provider call,
+> maps a stall to `FailureClass::Timeout`, and uses bounded
+> `[0.5, 1.5] × retry_backoff` jitter, with zero disabling the wait. The
+> workspace is **653 tests** over 59 result lines; the desktop suite is **116**
+> and the desktop source **9,115 lines**. All seven local gates and the desktop
+> release build pass at `78794eb`. Hosted at this head: CI
+> [`49153219352`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352)
+> 11/11, Fuzz
+> [`49153295310`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295310)
+> both targets, and Release
+> [`49153295890`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295890)
+> four builds plus SBOM with `release` skipped, and Security
+> [`49153293097`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153293097)
+> 5/5. `6dcf5de` retains the previous green set. Auto-fix, sorted-order spacing, the C# profile's 24 ms default
+> gap and a measured validation render cost remain open (D-053). There is still
+> no media playback or audio output, no local ASR/TTS runtime, no installer,
+> signed artifact or tag-published release, and Windows/macOS runtime remains
+> NOT VERIFIED.
 
 ## 1. What this report covers
 
@@ -207,10 +238,10 @@ read-only reference, and reports only what was executed or measured. The
 product is **not finished**: at the `1add578` snapshot described below eight of
 the 429 subtitle formats had real readers/writers, and the addenda above bring
 that to twenty-five families covering thirty-five identifiers. The desktop shell
-supports the core editing workflow, a still-frame media panel and waveform, but
-not playback or AI panels, local ASR/TTS inference is not wired, and no
-installer or signed release exists. Those gaps are listed below rather than
-hidden.
+supports the core editing workflow, a still-frame media panel and waveform, an
+OCR panel and a privacy-gated AI translation panel, but not playback; local
+ASR/TTS inference is not wired, and no installer or signed release exists.
+Those gaps are listed below rather than hidden.
 
 ## 2. Verified outcomes
 
@@ -405,11 +436,12 @@ Residual risks:
 ## 8. Remaining incomplete features
 
 - **421 of 429 format identifiers** have no implementation.
-- **Desktop screens**: video preview, waveform, timeline, AI workspace,
-  batch converter, settings, recent files, autosave/recovery, shortcut manager,
-  drag-and-drop.
-- **Local AI**: ASR, OCR, translation, TTS, forced alignment, diarization and
-  GPU inference are designs/contracts, not executing features.
+- **Desktop screens**: video playback and audio output, batch converter,
+  settings, installers. The AI panel, recent files, autosave/recovery,
+  shortcut manager and drag-and-drop now exist.
+- **Local AI**: ASR, TTS, forced alignment, diarization and GPU inference are
+  designs/contracts, not executing features; OCR runs Tesseract, and
+  translation runs through the gated OpenAI-compatible path.
 - **Media pipeline**: no decode, preview, waveform, burn-in or mux/demux.
 - **Installers and signing**: none.
 - **Benchmarks**: no Criterion suite; only the 1,000-row smoke test.

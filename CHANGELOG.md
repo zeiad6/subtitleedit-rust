@@ -5,6 +5,90 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Validation parity and router hardening — 2026-12-13
+
+#### Added
+
+- All eleven C# `TextLengthCalculator` strategies are ported to
+  `subtitle-engine`, including the no-space, CJK, composition,
+  no-space-or-punctuation and Arabic-diacritic families. The stored value is
+  the C# class name, so a `preferences.json` written by either edition selects
+  the same counter. The two CPS-only strategies count line length with the all
+  characters rule and reading speed with their own rule, as the C# classes do.
+- The desktop preferences panel persists and edits the character-count
+  strategy, maximum characters per second, maximum line length, maximum lines,
+  minimum and maximum duration, and minimum gap. Save refuses an out-of-range
+  field with its name instead of clamping it; load repairs a malformed file.
+  Live checks use the saved rules rather than fixed defaults.
+- The validator is told whether the open document is ASSA/SSA. Only then does
+  `ignore_assa_comment_blocks` remove a `{...}` comment; every other format
+  keeps a literal brace block as visible text.
+
+#### Fixed
+
+- The AI router now enforces `call_timeout` on capability negotiation and on
+  every provider call. A stalled negotiation or call becomes
+  `FailureClass::Timeout` and cannot hang the walk.
+- Retry sleeps use a bounded jitter in `[0.5, 1.5] × retry_backoff` instead of
+  a fixed delay, so clients that failed together do not retry in lockstep. A
+  zero base still disables the wait.
+
+#### Tests
+
+- Seven new engine tests pin every strategy, CJK half/full-width weights,
+  composition counts, Arabic diacritics, standalone zero-width and BiDi
+  controls, the ASSA-only brace comment rule and strategy-driven findings.
+  Three router tests cover the jitter bounds and stalled negotiation and call
+  timeouts. Desktop tests cover the persisted validation settings, strict
+  panel parsing and ASSA recognition.
+
+The workspace suite grows from 639 to **653 tests** across 59 result lines; the
+desktop suite grows from 112 to **116 tests**.
+
+### Desktop AI translation wave — 2026-12-13
+
+#### Added
+
+- The desktop has a real AI panel, not a placeholder. It translates the whole
+  document or the selected cue through the OpenAI-compatible adapter and the
+  privacy-gated invoker, one request per non-empty cue in document order.
+  A loopback endpoint runs under Local Only; a remote endpoint needs the
+  panel's explicit consent checkbox and the translation category opt-in.
+- The endpoint, model, token variable *name*, source and target languages and
+  consent flag persist in `preferences.json`. The token value is read from
+  that environment variable at call time and is never stored, logged or
+  written to the document.
+- A run is capped at 200 non-empty cues of 20,000 characters each. A cue over
+  the limit is refused rather than truncated. Nothing is applied unless every
+  cue succeeds; a successful run replaces the texts as one undo step.
+- Text the user edits while a run is in flight is never overwritten: each
+  result is applied only when the cue still holds the text the run started
+  from. Opening another document, making a new one or restoring a draft
+  invalidates the run, and Cancel sets a stop flag that halts the loop before
+  the next provider call. A stale generation cannot apply a late result.
+- The token field may be left empty for a local server that needs no token.
+
+#### Fixed
+
+- The keyboard shortcut subscription captured `preferences` inside
+  `Subscription::filter_map`. The iced 0.14 zero-sized-closure check turned
+  that into a release-only `E0080` build failure, so CI `49144055728` and
+  Release `49144093279` failed at `cd19f99` while debug tests passed. The
+  bindings now travel through `Subscription::with` and the `filter_map`
+  closure captures nothing.
+
+#### Tests
+
+- Eighteen desktop tests cover the loopback provider's request order and
+  bearer header, empty-cue skipping, consent refusal before a socket opens,
+  a missing token, endpoint and size validation, cancellation before the first
+  request, whole-document and selected-cue application, edit-during-run
+  protection, new-document invalidation, the one-undo batch, stale results and
+  AI preference round-trip and repair.
+
+The workspace suite grows from 621 to **639 tests** across 59 result lines; the
+desktop suite from 94 to **112 tests**.
+
 ### Drag-and-drop, burn-in and preferences wave — 2026-12-13
 
 #### Added

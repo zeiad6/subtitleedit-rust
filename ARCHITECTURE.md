@@ -6,7 +6,7 @@ This is the short version.
 ## Workspace layout
 
 ```
-apps/desktop      iced 0.14 editor shell (open, edit, save, media preview, checks)
+apps/desktop      iced 0.14 editor shell (open, edit, save, media preview, OCR, AI translation, checks)
 apps/cli          `subtitle-edit-cli` — batch convert/inspect CLI (clap)
 crates/
   core            Subtitle / Paragraph / TimeCode data model (sync, no deps)
@@ -43,7 +43,11 @@ fuzz/              cargo-fuzz targets (separate workspace)
 - `ai-orchestrator` holds the single privacy gate: every AI request is
   classified `local_process` / `loopback` / `remote` before it runs; offline
   mode blocks all remote destinations; user content is never inspected by a
-  health check.
+  health check. The desktop's AI panel calls translation only through this
+  invoker: a loopback endpoint runs under Local Only, while a remote endpoint
+  needs both the translation category opt-in and the user's consent checkbox.
+  The bearer token is resolved per call from the environment variable the
+  preference names; only that name is stored.
 - One `ModelStore` serves every AI feature: SHA-256 + size verification, resumable
   downloads, atomic install.
 - Format parsers never trust input length; the fuzzing plan targets the binary

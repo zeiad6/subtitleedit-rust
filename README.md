@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **621 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **653 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — twenty-five real readers/writers covering thirty-five
   C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -56,7 +56,9 @@ What exists today:
   writing. Dirty documents are autosaved to a recovery store in their own
   format and can be restored or discarded. Timing and text checks report
   overlaps, out-of-range durations, long or too many lines, empty cues,
-  repeated text and fast reading speeds, and a finding opens its row.
+  repeated text and fast reading speeds, and a finding opens its row. All
+  eleven C# character counters are selectable, every threshold is editable,
+  and an ASSA/SSA brace comment is ignored only in that format.
 - **Media panel** — open or drop a video or audio file, read its first video
   stream through `ffprobe`, decode a peak waveform through `ffmpeg`, extract a
   still RGBA frame at the seek position or the selected cue, and see cue starts
@@ -75,11 +77,20 @@ What exists today:
   committed PNG with Tesseract 5.5.4 and asserts the recognised word.
   Languages must already be installed; no model is downloaded, no video frame
   is sampled, and no image leaves the machine.
-- **AI plumbing** — the eight provider traits, privacy gate and gated invoker,
-  provider router, durable model store, bounded downloader, and one real
-  OpenAI-compatible adapter with TLS, refused redirects, request/response caps
-  and incremental UTF-8 streaming. Local ASR, TTS and translation runtimes do
-  not execute yet, and no commercial endpoint is exercised by CI.
+- **AI plumbing and translation panel** — the eight provider traits, privacy
+  gate and gated invoker, provider router, durable model store, bounded
+  downloader, and one real OpenAI-compatible adapter with TLS, refused
+  redirects, request/response caps and incremental UTF-8 streaming. The
+  desktop AI panel translates the whole document or the selected cue through
+  that adapter and the invoker: a loopback endpoint runs under Local Only, a
+  remote endpoint needs the panel's explicit consent checkbox, and every cue
+  is one gated call. A run is capped at 200 non-empty cues of 20,000
+  characters, applies as one undo step only after every cue succeeds, and
+  never overwrites text the user edited while it ran; a new document or a
+  Cancel discards the result. Only the name of the environment variable that
+  holds the token is saved, and the value is read when a call is made. Local
+  ASR, TTS and translation runtimes do not execute yet, OS keyring storage is
+  not wired (D-058), and no commercial endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable
   archives for Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 on
   GitHub-hosted runners, each with both binaries, plus 28 per-package
@@ -147,18 +158,22 @@ real paths.
 
 ## Verification
 
-Code head `a5a0694` passed the seven required local gates with **621 tests**.
-The most recent complete hosted set is at the documentation head `0a9bfe2`:
-CI [49141628291](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49141628291)
+`78794eb` passed the seven required local gates with **653 tests**. Hosted at
+this head: CI
+[49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352)
 (11/11), Security
-[49141657379](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49141657379)
+[49153293097](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153293097)
 (5/5), Fuzz
-[49141663844](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49141663844)
+[49153295310](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295310)
 and Release
-[49141670561](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49141670561).
-Hosted runs for the drag-and-drop, burn-in and preferences heads are recorded
-in `AUDIT/CURRENT_STATE.md` when they complete. The media/OCR evidence set on
-`e11e96b` remains:
+[49153295890](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295890)
+(four builds plus SBOM; `release` skipped as tagless). The previous set at
+`6dcf5de` remains
+[49146658591](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146658591)
+/ [49146697196](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146697196)
+/ [49146706987](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146706987)
+/ [49146713304](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146713304).
+The media/OCR evidence set on `e11e96b` remains:
 
 - CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242)
   — 11/11 jobs on Ubuntu, Windows and macOS. The Ubuntu check job also builds

@@ -59,10 +59,11 @@ rule and threshold.
 
 | C# source | Rust module | Status | Tests |
 |---|---|---|---|
-| `FixOverlappingDisplayTimes`, `FixShortDisplayTimes`, `FixLongDisplayTimes`, `FixShortGaps`, `FixEmptyLines`, `FixLongLines`, plus the reading-speed and duplicate-text checks | `subtitle-engine::validation` | Partial: reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and repeated visible text. Only the default `CalcAll` count is ported; spacing is compared with the previous cue in document order; the minimum gap defaults to 0 rather than the C# profile's 24 ms; thresholds are fixed; the source format is not tracked, so an ASSA brace comment is counted as text; there is no fixer (D-053, D-054) | 15 engine tests + 3 desktop tests |
+| `FixOverlappingDisplayTimes`, `FixShortDisplayTimes`, `FixLongDisplayTimes`, `FixShortGaps`, `FixEmptyLines`, `FixLongLines`, plus the reading-speed and duplicate-text checks | `subtitle-engine::validation` | Partial: reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and repeated visible text. All eleven C# `TextLengthCalculator` strategies are ported under their class names; the preferences panel edits the strategy and every threshold; spacing is compared with the previous cue in document order; the minimum gap defaults to 0 rather than the C# profile's 24 ms; an ASSA/SSA document ignores brace comments while other formats keep them as text; there is no fixer (D-053, D-054) | 22 engine tests + desktop preference, live-check and ASSA tests |
 
 The desktop toolbar counts findings and its panel opens the selected cue's row.
-No preference surface selects a rule, a threshold or a counting strategy.
+The preferences panel selects the counting strategy and edits every threshold;
+there is still no rule enable/disable list and no auto-fix.
 
 ---
 

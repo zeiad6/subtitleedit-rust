@@ -79,6 +79,29 @@ reviewed process has its own network behavior.
   back to it. No gitleaks allowlist suppresses `google-api-key`/`gcp-api-key`.
 - When a credential is sent, it goes only in an auth header to the configured
   endpoint, over HTTPS, through the offline-gated client.
+- **Current desktop status (2026-12-13, D-058):** `cloud-providers` takes a
+  `CredentialSource` and never reads settings itself. The desktop AI panel
+  resolves the bearer token from the environment variable whose *name* the user
+  enters, at the moment of the call; `preferences.json` stores the name, the
+  endpoint, the model, the language pair and the remote-consent flag, never the
+  token. No token is written to the document, logs or crash output. OS keyring
+  storage is not implemented yet, so the keychain rule above is not yet met by
+  the desktop panel; this is tracked in `AUDIT/DEFECT_REGISTER.md` and is not
+  described as keyring-backed.
+
+## AI request boundary
+
+- The desktop calls translation only through `ai-orchestrator`'s invoker. The
+  endpoint is classified before a socket opens: a loopback literal runs under
+  Local Only, and a remote endpoint requires the translation category opt-in
+  plus the user's explicit consent checkbox. A gate denial for a remote
+  endpoint without consent is reported as such, not retried around the gate.
+- Cue text is capped at 200 non-empty cues of 20,000 characters per run. One
+  cue fails, the run applies nothing; the translated values replace document
+  text as one undo step, and only when that cue still holds the text the run
+  started from.
+- A token variable name is not a secret, but treat it as configuration: it is
+  stored in `preferences.json` so the panel can reopen with the same source.
 
 ## Model and plugin download verification
 
