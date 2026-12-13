@@ -941,6 +941,25 @@ Testing SeConv subtitle converter.
     }
 
     #[test]
+    fn a_saved_adobe_encore_file_keeps_its_own_format() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("clip.txt");
+        std::fs::write(&path, "00:00:01:00 00:00:02:00 First\nSecond\n")
+            .expect("the fixture is written");
+
+        let mut document = Document::load(&path).expect("the Adobe Encore file loads");
+        assert_eq!(document.format().name(), "Adobe Encore");
+
+        let target = directory.path().join("copy.txt");
+        document.save_as(&target).expect("the save works");
+        assert_eq!(document.format().name(), "Adobe Encore");
+
+        let reloaded = Document::load(&target).expect("the written file loads");
+        assert_eq!(reloaded.format().name(), "Adobe Encore");
+        assert_eq!(reloaded.paragraph(0).expect("row 0").text, "First\nSecond");
+    }
+
+    #[test]
     fn save_as_writes_the_format_its_extension_names() {
         let path = write_fixture();
         let mut document = Document::load(&path).expect("the fixture loads");

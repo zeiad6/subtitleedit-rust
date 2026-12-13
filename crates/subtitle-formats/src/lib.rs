@@ -10,6 +10,7 @@
 
 pub use core::{Paragraph, Subtitle, TimeCode};
 
+pub mod adobe_encore;
 pub mod assa;
 pub mod avidstl;
 pub mod ebu;
@@ -180,6 +181,10 @@ pub mod formats {
 
     /// Scenarist Closed Captions — the real implementation lives in [`crate::scc`].
     pub use crate::scc::ScenaristClosedCaptions;
+
+    /// The six Adobe Encore line layouts — the real implementation lives in
+    /// [`crate::adobe_encore`].
+    pub use crate::adobe_encore::{AdobeEncore, AdobeEncoreVariant};
 }
 
 /// The binary formats that ship with this build.
@@ -256,6 +261,22 @@ impl FormatRegistry {
             Box::new(formats::MPlayer2),
             Box::new(formats::TmPlayer),
             Box::new(formats::Lrc),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::Standard,
+            )),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::LineTabNewLine,
+            )),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::LineTabs,
+            )),
+            Box::new(formats::AdobeEncore::new(formats::AdobeEncoreVariant::Tabs)),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::WithLineNumbers,
+            )),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::WithLineNumbersNtsc,
+            )),
         ]
     }
 
@@ -305,6 +326,12 @@ mod tests {
                 FormatId::new("MPlayer2".to_string(), "txt".to_string()),
                 FormatId::new("TMPlayer".to_string(), "txt".to_string()),
                 FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
+                FormatId::new("Adobe Encore".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore (line#/tabs/n)".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore (line/tabs)".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore (tabs)".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore w. line#".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore NTSC".to_string(), "txt".to_string()),
             ]
         );
     }
