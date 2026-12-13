@@ -290,6 +290,29 @@ impl Ttml {
         format!("{hours:02}:{minutes:02}:{seconds:02}.{millis:03}")
     }
 
+    /// A language tag safe to write into an attribute.
+    ///
+    /// TTML carries BCP-47 tags: letters, digits and hyphens. Anything else
+    /// came from a hostile or malformed attribute and is dropped rather than
+    /// copied into the output, where a quote would end the attribute early.
+    fn valid_language(code: &str) -> Option<&str> {
+        (!code.is_empty()
+            && code.len() <= 35
+            && code
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
+        .then_some(code)
+    }
+
+    /// The first usable cue language, or `en` when the document carries none.
+    fn document_language(subtitle: &Subtitle) -> &str {
+        subtitle
+            .paragraphs
+            .iter()
+            .find_map(|paragraph| Ttml::valid_language(&paragraph.language))
+            .unwrap_or("en")
+    }
+
     /// Escape text and turn line breaks into `<br/>`.
     fn to_markup(text: &str) -> String {
         text.replace("\r\n", "\n")
@@ -421,12 +444,13 @@ impl SubtitleFormat for Ttml {
     }
 
     fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
-        let mut output = String::from(
+        let language = Ttml::document_language(subtitle);
+        let mut output = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
              <tt xmlns=\"http://www.w3.org/ns/ttml\" \
              xmlns:ttp=\"http://www.w3.org/ns/ttml#parameter\" \
              xmlns:tts=\"http://www.w3.org/ns/ttml#styling\" \
-             ttp:timeBase=\"media\" xml:lang=\"en\">\n\
+             ttp:timeBase=\"media\" xml:lang=\"{language}\">\n\
              \x20 <head>\n\
              \x20   <styling>\n\
              \x20     <style xml:id=\"s0\" tts:color=\"white\" tts:backgroundColor=\"black\" \
@@ -434,14 +458,20 @@ impl SubtitleFormat for Ttml {
              \x20   </styling>\n\
              \x20 </head>\n\
              \x20 <body style=\"s0\">\n\
-             \x20   <div>\n",
+             \x20   <div>\n"
         );
         for paragraph in &subtitle.paragraphs {
             output.push_str("      <p begin=\"");
             output.push_str(&Ttml::format_time(&paragraph.start_time));
             output.push_str("\" end=\"");
             output.push_str(&Ttml::format_time(&paragraph.end_time));
-            output.push_str("\" xml:space=\"preserve\">");
+            output.push('"');
+            if let Some(language) = Ttml::valid_language(&paragraph.language) {
+                output.push_str(" xml:lang=\"");
+                output.push_str(language);
+                output.push('"');
+            }
+            output.push_str(" xml:space=\"preserve\">");
             output.push_str(&Ttml::to_markup(&paragraph.text));
             output.push_str("</p>\n");
         }
@@ -520,6 +550,7 @@ mod tests {
             .unwrap();
         let written = Ttml.to_text(&subtitle, String::new()).unwrap();
         assert!(written.contains("xmlns=\"http://www.w3.org/ns/ttml\""));
+        assert!(written.contains("xml:lang=\"ar\""), "{written}");
         assert!(written.contains("<p begin=\"00:00:01.000\" end=\"00:00:04.500\""));
         assert!(written.contains("مرحبا &amp; goodbye"));
         let written_lines = lines(&written);
@@ -529,6 +560,7 @@ mod tests {
             .unwrap();
         assert_eq!(reread.paragraphs.len(), 3);
         assert_eq!(reread.paragraphs[0].text, "Hello\nمرحبا & goodbye");
+        assert_eq!(reread.paragraphs[0].language, "ar");
         assert_eq!(
             reread.paragraphs[2].end_time.total_milliseconds()
                 - reread.paragraphs[2].start_time.total_milliseconds(),
@@ -578,6 +610,16 @@ mod tests {
             .load_subtitle(&mut subtitle, &lines(source), "bad.ttml")
             .unwrap_err();
         assert!(error.to_string().contains("no TTML <p>"));
+    }
+
+    #[test]
+    fn a_hostile_language_is_not_copied_into_the_attribute() {
+        let mut paragraph = Paragraph::new(1, "x", TimeCode::new(0.0), TimeCode::new(1_000.0));
+        paragraph.language = "ar\" onload=\"x".to_string();
+        let subtitle = Subtitle::new(vec![paragraph]);
+        let written = Ttml.to_text(&subtitle, String::new()).unwrap();
+        assert!(written.contains("xml:lang=\"en\""), "{written}");
+        assert!(!written.contains("onload"), "{written}");
     }
 
     #[test]
