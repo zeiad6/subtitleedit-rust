@@ -3,7 +3,7 @@ Master Completion Plan — ZeidexSoft Subtitle Edit
 Continuation mission. This plan supersedes `IMPLEMENTATION_PLAN.md`, which
 described the original C# tree and is retained as a historical baseline. It was
 last reconciled against the repository on 2026-12-13 UTC, on branch
-`engineering/completion-wave-2` (base `3fc0851`, code head `32cc053`). Every
+`engineering/completion-wave-2` (base `3fc0851`, code head `2197c00`). Every
 state below was checked by reading the code or running the cited command; the
 gate record is `AUDIT/CURRENT_STATE.md`.
 
@@ -12,16 +12,16 @@ gate record is `AUDIT/CURRENT_STATE.md`.
 | Claim in the brief | Verified state |
 |---|---|
 | ~26-crate Rust workspace | **28 members**: 26 crates plus CLI and desktop; `cargo check --workspace --all-targets --locked` clean |
-| SRT, WebVTT, ASS/SSA implemented | **16 format families** now: those three plus SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0, Avid STL, EBU STL and SCC |
+| SRT, WebVTT, ASS/SSA implemented | **17 format families** now: those three plus SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0, Avid STL, EBU STL, SCC and the six Adobe Encore layouts |
 | Original C# kept as read-only reference | `src/`, gitignored, present |
 | AI provider abstractions and privacy contracts exist | Done: 8 traits, gate, invoker, router, durable model store, one real adapter |
-| Desktop application incomplete | Shell exists and edits; **2,097 lines** across `apps/desktop/src/`. Merge, whole-document timing and Save-As through every shipped format are real operations. No video, waveform, timeline or AI panel |
-| Format parity backlog | **411 of 429 C# identifiers unported**; the sixteen shipped families cover eighteen identifiers and have round-trip tests |
+| Desktop application incomplete | Shell exists and edits; **2,116 lines** across `apps/desktop/src/`. Merge, whole-document timing and Save-As through every shipped format are real operations. No video, waveform, timeline or AI panel |
+| Format parity backlog | **405 of 429 C# identifiers unported**; the seventeen shipped families cover twenty-four identifiers and have round-trip tests |
 | Inference implementations not integrated | No local runtime adapter; the OpenAI-compatible adapter is tested only against a loopback server |
 | Kimi architecture review performed | **Not obtained.** Kimi K3.1 Pro was unavailable, and the delegated read-only review exhausted its quota. No independent pass is claimed |
 | UI framework selection not made | Made — iced, on measured numbers; scroll latency and Slint remain blocked axes |
 
-Tests: **423** registered and passing locally; the same workspace passed hosted
+Tests: **441** registered and passing locally; the same workspace passed hosted
 CI on Ubuntu, Windows and macOS, and the fuzz smoke job on the same code.
 Dependency audit: clean of
 vulnerabilities, one unmaintained transitive warning (`ttf-parser`). Licence
@@ -30,7 +30,7 @@ policy and branch CI are now verified.
 ## 2. Dependency graph for the remaining work
 
 ```text
-format engine (18/429) ─────────────┐
+format engine (24/429) ─────────────┐
                                     ├──> desktop shell ──> editor workflows ──> screens
 desktop framework (decided: iced) ──┤
                                     │
@@ -40,7 +40,7 @@ media engine (not started) ──── waveform/video preview ───┘
 ```
 
 The desktop shell depends on the framework decision and the subtitle engine's
-public API. It does **not** depend on the remaining 411 C# format identifiers,
+public API. It does **not** depend on the remaining 405 C# format identifiers,
 the local AI
 runtime or the media engine; those plug into the shell's panels as they land.
 
@@ -51,18 +51,18 @@ when an agent reports it. File scopes are non-overlapping.
 
 | # | Workstream | File scope | State | Acceptance / evidence |
 |---|---|---|---|---|
-| W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | **PASS (shell)** | window opens; grid renders 1,000 rows; open/save round-trips; hosted CI `49083172507` desktop job green |
+| W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | **PASS (shell)** | window opens; grid renders 1,000 rows; open/save round-trips; hosted CI `49085653022` desktop job green |
 | W2 | Core editing workflows | `apps/desktop/src/`, `crates/subtitle-engine/` | **PARTIAL** | search/replace, exact and whole-document timing, insert/delete/split/**merge**, bounded undo/redo tested; recent files, autosave and configurable shortcuts remain |
-| W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (18/429)** | sixteen families cover eighteen identifiers; each has a round-trip and detection test, and a detection/parser/writer fuzz target runs hosted; 411 identifiers remain |
+| W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (24/429)** | seventeen families cover twenty-four identifiers; each has a round-trip and detection test, and a detection/parser/writer fuzz target runs hosted; 405 identifiers remain |
 | W4 | Local ASR adapter | `crates/local-providers/`, `crates/asr-engine/` | **BLOCKED** | needs a licensed runtime/model; no execution claimed |
 | W5 | Media engine | `crates/media-pipeline/`, `crates/audio-engine/`, `crates/video-engine/` | **NOT STARTED** | no waveform or preview |
 | W6 | OCR pipeline | `crates/ocr-engine/` | **NOT STARTED** | no recogniser wired |
 | W7 | Translation/TTS execution | `crates/translation-engine/`, `crates/tts-engine/` | **NOT STARTED** | provider mapping exists; no editor execution |
 | W8 | Brand identity | `assets/branding/` | **PASS** | SVG sources, PNG exports, raw RGBA icon, guide; window icon embedded |
-| W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49083180378`; tag publication and installers remain |
+| W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49085718407`; tag publication and installers remain |
 | W10 | Performance evidence | `benches/` (Criterion) | **NOT STARTED** | no benches; scroll latency unmeasured |
-| W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | gitleaks, audit, deny, CodeQL and SBOM green in `49083174937`; Security `49082310819`, `49074299908` and `49067168144` on `fdf18bc` were also 5/5. The fuzz smoke passed in `49083177610`, with `49082314322` as earlier proof, after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
-| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 423 tests / 16 format families / 2,097 desktop lines; hosted run IDs recorded |
+| W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | Security `49085718915` on `2197c00`: gitleaks, audit, deny and SBOM green, with CodeQL the last job; the previous head `49083174937` was 5/5, and `49082310819`, `49074299908` and `49067168144` on `fdf18bc` also passed. The fuzz smoke passed in `49085718211`, with `49083177610` and `49082314322` as earlier proof, after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
+| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 441 tests / 17 format families / 2,116 desktop lines; hosted run IDs recorded |
 
 ## 4. Security work that gates the AI surface
 

@@ -72,8 +72,22 @@ is **BLOCKED**, not passed.
 > character table cannot represent, does not implement the Chinese 16-bit
 > Unicode headers, never splits an accent across TTI blocks, and refuses a cue
 > that rounds past 99:59:59; D-047 records the differences, and the Đ/Ð code,
-> open-subtitle colour tags and en dash readback are shared limits. Counts below
-> describe the `1add578` snapshot and must not be quoted as current.
+> open-subtitle colour tags and en dash readback are shared limits.
+>
+> **Wave 5 addendum (2026-12-13).** Adobe Encore landed at `2197c00` as the
+> seventeenth family and identifiers nineteen through twenty-four: one module
+> for the six line layouts, with a 23.976 fps frame clock and the writer's
+> carry into the next second, the NTSC semicolon clock, `@Italic@` restoration,
+> `//` and carriage-return line breaks, the SON/RTF/Pinnacle/UnknownSubtitle66
+> detection exclusions, and a desktop `.txt` Save-As round trip. At `2197c00`,
+> CI `49085653022` is 11/11, Security `49085718915` is 5/5, Fuzz `49085718211`
+> passes both targets, and Release `49085718407` builds four targets plus SBOMs.
+> The format crate now has **174 unit and 10 parity tests**, and the workspace
+> **441 tests**. **405 of the 429 identifiers remain.** `LineTabNewLine` keeps
+> the author's line breaks instead of rebalancing through editor settings, and
+> italic repair closes a dangling tag rather than running the full C# repair;
+> D-048 records these limits. Counts below describe the `1add578` snapshot and
+> must not be quoted as current.
 
 ## 1. What this report covers
 

@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Sixteen Rust format families cover eighteen of the 429 C# identifiers. The
+Seventeen Rust format families cover twenty-four of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -36,8 +36,9 @@ matrix below still describes the C# source; this table is the Rust status.
 | `AvidStl` | `avidstl` | Done for the binary Avid layout; refuses overlong or non-Windows-1252 text instead of truncating it | unit |
 | `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) | unit |
 | `ScenaristClosedCaptions` | `scc` | Done for pop-on captions; roll-up and 608 colour/italic/alignment markup are not decoded | unit |
+| `AdobeEncore`, `AdobeEncoreLineTabNewLine`, `AdobeEncoreLineTabs`, `AdobeEncoreTabs`, `AdobeEncoreWithLineNumbers`, `AdobeEncoreWithLineNumbersNtsc` | `adobe_encore` | Done for all six line layouts; `LineTabNewLine` keeps the author's line breaks instead of rebalancing through editor settings, and italic repair closes a dangling tag rather than running the full C# repair | unit + desktop `.txt` Save-As |
 
-The remaining 411 identifiers have no Rust implementation. A family count and
+The remaining 405 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
@@ -55,12 +56,12 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 |---|---|---|---|---|---|---|---|---|
 | 1 | AbcIViewer | AbcIViewer.cs | ABC iView | Text | Yes | Yes | P2 |  |
 | 2 | AdobeAfterEffectsFTME | AdobeAfterEffectsFTME.cs | Adobe After Effects ft-MarkerExporter | Text | Yes | Yes | P2 |  |
-| 3 | AdobeEncore | AdobeEncore.cs | Adobe Encore | Text | Yes | Yes | P1 |  |
-| 4 | AdobeEncoreLineTabNewLine | AdobeEncoreLineTabNewLine.cs | Adobe Encore (line#/tabs/n) | Text | Yes | Yes | P1 |  |
-| 5 | AdobeEncoreLineTabs | AdobeEncoreLineTabs.cs | Adobe Encore (line/tabs) | Text | Yes | Yes | P1 |  |
-| 6 | AdobeEncoreTabs | AdobeEncoreTabs.cs | Adobe Encore (tabs) | Text | Yes | Yes | P1 |  |
-| 7 | AdobeEncoreWithLineNumbers | AdobeEncoreWithLineNumbers.cs | Adobe Encore w. line# | Text | Yes | Yes | P1 |  |
-| 8 | AdobeEncoreWithLineNumbersNtsc | AdobeEncoreWithLineNumbersNtsc.cs | Adobe Encore NTSC | Text | Yes | Yes | P1 |  |
+| 3 | AdobeEncore | AdobeEncore.cs | Adobe Encore | Text | Yes | Yes | P1 | Rust: `adobe_encore` |
+| 4 | AdobeEncoreLineTabNewLine | AdobeEncoreLineTabNewLine.cs | Adobe Encore (line#/tabs/n) | Text | Yes | Yes | P1 | Rust: `adobe_encore`; author line breaks kept |
+| 5 | AdobeEncoreLineTabs | AdobeEncoreLineTabs.cs | Adobe Encore (line/tabs) | Text | Yes | Yes | P1 | Rust: `adobe_encore` |
+| 6 | AdobeEncoreTabs | AdobeEncoreTabs.cs | Adobe Encore (tabs) | Text | Yes | Yes | P1 | Rust: `adobe_encore` |
+| 7 | AdobeEncoreWithLineNumbers | AdobeEncoreWithLineNumbers.cs | Adobe Encore w. line# | Text | Yes | Yes | P1 | Rust: `adobe_encore` |
+| 8 | AdobeEncoreWithLineNumbersNtsc | AdobeEncoreWithLineNumbersNtsc.cs | Adobe Encore NTSC | Text | Yes | Yes | P1 | Rust: `adobe_encore`; semicolon time codes |
 | 9 | AdobePremiereMarkersCsv | AdobePremiereMarkersCsv.cs | Adobe Premiere Markers | Text | Yes | Yes | P1 |  |
 | 10 | AdobePremierePrProj | AdobePremierePrProj.cs | Adobe Premiere PrProj Xml | Text | Yes | Yes | P1 |  |
 | 11 | AdvancedSubStationAlpha | AdvancedSubStationAlpha.cs | Advanced Sub Station Alpha | Text | Yes | Yes | P0 |  |

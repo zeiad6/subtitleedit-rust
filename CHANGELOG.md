@@ -33,11 +33,19 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   character table cannot represent instead of writing replacement marks; the
   Chinese 16-bit Unicode headers, teletext box/double-height emission and the
   fresh header's language/local-time defaults are documented limits.
+- Adobe Encore (`.txt`): six line layouts behind one module — the plain
+  space-separated form, the four-digit line-number forms, tab-separated forms,
+  and the NTSC semicolon time code. Times are frames on the C# default 23.976
+  rate with the writer's carry into the next second; `@Italic@` is restored to
+  `<i>`/`</i>`, and `//` and carriage returns become line breaks where the
+  layout defines them. `LineTabNewLine` keeps the author's line breaks instead
+  of rebalancing through editor settings, and italic repair closes a dangling
+  tag rather than running the full C# repair.
 - Nine more formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI,
-  TTML 1.0, RealText and SubViewer 2.0. With EBU-TT-D, Avid STL, EBU STL and
-  SCC, the build now registers sixteen format families covering eighteen C#
-  identifiers, with round-trip and detection tests (157 unit and 10 parity
-  tests in the format crate).
+  TTML 1.0, RealText and SubViewer 2.0. With EBU-TT-D, Avid STL, EBU STL, SCC
+  and the six Adobe Encore layouts, the build now registers seventeen format
+  families covering twenty-four C# identifiers, with round-trip and detection
+  tests (174 unit and 10 parity tests in the format crate).
 - Legacy encoding detection through `chardetng` and `encoding_rs`: the original
   windows-1251 fixture now keeps its Cyrillic text, and a new windows-1256
   fixture keeps its Arabic text. Valid UTF-8 and BOM-selected UTF-16 are
@@ -45,7 +53,8 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - A detection/parser/writer fuzz target that runs every registered format on
   arbitrary decoded bytes, in addition to the existing time-code target.
 - Desktop merge and whole-document timing shift, both undoable; the desktop
-  suite is now 24 tests, including Save-As through every shipped extension.
+  suite is now 25 tests, including Save-As through every shipped extension and
+  the Adobe Encore `.txt` layout.
 - Hosted release dry runs for Linux x86_64, Windows x86_64, macOS arm64 and
   macOS x64, with both binaries, README, LICENSE, 28 per-package CycloneDX
   SBOMs and SHA-256 values recorded in `AUDIT/FINAL_ENGINEERING_REPORT.md`.
@@ -87,9 +96,13 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 #### Known limits
 
-- 411 of the 429 C# format identifiers are still unimplemented. The sixteen
-  shipped families cover eighteen identifiers; the parity matrix counts
+- 405 of the 429 C# format identifiers are still unimplemented. The seventeen
+  shipped families cover twenty-four identifiers; the parity matrix counts
   identifiers, not families.
+- Adobe Encore uses the C# default 23.976 frame rate and writes four fields on
+  a fixed clock; a dropped/duplicated NTSC frame is not modelled beyond the
+  semicolon label. `LineTabNewLine` keeps author line breaks rather than
+  applying the C# editor's line-length rebalancing.
 - SCC decoding is the pop-on subset: roll-up captions are skipped, 608 colour,
   italic and alignment codes are not carried into the cue text, the timecode
   frame field is read at 30 fps, and a drop-frame separator is accepted without

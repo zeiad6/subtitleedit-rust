@@ -1,7 +1,7 @@
 # Subtitle Formats — Implementation Progress
 
-> **Historical wave record.** The sections below cover the first three
-> formats. Twelve format families now ship; when this page disagrees with
+> **Historical wave record.** The sections below start with the first three
+> formats. Seventeen format families now ship; when this page disagrees with
 > `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
@@ -123,17 +123,29 @@ The EbuTtD reader follows the C# `ReadParagraph`/`BuildText` semantics: whitespa
 text inside a span is a separator, layout indentation is not, and white is the
 default colour. Avid STL added the byte-oriented `BinarySubtitleFormat` path;
 EBU STL reuses it for the other `.stl` family, and SCC reused the text path.
-The format crate now has 157 unit tests and 10 fixture-parity tests; the
-workspace has 423 tests. Two EBU-TT-D
-implementation-review defects were fixed before the first hosted run: a
-multibyte colour value could split a UTF-8 boundary in `parse_color`, and a
-real space between two spans was dropped with the indentation. Both have
-regression tests.
+At the end of wave 4 the format crate had 157 unit tests and 10 fixture-parity
+tests; the workspace had 423 tests. Two EBU-TT-D implementation-review defects
+were fixed before the first hosted run: a multibyte colour value could split a
+UTF-8 boundary in `parse_color`, and a real space between two spans was dropped
+with the indentation. Both have regression tests.
+
+## Wave 5 (2026-12-13)
+
+| Format | Scope | Tests |
+|---|---|---|
+| Adobe Encore (`.txt`) | Six layouts: plain space-separated fields, `line#`/tabs/newline, line/tabs with `//`, tabs with carriage-return breaks, line-numbered, and NTSC semicolon time codes. Shared 23.976 fps frame clock with `ToHHMMSSFF` carry, detection exclusions for DVD/Pinnacle/SON/UnknownSubtitle66/RTF, `@Italic@` restoration, and a desktop `.txt` Save-As round trip. `LineTabNewLine` keeps author line breaks; limits in D-048 | 17 + 1 desktop |
+
+The format crate now has 174 unit tests and 10 fixture-parity tests; the
+workspace has 441 tests. The six Adobe Encore identifiers share one module, so
+the family count rises by one while the identifier count rises by six. There is
+no C# fixture corpus for the family; parity rests on the loader/writer shape,
+frame conversion and round-trip tests, and the documented settings-dependent
+line rebalancing is not performed.
 
 ## Next batches (from FEATURE_PARITY.md)
 
 - EBU-TT Part 1 and the remaining P0 broadcast formats.
-- Adobe/Advanced SubStation variants and the text formats with the widest C#
+- Adobe After Effects, Premiere and the text formats with the widest C#
   fixture coverage.
 - Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles
   (Matroska/MP4), which depend on `media-pipeline` landing first.
