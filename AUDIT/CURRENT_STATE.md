@@ -1,20 +1,22 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `32c0032` on branch
+Snapshot: 2026-12-13 UTC. Code head `adddf8c` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. Hosted at the heads that carry this code: CI
 [49169605231](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49169605231)
 at `0b5f4d9`, CI
 [49175494916](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175494916)
 at `0552831`, CI
 [49175740802](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175740802)
-at `b1e30e2` and CI
+at `b1e30e2` CI
 [49176326315](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49176326315)
-at `32c0032` are each **11/11 green** on Ubuntu, Windows and macOS. Fuzz
+at `32c0032` and CI at `adddf8c` are each **11/11 green** on Ubuntu, Windows and macOS. Fuzz
 [49175659822](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175659822)
 at `0552831` passes both targets, and Security
 [49175656693](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175656693)
-is 5/5 green there but for the CodeQL job, which is recorded when it finishes.
-An earlier head, `e93e567`, has the complete set: CI
+is green, and Security
+[49175656693](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175656693)
+at `0552831` is **5/5 green** (gitleaks, CodeQL, audit, deny, SBOM); an earlier
+head, `e93e567`, carries the complete set: CI
 [49166748938](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49166748938)
 11/11, Security
 [49167199563](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49167199563)
