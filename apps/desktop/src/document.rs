@@ -1440,6 +1440,11 @@ Testing SeConv subtitle converter.
             ("out.rt", "RealTime"),
             ("out.sub", "SubViewer 2.0"),
             ("out.stl", "Avid STL"),
+            // `.txt` is the most crowded extension in the catalogue. The writer
+            // is the first registered reader for it, so a new `.txt` family
+            // must be registered after these, or a Save-As to `.txt` would
+            // silently change format.
+            ("out.txt", "Scenarist"),
         ];
         for (name, expected) in cases {
             let target = directory.path().join(name);
