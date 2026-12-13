@@ -149,6 +149,19 @@ is **BLOCKED**, not passed.
 > surface, no local ASR/TTS runtime, no installer, no signed artifact and no
 > tag-published release. Windows/macOS runtime remains NOT VERIFIED.
 
+> **Wave 9 addendum (2026-12-13, current).** The batch CLI wave replaces the
+> formats-only binary with a real converter and inspector (`347c765`).
+> `convert` handles one input or a batch through the same registries as the
+> desktop, including binary Avid and EBU STL input and output; it plans the
+> batch before writing, rejects collisions and output-extension mismatches,
+> writes atomically, refuses to overwrite without `--force`, and keeps good
+> outputs when another input fails. `info` reports the detected format, cue and
+> comment counts, time range, span and encoding. `formats` now includes the
+> binary readers. The workspace is **588 tests** over 59 result lines, with 16
+> CLI tests. All seven local gates pass at `347c765`; the hosted set recorded
+> in `CURRENT_STATE.md` for `e11e96b` predates this head. No editing, timing or
+> AI subcommands exist, and the previously listed blockers are unchanged.
+
 ## 1. What this report covers
 
 This is an engineering continuation, not a greenfield rewrite. It starts from

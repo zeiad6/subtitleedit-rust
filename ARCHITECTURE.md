@@ -6,8 +6,8 @@ This is the short version.
 ## Workspace layout
 
 ```
-apps/desktop      desktop shell (stub until the UI framework evaluation lands)
-apps/cli          `subtitle-edit-cli` — batch converter CLI (clap)
+apps/desktop      iced 0.14 editor shell (open, edit, save, media preview, checks)
+apps/cli          `subtitle-edit-cli` — batch convert/inspect CLI (clap)
 crates/
   core            Subtitle / Paragraph / TimeCode data model (sync, no deps)
   subtitle-timing frame↔ms conversion, SMPTE, NTSC 1.001 rates

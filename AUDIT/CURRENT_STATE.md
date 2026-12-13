@@ -1,17 +1,18 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `9672464`; evidence commit `e11e96b` on
-branch `engineering/completion-wave-2` (base `3fc0851`), PR #4. The hosted runs
-below ran on `e11e96b`, which changes Markdown only above the code head. This
-page is the short, evidence-backed answer to "what is actually true right now?".
-The deeper per-area record is `IMPLEMENTATION_STATUS.md`; every open defect is
-in `DEFECT_REGISTER.md`.
+Snapshot: 2026-12-13 UTC. Code head `347c765` on branch
+`engineering/completion-wave-2` (base `3fc0851`), PR #4. The hosted runs
+recorded below ran on `e11e96b`, the evidence commit for the media/OCR/format
+wave; they predate the CLI code head and are kept as history. Hosted runs for
+`347c765` are recorded here once they complete. This page is the short,
+evidence-backed answer to "what is actually true right now?". The deeper
+per-area record is `IMPLEMENTATION_STATUS.md`; every open defect is in
+`DEFECT_REGISTER.md`.
 
-The media/OCR/format wave adds ffmpeg waveform and still-frame preview, a real
-local Tesseract adapter, and four C# format identifiers. Local gates pass at
-`9672464`; hosted CI `49136578242`, Security `49136663258`, Fuzz `49136669136`
-and the Release dry run `49136674811` all pass at `e11e96b`. Runs for
-`ff7d84c` remain listed as history, not as evidence for this tree.
+The batch CLI wave turns the formats-only binary into a real converter and
+inspector: registry-based detection, binary STL input and output, plan-before-
+write batches, atomic writes and overwrite safety. Local gates pass at
+`347c765` with **588 tests** over 59 result lines.
 
 Statuses: **PASS**, **FAIL**, **PARTIAL**, **BLOCKED**, **NOT IMPLEMENTED**,
 **NOT VERIFIED**, **IN PROGRESS**. A local pass is signal; GitHub Actions is
@@ -21,13 +22,13 @@ the authority.
 
 | Gate | Status | Evidence / exact limit |
 |---|---|---|
-| `cargo fmt --all --check` | PASS | Local run at `9672464`, exit 0; hosted CI `49136578242` at `e11e96b` green |
-| `cargo check --workspace --all-targets --locked` | PASS | Local run at `9672464`, exit 0; hosted `check` jobs at `e11e96b` green |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run at `9672464`, exit 0, zero warnings; hosted `clippy` jobs at `e11e96b` green |
-| `cargo test --workspace --locked` | PASS | Local run at `9672464`, exit 0; **572 tests** summed from 56 result lines. Hosted `test` jobs at `e11e96b` green on Ubuntu, Windows and macOS |
-| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `9672464`, exit 0; hosted Ubuntu check job at `e11e96b` green |
+| `cargo fmt --all --check` | PASS | Local run at `347c765`, exit 0; hosted CI `49136578242` at `e11e96b` green |
+| `cargo check --workspace --all-targets --locked` | PASS | Local run at `347c765`, exit 0; hosted `check` jobs at `e11e96b` green |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run at `347c765`, exit 0, zero warnings; hosted `clippy` jobs at `e11e96b` green |
+| `cargo test --workspace --locked` | PASS | Local run at `347c765`, exit 0; **588 tests** summed from 59 result lines. Hosted `test` jobs at `e11e96b` green on Ubuntu, Windows and macOS |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `347c765`, exit 0; hosted Ubuntu check job at `e11e96b` green |
 | `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
-| `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `9672464`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
+| `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `347c765`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
 | GitHub CI on this branch | PASS | CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242) at `e11e96b`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and documentation build |
 | GitHub Security on this code | PASS | Security [49136663258](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136663258) at `e11e96b`: **5/5 jobs green** (gitleaks, CodeQL, audit, deny, SBOM) |
 | Release dry run | PASS for builds and SBOMs | Release [49136674811](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136674811) at `e11e96b`: four target builds and SBOM green; `release` skipped because the dispatch is tagless |
@@ -67,6 +68,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
+| Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. No subtitle editing, sync, or AI subcommands |
 | Desktop shell | PASS, limited | iced app opens a file from a dialog, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 4,802 lines, 63 tests |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, a bounded recent list, command-key new/open/save/save-as/undo/redo, and autosave recovery in the document's own format. Shortcuts are fixed, not user-configurable |
 | Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, and draw the waveform, cue starts and playhead on a canvas timeline. Audio-only files get the timeline and waveform without a frame. Analysis and extraction run as iced tasks with generation guards. No playback, audio output, keyframes or burn-in (D-018) |

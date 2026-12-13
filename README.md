@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **572 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **588 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — twenty-five real readers/writers covering thirty-five
   C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -37,6 +37,12 @@ What exists today:
   Adobe Encore `.txt` line layouts.
   Each is detection- and round-trip-tested; **394 of the 429 C# identifiers
   remain** (see `AUDIT/FEATURE_PARITY.md`).
+- **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
+  reports a file's detected format, cue count, time range and encoding, and
+  converts one file or a batch through the same registry as the desktop.
+  Conversion plans the whole batch first, refuses output collisions and
+  overwrites without `--force`, writes atomically, and handles binary STL
+  input and output.
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
@@ -101,6 +107,21 @@ cargo test --workspace --locked
 cargo run -p subtitle-edit-desktop            # or -p subtitle-edit-cli -- --help
 ```
 
+The CLI converts and inspects without the desktop:
+
+```sh
+cargo run -p subtitle-edit-cli -- formats
+cargo run -p subtitle-edit-cli -- info movie.srt
+cargo run -p subtitle-edit-cli -- convert movie.srt --to vtt -o movie.vtt
+cargo run -p subtitle-edit-cli -- convert *.srt --to "Avid STL" -o converted/
+```
+
+A batch needs a directory, and its outputs are named after each input stem.
+`--to` accepts an exact writer name or an extension; the name wins when
+formats share `.sub`, `.txt` or `.stl`. `ssa` and `dfxp` are accepted as
+aliases for the ASSA and TTML writers. Existing outputs are kept unless
+`--force` is passed.
+
 On Linux the desktop needs winit's X11/Wayland development libraries; the CI
 workflow lists the exact package set. The shell can be launched with a file:
 
@@ -115,8 +136,9 @@ external binaries; install those tools to exercise the real paths.
 
 ## Verification
 
-Code head `9672464` passed the seven required local gates. The evidence-docs
-head `e11e96b` passed these GitHub-hosted runs:
+Code head `347c765` passed the seven required local gates. Hosted runs for this
+head are recorded in `AUDIT/CURRENT_STATE.md` when they complete; the last
+complete set on `e11e96b` was:
 
 - CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242)
   — 11/11 jobs on Ubuntu, Windows and macOS. The Ubuntu check job also builds

@@ -21,12 +21,13 @@ gate record is `AUDIT/CURRENT_STATE.md`.
 | Kimi architecture review performed | **Not obtained.** Kimi K3.1 Pro was unavailable, and the delegated read-only review exhausted its quota. No independent pass is claimed |
 | UI framework selection not made | Made — iced, on measured numbers; scroll latency and Slint remain blocked axes |
 
-Tests: **572** registered and passing locally. CI `49136578242` is 11/11 at
-`e11e96b`; Fuzz `49136669136` and Release `49136674811` also pass. Security
-`49136663258` is 5/5 green (gitleaks, CodeQL, audit, deny and SBOM).
-Dependency audit: no vulnerabilities, one unmaintained warning (`ttf-parser`)
-and one unsound warning confined to the optional wgpu renderer branch (`lru`,
-D-055). Licence policy and branch CI are verified.
+Tests: **588** registered and passing locally across 59 result lines. CI
+`49136578242` is 11/11 at `e11e96b`; Fuzz `49136669136` and Release
+`49136674811` also pass. Security `49136663258` is 5/5 green (gitleaks,
+CodeQL, audit, deny and SBOM). Hosted runs for the CLI head `347c765` are
+recorded when complete. Dependency audit: no vulnerabilities, one unmaintained
+warning (`ttf-parser`) and one unsound warning confined to the optional wgpu
+renderer branch (`lru`, D-055). Licence policy and branch CI are verified.
 
 ## 2. Dependency graph for the remaining work
 
@@ -63,7 +64,8 @@ when an agent reports it. File scopes are non-overlapping.
 | W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49136674811` at `e11e96b`; tag publication and installers remain |
 | W10 | Performance evidence | `benches/` (Criterion) | **NOT STARTED** | no benches; scroll latency unmeasured |
 | W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | Security `49136663258` on `e11e96b`: 5/5 jobs (gitleaks, CodeQL, audit, deny, SBOM); `49128049884` on `ff7d84c` and earlier heads `49085718915`, `49083174937`, `49082310819`, `49074299908` and `49067168144` on `fdf18bc` also passed. Fuzz `49136669136` passed, with `49128072783`, `49126572508`, `49085718211`, `49083177610` and `49082314322` as earlier proof, after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
-| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 572 tests / 25 format families / 4,802 desktop lines; hosted run IDs recorded |
+| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 588 tests / 25 format families / 4,802 desktop lines; hosted run IDs recorded |
+| W13 | Batch CLI conversion and inspection | `apps/cli/` | **PASS, limited** | `347c765`: one or many inputs, text and binary formats, atomic writes, overwrite and collision safety, partial-batch reporting; 16 tests. No editing, timing or AI subcommands |
 
 ## 4. Security work that gates the AI surface
 

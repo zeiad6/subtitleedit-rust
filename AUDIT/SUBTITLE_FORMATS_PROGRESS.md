@@ -161,7 +161,9 @@ target; the suffix is now built on the `OsString` before commit, and the
 atomic-write tests pass. At the end of wave 6 the format crate has 202 unit
 tests and 10 fixture-parity tests; the workspace has 492 tests. The later
 validation, media/OCR and format waves raise those numbers to 223 crate unit
-tests and 572 workspace tests; the format crate's parity tests stay at 10.
+tests and 572 workspace tests; the format crate's parity tests stay at 10. The
+batch CLI wave leaves the format crate unchanged and raises the workspace to
+588 tests over 59 result lines.
 
 ## Next batches (from FEATURE_PARITY.md)
 

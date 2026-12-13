@@ -5,6 +5,30 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Batch CLI wave — 2026-12-13
+
+#### Added
+
+- `subtitle-edit-cli convert` loads each input through the format registries
+  (binary formats from bytes before text decoding) and writes the requested
+  format. One input can name a file; a batch names a directory and each output
+  takes the input stem. The plan is built before the first write, so a
+  collision or a mismatched output extension fails the command without leaving
+  a partial batch. Existing outputs need `--force`, and a failing file does not
+  discard the good outputs beside it.
+- `subtitle-edit-cli info` reports the detected format and extension, total
+  and comment cue counts, first-to-last range, span and text encoding (or
+  `binary` for Avid/EBU STL).
+- `subtitle-edit-cli formats` now lists the binary readers as well as the text
+  readers and states the split, instead of counting only the text registry.
+- Writes go through a sibling temporary file and a rename, and inputs are
+  capped at 64 MiB with a manual bounded read.
+- Sixteen CLI tests cover name/extension/alias resolution, SRT and VTT
+  round-trips, a binary Avid STL round-trip, overwrite safety, collisions,
+  batch naming, extension checks, partial failure and the spawned binary.
+
+The workspace suite grows from 572 to **588 tests** across 59 result lines.
+
 ### Media, OCR and format wave — 2026-12-13
 
 #### Added

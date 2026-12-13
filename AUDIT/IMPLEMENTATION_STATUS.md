@@ -21,14 +21,24 @@ and GitHub Actions is the authority.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **572 tests**, 0 failed, summed from 56 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
-| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `9672464`. The Ubuntu CI check job runs the documentation build |
+| Tests | Done | **588 tests**, 0 failed, summed from 59 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `347c765`. The Ubuntu CI check job runs the documentation build |
 | Dependency advisories | Done, with warnings | 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192, no fixed release). `lru 0.16.4` carries RUSTSEC-2026-0253 but is outside the resolved feature graph: the desktop uses iced's `tiny-skia` renderer, and `cargo tree -i lru` prints nothing (D-055). cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
 | Remote CI | Done | CI `49136578242` at `e11e96b`: 11/11 jobs green (fmt, check, clippy and test on three operating systems, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
 | GitHub Security | Done | Security `49136663258` at `e11e96b`: 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM) |
 | Fuzz smoke | Done | Fuzz `49136669136` at `e11e96b` passed `fuzz-smoke` with both targets. Fuzz `49128072783` on `ff7d84c` was the previous green run, and `49066141694` found D-041, fixed at `99fa9e2` |
 | Review independence | Blocked | Two delegated read-only reviews produced no report: one ran out of model quota, the other hit a provider usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
+
+### CLI
+
+| Area | Status | Evidence and exact limit |
+|---|---|---|
+| Format list | Done | `formats` prints the 31 text and 2 binary readers with a split count |
+| Inspection | Done | `info` reports detected format/extension, cue and comment counts, first-to-last range, span and encoding (`binary` for STL); one file or several |
+| Batch conversion | Done | `convert` accepts one input and a file output, or many inputs and a directory; each output takes the input stem. Writer resolution checks exact name, then extension, with `ssa`/`dfxp` aliases. Including binary Avid/EBU STL input and output |
+| Write safety | Done | batch planned before writing; collisions, missing inputs, same-file and output-extension mismatches refused; atomic sibling-temp rename; existing outputs need `--force`; a failed input leaves the other outputs intact |
+| Tests | Done | 10 library tests and 6 spawned-binary tests, including SRT→VTT, SRT→Avid STL→SRT, overwrite refusal, collision planning and partial-batch failure |
 
 ## Subtitle formats
 
