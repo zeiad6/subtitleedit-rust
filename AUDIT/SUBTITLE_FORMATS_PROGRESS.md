@@ -1,7 +1,7 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. Twenty-two format families now ship; when this page disagrees with
+> formats. Twenty-five format families now ship; when this page disagrees with
 > `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
@@ -159,8 +159,9 @@ of the new `fsutil` tests found that `PathBuf::push` appends a path component
 rather than a suffix, so the temporary file landed one directory below the
 target; the suffix is now built on the `OsString` before commit, and the
 atomic-write tests pass. At the end of wave 6 the format crate has 202 unit
-tests and 10 fixture-parity tests; the workspace has 492 tests (the later
-validation wave raises it to 510; the format crate itself is unchanged).
+tests and 10 fixture-parity tests; the workspace has 492 tests. The later
+validation, media/OCR and format waves raise those numbers to 223 crate unit
+tests and 572 workspace tests; the format crate's parity tests stay at 10.
 
 ## Next batches (from FEATURE_PARITY.md)
 

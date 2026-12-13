@@ -9,11 +9,12 @@ retained as a historical baseline. This file describes the Rust workspace.
 an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
-Snapshot 2026-12-13 UTC: code head `ff7d84c` on branch
+Snapshot 2026-12-13 UTC: code head `9672464` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. A documentation-only
 commit may sit above that head; it changes no Rust code, and its CI result is
-visible on the PR. The local seven-gate run and GitHub Actions runs named below
-were executed against this tree. A local pass is signal; GitHub Actions is the
+visible on the PR. The local seven-gate run was executed against this tree;
+the hosted runs named below remain history for `ff7d84c` until the
+`9672464` runs complete. A local pass is signal; GitHub Actions is the
 authority.
 
 ## Workspace
@@ -22,13 +23,13 @@ authority.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **510 tests**, 0 failed, summed from 55 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
-| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally. The Ubuntu CI check job now runs the documentation build |
-| Dependency advisories | Done, with warning | 408 locked dependencies; no vulnerability. One allowed unmaintained warning: `ttf-parser 0.25.1`, RUSTSEC-2026-0192, no fixed release. cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
+| Tests | Done | **572 tests**, 0 failed, summed from 56 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `9672464`. The Ubuntu CI check job runs the documentation build |
+| Dependency advisories | Done, with warnings | 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192, no fixed release). `lru 0.16.4` carries RUSTSEC-2026-0253 but is outside the resolved feature graph: the desktop uses iced's `tiny-skia` renderer, and `cargo tree -i lru` prints nothing (D-055). cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
-| Remote CI | Done | CI `49128017078` on `ff7d84c`: 11/11 jobs green (fmt, check, clippy and test on three operating systems each, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
-| GitHub Security | Done | Security `49128049884` on `ff7d84c`: 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM) |
-| Fuzz smoke | Done | Fuzz `49128072783` on `ff7d84c` passed with both `timecode_parse` and `subtitle_parse`, including detection under every registered extension: the step fails on a finding, forces nightly with `RUSTUP_TOOLCHAIN`, and asserts only the documented display range. The earlier run `49066141694` found D-041, fixed at `99fa9e2` |
+| Remote CI | Pending for `9672464` | CI `49128017078` on `ff7d84c` was 11/11 jobs green and is history, not evidence for the media/OCR/format head. The run for `9672464` is recorded once complete |
+| GitHub Security | Pending for `9672464` | Security `49128049884` on `ff7d84c` was 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM); no run exists yet for the new head |
+| Fuzz smoke | Pending for `9672464` | Fuzz `49128072783` on `ff7d84c` passed both targets. The earlier run `49066141694` found D-041, fixed at `99fa9e2`; the new head adds parsers and has no fuzz run yet |
 | Review independence | Blocked | Two delegated read-only reviews produced no report: one ran out of model quota, the other hit a provider usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
 
 ## Subtitle formats
@@ -57,9 +58,12 @@ authority.
 | JACOsub | Done, verified | comment commands, frame times through the non-clamping C# conversion, and round trip; fixed 23.976 clock (D-051) |
 | SubViewer 1.0 | Done, verified | header directives, hundredths carry, blank-line cue separation and round trip |
 | EBU-TT Part 1 | Done for the documented subset | `documentEbuttVersion`, TTML clock/offset/frame times, spans to box/font/italic/bold/underline, cell-grid regions, `{\anX}` mapping, referential style writer; teletext global settings, images, fonts, animation, span timing and deep inheritance are not interpreted (D-052) |
+| Scenarist | Done, verified | `hh:mm:ss:ff` cue lines at the C# default 23.976 rate, the C# 24 ms end-time adjustment, blank-line separation and round trip; shape-based detection ordered ahead of the `.txt` readers (D-051) |
+| Sony DVD Architect | Done, verified | `hh:mm:ss:cs` cue pairs, `|` line breaks, continuation lines and round trip; covers the primary `SonyDVDArchitect` identifier, not the explicit-duration, tabs or line-number variants |
+| Timed Text drafts | Done, verified | 2006-04 and 2006-10 namespaces, `<br>`, italic spans, style references and XML entities; each draft is its own registered identifier and detection shape |
 | Legacy encodings | Done, verified | `chardetng` + `encoding_rs` detect and decode windows-1251 Cyrillic and windows-1256 Arabic fixtures; UTF-8/UTF-16 BOM paths unchanged |
-| Format crate total | Done | 202 unit tests + 10 fixture-parity tests; all pass locally and in hosted CI |
-| Remaining formats | **Not started** | Twenty-two families cover 31 of the 429 C# identifiers, so 398 remain; counted from `AUDIT/FEATURE_PARITY.md` |
+| Format crate total | Done | 223 unit tests + 10 fixture-parity tests; all pass locally and the doctests pass |
+| Remaining formats | **Not started** | Twenty-five families cover 35 of the 429 C# identifiers, so 394 remain; counted from `AUDIT/FEATURE_PARITY.md` |
 | Parity matrix | Partial | 429 identifiers listed; per-row machine-readable status is still missing |
 
 ## Engine
@@ -82,7 +86,7 @@ authority.
 | Router | Partial | failure classes and denial walk tested; `call_timeout` is still unread, negotiation is unbounded, and retry jitter is not applied |
 | OpenAI-compatible adapter | Done for tested paths | translate + generate + stream against a loopback server; TLS via rustls, redirects refused, request/response/SSE caps, incremental UTF-8. No commercial endpoint tested |
 | Model lifecycle | Done, limited | durable versioned index, SHA-256 verify, atomic install, resume/pause/cancel, HTTP Range; restart and tamper tests. The downloader now flushes each chunk before counting it (D-031) |
-| Local inference | **Not run** | no adapter talks to a local runtime; FAST/BALANCED/MAXIMUM are configured, not executed |
+| Local inference | **Partial** | `ocr-engine` executes the installed Tesseract CLI with a real 5.5.4 integration test (D-017). No local ASR or TTS adapter talks to a runtime; FAST/BALANCED/MAXIMUM remain configuration |
 | Cloud inference against a real provider | **Not run** | loopback server only |
 | Arabic ASR quality | **Not run** | measured figures in `ASR_ENGINE_EVALUATION.md` are from the original repository's artifacts |
 | GPU inference | Blocked | no GPU on the permitted runners |
@@ -92,12 +96,13 @@ authority.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Framework decision | Done | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; scroll latency and Slint remain unmeasured (see blockers) |
-| Desktop shell | Done, limited | iced app; 3,789 lines across `app.rs`, `document.rs`, `main.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, the environment or the recent list, virtualized grid, text editor, timing and text checks, status bar; 51 tests |
-| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, command-key new/open/save/save-as/undo/redo, and a checks panel that opens a finding's row; 51 tests in the desktop suite |
+| Desktop shell | Done, limited | iced app; 4,802 lines across `app.rs`, `document.rs`, `main.rs`, `media.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, the environment or the recent list, virtualized grid, text editor, media panel, timing and text checks, status bar; 63 tests |
+| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, command-key new/open/save/save-as/undo/redo, and a checks panel that opens a finding's row; 63 tests in the desktop suite |
+| Media panel | Done, limited | open a video or audio file; `ffprobe` metadata, `ffmpeg` display waveform, still RGBA frame at the seek position or selected cue, cue markers and playhead on a canvas timeline, and a slider. Audio-only files keep the timeline and waveform. Analysis and extraction run as iced tasks with generation guards. There is no playback, audio output, keyframe extraction or burn-in (D-018) |
 | Save/load | Done | format chosen by detected identity; Save-As by extension; shared-extension collision and MPlayer2 regression tested |
 | Recovery | Done, limited | dirty documents snapshot in their own format once per 5 s interval, with a JSON sidecar naming the source and format; stale payloads are replaced, saved/opened documents drop their snapshot, and a corrupt sidecar or missing payload is skipped. Non-UTF-8 source paths restore as unnamed documents, and the directory is not encrypted beyond the user's config-directory permissions |
 | Recent files | Done, limited | bounded and de-duplicated, persisted beside the recovery store, tolerant of a corrupt cache, with a clear action and missing-file pruning |
-| Screens | Partial | main editor, recent strip and recovery actions; no video, waveform, timeline, AI panel, preferences screen, drag-and-drop or configurable shortcuts |
+| Screens | Partial | main editor, media panel, recent strip and recovery actions; no AI panel, preferences screen, drag-and-drop, configurable shortcuts or playback controls |
 | Arabic RTL | Partial | Arabic rows render in the 1,000-row screenshot and CI smoke test; no RTL editing controls or translation UI |
 | Branding | Done | icon/wordmark sources, exports, raw RGBA window icon, `assets/branding/BRAND.md` |
 
@@ -105,8 +110,8 @@ authority.
 
 | Area | Status | Evidence and exact limit |
 |---|---|---|
-| Waveform / video preview / burn-in | **Not started** | design documents only |
-| OCR | **Not started** | design documents only |
+| Waveform / still frame / timeline | Done, limited | `audio-engine` decodes an 8 kHz mono peak waveform through ffmpeg, capped at twelve hours, and resamples to display columns. `video-engine` probes the first video stream and extracts a raw RGBA still through ffmpeg, capped at 32 MiB. The desktop draws both and marks cue starts. No playback, audio output, keyframes or burn-in (D-018) |
+| OCR | Done, limited | `ocr-engine` runs the installed Tesseract CLI over stdin, validates language codes, caps input/output/stderr, kills the child after a deadline, and parses TSV word rows into line-level regions. A real 5.5.4 test recognises `SUBTITLERUST OCR`; no times are assigned, no video frames are read, and no desktop surface is wired (D-017) |
 | TTS | **Not started** | design documents only |
 | Translation | Partial | provider mapping done (32 entries); no execution wired to the editor |
 
@@ -114,9 +119,9 @@ authority.
 
 | Area | Status | Evidence and exact limit |
 |---|---|---|
-| Dependency advisories | Done, with warning | cargo audit clean of vulnerabilities; one unmaintained transitive crate |
+| Dependency advisories | Done, with warnings | cargo audit reports no vulnerability. `ttf-parser 0.25.1` is unmaintained and `lru 0.16.4` is unsound only through the optional wgpu renderer branch, which this build does not enable (D-030, D-055) |
 | Licence compliance | Done | local and hosted cargo-deny pass with the documented flag deviation |
-| Secret scanning | Done | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49128049884`, `49078119911`, `49076326194` and `49074299908`; a local scan across the local refs found no leaks. The Google Lens credential belongs to the upstream C# history and the ignored local `src/` tree, not this repository's tracked history |
+| Secret scanning | Done for this tree | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49128049884`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan report 0 findings. A scan of every local ref reports 21 matches only in `upstream/*` refs; a working-directory scan reports 15 only in the ignored `src/` C# checkout (D-015) |
 | Upstream credential | Blocked | the upstream owner must rotate/revoke the published key; this repository cannot remove it from upstream history |
 | Input policy | Done | `clippy.toml` disallows unbounded `fs::read`/`read_to_string`; the store and desktop read capped |
 | Transport policy | Done for tested paths | TLS, no redirects, size caps, typed errors; external endpoints not tested |

@@ -5,6 +5,73 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Media, OCR and format wave — 2026-12-13
+
+#### Added
+
+- `audio-engine` decodes a display waveform from a real media file by running
+  the installed `ffmpeg` as a child process, resampling to 8 kHz mono f32 and
+  keeping one peak per 10 ms bucket. The decode is bounded at twelve hours by
+  default, drains stderr on its own thread, kills the child at the cap and
+  reports a missing binary as `ToolNotFound` rather than an empty waveform.
+  `Waveform::peaks_for_width` resamples to display columns by maximum, so a
+  transient survives a narrow panel. Eleven tests include a generated PCM WAV
+  decode and a truncation cap.
+- `video-engine` probes the first video stream through `ffprobe` (dimensions,
+  average frame rate, stream or container duration) and extracts a still frame
+  through `ffmpeg` as raw RGBA at a requested width. Frame memory is capped at
+  32 MiB and the frame is scaled down if the request would cross it. Eleven
+  tests include a generated clip that is probed and decoded.
+- The desktop media panel: open a video or audio file, show its dimensions,
+  frame rate and duration, draw the waveform and cue starts on a canvas
+  timeline, seek with a slider, and extract a still frame at the seek position
+  or at the selected cue. Audio-only files get the same timeline and waveform
+  without a frame. Analysis and frame extraction run as iced tasks; generation
+  counters discard a result from an abandoned load or seek. A new end-to-end
+  test generates a clip with picture and tone, analyses it through the panel
+  module and extracts a frame. This test found and fixed a real cap defect:
+  raw frames were being limited by the 256 KiB text-output cap, so a
+  320x240 frame was truncated. Frame extraction now uses the 32 MiB frame
+  budget, and the engine test extracts a full-size frame above 256 KiB.
+- `ocr-engine` now runs a real local Tesseract through its command line. It
+  validates language codes before they reach the argument list, reads image
+  bytes through a 64 MiB cap, sends them over stdin (`tesseract - - tsv`),
+  caps stdout at 16 MiB and stderr at 8 KiB, kills the child after 120 seconds,
+  and parses TSV word rows into line-level regions with union boxes and mean
+  confidence. The committed 720x180 PNG fixture is recognised by Tesseract
+  5.5.4 as `SUBTITLERUST OCR`; the integration test asserts that text and
+  skips cleanly when the binary or `eng.traineddata` is absent. Nineteen unit
+  tests cover grouping, malformed and hostile TSV, language injection and the
+  timeout path.
+- Three format families: Scenarist (`.txt`, `hh:mm:ss:ff` cue lines at the C#
+  default 23.976 rate, with the C# 24 ms end-time adjustment), Sony DVD
+  Architect (`.sub`, `hh:mm:ss:cs` clock pairs, `|` line breaks and continuation
+  lines), and the two early Timed Text drafts (`.xml`, namespaces 2006-04 and
+  2006-10, `<br>`, italic spans, style references and XML entities). Detection
+  is shape-based; the shared `.txt` and `.sub` extensions are ordered behind the
+  specific readers. The four identifiers and three families bring the registry
+  to 25 families covering 35 C# identifiers; the format crate now has 223 unit
+  and 10 fixture-parity tests.
+
+#### Limits
+
+- There is no media playback engine, audio output, subtitle burn-in or
+  keyframe extraction. The panel shows a still frame and a waveform only.
+- Media decoding depends on the installed `ffmpeg`/`ffprobe` and their codecs;
+  the binaries can be overridden with `SUBTITLE_RUST_FFMPEG` and
+  `SUBTITLE_RUST_FFPROBE`. The waveform is display-resolution, not mastering
+  audio.
+- OCR assigns no times and does not read video frames; timing remains a
+  separate pipeline. Only Tesseract TSV output is parsed, and languages must
+  already be installed locally.
+- Scenarist and Sony DVD Architect use their C# default frame/centisecond
+  arithmetic rather than a project setting. The Timed Text writers use the C#
+  default clock shape and read only unprefixed timing attributes.
+- Local ASR, TTS and translation still do not execute; the AI panel and
+  preferences/shortcut editor remain unbuilt.
+
+The workspace suite grows from 510 to **572 tests** across 56 result lines.
+
 ### Timing and text checks — 2026-12-13
 
 #### Added
@@ -201,8 +268,9 @@ The format crate grows from 174 to 202 unit tests; the desktop suite from 25 to
   that the C# detector rejects. A colour tag read from a file whose header says
   open subtitling is not written back, and an en dash reads back as an em dash
   because both use the 0D0h code.
-- No local ASR/OCR/TTS/translation runtime, video preview, waveform or AI panel
-  executes.
+- No local ASR/TTS/translation runtime, video playback or AI panel executed at
+  that head. The OCR adapter and still-frame media panel arrived in the later
+  wave above.
 - No installer or signed artifact exists, and tag-triggered publication has not
   run.
 - Windows and macOS compile and test, but their desktop windows are not

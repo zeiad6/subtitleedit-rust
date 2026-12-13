@@ -8,27 +8,28 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `ff7d84c`; **510 tests** passing locally; the hosted
-CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
+`3fc0851`, PR #4, code head `9672464`; **572 tests** passing locally. Hosted
+runs for this head are recorded in `CURRENT_STATE.md` when they complete; the
+green runs on `ff7d84c` are history.
 
 ## Corrections to the earlier registry
 
 | Earlier claim | Corrected state |
 |---|---|
-| Tests | **510 tests** registered and passing; summed from the result lines |
-| Formats | **22 format families** covering 31 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
-| `apps/desktop` is a 43-line stub | **3,789 lines** across six files; a working editor shell with 51 tests, recent files, autosave recovery, command shortcuts and a timing/text checks panel |
+| Tests | **572 tests** registered and passing; summed from 56 result lines |
+| Formats | **25 format families** covering 35 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
+| `apps/desktop` is a 43-line stub | **4,802 lines** across seven files; a working editor shell with 63 tests, a media panel, recent files, autosave recovery, command shortcuts and a timing/text checks panel |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
-| Remote CI green implies current branch green | The branch now has its own green run, `49128017078` on `ff7d84c` |
+| Remote CI green implies current branch green | The `ff7d84c` run is history; CI for `9672464` is recorded once complete |
 | Kimi completed the architecture review | **Not obtained**; Kimi was unavailable and the delegated review exhausted its quota. No independent pass is claimed |
-| Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; this repository's local history scans clean |
+| Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; `gitleaks git --log-opts=HEAD` and a tracked-tree export scan are clean, while all-ref and working-directory scans only find the upstream refs and checkout (D-015) |
 
 ## Completed and verified
 
 | # | Task | Owner | State | Evidence |
 |---|---|---|---|---|
-| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 510 tests, 22 format families, desktop shell; see `CURRENT_STATE.md` |
+| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 572 tests, 25 format families, desktop shell with a media panel; see `CURRENT_STATE.md` |
 | 0.2 | UI framework evaluation | Agent 06 → MAIN | COMPLETED | `UI_FRAMEWORK_EVALUATION.md`; egui + iced measured, Slint blocked |
 | 0.3 | UI framework selection | MAIN (Kimi unavailable) | COMPLETED | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; independent review blocked |
 | 5.1 | Provider traits, gate, invoker, router | MAIN | COMPLETED | `ee6d7e3`–`4e9e7df`, 42 tests |
@@ -59,7 +60,10 @@ CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 | 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49074302261` passed both targets |
 | 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | `49128017078` on `ff7d84c`, 11/11 jobs; `49126394929` on `09d406d`, `49102082233` on `aec6987`, `49085653022` on `2197c00`, `49083172507`, `49082307014`, `49078111808`, `49076318065` and `49074294291` were earlier proof |
 | 13.2 | Release packaging dry run | MAIN | COMPLETED | `49128087404` on `ff7d84c`; four targets, both binaries and 28 SBOMs. `49126583204`, `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` are earlier proof |
-| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 510 tests/22 families/3,789 desktop lines |
+| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 572 tests/25 families/4,802 desktop lines |
+| 13.9 | Media, OCR and format wave | MAIN | COMPLETED in code | `293b3b4` media engines and panel, `bf56007` real Tesseract adapter, `9672464` Scenarist/Sony DVD Architect/Timed Text drafts; local gates pass, hosted runs pending for this head |
+| W5 | Media engines and panel | Agent 06 → MAIN | COMPLETED, limited | `293b3b4`; ffmpeg waveform, ffprobe metadata, RGBA still, cue timeline and seek; no playback or burn-in (D-018) |
+| W5b | Local OCR runtime | Agent 05 | COMPLETED, limited | `bf56007`; real Tesseract CLI over stdin, TSV parsing, caps and timeout; no desktop surface or timing pass (D-017) |
 | 13.6 | Avid STL and SCC documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the binary path and pop-on limits at `174372a` |
 | 13.7 | EBU STL documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the EBU STL layout, character tables and D-047 limits at `32cc053` |
 | 13.8 | Validation documentation | MAIN | COMPLETED | README, changelog, architecture, parity, implementation status, current state, defect register and this registry describe the checks, the desktop panel and the D-053/D-054 limits. The validation commits are `0739b91` and `09d406d`; `ff7d84c` fixes literal brace handling |
@@ -69,7 +73,7 @@ CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
-| 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 22 families cover 31 of 429 identifiers; 398 remain; next batch is the text formats with the widest C# fixture coverage |
+| 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 25 families cover 35 of 429 identifiers; 394 remain; next batch is the text formats with the widest C# fixture coverage |
 | 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
 | 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced |
 | 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |

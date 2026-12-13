@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Twenty-two Rust format families cover thirty-one of the 429 C# identifiers. The
+Twenty-five Rust format families cover thirty-five of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -42,8 +42,12 @@ matrix below still describes the C# source; this table is the Rust status.
 | `JacoSub` | `jacosub` | Done; comment commands and frame times through the non-clamping C# conversion. The clock is the C# default 23.976 (D-051) | unit + detection |
 | `SubViewer10` | `subviewer1` | Done; header directives, hundredths carry and round trip | unit |
 | `EbuTt` | `ebu_tt` | Done as a documented subset: document structure, timing, spans, cell-grid regions and referential styles; teletext global settings, images, embedded fonts, animation, span timing and deep inheritance are not interpreted (D-052) | unit + detection |
+| `Scenarist` | `scenarist` | Done for `hh:mm:ss:ff` cue lines at the C# default 23.976 rate, with the C# 24 ms end-time adjustment (D-051) | unit + detection |
+| `SonyDVDArchitect` | `sony_dvd_architect` | Done for the primary centisecond family (`hh:mm:ss:cs`, `|` line breaks, continuation lines). The explicit-duration, tabs and line-number variants are not implemented | unit + detection |
+| `TimedText200604` | `timed_text_drafts` | Done for the 2006-04 namespace subset: `<br>`, italic spans, style references and XML entities; the CData and Ooyala variants are not implemented | unit + detection |
+| `TimedText` | `timed_text_drafts` | Done for the 2006-10 namespace subset: `<br>`, italic spans, style references and XML entities | unit + detection |
 
-The remaining 398 identifiers have no Rust implementation. A family count and
+The remaining 394 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
@@ -293,7 +297,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 219 | SatBoxPng | SatBoxPng.cs | SatBox png | Image | Yes | Yes | P2 |  |
 | 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on captions only |
 | 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | <see Name property> | Text | Yes | Yes | P0 |  |
-| 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 |  |
+| 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 | Rust: `scenarist` |
 | 223 | SeImageHtmlIndex | SeImageHtmlIndex.cs | SE image HTML index | Image | Yes | Yes | P2 |  |
 | 224 | SmartTitler | SmartTitler.cs | Smart Titler | Text | Yes | Yes | P2 |  |
 | 225 | Smil30 | Smil30.cs | SMIL 3.0 | Text | Yes | Yes | P2 | (file present, commented out of active AllSubtitleFormats registry) |
@@ -304,7 +308,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 230 | Son | Son.cs | SON | Text | Yes | Yes | P2 |  |
 | 231 | SonicDvdProducer | SonicDvdProducer.cs | Sonic DVD Producer | Image | Yes | Yes | P2 |  |
 | 232 | SonicScenaristBitmaps | SonicScenaristBitmaps.cs | Sonic Scenarist Bitmaps | Image | Yes | Yes | P2 |  |
-| 233 | SonyDVDArchitect | SonyDVDArchitect.cs | Sony DVDArchitect | Text | Yes | Yes | P0 |  |
+| 233 | SonyDVDArchitect | SonyDVDArchitect.cs | Sony DVDArchitect | Text | Yes | Yes | P0 | Rust: `sony_dvd_architect`, primary family only |
 | 234 | SonyDVDArchitectExplicitDuration | SonyDVDArchitectExplicitDuration.cs | Sony DVDArchitect Explicit duration | Text | Yes | Yes | P2 |  |
 | 235 | SonyDVDArchitectLineAndDuration | SonyDVDArchitectLineAndDuration.cs | Sony DVDArchitect line/duration | Text | Yes | Yes | P2 |  |
 | 236 | SonyDVDArchitectLineDurationLength | SonyDVDArchitectLineDurationLength.cs | Sony DVDArchitect line/dur/length | Text | Yes | Yes | P2 |  |
@@ -336,10 +340,10 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 262 | TimedImagesXml | TimedImagesXml.cs | Timed Images XML | Image | Yes | Yes | P2 |  |
 | 263 | TimedText10 | TimedText10.cs | Timed Text 1.0 | Text | Yes | Yes | P0 |  |
 | 264 | TimedText200604CData | TimedText200604CData.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 265 | TimedText200604 | TimedText200604.cs | Timed Text draft 2006-04 | Text | Yes | Yes | P0 |  |
+| 265 | TimedText200604 | TimedText200604.cs | Timed Text draft 2006-04 | Text | Yes | Yes | P0 | Rust: `timed_text_drafts` (2006-04) |
 | 266 | TimedText200604Ooyala | TimedText200604Ooyala.cs | Timed Text draft 2006-04 Ooyala | Text | Yes | Yes | P2 |  |
 | 267 | TimedTextBase64Image | TimedTextBase64Image.cs | Timed Text Base64 Image | Image | Yes | Yes | P2 |  |
-| 268 | TimedText | TimedText.cs | Timed Text draft 2006-10 | Text | Yes | Yes | P0 |  |
+| 268 | TimedText | TimedText.cs | Timed Text draft 2006-10 | Text | Yes | Yes | P0 | Rust: `timed_text_drafts` (2006-10) |
 | 269 | TimedTextImage | TimedTextImage.cs | Timed Text Image | Image | Yes | Yes | P2 |  |
 | 270 | TimedTextImsc11 | TimedTextImsc11.cs | Timed Text IMSC 1.1 | Text | Yes | Yes | P0 |  |
 | 271 | TimedTextImscRosetta | TimedTextImscRosetta.cs | Timed Text IMSC Rosetta | Text | Yes | Yes | P2 |  |
@@ -540,7 +544,7 @@ Known text/interchange core (P0 candidates): SubRip (.srt), SubStationAlpha/SSA,
 
 | Engine | Source | Kind | Offline-capable | Priority | Notes |
 |---|---|---|---|---|---|
-| Tesseract | `Features/Ocr/Engines/TesseractOcr.cs`, download `DownloadTesseract*` | local binary + language packs | yes | P0 | Bundled binaries; language packs downloaded |
+| Tesseract | `Features/Ocr/Engines/TesseractOcr.cs`, download `DownloadTesseract*` | local binary + language packs | yes | P0 | Bundled binaries in C#; Rust: `ocr-engine` runs an installed Tesseract CLI and bundles nothing |
 | PaddleOCR | `Features/Ocr/Engines/PaddleOcr.cs`, `PaddleOcrDownloadType.cs`, `PaddleOcrModels.cs` | downloaded model | yes | P1 | Standalone + python variants |
 | CrispEmbed | `Features/Ocr/Engines/CrispEmbedOcr.cs`, `CrispEmbedBackend/Model/ModelDisplay`, `CrispEmbedSettings/*` | local GGUF/embedding | yes (loopback) | P1 | Guarded by offline handler even though loopback-only |
 | llama.cpp (vision) | `Features/Ocr/Engines/LlamaCppOcr.cs` | local GGUF | yes | P1 | Server URL is a user setting → guarded |

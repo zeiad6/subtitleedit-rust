@@ -133,6 +133,21 @@ is **BLOCKED**, not passed.
 > inference, media panel, installer, signed artifact or tag-published release,
 > and Windows/macOS runtime remains NOT VERIFIED.
 
+> **Wave 8 addendum (2026-12-13, current).** The media/OCR/format wave adds
+> ffmpeg waveform and still-frame preview (`293b3b4`), a real local Tesseract
+> adapter with a committed-PNG integration test (`bf56007`), and Scenarist,
+> Sony DVD Architect and both early Timed Text drafts (`9672464`). The
+> workspace is **572 tests** over 56 result lines; the desktop suite is **63**
+> and the format crate **223 unit + 10 fixture-parity** tests. Twenty-five
+> families cover 35 of the 429 C# identifiers, so 394 remain. Local gates at
+> `9672464` pass; hosted CI, Security, Fuzz and Release runs for this head are
+> recorded in `CURRENT_STATE.md` once they complete. The end-to-end media test
+> found and fixed D-056: a 320x240 RGBA frame is 307,200 bytes, above the
+> 256 KiB text cap, so frame extraction now has its own 32 MiB stdout budget.
+> There is still no media playback, audio output or burn-in, no desktop OCR
+> surface, no local ASR/TTS runtime, no installer, no signed artifact and no
+> tag-published release. Windows/macOS runtime remains NOT VERIFIED.
+
 ## 1. What this report covers
 
 This is an engineering continuation, not a greenfield rewrite. It starts from
@@ -140,10 +155,11 @@ the existing Rust workspace, keeps the original C# tree under `src/` as a
 read-only reference, and reports only what was executed or measured. The
 product is **not finished**: at the `1add578` snapshot described below eight of
 the 429 subtitle formats had real readers/writers, and the addenda above bring
-that to twenty-two families covering thirty-one identifiers. The desktop shell
-supports the core editing workflow but not
-media or AI panels, local inference is not wired, and no installer or signed
-release exists. Those gaps are listed below rather than hidden.
+that to twenty-five families covering thirty-five identifiers. The desktop shell
+supports the core editing workflow, a still-frame media panel and waveform, but
+not playback or AI panels, local ASR/TTS inference is not wired, and no
+installer or signed release exists. Those gaps are listed below rather than
+hidden.
 
 ## 2. Verified outcomes
 

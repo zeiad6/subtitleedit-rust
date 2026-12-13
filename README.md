@@ -8,32 +8,34 @@ official build of the upstream application.
 ![The desktop shell with a 1,000-row Arabic subtitle open](docs/screenshots/desktop-shell-1000-rows.png)
 
 *The running iced shell, loaded through format detection. The screenshot
-predates the search/replace and timing rows added in the current wave; the
-format and editing behaviour it shows is still current.*
+predates the search/replace, timing and media panels added in the current wave;
+the format and editing behaviour it shows is still current.*
 
 ## Status: engineering in progress
 
 The workspace builds, its tests pass, and the desktop shell performs real
-editing. It is not a finished product: the format catalogue, local inference,
-media panels and installers are incomplete, and the pages under `AUDIT/` name
-every gap rather than rounding it up.
+editing. It is not a finished product: the format catalogue, local
+ASR/TTS/translation, media playback and installers are incomplete, and the
+pages under `AUDIT/` name every gap rather than rounding it up.
 
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **510 tests** pass locally and in hosted CI;
-  the gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — twenty-two real readers/writers covering thirty-one C#
-  identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
+  edition 2024, toolchain 1.100.0. **572 tests** pass locally; the gate record
+  is `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — twenty-five real readers/writers covering thirty-five
+  C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
-  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), RealText
-  (`.rt`), SubViewer 1.0 and 2.0 (`.sub`), Avid STL (`.stl`, binary), EBU STL
-  (`.stl`, binary, open and teletext subtitles), Scenarist Closed Captions
-  (`.scc`, pop-on captions), Avid Caption and Avid Caption Drop Frame (`.txt`),
+  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
+  draft 2006-04 and 2006-10 (`.xml`), RealText (`.rt`), SubViewer 1.0 and 2.0
+  (`.sub`), Avid STL (`.stl`, binary), EBU STL (`.stl`, binary, open and
+  teletext subtitles), Scenarist Closed Captions (`.scc`, pop-on captions),
+  Scenarist (`.txt`, frame clocks), Sony DVD Architect (`.sub`, centisecond
+  clocks), Avid Caption and Avid Caption Drop Frame (`.txt`),
   Spruce and Spruce With Space (`.stl`, text), JACOsub (`.jss`) and the six
   Adobe Encore `.txt` line layouts.
-  Each is detection- and round-trip-tested; **398 of the 429 C# identifiers
+  Each is detection- and round-trip-tested; **394 of the 429 C# identifiers
   remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
@@ -46,13 +48,23 @@ What exists today:
   autosaved to a recovery store in their own format and can be restored or
   discarded. Timing and text checks report overlaps, out-of-range durations,
   long or too many lines, empty cues, repeated text and fast reading speeds,
-  and a finding opens its row. There is no video preview, waveform, timeline,
-  AI panel, preferences screen or configurable shortcut manager yet.
+  and a finding opens its row.
+- **Media panel** — open a video or audio file, read its first video stream
+  through `ffprobe`, decode a peak waveform through `ffmpeg`, extract a still
+  RGBA frame at the seek position or the selected cue, and see cue starts on a
+  canvas timeline. Missing tools are reported by name; no codec is bundled.
+  There is no playback engine, audio output or subtitle burn-in yet (D-018).
+- **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
+  command line, sends image bytes over stdin, parses TSV word rows into
+  line-level regions and leaves the paragraphs untimed for the timing pass.
+  The integration test OCRs a committed PNG with Tesseract 5.5.4 and asserts
+  the recognised word. Languages must already be installed; no model is
+  downloaded and no image leaves the machine.
 - **AI plumbing** — the eight provider traits, privacy gate and gated invoker,
   provider router, durable model store, bounded downloader, and one real
   OpenAI-compatible adapter with TLS, refused redirects, request/response caps
-  and incremental UTF-8 streaming. No local inference runtime executes yet,
-  and no commercial endpoint is exercised by CI.
+  and incremental UTF-8 streaming. Local ASR, TTS and translation runtimes do
+  not execute yet, and no commercial endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable
   archives for Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 on
   GitHub-hosted runners, each with both binaries, plus 28 per-package
