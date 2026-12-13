@@ -11,6 +11,12 @@ permissions:
 jobs:
   fuzz-smoke:
     runs-on: ubuntu-latest
+    # rust-toolchain.toml pins the workspace to 1.100.0 and would override the
+    # toolchain action's choice for every cargo invocation. RUSTUP_TOOLCHAIN
+    # wins over the file, so the fuzzer and its inner build both use nightly
+    # while the rest of CI stays on the pinned stable release.
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-12-11
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # cargo-fuzz builds with `-Zsanitizer` and other unstable flags, so the
