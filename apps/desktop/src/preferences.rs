@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use subtitle_engine::validation::{CharacterCountStrategy, ValidationRules};
 
 use crate::fsutil::{MAX_SIDECAR_BYTES, read_capped, write_atomic};
 use crate::recent::config_dir;
@@ -155,6 +156,182 @@ pub fn parse_shortcut(spec: &str) -> Result<Shortcut, String> {
     })
 }
 
+/// The timing and text thresholds stored with the editor preferences.
+///
+/// Integers keep the JSON readable and the panel honest; the engine converts
+/// them to its floating-point rules. The strategy is stored under its C#
+/// class name, so the same file can be understood by the original application.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ValidationSettings {
+    /// The C# character-count strategy class name.
+    pub character_count: String,
+    /// Maximum reading speed in characters per second.
+    pub max_characters_per_second: u32,
+    /// Maximum counted characters on one line.
+    pub max_line_length: u32,
+    /// Maximum lines in one cue.
+    pub max_lines: u32,
+    /// Minimum cue duration in milliseconds.
+    pub min_duration_ms: u64,
+    /// Maximum cue duration in milliseconds.
+    pub max_duration_ms: u64,
+    /// Minimum gap between cues in milliseconds.
+    pub min_gap_ms: u64,
+}
+
+impl Default for ValidationSettings {
+    fn default() -> Self {
+        let rules = ValidationRules::default();
+        Self {
+            character_count: rules.character_count.name().to_string(),
+            max_characters_per_second: rules.max_characters_per_second as u32,
+            max_line_length: rules.max_line_length as u32,
+            max_lines: rules.max_lines as u32,
+            min_duration_ms: rules.min_duration_ms as u64,
+            max_duration_ms: rules.max_duration_ms as u64,
+            min_gap_ms: rules.min_gap_ms as u64,
+        }
+    }
+}
+
+/// The raw validation panel fields, before they are parsed.
+///
+/// Keeping the six text fields together gives [`ValidationSettings::parse`]
+/// one argument to validate instead of a row of indistinguishable strings.
+#[derive(Clone, Copy, Debug)]
+pub struct ValidationFields<'a> {
+    /// Maximum reading speed in characters per second.
+    pub max_characters_per_second: &'a str,
+    /// Maximum counted characters on one line.
+    pub max_line_length: &'a str,
+    /// Maximum lines in one cue.
+    pub max_lines: &'a str,
+    /// Minimum cue duration in milliseconds.
+    pub min_duration_ms: &'a str,
+    /// Maximum cue duration in milliseconds.
+    pub max_duration_ms: &'a str,
+    /// Minimum gap between cues in milliseconds.
+    pub min_gap_ms: &'a str,
+}
+
+impl ValidationSettings {
+    /// The selected strategy.
+    pub fn strategy(&self) -> CharacterCountStrategy {
+        CharacterCountStrategy::from_name(&self.character_count)
+    }
+
+    /// Convert the stored integers into engine rules.
+    pub fn rules(&self, ignore_assa_comment_blocks: bool) -> ValidationRules {
+        ValidationRules {
+            max_characters_per_second: self.max_characters_per_second as f64,
+            max_line_length: self.max_line_length as f64,
+            max_lines: self.max_lines as usize,
+            min_duration_ms: self.min_duration_ms as f64,
+            max_duration_ms: self.max_duration_ms as f64,
+            min_gap_ms: self.min_gap_ms as f64,
+            character_count: self.strategy(),
+            ignore_assa_comment_blocks,
+        }
+    }
+
+    /// Repair a stored set: clamp ranges, canonicalize the strategy and put the
+    /// duration bounds in order. A malformed file must not break validation.
+    pub fn sanitized(mut self) -> Self {
+        self.character_count = self.strategy().name().to_string();
+        self.max_characters_per_second = self
+            .max_characters_per_second
+            .clamp(1, MAX_CHARACTERS_PER_SECOND);
+        self.max_line_length = self.max_line_length.clamp(1, MAX_LINE_LENGTH);
+        self.max_lines = self.max_lines.clamp(1, MAX_LINES);
+        self.min_duration_ms = self.min_duration_ms.clamp(MIN_DURATION_MS, MAX_DURATION_MS);
+        self.max_duration_ms = self.max_duration_ms.clamp(MIN_DURATION_MS, MAX_DURATION_MS);
+        if self.max_duration_ms < self.min_duration_ms {
+            self.max_duration_ms = self.min_duration_ms;
+        }
+        self.min_gap_ms = self.min_gap_ms.min(MAX_GAP_MS);
+        self
+    }
+
+    /// Build a complete set from panel fields, rejecting anything out of range.
+    ///
+    /// Unlike [`Self::sanitized`], this returns an error so a typo in the panel
+    /// is reported instead of silently clamped.
+    pub fn parse(
+        strategy: CharacterCountStrategy,
+        fields: &ValidationFields<'_>,
+    ) -> Result<Self, String> {
+        let max_characters_per_second = parse_bounded(
+            fields.max_characters_per_second,
+            "characters per second",
+            1,
+            MAX_CHARACTERS_PER_SECOND as u64,
+        )? as u32;
+        let max_line_length = parse_bounded(
+            fields.max_line_length,
+            "characters per line",
+            1,
+            MAX_LINE_LENGTH as u64,
+        )? as u32;
+        let max_lines =
+            parse_bounded(fields.max_lines, "lines per cue", 1, MAX_LINES as u64)? as u32;
+        let min_duration_ms = parse_bounded(
+            fields.min_duration_ms,
+            "minimum duration",
+            MIN_DURATION_MS,
+            MAX_DURATION_MS,
+        )?;
+        let max_duration_ms = parse_bounded(
+            fields.max_duration_ms,
+            "maximum duration",
+            MIN_DURATION_MS,
+            MAX_DURATION_MS,
+        )?;
+        if max_duration_ms < min_duration_ms {
+            return Err("the maximum duration must not be shorter than the minimum".to_string());
+        }
+        let min_gap_ms = parse_bounded(fields.min_gap_ms, "minimum gap", 0, MAX_GAP_MS)?;
+        Ok(Self {
+            character_count: strategy.name().to_string(),
+            max_characters_per_second,
+            max_line_length,
+            max_lines,
+            min_duration_ms,
+            max_duration_ms,
+            min_gap_ms,
+        })
+    }
+}
+
+/// The largest accepted reading speed.
+pub const MAX_CHARACTERS_PER_SECOND: u32 = 200;
+/// The largest accepted line length.
+pub const MAX_LINE_LENGTH: u32 = 500;
+/// The largest accepted line count for one cue.
+pub const MAX_LINES: u32 = 10;
+/// The shortest accepted cue duration.
+pub const MIN_DURATION_MS: u64 = 100;
+/// The longest accepted cue duration.
+pub const MAX_DURATION_MS: u64 = 60_000;
+/// The largest accepted gap between cues.
+pub const MAX_GAP_MS: u64 = 10_000;
+
+fn parse_bounded(value: &str, label: &str, minimum: u64, maximum: u64) -> Result<u64, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(format!("enter the {label}"));
+    }
+    let parsed = trimmed
+        .parse::<u64>()
+        .map_err(|_| format!("{label} must be a whole number"))?;
+    if parsed < minimum || parsed > maximum {
+        return Err(format!(
+            "the {label} must be between {minimum} and {maximum}"
+        ));
+    }
+    Ok(parsed)
+}
+
 /// The editor preferences stored in `preferences.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
@@ -178,6 +355,8 @@ pub struct Preferences {
     pub ai_target: String,
     /// Whether the user allows a remote endpoint.
     pub ai_cloud_consent: bool,
+    /// Timing and text thresholds and the character-count strategy.
+    pub validation: ValidationSettings,
 }
 
 impl Default for Preferences {
@@ -198,6 +377,7 @@ impl Default for Preferences {
             ai_source: "auto".to_string(),
             ai_target: "ar".to_string(),
             ai_cloud_consent: false,
+            validation: ValidationSettings::default(),
         }
     }
 }
@@ -259,18 +439,30 @@ impl Preferences {
         if self.ai_target.is_empty() {
             self.ai_target = "ar".to_string();
         }
+        self.validation = self.validation.sanitized();
         self
     }
 
-    /// Build and validate a complete preference set from panel fields.
+    /// Build a complete preference set from panel fields, using the default
+    /// validation rules.
     ///
-    /// Every configurable action must have a spec; the interval must be in
-    /// range; and no two actions may share a binding. All checks happen before
-    /// anything is written, so a rejected panel leaves the active set alone.
+    /// This is the test convenience form; the desktop panel calls
+    /// [`Self::build_with_validation`] so its edited thresholds are kept.
+    #[cfg(test)]
     pub fn build(
         dark: bool,
         autosave_secs: u64,
         specs: &BTreeMap<String, String>,
+    ) -> Result<Self, String> {
+        Self::build_with_validation(dark, autosave_secs, specs, ValidationSettings::default())
+    }
+
+    /// Build a complete preference set with explicit validation settings.
+    pub fn build_with_validation(
+        dark: bool,
+        autosave_secs: u64,
+        specs: &BTreeMap<String, String>,
+        validation: ValidationSettings,
     ) -> Result<Self, String> {
         if !(MIN_AUTOSAVE_SECS..=MAX_AUTOSAVE_SECS).contains(&autosave_secs) {
             return Err(format!(
@@ -307,6 +499,7 @@ impl Preferences {
             ai_source: "auto".to_string(),
             ai_target: "ar".to_string(),
             ai_cloud_consent: false,
+            validation: validation.sanitized(),
         })
     }
 
@@ -389,6 +582,24 @@ mod tests {
 
     fn key(character: &str) -> Key {
         Key::Character(character.into())
+    }
+
+    fn validation_fields<'a>(
+        cps: &'a str,
+        line_length: &'a str,
+        lines: &'a str,
+        min_duration: &'a str,
+        max_duration: &'a str,
+        gap: &'a str,
+    ) -> ValidationFields<'a> {
+        ValidationFields {
+            max_characters_per_second: cps,
+            max_line_length: line_length,
+            max_lines: lines,
+            min_duration_ms: min_duration,
+            max_duration_ms: max_duration,
+            min_gap_ms: gap,
+        }
     }
 
     #[test]
@@ -500,6 +711,89 @@ mod tests {
         assert_eq!(preferences.shortcut("save"), default_shortcut("save"));
         assert_eq!(preferences.shortcut("undo"), parse_shortcut("Alt+U").ok());
         assert!(preferences.shortcuts.contains_key("find"));
+    }
+
+    #[test]
+    fn validation_settings_default_to_the_engine_rules_and_survive_a_bad_file() {
+        let defaults = ValidationSettings::default();
+        assert_eq!(defaults.strategy(), CharacterCountStrategy::All);
+        assert_eq!(defaults.character_count, "CalcAll");
+        let rules = defaults.rules(false);
+        assert_eq!(rules.max_characters_per_second, 25.0);
+        assert_eq!(rules.max_line_length, 43.0);
+        assert_eq!(rules.max_lines, 2);
+        assert_eq!(rules.min_duration_ms, 1_000.0);
+        assert_eq!(rules.max_duration_ms, 8_000.0);
+        assert_eq!(rules.min_gap_ms, 0.0);
+        assert!(!rules.ignore_assa_comment_blocks);
+
+        let broken = ValidationSettings {
+            character_count: "not a strategy".to_string(),
+            max_characters_per_second: 0,
+            max_line_length: 0,
+            max_lines: 0,
+            min_duration_ms: 0,
+            max_duration_ms: 99,
+            min_gap_ms: 99_999,
+        }
+        .sanitized();
+        assert_eq!(
+            broken.strategy(),
+            CharacterCountStrategy::All,
+            "an unknown class name falls back to the default"
+        );
+        assert_eq!(broken.character_count, "CalcAll");
+        assert_eq!(broken.max_characters_per_second, 1);
+        assert_eq!(broken.max_line_length, 1);
+        assert_eq!(broken.max_lines, 1);
+        assert_eq!(broken.min_duration_ms, MIN_DURATION_MS);
+        assert_eq!(broken.max_duration_ms, MIN_DURATION_MS);
+        assert_eq!(broken.min_gap_ms, MAX_GAP_MS);
+    }
+
+    #[test]
+    fn the_validation_panel_refuses_out_of_range_fields_instead_of_clamping() {
+        let parsed = ValidationSettings::parse(
+            CharacterCountStrategy::CjkNoSpace,
+            &validation_fields("50", "60", "3", "500", "6000", "100"),
+        )
+        .expect("every field is in range");
+        assert_eq!(parsed.strategy(), CharacterCountStrategy::CjkNoSpace);
+        assert_eq!(parsed.character_count, "CalcCjkNoSpace");
+        assert_eq!(parsed.max_characters_per_second, 50);
+        assert_eq!(parsed.max_line_length, 60);
+        assert_eq!(parsed.max_lines, 3);
+        assert_eq!(parsed.min_duration_ms, 500);
+        assert_eq!(parsed.max_duration_ms, 6_000);
+        assert_eq!(parsed.min_gap_ms, 100);
+
+        let error = ValidationSettings::parse(
+            CharacterCountStrategy::All,
+            &validation_fields("0", "60", "3", "500", "6000", "100"),
+        )
+        .expect_err("zero cps is refused");
+        assert!(error.contains("between 1 and 200"), "{error}");
+
+        let error = ValidationSettings::parse(
+            CharacterCountStrategy::All,
+            &validation_fields("25", "not a number", "3", "500", "6000", "100"),
+        )
+        .expect_err("a word is not a line length");
+        assert!(error.contains("whole number"), "{error}");
+
+        let error = ValidationSettings::parse(
+            CharacterCountStrategy::All,
+            &validation_fields("25", "43", "2", "6000", "500", "100"),
+        )
+        .expect_err("the maximum cannot be shorter than the minimum");
+        assert!(error.contains("not be shorter"), "{error}");
+
+        let error = ValidationSettings::parse(
+            CharacterCountStrategy::All,
+            &validation_fields("25", "43", "2", "1000", "8000", "10001"),
+        )
+        .expect_err("the gap is bounded");
+        assert!(error.contains("between 0 and 10000"), "{error}");
     }
 
     #[test]

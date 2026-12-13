@@ -39,6 +39,18 @@ impl DocumentFormat {
             DocumentFormat::New => "srt",
         }
     }
+
+    /// Whether this is an ASSA/SSA document, where a brace block is a comment
+    /// the renderer never draws.
+    pub fn is_asssa(&self) -> bool {
+        matches!(
+            self.extension().to_ascii_lowercase().as_str(),
+            "ass" | "ssa"
+        ) || self
+            .name()
+            .to_ascii_lowercase()
+            .contains("substation alpha")
+    }
 }
 
 /// What went wrong touching a document.
@@ -232,6 +244,12 @@ impl Document {
 
     pub fn format(&self) -> &DocumentFormat {
         &self.format
+    }
+
+    /// Whether the open document is an ASSA/SSA file, where a brace block is a
+    /// comment the renderer never draws.
+    pub fn is_asssa(&self) -> bool {
+        self.format.is_asssa()
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -875,6 +893,28 @@ Testing SeConv subtitle converter.
         let file = tempfile::NamedTempFile::new().expect("a temp file");
         std::fs::write(file.path(), fixture()).expect("the fixture is written");
         file.into_temp_path()
+    }
+
+    #[test]
+    fn an_asssa_format_is_recognized_by_its_extension_or_name() {
+        let by_extension = DocumentFormat::Detected {
+            name: "a name the registry chose".to_string(),
+            extension: "ASS".to_string(),
+        };
+        assert!(by_extension.is_asssa());
+
+        let by_name = DocumentFormat::Detected {
+            name: "Advanced SubStation Alpha".to_string(),
+            extension: "txt".to_string(),
+        };
+        assert!(by_name.is_asssa());
+
+        assert!(!DocumentFormat::New.is_asssa());
+        let srt = DocumentFormat::Detected {
+            name: "SubRip".to_string(),
+            extension: "srt".to_string(),
+        };
+        assert!(!srt.is_asssa());
     }
 
     #[test]

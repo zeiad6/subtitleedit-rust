@@ -27,11 +27,13 @@ use crate::burn::{self, BurnReport};
 use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
 use crate::ocr::{self, OcrAsset};
-use crate::preferences::{self, Preferences};
+use crate::preferences::{self, Preferences, ValidationFields, ValidationSettings};
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use crate::translate::{self, TranslationConfig, TranslationReport};
-use subtitle_engine::validation::{ValidationIssue, ValidationSeverity, validate};
+use subtitle_engine::validation::{
+    CharacterCountStrategy, ValidationIssue, ValidationRules, ValidationSeverity, validate_with,
+};
 
 /// Rows above which the grid stops building all of them.
 ///
@@ -124,6 +126,14 @@ pub struct DesktopApp {
     preferences_autosave: String,
     /// The shortcut fields while the preferences panel is open.
     shortcut_edits: std::collections::BTreeMap<String, String>,
+    /// The validation fields while the preferences panel is open.
+    validation_strategy: CharacterCountStrategy,
+    validation_cps: String,
+    validation_line_length: String,
+    validation_lines: String,
+    validation_min_duration: String,
+    validation_max_duration: String,
+    validation_gap: String,
     /// Why the last preferences save failed, or an empty string.
     preferences_error: String,
     /// Whether the preferences panel occupies the right side.
@@ -260,6 +270,15 @@ pub enum Message {
     PreferenceAutosaveChanged(String),
     /// One shortcut field changed; the first value is the action id.
     PreferenceShortcutChanged(String, String),
+    /// One validation threshold field changed.
+    ValidationCpsChanged(String),
+    ValidationLineLengthChanged(String),
+    ValidationLinesChanged(String),
+    ValidationMinDurationChanged(String),
+    ValidationMaxDurationChanged(String),
+    ValidationGapChanged(String),
+    /// Select the next character-count strategy.
+    CycleValidationStrategy,
     /// Validate and persist the preferences panel.
     SavePreferences,
     /// Restore every default preference.
@@ -310,6 +329,13 @@ impl DesktopApp {
         let ai_source = preferences.ai_source.clone();
         let ai_target = preferences.ai_target.clone();
         let ai_cloud_consent = preferences.ai_cloud_consent;
+        let validation_strategy = preferences.validation.strategy();
+        let validation_cps = preferences.validation.max_characters_per_second.to_string();
+        let validation_line_length = preferences.validation.max_line_length.to_string();
+        let validation_lines = preferences.validation.max_lines.to_string();
+        let validation_min_duration = preferences.validation.min_duration_ms.to_string();
+        let validation_max_duration = preferences.validation.max_duration_ms.to_string();
+        let validation_gap = preferences.validation.min_gap_ms.to_string();
         let recovery = RecoveryStore::default_store();
         let recoveries = recovery
             .as_ref()
@@ -360,6 +386,13 @@ impl DesktopApp {
             preferences_path,
             preferences_autosave,
             shortcut_edits,
+            validation_strategy,
+            validation_cps,
+            validation_line_length,
+            validation_lines,
+            validation_min_duration,
+            validation_max_duration,
+            validation_gap,
             preferences_error: String::new(),
             show_preferences: false,
             show_ai: false,
@@ -599,6 +632,7 @@ impl DesktopApp {
                     self.show_ai = false;
                     self.shortcut_edits = self.preferences.shortcuts.clone();
                     self.preferences_autosave = self.preferences.autosave_secs.to_string();
+                    self.reload_validation_fields();
                     self.preferences_error.clear();
                 }
                 Task::none()
@@ -673,6 +707,34 @@ impl DesktopApp {
             }
             Message::PreferenceShortcutChanged(action, value) => {
                 self.shortcut_edits.insert(action, value);
+                Task::none()
+            }
+            Message::ValidationCpsChanged(value) => {
+                self.validation_cps = value;
+                Task::none()
+            }
+            Message::ValidationLineLengthChanged(value) => {
+                self.validation_line_length = value;
+                Task::none()
+            }
+            Message::ValidationLinesChanged(value) => {
+                self.validation_lines = value;
+                Task::none()
+            }
+            Message::ValidationMinDurationChanged(value) => {
+                self.validation_min_duration = value;
+                Task::none()
+            }
+            Message::ValidationMaxDurationChanged(value) => {
+                self.validation_max_duration = value;
+                Task::none()
+            }
+            Message::ValidationGapChanged(value) => {
+                self.validation_gap = value;
+                Task::none()
+            }
+            Message::CycleValidationStrategy => {
+                self.validation_strategy = self.validation_strategy.next();
                 Task::none()
             }
             Message::SavePreferences => {
@@ -1086,6 +1148,24 @@ impl DesktopApp {
         }
     }
 
+    /// Copy the live validation settings into the panel fields.
+    fn reload_validation_fields(&mut self) {
+        let validation = &self.preferences.validation;
+        self.validation_strategy = validation.strategy();
+        self.validation_cps = validation.max_characters_per_second.to_string();
+        self.validation_line_length = validation.max_line_length.to_string();
+        self.validation_lines = validation.max_lines.to_string();
+        self.validation_min_duration = validation.min_duration_ms.to_string();
+        self.validation_max_duration = validation.max_duration_ms.to_string();
+        self.validation_gap = validation.min_gap_ms.to_string();
+    }
+
+    /// The rules the live checks use, with ASSA comment blocks ignored only
+    /// when the open document is ASSA/SSA.
+    fn validation_rules(&self) -> ValidationRules {
+        self.preferences.validation.rules(self.document.is_asssa())
+    }
+
     /// Validate every field, write the file, and apply the accepted values.
     fn save_preferences(&mut self) {
         let autosave_secs = match self.preferences_autosave.trim().parse::<u64>() {
@@ -1096,7 +1176,29 @@ impl DesktopApp {
                 return;
             }
         };
-        let built = match Preferences::build(self.dark, autosave_secs, &self.shortcut_edits) {
+        let validation = match ValidationSettings::parse(
+            self.validation_strategy,
+            &ValidationFields {
+                max_characters_per_second: &self.validation_cps,
+                max_line_length: &self.validation_line_length,
+                max_lines: &self.validation_lines,
+                min_duration_ms: &self.validation_min_duration,
+                max_duration_ms: &self.validation_max_duration,
+                min_gap_ms: &self.validation_gap,
+            },
+        ) {
+            Ok(validation) => validation,
+            Err(error) => {
+                self.preferences_error = error;
+                return;
+            }
+        };
+        let built = match Preferences::build_with_validation(
+            self.dark,
+            autosave_secs,
+            &self.shortcut_edits,
+            validation,
+        ) {
             Ok(preferences) => preferences,
             Err(error) => {
                 self.preferences_error = error;
@@ -1126,6 +1228,7 @@ impl DesktopApp {
         self.preferences_autosave = built.autosave_secs.to_string();
         self.shortcut_edits = built.shortcuts.clone();
         self.preferences = built;
+        self.reload_validation_fields();
         self.preferences_error.clear();
         self.status = format!("Preferences saved to {}", path.display());
     }
@@ -1146,6 +1249,7 @@ impl DesktopApp {
         self.ai_source = self.preferences.ai_source.clone();
         self.ai_target = self.preferences.ai_target.clone();
         self.ai_cloud_consent = self.preferences.ai_cloud_consent;
+        self.reload_validation_fields();
         self.preferences_error.clear();
         match self.preferences_path.clone() {
             Some(path) => match self.preferences.save(&path) {
@@ -1916,7 +2020,7 @@ impl DesktopApp {
 
     /// The view half of the Elm loop.
     pub fn view(&self) -> Element<'_, Message> {
-        let issues = validate(self.document.subtitle());
+        let issues = validate_with(self.document.subtitle(), &self.validation_rules());
         let menu = self.menu_bar();
         let mut layout = column![menu];
         if !self.recent.is_empty() {
@@ -2136,11 +2240,7 @@ impl DesktopApp {
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
-                text(
-                    "Defaults: 25 characters per second, 43 characters per line, two \
-                     lines, 1–8 seconds, no overlap.",
-                )
-                .size(11),
+                text(self.validation_summary()).size(11),
                 scrollable(body).height(Length::Fill),
             ]
             .spacing(4),
@@ -2150,6 +2250,21 @@ impl DesktopApp {
         .height(Length::Fixed(200.0))
         .style(container::rounded_box)
         .into()
+    }
+
+    /// One line naming the active rules and count strategy.
+    fn validation_summary(&self) -> String {
+        let rules = self.validation_rules();
+        format!(
+            "{}: {} cps, {} per line, {} lines, {:.0}–{:.0} ms, {:.0} ms gap, overlaps and repeats.",
+            rules.character_count.label(),
+            format_number(rules.max_characters_per_second),
+            format_number(rules.max_line_length),
+            rules.max_lines,
+            rules.min_duration_ms,
+            rules.max_duration_ms,
+            rules.min_gap_ms,
+        )
     }
 
     /// The subtitle grid: a virtualized list, so 10,000 rows cost the widgets
@@ -2412,6 +2527,59 @@ impl DesktopApp {
                     .width(Length::Fixed(80.0)),
             ]
             .align_y(Alignment::Center),
+        );
+        body = body.push(text("Timing and text checks").size(13));
+        body = body.push(
+            row![
+                text("Counting").size(12).width(Length::Fixed(110.0)),
+                button(self.validation_strategy.label()).on_press(Message::CycleValidationStrategy),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text("CPS").size(11),
+                text_input("25", &self.validation_cps)
+                    .on_input(Message::ValidationCpsChanged)
+                    .width(Length::Fixed(55.0)),
+                text("Line").size(11),
+                text_input("43", &self.validation_line_length)
+                    .on_input(Message::ValidationLineLengthChanged)
+                    .width(Length::Fixed(55.0)),
+                text("Lines").size(11),
+                text_input("2", &self.validation_lines)
+                    .on_input(Message::ValidationLinesChanged)
+                    .width(Length::Fixed(45.0)),
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text("Min ms").size(11),
+                text_input("1000", &self.validation_min_duration)
+                    .on_input(Message::ValidationMinDurationChanged)
+                    .width(Length::Fixed(70.0)),
+                text("Max ms").size(11),
+                text_input("8000", &self.validation_max_duration)
+                    .on_input(Message::ValidationMaxDurationChanged)
+                    .width(Length::Fixed(70.0)),
+                text("Gap").size(11),
+                text_input("0", &self.validation_gap)
+                    .on_input(Message::ValidationGapChanged)
+                    .width(Length::Fixed(60.0)),
+            ]
+            .spacing(4)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            text(
+                "The counting strategy applies to line length and reading speed. A CJK \
+                 character weighs one and other characters a half. Every field is checked \
+                 before anything is written.",
+            )
+            .size(10),
         );
         body = body.push(text("Shortcuts").size(13));
         for &(action, label) in preferences::ACTIONS {
@@ -2834,6 +3002,14 @@ fn issue_summary(issues: &[ValidationIssue]) -> String {
     }
 }
 
+fn format_number(value: f64) -> String {
+    if (value.fract()).abs() < f64::EPSILON {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.1}")
+    }
+}
+
 fn plural(count: usize, singular: &str) -> String {
     if count == 1 {
         format!("1 {singular}")
@@ -3094,7 +3270,7 @@ mod tests {
         let _ = app.update(Message::TimingStartChanged("1500".to_string()));
         let _ = app.update(Message::ApplyTiming);
 
-        let issues = validate(app.document.subtitle());
+        let issues = validate_with(app.document.subtitle(), &app.validation_rules());
         assert!(
             issues.iter().any(|issue| matches!(
                 issue.kind,
@@ -3118,7 +3294,10 @@ mod tests {
         let _ = app.update(Message::Insert);
         let _ = app.update(Message::Edit("Hello".to_string()));
         assert_eq!(
-            issue_summary(&validate(app.document.subtitle())),
+            issue_summary(&validate_with(
+                app.document.subtitle(),
+                &app.validation_rules()
+            )),
             "no issues"
         );
     }
@@ -3338,6 +3517,77 @@ mod tests {
         );
         assert!(path.is_file());
         assert!(app.status.contains("Preferences saved"));
+    }
+
+    #[test]
+    fn validation_preferences_drive_the_live_checks_and_persist() {
+        use subtitle_engine::validation::ValidationIssueKind;
+
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        app.document.insert_after(0);
+        let text = "x".repeat(30);
+        app.document.set_paragraph_text(0, &text);
+        assert!(
+            validate_with(app.document.subtitle(), &app.validation_rules()).is_empty(),
+            "30 characters fit the default limits"
+        );
+
+        let _ = app.update(Message::ValidationLineLengthChanged("20".to_string()));
+        let _ = app.update(Message::CycleValidationStrategy);
+        let _ = app.update(Message::SavePreferences);
+        assert!(
+            app.preferences_error.is_empty(),
+            "{}",
+            app.preferences_error
+        );
+        assert_eq!(app.preferences.validation.max_line_length, 20);
+        assert_eq!(
+            app.preferences.validation.strategy(),
+            CharacterCountStrategy::NoSpaceCpsOnly
+        );
+
+        let issues = validate_with(app.document.subtitle(), &app.validation_rules());
+        assert!(
+            issues.iter().any(|issue| matches!(
+                issue.kind,
+                ValidationIssueKind::LineTooLong { line: 1, length, maximum }
+                    if (length - 30.0).abs() < f64::EPSILON
+                        && (maximum - 20.0).abs() < f64::EPSILON
+            )),
+            "the saved line limit reaches the checks: {issues:?}"
+        );
+
+        let loaded = Preferences::load(&path);
+        assert_eq!(loaded.validation.max_line_length, 20);
+        assert_eq!(
+            loaded.validation.strategy(),
+            CharacterCountStrategy::NoSpaceCpsOnly
+        );
+
+        let _ = app.update(Message::ValidationCpsChanged("0".to_string()));
+        let _ = app.update(Message::SavePreferences);
+        assert!(
+            app.preferences_error.contains("between 1 and 200"),
+            "{}",
+            app.preferences_error
+        );
+        assert_eq!(app.preferences.validation.max_characters_per_second, 25);
+
+        // Brace blocks are comments only in an ASSA/SSA document.
+        let assa_path = directory.path().join("sample.ass");
+        std::fs::write(
+            &assa_path,
+            "[Script Info]\nScriptType: v4.00+\n\n[Events]\n\
+             Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+             Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{a note}Hello\n",
+        )
+        .expect("the ASSA fixture writes");
+        app.document = crate::document::Document::load(&assa_path).expect("the ASSA file loads");
+        assert!(app.document.is_asssa());
+        assert!(app.validation_rules().ignore_assa_comment_blocks);
     }
 
     #[test]
