@@ -23,9 +23,9 @@ passes on GitHub Actions, not when an agent reports it.
 
 | # | Work | State at this head | Acceptance |
 |---|---|---|---|
-| 1.1 | Final Cut Pro XML family (24 C# identifiers) | IN PROGRESS (`feature/format-fcp-xml`) | every variant detected and round-tripped |
-| 1.2 | NLE and web marker formats: AvidDvd, AvidLocationMarkers, AdobePremiereMarkersCsv, AdobePremierePrProj, Spt, Sptx, SubUrbia, YouTubeChapters, YouTubeTimedText (9) | IN PROGRESS (`feature/format-nle-text`) | same |
-| 1.3 | Netflix TTML profiles: NetflixTimedText, NetflixImsc11Japanese (2) | IN PROGRESS (`feature/format-netflix-tt`) | same, and no theft from the generic TTML family |
+| 1.1 | Final Cut Pro XML family (24 C# identifiers) | IN PROGRESS (`feature/format-fcp-xml`); the agent produced no module, so the branch is empty and the identifiers remain in the backlog | every variant detected and round-tripped |
+| 1.2 | NLE and web marker formats: AvidDvd, AvidLocationMarkers, AdobePremiereMarkersCsv, AdobePremierePrProj, Spt, Sptx, SubUrbia, YouTubeChapters (8) | **DONE** at `0552831`; `YouTubeTimedText` was declared but never written and remains in the backlog (D-063) | each has a detection test, a parse test, a round trip and a negative test; 268 module tests |
+| 1.3 | Netflix TTML profiles: NetflixTimedText, NetflixImsc11Japanese (2) | **DONE** at `4421189` | same, and no theft from the generic TTML family; the two registrations sit behind the EBU-TT readers so `.xml` still writes EBU-TT-D |
 | 1.4 | Registry integration, ordering and shared-extension identity | PENDING, owned by MAIN | `FormatRegistry::all()` order asserted by its unit test; desktop Save-As by extension still passes |
 | 1.5 | Remaining P1 broadcast rows (38 identifiers, minus 1.2/1.3) | NOT STARTED | per-family tests |
 | 1.6 | Remaining 20 P0 identifiers | NOT STARTED | per-family tests |

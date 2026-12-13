@@ -99,7 +99,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 25 families (35 identifiers), **NOT IMPLEMENTED** for 394 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts; 223 unit + 10 fixture-parity tests in the format crate. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 32 families (44 identifiers), **NOT IMPLEMENTED** for 385 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters, Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts; 276 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
@@ -138,8 +138,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Known blockers
 
-1. **394 C# format identifiers** have no implementation; twenty-five Rust
-   families cover thirty-five of the 429 identifiers. SCC is pop-on only
+1. **385 C# format identifiers** have no implementation; thirty-two Rust
+   families cover forty-four of the 429 identifiers. SCC is pop-on only
    (D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a

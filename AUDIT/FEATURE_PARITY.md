@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Twenty-six Rust format families cover thirty-seven of the 429 C# identifiers. The
+Twenty-eight Rust format families cover forty-four of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -46,10 +46,17 @@ matrix below still describes the C# source; this table is the Rust status.
 | `SonyDVDArchitect` | `sony_dvd_architect` | Done for the primary centisecond family (`hh:mm:ss:cs`, `|` line breaks, continuation lines). The explicit-duration, tabs and line-number variants are not implemented | unit + detection |
 | `TimedText200604` | `timed_text_drafts` | Done for the 2006-04 namespace subset: `<br>`, italic spans, style references and XML entities; the CData and Ooyala variants are not implemented | unit + detection |
 | `TimedText` | `timed_text_drafts` | Done for the 2006-10 namespace subset: `<br>`, italic spans, style references and XML entities | unit + detection |
+| `AvidDvd` | `avid_dvd` | Done for `number start end` cue lines with `.tif/.tiff/.png/.bmp` bitmaps and the Sonic Scenarist exclusion | unit + detection |
+| `AvidLocationMarkers` | `avid_location_markers` | Done for the tab-separated marker list with the C# `FixShortDisplayTimes` repair over point cues | unit + detection |
+| `AdobePremiereMarkersCsv` | `premiere_markers` | Done for the CSV export's header, tab-separated fields and drop-frame clocks | unit |
+| `AdobePremierePrProj` | `premiere_prproj` | Done for the gzip-wrapped project XML's text clips; read-only, as the C# `ToText` throws | unit |
+| `Spt`, `Sptx` | `spt` | Done for both binary records; read-only, because the C# writers never write record content (D-061) | unit + detection |
+| `SubUrbia` | `suburbia` | Done for the JSON document's cues, comments and identifier; reads the joined lines, which the C# `StringBuilder` bug means it cannot (D-062) | unit + round trip |
+| `YouTubeChapters` | `youtube_chapters` | Done for the description list's `[h:]mm:ss[sep]title` lines, including the optional hours group's backtracking and the zero entry the writer adds | unit + round trip |
 | `NetflixTimedText` | `netflix_tt` | Done for the TTML 1.0 document carrying the `>Netflix Subtitle` title and a parseable `begin`; the C# loader's text cleanups and image/font fallbacks are not ported (D-060) | unit + detection |
 | `NetflixImsc11Japanese` | `netflix_tt` | Done for the `.xml` document carrying the Japanese profile styling marker; region definitions and ruby are read but the C# line-fallback rules are not reproduced (D-060) | unit + detection |
 
-The remaining 394 identifiers have no Rust implementation. A family count and
+The remaining 385 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
