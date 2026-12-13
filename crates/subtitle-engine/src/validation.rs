@@ -2,8 +2,8 @@
 //!
 //! The rules mirror the defaults of the C# application's rule profile: 25
 //! characters per second, 43 characters per line, two lines, a one-second
-//! minimum display time and an eight-second maximum. They are a validation
-//! surface, not an auto-fixer: nothing here changes the subtitle.
+//! minimum display time and an eight-second maximum. Nothing here changes the
+//! subtitle: the repairs for these findings live in [`crate::repair`].
 //!
 //! The character counters port every strategy the C# `TextLengthCalculator`
 //! offers, including the CJK fractional weights and the Arabic-diacritic
@@ -18,8 +18,9 @@
 //!   itself a defect a reader should see;
 //! - ASSA brace comments are only removed when the caller says the document is
 //!   ASSA/SSA, because a brace block is real text in the other formats;
-//! - the desktop shell edits the thresholds and the counting strategy, but
-//!   there is still no auto-fix.
+//! - the desktop shell edits the thresholds and the counting strategy, and its
+//!   checks panel can hand the findings to [`crate::repair`], which applies
+//! them as one undo step.
 
 use std::collections::HashMap;
 
@@ -482,7 +483,7 @@ fn issue(index: usize, number: i32, kind: ValidationIssueKind) -> ValidationIssu
 /// A literal `{hello}` is text in a non-ASSA document. When the document is
 /// ASSA/SSA and `ignore_assa_comment_blocks` is set, brace blocks are comments
 /// and disappear, matching the C# counter.
-fn visible_text(text: &str, ignore_assa_comment_blocks: bool) -> String {
+pub(crate) fn visible_text(text: &str, ignore_assa_comment_blocks: bool) -> String {
     strip_html_tags(&remove_ssa_tags(text, false, ignore_assa_comment_blocks))
 }
 
