@@ -5,6 +5,30 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Desktop OCR wave — 2026-12-13
+
+#### Added
+
+- The desktop has a real OCR panel over the installed Tesseract CLI: choose
+  an image, set a language such as `eng` or `ara`, run inference as a
+  background task, review the recognised text, then insert one cue per line
+  at an entered start and duration, or replace the selected cue. A run in
+  flight is invalidated when another image is chosen, so a stale result cannot
+  appear under the new file.
+- Inserting a batch is one undo step. Generated times are sanitised in
+  `Document::insert_cues`; a negative or non-finite start becomes zero, an end
+  before the start is raised, and the largest supported time caps the end.
+- Recognised text is bounded at 500 lines, 2,000 characters per line, 4,000
+  preview characters and 4,000 characters when replacing one cue. Multi-byte
+  text is truncated on a character boundary.
+- Thirteen tests cover reading order, sequential timing, hostile time fields,
+  byte-safe truncation, the line cap, empty-language refusal, the app-level
+  insert/replace/stale paths and a real Tesseract run over the committed PNG
+  when the tool is installed.
+
+The workspace suite grows from 588 to **601 tests** across 59 result lines;
+the desktop suite from 63 to **76 tests**.
+
 ### Batch CLI wave — 2026-12-13
 
 #### Added

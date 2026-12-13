@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **588 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **601 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — twenty-five real readers/writers covering thirty-five
   C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -62,10 +62,14 @@ What exists today:
   There is no playback engine, audio output or subtitle burn-in yet (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
-  line-level regions and leaves the paragraphs untimed for the timing pass.
-  The integration test OCRs a committed PNG with Tesseract 5.5.4 and asserts
-  the recognised word. Languages must already be installed; no model is
-  downloaded and no image leaves the machine.
+  line-level regions. The desktop has an OCR panel: choose an image, set a
+  Tesseract language, run inference as a background task, review the
+  recognised text, then insert one cue per line at an entered start and
+  duration, or replace the selected cue. Inserts are one undo step, and the
+  text is capped at 500 lines of 2,000 characters. The integration test OCRs a
+  committed PNG with Tesseract 5.5.4 and asserts the recognised word.
+  Languages must already be installed; no model is downloaded, no video frame
+  is sampled, and no image leaves the machine.
 - **AI plumbing** — the eight provider traits, privacy gate and gated invoker,
   provider router, durable model store, bounded downloader, and one real
   OpenAI-compatible adapter with TLS, refused redirects, request/response caps
@@ -136,9 +140,17 @@ external binaries; install those tools to exercise the real paths.
 
 ## Verification
 
-Code head `347c765` passed the seven required local gates. Hosted runs for this
-head are recorded in `AUDIT/CURRENT_STATE.md` when they complete; the last
-complete set on `e11e96b` was:
+Code head `b42db98` passed the seven required local gates with **601 tests**.
+Hosted runs for this head are recorded in `AUDIT/CURRENT_STATE.md` when they
+complete; the CLI/docs head `811a75e` passed CI
+[49139879293](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139879293)
+(11/11), Security
+[49139951315](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139951315)
+(5/5), Fuzz
+[49139957744](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139957744)
+and Release
+[49139968959](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139968959).
+The media/OCR evidence set on `e11e96b` remains:
 
 - CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242)
   — 11/11 jobs on Ubuntu, Windows and macOS. The Ubuntu check job also builds

@@ -162,6 +162,23 @@ is **BLOCKED**, not passed.
 > in `CURRENT_STATE.md` for `e11e96b` predates this head. No editing, timing or
 > AI subcommands exist, and the previously listed blockers are unchanged.
 
+> **Wave 10 addendum (2026-12-13, current).** The desktop OCR wave wires the
+> real Tesseract adapter to an editor panel (`b42db98`). An image picker and a
+> language field start a background recognition run; the panel previews the
+> recognised text and inserts one cue per line from an entered start and
+> per-line duration, as one undo step, or replaces the selected cue. A stale
+> run cannot overwrite a newer image, and text is bounded at 500 lines,
+> 2,000 characters per line, 4,000 preview characters and 4,000 characters on
+> replacement. Thirteen tests include a real Tesseract 5.5.4 run over the
+> committed PNG. The workspace is **601 tests** over 59 result lines; the
+> desktop suite is **76** and the desktop source **5,817 lines**. All seven local
+> gates pass at `b42db98`; CI `49139879293`, Security `49139951315`, Fuzz
+> `49139957744` and Release `49139968959` are green at `811a75e`, before this
+> slice, and the runs for the OCR head are recorded when complete. OCR still
+> samples no video frames and assigns no times from the picture; there is no local ASR/TTS runtime, media
+> playback, installer, signed artifact or tag-published release. Windows and
+> macOS runtime behaviour remains NOT VERIFIED.
+
 ## 1. What this report covers
 
 This is an engineering continuation, not a greenfield rewrite. It starts from

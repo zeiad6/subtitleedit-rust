@@ -8,17 +8,18 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `347c765`; **588 tests** passing locally. Hosted
-runs for this head are recorded in `CURRENT_STATE.md` when they complete; the
-green runs on `e11e96b` are the last complete set and predate the CLI.
+`3fc0851`, PR #4, code head `b42db98`; **601 tests** passing locally. Hosted
+runs for this head are recorded in `CURRENT_STATE.md` when they complete; CI,
+Fuzz and Release are green on `811a75e`, the CLI/docs head before the OCR
+slice.
 
 ## Corrections to the earlier registry
 
 | Earlier claim | Corrected state |
 |---|---|
-| Tests | **588 tests** registered and passing; summed from 59 result lines |
+| Tests | **601 tests** registered and passing; summed from 59 result lines |
 | Formats | **25 format families** covering 35 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
-| `apps/desktop` is a 43-line stub | **4,802 lines** across seven files; a working editor shell with 63 tests, a media panel, recent files, autosave recovery, command shortcuts and a timing/text checks panel |
+| `apps/desktop` is a 43-line stub | **5,817 lines** across eight files; a working editor shell with 76 tests, media and OCR panels, recent files, autosave recovery, command shortcuts and a timing/text checks panel |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
 | Remote CI green implies current branch green | The `ff7d84c` run is history; CI for `9672464` is recorded once complete |
@@ -63,9 +64,9 @@ green runs on `e11e96b` are the last complete set and predate the CLI.
 | 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 572 tests/25 families/4,802 desktop lines |
 | 13.9 | Media, OCR and format wave | MAIN | COMPLETED in code | `293b3b4` media engines and panel, `bf56007` real Tesseract adapter, `9672464` Scenarist/Sony DVD Architect/Timed Text drafts; `e11e96b` evidence docs. Local gates pass, CI `49136578242` is 11/11, Security `49136663258` is 5/5, Fuzz `49136669136` and Release `49136674811` pass |
 | 13.10 | Batch CLI converter and inspector | MAIN | COMPLETED in code | `347c765`; `convert`, `info` and expanded `formats` over the same registries as the desktop, including binary STL; 16 tests. Local seven gates pass at the head; hosted runs recorded when complete |
-| 13.11 | Desktop OCR surface | MAIN | IN PROGRESS | Wiring the real Tesseract adapter to an image picker, language field and cue insertion with timing; no simulated output |
+| 13.11 | Desktop OCR surface | MAIN | COMPLETED, limited | `b42db98`; image picker, Tesseract language, background run, bounded preview, one undoable timed cue per line and selected-cue replacement; 13 tests including a real Tesseract run. No video-frame sampling (D-017) |
 | W5 | Media engines and panel | Agent 06 → MAIN | COMPLETED, limited | `293b3b4`; ffmpeg waveform, ffprobe metadata, RGBA still, cue timeline and seek; no playback or burn-in (D-018) |
-| W5b | Local OCR runtime | Agent 05 | COMPLETED, limited | `bf56007`; real Tesseract CLI over stdin, TSV parsing, caps and timeout; no desktop surface or timing pass (D-017) |
+| W5b | Local OCR runtime | Agent 05 | COMPLETED, limited | `bf56007` engine, `b42db98` desktop panel; real Tesseract CLI over stdin, TSV parsing, caps and timeout, then timed cue insertion or cue replacement. No video-frame sampling or automatic sync (D-017) |
 | 13.6 | Avid STL and SCC documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the binary path and pop-on limits at `174372a` |
 | 13.7 | EBU STL documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the EBU STL layout, character tables and D-047 limits at `32cc053` |
 | 13.8 | Validation documentation | MAIN | COMPLETED | README, changelog, architecture, parity, implementation status, current state, defect register and this registry describe the checks, the desktop panel and the D-053/D-054 limits. The validation commits are `0739b91` and `09d406d`; `ff7d84c` fixes literal brace handling |

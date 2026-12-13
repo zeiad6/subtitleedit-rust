@@ -163,7 +163,7 @@ tests and 10 fixture-parity tests; the workspace has 492 tests. The later
 validation, media/OCR and format waves raise those numbers to 223 crate unit
 tests and 572 workspace tests; the format crate's parity tests stay at 10. The
 batch CLI wave leaves the format crate unchanged and raises the workspace to
-588 tests over 59 result lines.
+588 tests over 59 result lines; the desktop OCR wave raises it to 601.
 
 ## Next batches (from FEATURE_PARITY.md)
 

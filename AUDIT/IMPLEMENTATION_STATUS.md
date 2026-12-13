@@ -21,8 +21,8 @@ and GitHub Actions is the authority.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **588 tests**, 0 failed, summed from 59 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
-| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `347c765`. The Ubuntu CI check job runs the documentation build |
+| Tests | Done | **601 tests**, 0 failed, summed from 59 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `b42db98`. The Ubuntu CI check job runs the documentation build |
 | Dependency advisories | Done, with warnings | 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192, no fixed release). `lru 0.16.4` carries RUSTSEC-2026-0253 but is outside the resolved feature graph: the desktop uses iced's `tiny-skia` renderer, and `cargo tree -i lru` prints nothing (D-055). cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
 | Remote CI | Done | CI `49136578242` at `e11e96b`: 11/11 jobs green (fmt, check, clippy and test on three operating systems, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
@@ -94,7 +94,7 @@ and GitHub Actions is the authority.
 | Router | Partial | failure classes and denial walk tested; `call_timeout` is still unread, negotiation is unbounded, and retry jitter is not applied |
 | OpenAI-compatible adapter | Done for tested paths | translate + generate + stream against a loopback server; TLS via rustls, redirects refused, request/response/SSE caps, incremental UTF-8. No commercial endpoint tested |
 | Model lifecycle | Done, limited | durable versioned index, SHA-256 verify, atomic install, resume/pause/cancel, HTTP Range; restart and tamper tests. The downloader now flushes each chunk before counting it (D-031) |
-| Local OCR | Done, limited | `ocr-engine` executes the installed Tesseract CLI with a real 5.5.4 integration test; it is not wired to a desktop surface and assigns no times (D-017) |
+| Local OCR | Done, limited | `ocr-engine` executes the installed Tesseract CLI with a real 5.5.4 integration test. The desktop OCR panel runs it as a background task and inserts one timed cue per recognised line or replaces the selected cue; no video-frame sampling or automatic sync (D-017) |
 | Local inference (ASR/TTS) | **Not run** | no local ASR or TTS adapter talks to a runtime; FAST/BALANCED/MAXIMUM remain configuration |
 | Cloud inference against a real provider | **Not run** | loopback server only |
 | Arabic ASR quality | **Not run** | measured figures in `ASR_ENGINE_EVALUATION.md` are from the original repository's artifacts |
@@ -105,8 +105,8 @@ and GitHub Actions is the authority.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Framework decision | Done | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; scroll latency and Slint remain unmeasured (see blockers) |
-| Desktop shell | Done, limited | iced app; 4,802 lines across `app.rs`, `document.rs`, `main.rs`, `media.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, the environment or the recent list, virtualized grid, text editor, media panel, timing and text checks, status bar; 63 tests |
-| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, command-key new/open/save/save-as/undo/redo, and a checks panel that opens a finding's row; 63 tests in the desktop suite |
+| Desktop shell | Done, limited | iced app; 5,817 lines across `app.rs`, `document.rs`, `main.rs`, `media.rs`, `ocr.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, the environment or the recent list, virtualized grid, text editor, media panel, OCR panel, timing and text checks, status bar; 76 tests |
+| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, command-key new/open/save/save-as/undo/redo, and a checks panel that opens a finding's row; 76 tests in the desktop suite |
 | Media panel | Done, limited | open a video or audio file; `ffprobe` metadata, `ffmpeg` display waveform, still RGBA frame at the seek position or selected cue, cue markers and playhead on a canvas timeline, and a slider. Audio-only files keep the timeline and waveform. Analysis and extraction run as iced tasks with generation guards. There is no playback, audio output, keyframe extraction or burn-in (D-018) |
 | Save/load | Done | format chosen by detected identity; Save-As by extension; shared-extension collision and MPlayer2 regression tested |
 | Recovery | Done, limited | dirty documents snapshot in their own format once per 5 s interval, with a JSON sidecar naming the source and format; stale payloads are replaced, saved/opened documents drop their snapshot, and a corrupt sidecar or missing payload is skipped. Non-UTF-8 source paths restore as unnamed documents, and the directory is not encrypted beyond the user's config-directory permissions |
@@ -120,7 +120,7 @@ and GitHub Actions is the authority.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Waveform / still frame / timeline | Done, limited | `audio-engine` decodes an 8 kHz mono peak waveform through ffmpeg, capped at twelve hours, and resamples to display columns. `video-engine` probes the first video stream and extracts a raw RGBA still through ffmpeg, capped at 32 MiB. The desktop draws both and marks cue starts. No playback, audio output, keyframes or burn-in (D-018) |
-| OCR | Done, limited | `ocr-engine` runs the installed Tesseract CLI over stdin, validates language codes, caps input/output/stderr, kills the child after a deadline, and parses TSV word rows into line-level regions. A real 5.5.4 test recognises `SUBTITLERUST OCR`; no times are assigned, no video frames are read, and no desktop surface is wired (D-017) |
+| OCR | Done, limited | `ocr-engine` runs the installed Tesseract CLI over stdin, validates language codes, caps input/output/stderr, kills the child after a deadline, and parses TSV word rows into line-level regions. A real 5.5.4 test recognises `SUBTITLERUST OCR`. The desktop panel previews the text and inserts sequential cues from an entered start and per-line duration, or replaces the selected cue; insertion is one undo step and is bounded at 500 lines. No video frames are sampled and no times are estimated from the image (D-017) |
 | TTS | **Not started** | design documents only |
 | Translation | Partial | provider mapping done (32 entries); no execution wired to the editor |
 

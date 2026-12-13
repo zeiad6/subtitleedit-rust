@@ -15,19 +15,20 @@ gate record is `AUDIT/CURRENT_STATE.md`.
 | SRT, WebVTT, ASS/SSA implemented | **25 format families** now: those three plus SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
 | Original C# kept as read-only reference | `src/`, gitignored, present |
 | AI provider abstractions and privacy contracts exist | Done: 8 traits, gate, invoker, router, durable model store, one real adapter, and a real local Tesseract OCR adapter |
-| Desktop application incomplete | Shell exists and edits; **4,802 lines** across `apps/desktop/src/`. Merge, whole-document timing, Save-As through every shipped format, recent files, autosave recovery, command shortcuts, a timing/text checks panel and a media panel with a still frame, waveform and timeline are real operations. No playback, AI panel, preferences screen, drag-and-drop or configurable shortcuts |
+| Desktop application incomplete | Shell exists and edits; **5,817 lines** across `apps/desktop/src/`. Merge, whole-document timing, Save-As through every shipped format, recent files, autosave recovery, command shortcuts, a timing/text checks panel, a media panel with a still frame/waveform/timeline, and an OCR panel that inserts timed cues are real operations. No playback, AI workspace, preferences screen, drag-and-drop or configurable shortcuts |
 | Format parity backlog | **394 of 429 C# identifiers unported**; the twenty-five shipped families cover thirty-five identifiers and have round-trip tests |
-| Inference implementations not integrated | Local OCR executes; no local ASR/TTS runtime adapter executes, and the OpenAI-compatible adapter is tested only against a loopback server |
+| Inference implementations not integrated | Local OCR executes and is wired to a desktop panel; no local ASR/TTS runtime adapter executes, and the OpenAI-compatible adapter is tested only against a loopback server |
 | Kimi architecture review performed | **Not obtained.** Kimi K3.1 Pro was unavailable, and the delegated read-only review exhausted its quota. No independent pass is claimed |
 | UI framework selection not made | Made — iced, on measured numbers; scroll latency and Slint remain blocked axes |
 
-Tests: **588** registered and passing locally across 59 result lines. CI
-`49136578242` is 11/11 at `e11e96b`; Fuzz `49136669136` and Release
-`49136674811` also pass. Security `49136663258` is 5/5 green (gitleaks,
-CodeQL, audit, deny and SBOM). Hosted runs for the CLI head `347c765` are
-recorded when complete. Dependency audit: no vulnerabilities, one unmaintained
-warning (`ttf-parser`) and one unsound warning confined to the optional wgpu
-renderer branch (`lru`, D-055). Licence policy and branch CI are verified.
+Tests: **601** registered and passing locally across 59 result lines. CI
+`49139879293` is 11/11 at `811a75e`; Fuzz `49139957744` and Release
+`49139968959` also pass there. Security `49139951315` is 5/5 green at
+`811a75e`, after the CLI and OCR slices. Hosted runs for the OCR head
+`b42db98` are recorded when complete. Dependency audit: no vulnerabilities,
+one unmaintained warning (`ttf-parser`) and one unsound warning confined to the
+optional wgpu renderer branch (`lru`, D-055). Licence policy and branch CI are
+verified.
 
 ## 2. Dependency graph for the remaining work
 
@@ -58,13 +59,13 @@ when an agent reports it. File scopes are non-overlapping.
 | W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (35/429)** | twenty-five families cover thirty-five identifiers; each has a round-trip and detection test, and a detection/parser/writer fuzz target runs hosted; 394 identifiers remain |
 | W4 | Local ASR adapter | `crates/local-providers/`, `crates/asr-engine/` | **BLOCKED** | needs a licensed runtime/model; no execution claimed |
 | W5 | Media engine | `crates/media-pipeline/`, `crates/audio-engine/`, `crates/video-engine/` | **PASS, limited** | `293b3b4`: ffmpeg display waveform, ffprobe metadata, RGBA still at a seek time, desktop cue timeline and slider; no playback, audio output or burn-in (D-018) |
-| W6 | OCR pipeline | `crates/ocr-engine/` | **PASS, limited** | `bf56007`: real Tesseract CLI over stdin, TSV parsing, caps and timeout; a committed PNG is recognised by Tesseract 5.5.4 in the integration test. No desktop surface or timing pass (D-017) |
+| W6 | OCR pipeline | `crates/ocr-engine/`, `apps/desktop/src/ocr.rs` | **PASS, limited** | `bf56007` real Tesseract CLI, `b42db98` desktop panel. A committed PNG is recognised by Tesseract 5.5.4 in the integration test; the panel inserts one timed cue per line as one undo step or replaces the selected cue, bounded at 500 lines. No video-frame sampling or automatic sync (D-017) |
 | W7 | Translation/TTS execution | `crates/translation-engine/`, `crates/tts-engine/` | **NOT STARTED** | provider mapping exists; no editor execution |
 | W8 | Brand identity | `assets/branding/` | **PASS** | SVG sources, PNG exports, raw RGBA icon, guide; window icon embedded |
 | W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49136674811` at `e11e96b`; tag publication and installers remain |
 | W10 | Performance evidence | `benches/` (Criterion) | **NOT STARTED** | no benches; scroll latency unmeasured |
-| W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | Security `49136663258` on `e11e96b`: 5/5 jobs (gitleaks, CodeQL, audit, deny, SBOM); `49128049884` on `ff7d84c` and earlier heads `49085718915`, `49083174937`, `49082310819`, `49074299908` and `49067168144` on `fdf18bc` also passed. Fuzz `49136669136` passed, with `49128072783`, `49126572508`, `49085718211`, `49083177610` and `49082314322` as earlier proof, after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
-| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 588 tests / 25 format families / 4,802 desktop lines; hosted run IDs recorded |
+| W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | Security `49139951315` on `811a75e`: 5/5 jobs (gitleaks, CodeQL, audit, deny, SBOM); `49136663258` on `e11e96b`, `49128049884` on `ff7d84c` and earlier heads `49085718915`, `49083174937`, `49082310819`, `49074299908` and `49067168144` on `fdf18bc` also passed. Fuzz `49139957744` passed, with `49136669136`, `49128072783`, `49126572508`, `49085718211`, `49083177610` and `49082314322` as earlier proof, after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
+| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 601 tests / 25 format families / 5,817 desktop lines; hosted run IDs recorded |
 | W13 | Batch CLI conversion and inspection | `apps/cli/` | **PASS, limited** | `347c765`: one or many inputs, text and binary formats, atomic writes, overwrite and collision safety, partial-batch reporting; 16 tests. No editing, timing or AI subcommands |
 
 ## 4. Security work that gates the AI surface
@@ -97,12 +98,12 @@ without credentials.
 
 ## 6. Sequencing
 
-1. Finish the documentation commit and let CI validate the media/OCR/format head.
+1. Let CI validate the batch CLI and desktop OCR heads; record the run IDs.
 2. Continue W3 with the text formats that have the widest C# fixture coverage.
 3. Continue W2 with media playback, drag-and-drop, a preferences screen and
    configurable shortcuts.
-4. Wire the Tesseract adapter to a desktop OCR surface and the timing pass;
-   start W4 and W7 only when their runtimes and models are ready.
+4. Extend OCR with video-frame sampling and automatic timing later; start W4
+   and W7 only when their runtimes and models are ready.
 5. Run a tagged release only when installers and signing are ready; until then
    the tagless dry run is the packaging proof.
 6. Obtain an independent review when a model or reviewer with sufficient quota

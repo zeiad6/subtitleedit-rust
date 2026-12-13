@@ -27,7 +27,7 @@ crates/
   local-providers  local adapters (whisper.cpp, llama.cpp, ONNX)
   translation-engine  translation trait + engines
   tts-engine          text-to-speech trait + engines
-  ocr-engine          OCR trait + engines (real Tesseract CLI adapter)
+  ocr-engine          OCR trait + engines (real Tesseract CLI adapter, desktop panel)
   database            SQLite settings/metadata (rusqlite)
   settings            typed settings, JSON persistence, offline-by-default
   plugin-system       plugin loading (hardened extractor)

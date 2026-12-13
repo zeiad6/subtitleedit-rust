@@ -1,18 +1,19 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `347c765` on branch
+Snapshot: 2026-12-13 UTC. Code head `b42db98` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. The hosted runs
-recorded below ran on `e11e96b`, the evidence commit for the media/OCR/format
-wave; they predate the CLI code head and are kept as history. Hosted runs for
-`347c765` are recorded here once they complete. This page is the short,
-evidence-backed answer to "what is actually true right now?". The deeper
-per-area record is `IMPLEMENTATION_STATUS.md`; every open defect is in
-`DEFECT_REGISTER.md`.
+recorded below last ran on `811a75e` for CI, Fuzz and Release and on
+`e11e96b` for the full media/OCR/format set; both predate the desktop OCR
+code. Hosted runs for `b42db98` are recorded here once they complete. This
+page is the short, evidence-backed answer to "what is actually true right
+now?". The deeper per-area record is `IMPLEMENTATION_STATUS.md`; every open
+defect is in `DEFECT_REGISTER.md`.
 
-The batch CLI wave turns the formats-only binary into a real converter and
-inspector: registry-based detection, binary STL input and output, plan-before-
-write batches, atomic writes and overwrite safety. Local gates pass at
-`347c765` with **588 tests** over 59 result lines.
+The desktop OCR wave wires the real Tesseract adapter to an editor panel:
+image picker, language, background inference, bounded preview, one undoable
+cue per recognised line, and a bounded replacement of the selected cue. The
+batch CLI wave before it made `convert` and `info` real. Local gates pass at
+`b42db98` with **601 tests** over 59 result lines.
 
 Statuses: **PASS**, **FAIL**, **PARTIAL**, **BLOCKED**, **NOT IMPLEMENTED**,
 **NOT VERIFIED**, **IN PROGRESS**. A local pass is signal; GitHub Actions is
@@ -22,17 +23,17 @@ the authority.
 
 | Gate | Status | Evidence / exact limit |
 |---|---|---|
-| `cargo fmt --all --check` | PASS | Local run at `347c765`, exit 0; hosted CI `49136578242` at `e11e96b` green |
-| `cargo check --workspace --all-targets --locked` | PASS | Local run at `347c765`, exit 0; hosted `check` jobs at `e11e96b` green |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run at `347c765`, exit 0, zero warnings; hosted `clippy` jobs at `e11e96b` green |
-| `cargo test --workspace --locked` | PASS | Local run at `347c765`, exit 0; **588 tests** summed from 59 result lines. Hosted `test` jobs at `e11e96b` green on Ubuntu, Windows and macOS |
-| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `347c765`, exit 0; hosted Ubuntu check job at `e11e96b` green |
+| `cargo fmt --all --check` | PASS | Local run at `b42db98`, exit 0; hosted CI `49139879293` at `811a75e` green |
+| `cargo check --workspace --all-targets --locked` | PASS | Local run at `b42db98`, exit 0; hosted `check` jobs at `811a75e` green |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run at `b42db98`, exit 0, zero warnings; hosted `clippy` jobs at `811a75e` green |
+| `cargo test --workspace --locked` | PASS | Local run at `b42db98`, exit 0; **601 tests** summed from 59 result lines. Hosted `test` jobs at `811a75e` green on Ubuntu, Windows and macOS |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `b42db98`, exit 0; hosted Ubuntu check job at `811a75e` green |
 | `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
-| `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `347c765`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
-| GitHub CI on this branch | PASS | CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242) at `e11e96b`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and documentation build |
-| GitHub Security on this code | PASS | Security [49136663258](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136663258) at `e11e96b`: **5/5 jobs green** (gitleaks, CodeQL, audit, deny, SBOM) |
-| Release dry run | PASS for builds and SBOMs | Release [49136674811](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136674811) at `e11e96b`: four target builds and SBOM green; `release` skipped because the dispatch is tagless |
-| Fuzz smoke | PASS | Fuzz [49136669136](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136669136) at `e11e96b`: `fuzz-smoke` green with both targets |
+| `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `347c765`: `advisories ok, bans ok, licenses ok, sources ok`; the dependency graph is unchanged by the desktop OCR slice. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
+| GitHub CI on this branch | PASS | CI [49139879293](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139879293) at `811a75e`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and documentation build. CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242) at `e11e96b` is the earlier media/OCR set |
+| GitHub Security on this code | PASS | Security [49139951315](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139951315) at `811a75e`: **5/5 jobs green** (gitleaks, CodeQL, audit, deny, SBOM). Security [49136663258](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136663258) at `e11e96b` is the earlier set |
+| Release dry run | PASS for builds and SBOMs | Release [49139968959](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139968959) at `811a75e`: four target builds and SBOM green; `release` skipped because the dispatch is tagless |
+| Fuzz smoke | PASS | Fuzz [49139957744](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139957744) at `811a75e`: `fuzz-smoke` green with both targets |
 | Tag-gated publication | **NOT VERIFIED** | The `release` job has never run; no GitHub Release, `SHA256SUMS` or provenance attestation exists |
 | SonarCloud external check | **FAIL / UNVERIFIED** | Check run `150914112783` on `4b18d7e` is `cancelled` with "last analysis has failed". Its issues API reports 0 open issues on PR #4, including the two complexity findings. No token is available to inspect the quality gate, so it is not reported as green. It is not one of the required gates |
 | Independent repository review | BLOCKED | Two delegated read-only review attempts returned no report: the first exhausted its model quota, the second hit the provider's free usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
@@ -41,6 +42,10 @@ the authority.
 
 | Workflow | Run | Code | Result |
 |---|---|---|---|
+| CI | [49139879293](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139879293) | `811a75e` | PASS, 11/11 jobs |
+| Security | [49139951315](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139951315) | `811a75e` | PASS, 5/5 jobs |
+| Fuzz | [49139957744](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139957744) | `811a75e` | PASS, `fuzz-smoke` green |
+| Release | [49139968959](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139968959) | `811a75e` | PASS for four builds and SBOM; `release` skipped |
 | CI | [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242) | `e11e96b` | PASS, 11/11 jobs |
 | Release | [49136674811](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136674811) | `e11e96b` | PASS for four builds and SBOM; `release` skipped |
 | Fuzz | [49136669136](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136669136) | `e11e96b` | PASS, `fuzz-smoke` green |
@@ -69,24 +74,24 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
 | Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. No subtitle editing, sync, or AI subcommands |
-| Desktop shell | PASS, limited | iced app opens a file from a dialog, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 4,802 lines, 63 tests |
-| Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, a bounded recent list, command-key new/open/save/save-as/undo/redo, and autosave recovery in the document's own format. Shortcuts are fixed, not user-configurable |
+| Desktop shell | PASS, limited | iced app opens a file from a dialog, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 5,817 lines, 76 tests |
+| Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, a bounded recent list, command-key new/open/save/save-as/undo/redo, and autosave recovery in the document's own format. A live timing/text checks panel opens findings. Shortcuts are fixed, not user-configurable |
 | Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, and draw the waveform, cue starts and playhead on a canvas timeline. Audio-only files get the timeline and waveform without a frame. Analysis and extraction run as iced tasks with generation guards. No playback, audio output, keyframes or burn-in (D-018) |
 | Timing and text checks | PASS, limited | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags; 15 engine tests. The desktop toolbar counts findings and a panel opens their rows. Default `CalcAll` counting only, document-order spacing, fixed thresholds, no source-format tracking for ASSA brace comments, no auto-fix (D-053, D-054) |
-| Desktop UX completeness | **PARTIAL** | The media panel, recent strip, recovery bar, status-bar autosave state and fixed command shortcuts exist. No AI panel, preferences surface, shortcut manager, drag-and-drop or media playback |
+| Desktop UX completeness | **PARTIAL** | The media panel, OCR panel, recent strip, recovery bar, status-bar autosave state and fixed command shortcuts exist. No AI workspace, preferences surface, shortcut manager, drag-and-drop or media playback |
 | Branding | PASS | Original SVG icon/wordmark, PNG exports, raw RGBA icon, guide; the window embeds the RGBA export |
 | Release archives | PASS for dry-run builds | Both binaries, README, LICENSE and 28 per-package SBOMs built on four targets. Tagless dispatches skip the publication job |
 | Installers / code signing | **NOT IMPLEMENTED** | No MSI/MSIX, dmg/pkg, AppImage/deb/rpm, or signing |
 | Cloud transport | PASS for tested paths | TLS via rustls, redirects refused, 8 MiB response cap, 4 MiB request cap, 1 MiB SSE cap, incremental UTF-8; loopback tests only |
 | Model store | PASS, limited | Versioned durable index, atomic write, restart/removal/corruption/tamper tests; no remote registry service |
 | Downloader | PASS, limited | Bounded channel, resume, pause/cancel, 60 s stall timeout, per-chunk flush (D-031); tested against local HTTP fixtures, not a CDN |
-| Local OCR | PASS, limited | `ocr-engine` executes the installed Tesseract CLI over stdin, parses TSV word rows into line-level regions, validates languages, caps image/output sizes and kills the child on a deadline. A real Tesseract 5.5.4 integration test recognises `SUBTITLERUST OCR` from a committed PNG; it skips when the tool or `eng.traineddata` is absent. Not wired to a desktop surface and assigns no times (D-017) |
+| Local OCR | PASS, limited | `ocr-engine` executes the installed Tesseract CLI over stdin, parses TSV word rows into line-level regions, validates languages, caps image/output sizes and kills the child on a deadline. A real Tesseract 5.5.4 integration test recognises `SUBTITLERUST OCR` from a committed PNG. The desktop OCR panel chooses an image, runs inference as a background task, previews the text, inserts one timed cue per line as one undo step, or replaces the selected cue. Bounded at 500 lines / 2,000 characters per line. No video-frame sampling, keyframe sweep or automatic sync (D-017) |
 | Local ASR/TTS execution | **NOT IMPLEMENTED** | No local ASR or TTS runtime adapter is wired; profiles are configuration |
 | Live cloud providers | **NOT VERIFIED** | No paid endpoint is called in CI; the adapter is tested against the crate's loopback server |
 | Arabic ASR benchmark | **NOT VERIFIED** | Figures in `ASR_ENGINE_EVALUATION.md` come from the original repository's artifacts, not this build |
 | GPU inference | BLOCKED | No GPU on permitted hosted runners |
 | Windows/macOS desktop runtime | **NOT VERIFIED** | CI compiles and tests the workspace on both; only Linux launches the shell headlessly |
-| Screenshot evidence | PASS, dated | `docs/screenshots/desktop-shell-1000-rows.png` is a real shell capture; it predates search/timing/merge controls and the media panel |
+| Screenshot evidence | PASS, dated | `docs/screenshots/desktop-shell-1000-rows.png` is a real shell capture; it predates search/timing/merge controls and the media and OCR panels |
 
 ## Security posture
 
@@ -96,7 +101,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Confused-deputy approval | PASS (fixed) | `20ddc0b`; approval bound to registry entry |
 | Redirect / TLS / size / UTF-8 hardening | PASS (tested) | Loopback tests; no external endpoint |
 | Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. `gitleaks git --log-opts=HEAD` and a `git archive HEAD` tree scan both report 0 findings; a scan of every local ref reports 21 matches, all in commits reachable only from `upstream/*` refs, and a working-directory scan reports 15 inside the ignored `src/` checkout. The upstream owner must rotate/revoke the published key |
-| Secret scanning | PASS for this tree | Hosted gitleaks jobs passed in `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan are clean; the only local matches are the upstream refs and the ignored reference checkout named above |
+| Secret scanning | PASS for this tree | Hosted gitleaks jobs passed in `49139951315`, `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan are clean; the only local matches are the upstream refs and the ignored reference checkout named above |
 | Dependency advisories | PASS with allowed warnings | `cargo audit`; `ttf-parser` is unmaintained with no fixed release, and `lru 0.16.4` is unsound only in the optional wgpu renderer branch this workspace does not enable (D-055) |
 | Licence policy | PASS | cargo-deny local and hosted |
 | Installer/update signing | NOT IMPLEMENTED | No signed artifacts |
@@ -111,7 +116,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    documented subset (D-052), and the Sony DVD Architect and Timed Text
    families cover their primary identifiers, not every C# variant.
 2. **Local ASR and TTS execution** still needs licensed runtimes and models;
-   local OCR now runs Tesseract but is not wired to an editor surface (D-017).
+   local OCR now runs Tesseract and is wired to a desktop panel for timed cue
+   insertion, but it assigns no times from video frames (D-017).
 3. **Media playback, audio output, keyframes and burn-in** are unbuilt. The
    desktop has a still frame, waveform and timeline (D-018).
 4. **Installers and signing** need per-platform toolchains and certificates.
@@ -135,8 +141,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 ## Next actions, in order
 
 1. Seek review and merge PR #4.
-2. Wire the Tesseract adapter to a desktop OCR surface and the timing pass,
-   then add a real local ASR runtime with a measured Arabic benchmark.
+2. Add a real local ASR runtime with a measured Arabic benchmark once a
+   licensed runtime and model are available.
 3. Add drag-and-drop, media playback/audio output, subtitle burn-in, a
    preferences surface (including the validation thresholds and counting
    strategy) and configurable shortcuts to the desktop shell.
