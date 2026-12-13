@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Seventeen Rust format families cover twenty-four of the 429 C# identifiers. The
+Twenty-two Rust format families cover thirty-one of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -37,8 +37,13 @@ matrix below still describes the C# source; this table is the Rust status.
 | `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) | unit |
 | `ScenaristClosedCaptions` | `scc` | Done for pop-on captions; roll-up and 608 colour/italic/alignment markup are not decoded | unit |
 | `AdobeEncore`, `AdobeEncoreLineTabNewLine`, `AdobeEncoreLineTabs`, `AdobeEncoreTabs`, `AdobeEncoreWithLineNumbers`, `AdobeEncoreWithLineNumbersNtsc` | `adobe_encore` | Done for all six line layouts; `LineTabNewLine` keeps the author's line breaks instead of rebalancing through editor settings, and italic repair closes a dangling tag rather than running the full C# repair | unit + desktop `.txt` Save-As |
+| `AvidCaption`, `AvidCaptionDropFrame` | `avid_caption` | Done for both variants; the marker block, frame times and the C# bad-end-frame repair. The clock is the C# default 23.976 and the drop-frame identifier is a label, not drop-frame arithmetic (D-051) | unit + detection |
+| `Spruce`, `SpruceWithSpace` | `spruce` | Done for both separator variants; style toggles, line breaks and alignment directives. The clock is the C# default 23.976 (D-051) | unit + detection |
+| `JacoSub` | `jacosub` | Done; comment commands and frame times through the non-clamping C# conversion. The clock is the C# default 23.976 (D-051) | unit + detection |
+| `SubViewer10` | `subviewer1` | Done; header directives, hundredths carry and round trip | unit |
+| `EbuTt` | `ebu_tt` | Done as a documented subset: document structure, timing, spans, cell-grid regions and referential styles; teletext global settings, images, embedded fonts, animation, span timing and deep inheritance are not interpreted (D-052) | unit + detection |
 
-The remaining 405 identifiers have no Rust implementation. A family count and
+The remaining 398 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 

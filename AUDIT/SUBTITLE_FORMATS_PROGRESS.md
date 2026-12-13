@@ -1,7 +1,7 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. Seventeen format families now ship; when this page disagrees with
+> formats. Twenty-two format families now ship; when this page disagrees with
 > `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
@@ -142,10 +142,29 @@ no C# fixture corpus for the family; parity rests on the loader/writer shape,
 frame conversion and round-trip tests, and the documented settings-dependent
 line rebalancing is not performed.
 
+## Wave 6 (2026-12-13)
+
+| Format | Scope | Tests |
+|---|---|---|
+| Avid Caption (`.txt`) | Normal and drop-frame variants: marker block, `hh:mm:ss:ff` times at the C# default 23.976 rate, the writer's bad-end-frame repair (02/07/12/17/22/27), multi-line cues, `<br/>` normalization. The drop-frame identifier changes the frame label to `;` but uses the same arithmetic, as the C# pair does; D-051 | 12 |
+| Spruce (`.stl`, text) | `Spruce` and `SpruceWithSpace`: `$` header directives, frame times, `^I`/`^B`/`^U` style toggles, `\|` line breaks, `{\anX}` to `$VertAlign`/`$HorzAlign` and back; fixed 23.976 clock, D-051 | 13 |
+| SubViewer 1.0 (`.sub`) | `[INFORMATION]` header, `hh:mm:ss.ff,hh:mm:ss.ff` cues, blank-line separation, hundredths carry in the writer; registered before SubViewer 2.0's looser shapes | 10 |
+| JACOsub (`.jss`) | `#` comment/command lines, `hh:mm:ss.ff` frame times through the C# non-clamping conversion, style-tag stripping, round trip; fixed 23.976 clock, D-051 | 10 |
+| EBU-TT Part 1 (`.xml`, `.ttml`, `.dfxp`) | `documentEbuttVersion` marker, TTML clock/offset/frame times, spans to `<box>`/`<font>`/`<i>`/`<b>`/`<u>`, cell-grid regions, `margin_v`, `{\anX}` mapping, referential style writer, entity and malformed-document handling; documented subset in D-052 | 21 |
+
+The registry now asks the frame-based families before TMPlayer, because their
+`hh:mm:ss:ff` lines also parse as a loose TMPlayer cue. Generic TTML rejects a
+document carrying the EBU-TT marker, so the specific reader owns it. A review
+of the new `fsutil` tests found that `PathBuf::push` appends a path component
+rather than a suffix, so the temporary file landed one directory below the
+target; the suffix is now built on the `OsString` before commit, and the
+atomic-write tests pass. At the end of wave 6 the format crate has 202 unit
+tests and 10 fixture-parity tests; the workspace has 492 tests.
+
 ## Next batches (from FEATURE_PARITY.md)
 
-- EBU-TT Part 1 and the remaining P0 broadcast formats.
-- Adobe After Effects, Premiere and the text formats with the widest C#
-  fixture coverage.
+- The text formats with the widest C# fixture coverage.
+- The remaining P0 broadcast formats.
+- Adobe After Effects, Premiere and the long-tail text formats.
 - Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles
   (Matroska/MP4), which depend on `media-pipeline` landing first.

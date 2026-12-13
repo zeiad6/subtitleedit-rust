@@ -12,16 +12,16 @@ gate record is `AUDIT/CURRENT_STATE.md`.
 | Claim in the brief | Verified state |
 |---|---|
 | ~26-crate Rust workspace | **28 members**: 26 crates plus CLI and desktop; `cargo check --workspace --all-targets --locked` clean |
-| SRT, WebVTT, ASS/SSA implemented | **17 format families** now: those three plus SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0, Avid STL, EBU STL, SCC and the six Adobe Encore layouts |
+| SRT, WebVTT, ASS/SSA implemented | **22 format families** now: those three plus SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
 | Original C# kept as read-only reference | `src/`, gitignored, present |
 | AI provider abstractions and privacy contracts exist | Done: 8 traits, gate, invoker, router, durable model store, one real adapter |
-| Desktop application incomplete | Shell exists and edits; **2,116 lines** across `apps/desktop/src/`. Merge, whole-document timing and Save-As through every shipped format are real operations. No video, waveform, timeline or AI panel |
-| Format parity backlog | **405 of 429 C# identifiers unported**; the seventeen shipped families cover twenty-four identifiers and have round-trip tests |
+| Desktop application incomplete | Shell exists and edits; **3,608 lines** across `apps/desktop/src/`. Merge, whole-document timing, Save-As through every shipped format, recent files, autosave recovery and command shortcuts are real operations. No video, waveform, timeline, AI panel, preferences screen or configurable shortcuts |
+| Format parity backlog | **398 of 429 C# identifiers unported**; the twenty-two shipped families cover thirty-one identifiers and have round-trip tests |
 | Inference implementations not integrated | No local runtime adapter; the OpenAI-compatible adapter is tested only against a loopback server |
 | Kimi architecture review performed | **Not obtained.** Kimi K3.1 Pro was unavailable, and the delegated read-only review exhausted its quota. No independent pass is claimed |
 | UI framework selection not made | Made — iced, on measured numbers; scroll latency and Slint remain blocked axes |
 
-Tests: **441** registered and passing locally; the same workspace passed hosted
+Tests: **492** registered and passing locally; the same workspace passed hosted
 CI on Ubuntu, Windows and macOS, and the fuzz smoke job on the same code.
 Dependency audit: clean of
 vulnerabilities, one unmaintained transitive warning (`ttf-parser`). Licence
@@ -40,7 +40,7 @@ media engine (not started) ──── waveform/video preview ───┘
 ```
 
 The desktop shell depends on the framework decision and the subtitle engine's
-public API. It does **not** depend on the remaining 405 C# format identifiers,
+public API. It does **not** depend on the remaining 398 C# format identifiers,
 the local AI
 runtime or the media engine; those plug into the shell's panels as they land.
 
@@ -53,7 +53,7 @@ when an agent reports it. File scopes are non-overlapping.
 |---|---|---|---|---|
 | W1 | Desktop shell on iced | `apps/desktop/`, `crates/ui-components/` | **PASS (shell)** | window opens; grid renders 1,000 rows; open/save round-trips; hosted CI `49085653022` desktop job green |
 | W2 | Core editing workflows | `apps/desktop/src/`, `crates/subtitle-engine/` | **PARTIAL** | search/replace, exact and whole-document timing, insert/delete/split/**merge**, bounded undo/redo tested; recent files, autosave and configurable shortcuts remain |
-| W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (24/429)** | seventeen families cover twenty-four identifiers; each has a round-trip and detection test, and a detection/parser/writer fuzz target runs hosted; 405 identifiers remain |
+| W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (31/429)** | twenty-two families cover thirty-one identifiers; each has a round-trip and detection test, and a detection/parser/writer fuzz target runs hosted; 398 identifiers remain |
 | W4 | Local ASR adapter | `crates/local-providers/`, `crates/asr-engine/` | **BLOCKED** | needs a licensed runtime/model; no execution claimed |
 | W5 | Media engine | `crates/media-pipeline/`, `crates/audio-engine/`, `crates/video-engine/` | **NOT STARTED** | no waveform or preview |
 | W6 | OCR pipeline | `crates/ocr-engine/` | **NOT STARTED** | no recogniser wired |
@@ -62,7 +62,7 @@ when an agent reports it. File scopes are non-overlapping.
 | W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49085718407`; tag publication and installers remain |
 | W10 | Performance evidence | `benches/` (Criterion) | **NOT STARTED** | no benches; scroll latency unmeasured |
 | W11 | Security and supply chain | `.github/workflows/security.yml`, `deny.toml`, `AUDIT/SECURITY_*` | **PASS for required gates** | Security `49085718915` on `2197c00`: gitleaks, audit, deny and SBOM green, with CodeQL the last job; the previous head `49083174937` was 5/5, and `49082310819`, `49074299908` and `49067168144` on `fdf18bc` also passed. The fuzz smoke passed in `49085718211`, with `49083177610` and `49082314322` as earlier proof, after it was made to fail on a finding, force nightly and narrow its property (`1978dae`, `cfb745a`, `9e442b7`, `1add578`); SonarCloud is external and red |
-| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 441 tests / 17 format families / 2,116 desktop lines; hosted run IDs recorded |
+| W12 | Audit and release documentation | `README.md`, `AUDIT/` | **PASS** | counts reconciled to 492 tests / 22 format families / 3,608 desktop lines; hosted run IDs recorded |
 
 ## 4. Security work that gates the AI surface
 

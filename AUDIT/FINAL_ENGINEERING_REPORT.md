@@ -88,6 +88,27 @@ is **BLOCKED**, not passed.
 > italic repair closes a dangling tag rather than running the full C# repair;
 > D-048 records these limits. Counts below describe the `1add578` snapshot and
 > must not be quoted as current.
+>
+> **Wave 6 addendum (2026-12-13, latest).** Five more format families landed at
+> `577f5b5`: Avid Caption and Drop Frame, Spruce and Spruce With Space,
+> SubViewer 1.0, JACOsub and EBU-TT Part 1. The registry now asks the
+> frame-based families before TMPlayer, and generic TTML rejects the EBU-TT
+> marker. The desktop shell gained recent files, autosave/recovery in the
+> document's own format, command-key shortcuts, and a fix for `insert_after`
+> panicking on an empty document, at `aec6987`. The format crate has **202 unit
+> and 10 parity tests**; the desktop suite **48 tests**; the workspace **492
+> tests**. **398 of the 429 identifiers remain.** Hosted runs on `aec6987`:
+> CI [`49102082233`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49102082233)
+> 11/11, Security
+> [`49122999067`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49122999067)
+> 5/5, Fuzz
+> [`49123024289`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49123024289)
+> both targets, Release
+> [`49123039443`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49123039443)
+> four builds plus SBOMs with `release` skipped. D-051 records the fixed
+> 23.976 clock and label-only drop frame; D-052 records the EBU-TT subset.
+> There is still no local inference, media panel, installer, signed artifact
+> or tag-published release, and Windows/macOS runtime remains NOT VERIFIED.
 
 ## 1. What this report covers
 

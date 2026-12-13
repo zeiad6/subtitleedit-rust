@@ -8,16 +8,16 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `2197c00`; **441 tests** passing locally; the hosted
+`3fc0851`, PR #4, code head `aec6987`; **492 tests** passing locally; the hosted
 CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 
 ## Corrections to the earlier registry
 
 | Earlier claim | Corrected state |
 |---|---|
-| 249 tests | **441 tests** registered and passing; summed from the result lines |
-| 3 formats | **17 format families** covering 24 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0, Avid STL, EBU STL, SCC and the six Adobe Encore layouts |
-| `apps/desktop` is a 43-line stub | **2,116 lines** across three files; a working editor shell with 25 tests |
+| Tests | **492 tests** registered and passing; summed from the result lines |
+| Formats | **22 format families** covering 31 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
+| `apps/desktop` is a 43-line stub | **3,608 lines** across six files; a working editor shell with 48 tests, recent files, autosave recovery and command shortcuts |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
 | Remote CI green implies current branch green | The branch now has its own green run, `49085653022` on `2197c00` |
@@ -28,7 +28,7 @@ CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 
 | # | Task | Owner | State | Evidence |
 |---|---|---|---|---|
-| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 441 tests, 17 format families, desktop shell; see `CURRENT_STATE.md` |
+| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 492 tests, 22 format families, desktop shell; see `CURRENT_STATE.md` |
 | 0.2 | UI framework evaluation | Agent 06 → MAIN | COMPLETED | `UI_FRAMEWORK_EVALUATION.md`; egui + iced measured, Slint blocked |
 | 0.3 | UI framework selection | MAIN (Kimi unavailable) | COMPLETED | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; independent review blocked |
 | 5.1 | Provider traits, gate, invoker, router | MAIN | COMPLETED | `ee6d7e3`–`4e9e7df`, 42 tests |
@@ -58,7 +58,7 @@ CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 | 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49074302261` passed both targets |
 | 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | `49085653022` on `2197c00`, 11/11 jobs; `49083172507`, `49082307014`, `49078111808`, `49076318065` and `49074294291` were earlier proof |
 | 13.2 | Release packaging dry run | MAIN | COMPLETED | `49085718407` on `2197c00`; four targets, both binaries and 28 SBOMs. `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` are earlier proof |
-| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 441 tests/17 families/2,116 |
+| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 492 tests/22 families/3,608 |
 | 13.6 | Avid STL and SCC documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the binary path and pop-on limits at `174372a` |
 | 13.7 | EBU STL documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the EBU STL layout, character tables and D-047 limits at `32cc053` |
 | 14.1 | Complexity refactor for SonarCloud | MAIN | COMPLETED in code | `c43e74e` and `4b18d7e`; tests pass; external gate not green (see below) |
@@ -67,7 +67,7 @@ CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
-| 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 17 families cover 24 of 429 identifiers; 405 remain; next batch is EBU-TT Part 1, then the text formats with the widest C# fixture coverage |
+| 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 22 families cover 31 of 429 identifiers; 398 remain; next batch is the text formats with the widest C# fixture coverage |
 | 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
 | 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced |
 | 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |

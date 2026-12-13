@@ -9,7 +9,7 @@ retained as a historical baseline. This file describes the Rust workspace.
 an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
-Snapshot 2026-12-13 UTC: code head `2197c00` on branch
+Snapshot 2026-12-13 UTC: code head `aec6987` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. A documentation-only
 commit may sit above that head; it changes no Rust code, and its CI result is
 visible on the PR. The local seven-gate run and GitHub Actions runs named below
@@ -22,13 +22,13 @@ authority.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **441 tests**, 0 failed, summed from 55 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Tests | Done | **492 tests**, 0 failed, summed from 55 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
 | Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally. The Ubuntu CI check job now runs the documentation build |
 | Dependency advisories | Done, with warning | 408 locked dependencies; no vulnerability. One allowed unmaintained warning: `ttf-parser 0.25.1`, RUSTSEC-2026-0192, no fixed release. cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
-| Remote CI | Done | CI `49085653022` on `2197c00`: 11/11 jobs green (fmt, check, clippy and test on three operating systems each, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
-| GitHub Security | In progress | Security `49085718915` on `2197c00` is running; the previous head `32cc053` passed as `49083174937`, with `49082310819`, `49078119911` and `49076326194` as earlier proof |
-| Fuzz smoke | Done | Fuzz `49085718211` on `2197c00` passed with both `timecode_parse` and `subtitle_parse`, including detection under every registered extension: the step fails on a finding, forces nightly with `RUSTUP_TOOLCHAIN`, and asserts only the documented display range. The earlier run `49066141694` found D-041, fixed at `99fa9e2` |
+| Remote CI | Done | CI `49102082233` on `aec6987`: 11/11 jobs green (fmt, check, clippy and test on three operating systems each, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
+| GitHub Security | Done | Security `49122999067` on `aec6987`: 5/5 jobs green (gitleaks, CodeQL, audit, deny, SBOM) |
+| Fuzz smoke | Done | Fuzz `49123024289` on `aec6987` passed with both `timecode_parse` and `subtitle_parse`, including detection under every registered extension: the step fails on a finding, forces nightly with `RUSTUP_TOOLCHAIN`, and asserts only the documented display range. The earlier run `49066141694` found D-041, fixed at `99fa9e2` |
 | Review independence | Blocked | Two delegated read-only reviews produced no report: one ran out of model quota, the other hit a provider usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
 
 ## Subtitle formats
@@ -52,9 +52,14 @@ authority.
 | EBU STL | Done, verified | binary GSI header and 128-byte TTI blocks, ISO 6937 with combining accents, ISO 8859-5/-6/-7/-8 tables, open-subtitle italics/underline/box tags, teletext colour/style codes, header preservation, frame-rate conversion and TTI splitting; refuses text the character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) |
 | Scenarist Closed Captions | Done for pop-on, verified | CEA-608 pop-on timing, redundancy handling, PAC row breaks, basic/special/extended character sets, C# centering PACs and transliteration; roll-up captions, 608 colour/italic/alignment markup and drop-frame label arithmetic are documented limits |
 | Adobe Encore | Done, verified | six line layouts (plain, line#/tabs/newline, line/tabs with `//`, tabs with carriage-return breaks, line-numbered, and NTSC semicolon time codes); 23.976 fps frame clock with writer carry, `@Italic@` restoration, detection exclusions and shared `.txt` Save-As. `LineTabNewLine` keeps author line breaks and italic repair closes a dangling tag (D-048) |
+| Avid Caption | Done, verified | normal and drop-frame variants; marker block, `hh:mm:ss:ff` frame times at the C# default 23.976 rate, C# bad-end-frame repair, and a documented label-only drop-frame model (D-051) |
+| Spruce | Done, verified | `Spruce` and `SpruceWithSpace`; header directives, frame times, `^I`/`^B`/`^U` toggles, `|` line breaks and alignment directives; fixed 23.976 clock (D-051) |
+| JACOsub | Done, verified | comment commands, frame times through the non-clamping C# conversion, and round trip; fixed 23.976 clock (D-051) |
+| SubViewer 1.0 | Done, verified | header directives, hundredths carry, blank-line cue separation and round trip |
+| EBU-TT Part 1 | Done for the documented subset | `documentEbuttVersion`, TTML clock/offset/frame times, spans to box/font/italic/bold/underline, cell-grid regions, `{\anX}` mapping, referential style writer; teletext global settings, images, fonts, animation, span timing and deep inheritance are not interpreted (D-052) |
 | Legacy encodings | Done, verified | `chardetng` + `encoding_rs` detect and decode windows-1251 Cyrillic and windows-1256 Arabic fixtures; UTF-8/UTF-16 BOM paths unchanged |
-| Format crate total | Done | 174 unit tests + 10 fixture-parity tests; all pass locally and in hosted CI |
-| Remaining formats | **Not started** | Seventeen families cover 24 of the 429 C# identifiers, so 405 remain; counted from `AUDIT/FEATURE_PARITY.md` |
+| Format crate total | Done | 202 unit tests + 10 fixture-parity tests; all pass locally and in hosted CI |
+| Remaining formats | **Not started** | Twenty-two families cover 31 of the 429 C# identifiers, so 398 remain; counted from `AUDIT/FEATURE_PARITY.md` |
 | Parity matrix | Partial | 429 identifiers listed; per-row machine-readable status is still missing |
 
 ## AI
@@ -77,10 +82,12 @@ authority.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Framework decision | Done | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; scroll latency and Slint remain unmeasured (see blockers) |
-| Desktop shell | Done, limited | iced app; 2,116 lines across `app.rs` (855), `document.rs` (1,206) and `main.rs` (55). Opens a file, virtualized grid, text editor, status bar; 25 tests |
-| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound; 25 tests in the desktop suite |
+| Desktop shell | Done, limited | iced app; 3,608 lines across `app.rs`, `document.rs`, `main.rs`, `recent.rs`, `recovery.rs` and `fsutil.rs`. Opens a file from a dialog, the environment or the recent list, virtualized grid, text editor, status bar; 48 tests |
+| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, command-key new/open/save/save-as/undo/redo; 48 tests in the desktop suite |
 | Save/load | Done | format chosen by detected identity; Save-As by extension; shared-extension collision and MPlayer2 regression tested |
-| Screens | Partial | main editor only; no video, waveform, timeline, AI panel, recent files, autosave or configurable shortcuts |
+| Recovery | Done, limited | dirty documents snapshot in their own format once per 5 s interval, with a JSON sidecar naming the source and format; stale payloads are replaced, saved/opened documents drop their snapshot, and a corrupt sidecar or missing payload is skipped. Non-UTF-8 source paths restore as unnamed documents, and the directory is not encrypted beyond the user's config-directory permissions |
+| Recent files | Done, limited | bounded and de-duplicated, persisted beside the recovery store, tolerant of a corrupt cache, with a clear action and missing-file pruning |
+| Screens | Partial | main editor, recent strip and recovery actions; no video, waveform, timeline, AI panel, preferences screen, drag-and-drop or configurable shortcuts |
 | Arabic RTL | Partial | Arabic rows render in the 1,000-row screenshot and CI smoke test; no RTL editing controls or translation UI |
 | Branding | Done | icon/wordmark sources, exports, raw RGBA window icon, `assets/branding/BRAND.md` |
 
@@ -112,7 +119,7 @@ authority.
 |---|---|---|
 | README | Done | product name, real counts, screenshot, honest gap list |
 | Brand identity | Done | `assets/branding/` with sources, exports and guide |
-| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; hosted Release `49085718407` on `2197c00`, with `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` as earlier proof |
+| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; hosted Release `49123039443` on `aec6987`, with `49085718407`, `49083180378`, `49082317718`, `49078124977`, `49076331172` and `49074304841` as earlier proof |
 | Release publication | **Not verified** | the `release` job is tag-gated and was skipped on every dispatch; no GitHub Release, `SHA256SUMS` manifest or provenance attestation exists |
 | Installers | **Not started** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm |
 | Benchmarks | **Not started** | no Criterion benches; only the 1,000-row launch smoke test |

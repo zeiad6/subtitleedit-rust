@@ -21,26 +21,31 @@ every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **441 tests** pass locally and in hosted CI;
+  edition 2024, toolchain 1.100.0. **492 tests** pass locally and in hosted CI;
   the gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — seventeen real readers/writers covering twenty-four C#
+- **Subtitle formats** — twenty-two real readers/writers covering thirty-one C#
   identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
-  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), RealText (`.rt`), SubViewer 2.0
-  (`.sub`), Avid STL (`.stl`, binary), EBU STL (`.stl`, binary, open and
-  teletext subtitles), Scenarist Closed Captions (`.scc`, pop-on captions) and
-  the six Adobe Encore `.txt` line layouts.
-  Each is detection- and round-trip-tested; **405 of the 429 C# identifiers
+  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), RealText
+  (`.rt`), SubViewer 1.0 and 2.0 (`.sub`), Avid STL (`.stl`, binary), EBU STL
+  (`.stl`, binary, open and teletext subtitles), Scenarist Closed Captions
+  (`.scc`, pop-on captions), Avid Caption and Avid Caption Drop Frame (`.txt`),
+  Spruce and Spruce With Space (`.stl`, text), JACOsub (`.jss`) and the six
+  Adobe Encore `.txt` line layouts.
+  Each is detection- and round-trip-tested; **398 of the 429 C# identifiers
   remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
-- **Desktop editor** — open through native dialogs, save/save-as with the
-  format chosen by extension, virtualized grid, text editor, search and
-  replace, exact timing, per-row and whole-document shifts, insert/delete/
-  split/merge, bounded undo/redo, light/dark themes, and a brand window icon.
-  There is no video preview, waveform, timeline or AI panel yet.
+- **Desktop editor** — open through native dialogs, the recent list or
+  `SUBTITLE_RUST_OPEN_FILE`; save/save-as with the format chosen by extension,
+  virtualized grid, text editor, search and replace, exact timing, per-row and
+  whole-document shifts, insert/delete/split/merge, bounded undo/redo, command
+  shortcuts, light/dark themes, and a brand window icon. Dirty documents are
+  autosaved to a recovery store in their own format and can be restored or
+  discarded. There is no video preview, waveform, timeline, AI panel,
+  preferences screen or configurable shortcut manager yet.
 - **AI plumbing** — the eight provider traits, privacy gate and gated invoker,
   provider router, durable model store, bounded downloader, and one real
   OpenAI-compatible adapter with TLS, refused redirects, request/response caps

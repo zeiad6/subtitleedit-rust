@@ -22,12 +22,14 @@ proves archives and SBOMs, not publication.
 
 | Workflow | Run | Commit | Result |
 |---|---|---|---|
-| CI | `49085653022` | `2197c00` | 11/11 jobs green; Ubuntu check job builds docs |
-| Security | `49085718915` | `2197c00` | pending at the time of writing; see `CURRENT_STATE.md` for the final result |
-| Release | `49085718407` | `2197c00` | four builds + SBOM green; `release` skipped |
-| Fuzz | `49085718211` | `2197c00` | PASS with both targets; probes detection under every registered extension |
+| CI | `49102082233` | `aec6987` | 11/11 jobs green; Ubuntu check job builds docs |
+| Security | `49122999067` | `aec6987` | PASS, 5/5 jobs |
+| Release | `49123039443` | `aec6987` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49123024289` | `aec6987` | PASS with both targets; probes detection under every registered extension |
 
-Earlier heads retain their own evidence: EBU STL at `32cc053` (CI
+The Adobe Encore head `2197c00` retains CI `49085653022`, Security
+`49085718915`, Fuzz `49085718211` and Release `49085718407`. Earlier heads
+retain their own evidence: EBU STL at `32cc053` (CI
 `49083172507`, Security `49083174937`, Fuzz `49083177610`, Release
 `49083180378`), `e9ff353` (CI
 `49081419760`, Security `49081518628`, Fuzz `49081521613`, Release
@@ -88,9 +90,9 @@ reading the checked-in lockfile.
 
 Windows uses PowerShell `Compress-Archive` because the image has no `zip`
 binary. Linux and macOS produce `.tar.gz`. Both binaries, README, LICENSE and
-28 per-package SBOMs were verified from run `49061756112`; run `49085718407`
-at `2197c00` rebuilt all four targets and the SBOM set, with `49083180378`,
-`49082317718`,
+28 per-package SBOMs were verified from run `49061756112`; run `49123039443`
+at `aec6987` rebuilt all four targets and the SBOM set, with `49085718407`,
+`49083180378`, `49082317718`,
 `49081525292` and `49078124977` as earlier proof.
 
 ## Not verified

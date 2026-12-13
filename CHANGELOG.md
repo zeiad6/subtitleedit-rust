@@ -5,6 +5,54 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Format and desktop wave — 2026-12-13
+
+#### Added
+
+- Avid Caption and Avid Caption Drop Frame (`.txt`): the marker block,
+  `hh:mm:ss:ff` frame times at the C# default 23.976 rate, multi-line cues and
+  the writer's repair for the end frames Avid rejects (02/07/12/17/22/27). The
+  drop-frame identifier changes the frame label to `;` and otherwise uses the
+  same arithmetic, as the C# pair does (D-051).
+- Spruce Subtitle File and Spruce Subtitle With Space (`.stl`, text): `$`
+  header directives, frame times, `^I`/`^B`/`^U` style toggles, `|` line breaks,
+  and `{\anX}` alignment round-tripping through `$VertAlign`/`$HorzAlign`.
+- SubViewer 1.0 (`.sub`): the `[INFORMATION]` header, hundredths carry in the
+  writer, and detection ahead of SubViewer 2.0's looser shapes.
+- JACOsub (`.jss`): comment/command lines, frame times through the C#
+  non-clamping `FramesToMilliseconds`, style-tag stripping and round trip.
+- EBU-TT Part 1 (`.xml`, `.ttml`, `.dfxp`): the `documentEbuttVersion` marker,
+  TTML clock/offset/frame times, spans to box/font/italic/bold/underline,
+  cell-grid regions, `margin_v`, `{\anX}` mapping and a referential style
+  writer. The generic TTML reader now rejects a document carrying the EBU-TT
+  marker so this reader owns it. Global teletext settings, images, embedded
+  fonts, animation, span timing, deep inheritance and GSI metadata projection
+  remain documented limits (D-052).
+- Recent files in the desktop shell: a bounded, de-duplicated list persisted
+  beside the configuration directory, a one-click recent strip, a clear action,
+  and pruning when a remembered file no longer exists.
+- Autosave recovery: a dirty document is snapshotted in its own format once per
+  five-second interval, with a JSON sidecar naming the source path and format.
+  Restore and Discard actions recover or remove drafts; a successful save or a
+  fresh open removes the snapshot. Snapshots are written atomically and read
+  through a size cap; a non-UTF-8 source path restores as an unnamed document
+  rather than losing the work.
+- Command-key shortcuts for new, open, save, save-as, undo and redo, using the
+  platform command modifier; unmodified keys stay available to text fields.
+
+#### Fixed
+
+- `Document::insert_after` inserted at `index + 1` without clamping, so making
+  the first paragraph in an empty document panicked; Insert also refused when
+  no row was selected. An empty document now accepts its first paragraph, a
+  past-the-end index appends, and Insert creates or appends (D-049).
+- The atomic-write test exposed a temporary path built with `PathBuf::push`,
+  which appends a directory component; the suffix is now built on the
+  `OsString` so `file.tmp` lands beside `file`.
+
+The format crate grows from 174 to 202 unit tests; the desktop suite from 25 to
+48; the workspace from 441 to 492.
+
 ### Completion wave — 2026-12-13
 
 #### Added
@@ -96,13 +144,19 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 #### Known limits
 
-- 405 of the 429 C# format identifiers are still unimplemented. The seventeen
-  shipped families cover twenty-four identifiers; the parity matrix counts
+- 398 of the 429 C# format identifiers are still unimplemented. The twenty-two
+  shipped families cover thirty-one identifiers; the parity matrix counts
   identifiers, not families.
 - Adobe Encore uses the C# default 23.976 frame rate and writes four fields on
   a fixed clock; a dropped/duplicated NTSC frame is not modelled beyond the
   semicolon label. `LineTabNewLine` keeps author line breaks rather than
-  applying the C# editor's line-length rebalancing.
+  applying the C# editor's line-length rebalancing. Avid Caption, Spruce and
+  JACOsub share the fixed-clock limit, and their drop-frame identifiers are
+  labels, not drop-frame arithmetic (D-051).
+- EBU-TT Part 1 is a documented subset: global teletext settings, images,
+  embedded fonts, animation, `<span>` timing, deep style inheritance and GSI
+  metadata projection are not interpreted; unknown cue elements are dropped
+  while their text is kept (D-052).
 - SCC decoding is the pop-on subset: roll-up captions are skipped, 608 colour,
   italic and alignment codes are not carried into the cue text, the timecode
   frame field is read at 30 fps, and a drop-frame separator is accepted without
