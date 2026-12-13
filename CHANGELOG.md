@@ -14,10 +14,23 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   referential and inline italic/bold/colour, `xml:lang` inheritance and
   top/bottom regions. Detection follows the C# markers and excludes EBU-TT
   Part 1 and Netflix IMSC 1.1 Japanese.
+- Avid STL (`.stl`): a binary reader/writer with the 1,024-byte header,
+  128-byte TTI blocks, Windows-1252 text and C#-compatible first-block
+  detection. This also adds the byte-oriented `BinarySubtitleFormat` registry
+  and desktop open/save path. The port refuses a cue over 112 bytes or
+  characters outside Windows-1252 instead of truncating or replacing them, and
+  recognises the writer's own 1,024-byte empty header.
+- Scenarist Closed Captions (`.scc`): a CEA-608 pop-on reader/writer with the
+  C# loader's frame timing, doubled-code handling, PAC row breaks, the basic,
+  special and extended character sets, the C# centering PAC tables, and
+  C#-compatible transliteration of characters with no 608 code. Roll-up
+  captions, 608 colour/italic/alignment markup and drop-frame label
+  arithmetic are documented limits.
 - Nine more formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI,
-  TTML 1.0, RealText and SubViewer 2.0. With EBU-TT-D, the build registers
-  thirteen format families covering fifteen C# identifiers, with round-trip
-  and detection tests (104 unit and 10 parity tests in the format crate).
+  TTML 1.0, RealText and SubViewer 2.0. With EBU-TT-D, Avid STL and SCC, the
+  build now registers fifteen format families covering seventeen C#
+  identifiers, with round-trip and detection tests (130 unit and 10 parity
+  tests in the format crate).
 - Legacy encoding detection through `chardetng` and `encoding_rs`: the original
   windows-1251 fixture now keeps its Cyrillic text, and a new windows-1256
   fixture keeps its Arabic text. Valid UTF-8 and BOM-selected UTF-16 are
@@ -25,7 +38,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - A detection/parser/writer fuzz target that runs every registered format on
   arbitrary decoded bytes, in addition to the existing time-code target.
 - Desktop merge and whole-document timing shift, both undoable; the desktop
-  suite is now 21 tests, including Save-As through every new extension.
+  suite is now 23 tests, including Save-As through every shipped extension.
 - Hosted release dry runs for Linux x86_64, Windows x86_64, macOS arm64 and
   macOS x64, with both binaries, README, LICENSE, 28 per-package CycloneDX
   SBOMs and SHA-256 values recorded in `AUDIT/FINAL_ENGINEERING_REPORT.md`.
@@ -63,9 +76,14 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 #### Known limits
 
-- 414 of the 429 C# format identifiers are still unimplemented. The thirteen
-  shipped families cover fifteen identifiers; the parity matrix counts
+- 412 of the 429 C# format identifiers are still unimplemented. The fifteen
+  shipped families cover seventeen identifiers; the parity matrix counts
   identifiers, not families.
+- SCC decoding is the pop-on subset: roll-up captions are skipped, 608 colour,
+  italic and alignment codes are not carried into the cue text, the timecode
+  frame field is read at 30 fps, and a drop-frame separator is accepted without
+  applying drop-frame arithmetic. Avid STL refuses text over 112 bytes or
+  outside Windows-1252 rather than truncating it; the C# version truncates.
 - No local ASR/OCR/TTS/translation runtime, video preview, waveform or AI panel
   executes.
 - No installer or signed artifact exists, and tag-triggered publication has not

@@ -199,9 +199,14 @@ bytes and container context. SRT detection performs a full parse on a
 `detect_best` that is first-match-wins, and the registry allocates a new vector
 on every call.
 
-**Not started** — this is the format-parity workstream's design brief, and it
-should be settled before the 414 remaining C# format identifiers are written
-against the current interface.
+**Partially addressed.** `BinarySubtitleFormat` and `BinaryFormatRegistry` now
+take raw bytes for byte-oriented formats: Avid STL is the first reader/writer on
+that path, and the desktop opens and saves it through bytes. EBU STL can use the
+same interface. The container problem is still open: VobSub, BluRay SUP, CDG,
+Matroska and MP4 need stream or container context, and `detect_best` still
+allocates a fresh vector per call. The interface should be settled for those
+containers before the 412 remaining C# format identifiers are written against
+it.
 
 ## What the reviewer checked and found sound
 

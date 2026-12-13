@@ -40,6 +40,25 @@ is **BLOCKED**, not passed.
 > two spans was dropped. Detection follows the C# markers and excludes EBU-TT
 > Part 1 and Netflix IMSC 1.1 Japanese. **414 of the 429 identifiers remain.**
 > The gate and hosted-run record at this head is `CURRENT_STATE.md`.
+>
+> **Wave 4 addendum, part two (2026-12-13).** Avid STL landed at `851aeed` as
+> the fourteenth family and sixteenth identifier: a binary reader/writer with a
+> 1,024-byte header, 128-byte TTI blocks and Windows-1252 text, plus the
+> `BinarySubtitleFormat` registry the desktop now uses for `.stl`. At that head,
+> CI `49076318065` is 11/11, Security `49076326194` is 5/5, Fuzz `49076328565`
+> passes both targets, and Release `49076331172` builds four targets plus SBOMs.
+> Scenarist Closed Captions landed at `174372a` as the fifteenth family and
+> seventeenth identifier: a pop-on CEA-608 reader/writer with the C# timing
+> model, PAC tables, extended character sets and transliteration. At that head,
+> CI `49078111808` is 11/11, Security `49078119911` is 5/5, Fuzz `49078122366`
+> passes both targets, and Release `49078124977` builds four targets plus SBOMs.
+> The format crate now has **130 unit and 10 parity tests**, and the workspace
+> **395 tests**. **412 of the 429 identifiers remain.** SCC documentably does
+> not assemble roll-up captions, discard 608 colour/italic/alignment markup it
+> cannot represent, or apply drop-frame label arithmetic; the writer emits
+> pop-on captions only. Avid STL refuses overlong or non-CP1252 text instead of
+> truncating it. Counts below describe the `1add578` snapshot and must not be
+> quoted as current.
 
 ## 1. What this report covers
 

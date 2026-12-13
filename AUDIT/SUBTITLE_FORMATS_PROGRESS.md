@@ -115,18 +115,22 @@ under every registered extension.
 | Format | Scope | Tests |
 |---|---|---|
 | EBU-TT-D (`.xml`) | Distribution-profile markers, prefixed or unprefixed TTML, clock/offset/`dur` times, nested spans, referential and inline italic/bold/colour, `xml:lang` inheritance, top/bottom regions, round trip; detection excludes EBU-TT Part 1 and Netflix IMSC 1.1 Japanese | 11 |
+| Avid STL (`.stl`) | Binary 1,024-byte header and 128-byte TTI blocks, Windows-1252 text, first-block detection, empty blocks skipped; the writer refuses overlong or non-CP1252 text instead of truncating it | 11 + 1 registry |
+| Scenarist Closed Captions (`.scc`) | Pop-on CEA-608 with the C# frame timing and redundancy handling, PAC row breaks, basic/special/extended character sets, C# centering PACs, transliteration; roll-up, 608 styling and drop-frame arithmetic are documented limits | 14 |
 
 The EbuTtD reader follows the C# `ReadParagraph`/`BuildText` semantics: whitespace-only
 text inside a span is a separator, layout indentation is not, and white is the
-default colour. The format crate now has 104 unit tests and 10 fixture-parity
-tests. Two implementation-review defects were fixed before the first hosted run:
-a multibyte colour value could split a UTF-8 boundary in `parse_color`, and a
+default colour. Avid STL added the byte-oriented `BinarySubtitleFormat` path,
+then SCC reused the text path. The format crate now has 130 unit tests and 10
+fixture-parity tests; the workspace has 395 tests. Two EBU-TT-D
+implementation-review defects were fixed before the first hosted run: a
+multibyte colour value could split a UTF-8 boundary in `parse_color`, and a
 real space between two spans was dropped with the indentation. Both have
 regression tests.
 
 ## Next batches (from FEATURE_PARITY.md)
 
-- EBU STL (binary), SCC, EBU-TT Part 1 and the remaining P0 broadcast formats.
+- EBU STL (binary), EBU-TT Part 1 and the remaining P0 broadcast formats.
 - Adobe/Advanced SubStation variants and the text formats with the widest C#
   fixture coverage.
 - Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles

@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Thirteen Rust format families cover fifteen of the 429 C# identifiers. The
+Fifteen Rust format families cover seventeen of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -33,8 +33,10 @@ matrix below still describes the C# source; this table is the Rust status.
 | `EbuTtD` | `ebuttd` | Done for the EBU-TT-D distribution profile | unit + original test sample |
 | `RealTime` | `realtime` | Done | unit |
 | `SubViewer20` | `subviewer` | Done | unit |
+| `AvidStl` | `avidstl` | Done for the binary Avid layout; refuses overlong or non-Windows-1252 text instead of truncating it | unit |
+| `ScenaristClosedCaptions` | `scc` | Done for pop-on captions; roll-up and 608 colour/italic/alignment markup are not decoded | unit |
 
-The remaining 414 identifiers have no Rust implementation. A family count and
+The remaining 412 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
@@ -70,7 +72,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 18 | AvidCaptionDropFrame | AvidCaptionDropFrame.cs | Avid Caption Drop Frame | Text | Yes | Yes | P1 |  |
 | 19 | AvidDvd | AvidDvd.cs | Avid DVD | Text | Yes | Yes | P1 |  |
 | 20 | AvidLocationMarkers | AvidLocationMarkers.cs | Avid Loc Markers | Text | Yes | Yes | P1 |  |
-| 21 | AvidStl | AvidStl.cs | Avid STL | Text | Yes | Yes | P0 |  |
+| 21 | AvidStl | AvidStl.cs | Avid STL | Text | Yes | Yes | P0 | Rust: `avidstl` binary reader/writer |
 | 22 | AwsTranscribeJson | AwsTranscribeJson.cs | AWS Transcribe | Text | Yes | Yes | P2 |  |
 | 23 | Ayato | Ayato.cs | Ayato | Text | Yes | Yes | P2 |  |
 | 24 | BdnXml | BdnXml.cs | BDN Xml | Text | Yes | Yes | P2 |  |
@@ -269,7 +271,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 217 | SamiModern | SamiModern.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 218 | SamiYouTube | SamiYouTube.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 219 | SatBoxPng | SatBoxPng.cs | SatBox png | Image | Yes | Yes | P2 |  |
-| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 |  |
+| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on captions only |
 | 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 |  |
 | 223 | SeImageHtmlIndex | SeImageHtmlIndex.cs | SE image HTML index | Image | Yes | Yes | P2 |  |

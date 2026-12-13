@@ -22,14 +22,18 @@ proves archives and SBOMs, not publication.
 
 | Workflow | Run | Commit | Result |
 |---|---|---|---|
-| CI | `49074294291` | `45ca6d6` | 11/11 jobs green; Ubuntu check job builds docs |
-| Security | `49074299908` | `45ca6d6` | 5/5 jobs green, CodeQL included |
-| Release | `49074304841` | `45ca6d6` | four builds + SBOM green; `release` skipped |
-| Fuzz | `49074302261` | `45ca6d6` | PASS with both targets; `49066141694` exposed D-041 first |
+| CI | `49078111808` | `174372a` | 11/11 jobs green; Ubuntu check job builds docs |
+| Security | `49078119911` | `174372a` | 5/5 jobs green, CodeQL included |
+| Release | `49078124977` | `174372a` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49078122366` | `174372a` | PASS with both targets; probes detection under every registered extension |
 
-The fuzz job only became real in this wave: `49062297987` and `49062492843`
-failed once the swallowed failure was removed, `49062619778` was the first run
-to build and execute the target, and `49062981219` is the first green run.
+Earlier heads retain their own evidence: Avid STL at `851aeed` (CI
+`49076318065`, Security `49076326194`, Fuzz `49076328565`, Release
+`49076331172`) and EBU-TT-D at `45ca6d6` (CI `49074294291`, Security
+`49074299908`, Fuzz `49074302261`, Release `49074304841`). The fuzz job only
+became real earlier in this wave: `49062297987` and `49062492843` failed once
+the swallowed failure was removed, `49062619778` was the first run to build and
+execute the target, and `49062981219` is the first green run.
 
 ## Pinned actions (SHA → version)
 

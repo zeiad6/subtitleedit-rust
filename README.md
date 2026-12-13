@@ -21,15 +21,16 @@ every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **367 tests** pass locally and in hosted CI;
+  edition 2024, toolchain 1.100.0. **395 tests** pass locally and in hosted CI;
   the gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — thirteen real readers/writers covering fifteen C#
+- **Subtitle formats** — fifteen real readers/writers covering seventeen C#
   identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
-  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), RealText (`.rt`) and SubViewer 2.0
-  (`.sub`). Each is detection- and round-trip-tested; **414 of the 429 C#
-  identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), RealText (`.rt`), SubViewer 2.0
+  (`.sub`), Avid STL (`.stl`, binary) and Scenarist Closed Captions (`.scc`,
+  pop-on captions). Each is detection- and round-trip-tested; **412 of the 429
+  C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
