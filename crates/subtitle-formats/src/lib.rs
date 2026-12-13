@@ -271,6 +271,36 @@ mod tests {
     }
 
     #[test]
+    fn hostile_input_never_panics_in_a_loader_or_writer() {
+        // The hosted fuzzer found the ASS byte-slice panic in the fourth
+        // input below. Keep a deterministic copy of that class here so a
+        // regression fails `cargo test`, not only the weekly fuzz job.
+        let inputs: [&[u8]; 8] = [
+            b"",
+            b"\0\0\0",
+            b"\xff\xfe",
+            b"picture:\xa7}\xf9",
+            b"<SAMI><SYNC Start=\xef\xbf\xbd",
+            b"\xef\xbb\xbf",
+            "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n".as_bytes(),
+            b"{\\an9}Dialogue: \xf0\x9f\x92\xa9",
+        ];
+        for bytes in inputs {
+            let (document, _) = text::decode(bytes);
+            let lines: Vec<String> = document.lines().map(str::to_string).collect();
+            for format in FormatRegistry::all() {
+                let mut subtitle = Subtitle::empty();
+                if format
+                    .load_subtitle(&mut subtitle, &lines, "hostile.srt")
+                    .is_ok()
+                {
+                    let _ = format.to_text(&subtitle, "hostile".to_string());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn an_empty_subtitle_writes_no_cues() {
         let srt = formats::Srt;
         let text = srt
