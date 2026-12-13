@@ -15,6 +15,7 @@ mod document;
 mod fsutil;
 mod media;
 mod ocr;
+mod preferences;
 mod recent;
 mod recovery;
 

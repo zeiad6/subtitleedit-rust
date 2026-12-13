@@ -27,6 +27,7 @@ use crate::burn::{self, BurnReport};
 use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
 use crate::ocr::{self, OcrAsset};
+use crate::preferences::{self, Preferences};
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use subtitle_engine::validation::{ValidationIssue, ValidationSeverity, validate};
@@ -115,6 +116,17 @@ pub struct DesktopApp {
     burn_output: Option<PathBuf>,
     /// A generation counter that makes a stale export result harmless.
     burn_generation: u64,
+    /// The loaded preferences and their on-disk location.
+    preferences: Preferences,
+    preferences_path: Option<PathBuf>,
+    /// The autosave field while the preferences panel is open.
+    preferences_autosave: String,
+    /// The shortcut fields while the preferences panel is open.
+    shortcut_edits: std::collections::BTreeMap<String, String>,
+    /// Why the last preferences save failed, or an empty string.
+    preferences_error: String,
+    /// Whether the preferences panel occupies the right side.
+    show_preferences: bool,
 }
 
 /// What the user did.
@@ -196,6 +208,16 @@ pub enum Message {
     ToggleMedia,
     /// Show or hide the OCR panel.
     ToggleOcr,
+    /// Show or hide the preferences panel.
+    TogglePreferences,
+    /// The autosave field changed.
+    PreferenceAutosaveChanged(String),
+    /// One shortcut field changed; the first value is the action id.
+    PreferenceShortcutChanged(String, String),
+    /// Validate and persist the preferences panel.
+    SavePreferences,
+    /// Restore every default preference.
+    ResetPreferences,
     /// Choose an image with burned-in subtitles.
     OpenOcrImage,
     /// The Tesseract language field changed.
@@ -227,6 +249,15 @@ impl DesktopApp {
             .as_deref()
             .map(RecentFiles::load)
             .unwrap_or_default();
+        let preferences_path = preferences::preferences_path();
+        let preferences = preferences_path
+            .as_deref()
+            .map(Preferences::load)
+            .unwrap_or_default();
+        let autosave = Autosave::new(std::time::Duration::from_secs(preferences.autosave_secs));
+        let shortcut_edits = preferences.shortcuts.clone();
+        let preferences_autosave = preferences.autosave_secs.to_string();
+        let dark = preferences.dark;
         let recovery = RecoveryStore::default_store();
         let recoveries = recovery
             .as_ref()
@@ -236,7 +267,7 @@ impl DesktopApp {
             document: Document::new(),
             selected: None,
             editing: String::new(),
-            dark: true,
+            dark,
             status: "Ready — open a subtitle file to begin".to_string(),
             offset_y: 0.0,
             viewport_h: 0.0,
@@ -248,7 +279,7 @@ impl DesktopApp {
             recent_path,
             recovery,
             recoveries,
-            autosave: Autosave::default(),
+            autosave,
             autosave_status: String::new(),
             show_issues: false,
             media: None,
@@ -273,6 +304,12 @@ impl DesktopApp {
             burn_error: String::new(),
             burn_output: None,
             burn_generation: 0,
+            preferences,
+            preferences_path,
+            preferences_autosave,
+            shortcut_edits,
+            preferences_error: String::new(),
+            show_preferences: false,
         }
     }
 
@@ -384,6 +421,8 @@ impl DesktopApp {
             }
             Message::ToggleTheme => {
                 self.dark = !self.dark;
+                self.preferences.dark = self.dark;
+                self.persist_preferences();
                 Task::none()
             }
             Message::Scrolled(viewport) => {
@@ -472,6 +511,7 @@ impl DesktopApp {
                 self.show_media = !self.show_media;
                 if self.show_media {
                     self.show_ocr = false;
+                    self.show_preferences = false;
                 }
                 Task::none()
             }
@@ -479,7 +519,35 @@ impl DesktopApp {
                 self.show_ocr = !self.show_ocr;
                 if self.show_ocr {
                     self.show_media = false;
+                    self.show_preferences = false;
                 }
+                Task::none()
+            }
+            Message::TogglePreferences => {
+                self.show_preferences = !self.show_preferences;
+                if self.show_preferences {
+                    self.show_media = false;
+                    self.show_ocr = false;
+                    self.shortcut_edits = self.preferences.shortcuts.clone();
+                    self.preferences_autosave = self.preferences.autosave_secs.to_string();
+                    self.preferences_error.clear();
+                }
+                Task::none()
+            }
+            Message::PreferenceAutosaveChanged(value) => {
+                self.preferences_autosave = value;
+                Task::none()
+            }
+            Message::PreferenceShortcutChanged(action, value) => {
+                self.shortcut_edits.insert(action, value);
+                Task::none()
+            }
+            Message::SavePreferences => {
+                self.save_preferences();
+                Task::none()
+            }
+            Message::ResetPreferences => {
+                self.reset_preferences();
                 Task::none()
             }
             Message::OpenOcrImage => self.open_ocr_image(),
@@ -872,6 +940,79 @@ impl DesktopApp {
         }
     }
 
+    /// Save the active preference set without touching the panel fields.
+    fn persist_preferences(&mut self) {
+        let Some(path) = self.preferences_path.clone() else {
+            return;
+        };
+        if let Err(error) = self.preferences.save(&path) {
+            self.preferences_error = format!("the preferences could not be saved: {error}");
+            self.status = self.preferences_error.clone();
+        }
+    }
+
+    /// Validate every field, write the file, and apply the accepted values.
+    fn save_preferences(&mut self) {
+        let autosave_secs = match self.preferences_autosave.trim().parse::<u64>() {
+            Ok(seconds) => seconds,
+            Err(_) => {
+                self.preferences_error =
+                    "the autosave interval must be a whole number of seconds".to_string();
+                return;
+            }
+        };
+        let built = match Preferences::build(self.dark, autosave_secs, &self.shortcut_edits) {
+            Ok(preferences) => preferences,
+            Err(error) => {
+                self.preferences_error = error;
+                return;
+            }
+        };
+        let Some(path) = self.preferences_path.clone() else {
+            self.preferences_error =
+                "the configuration directory is unknown, so preferences cannot be saved"
+                    .to_string();
+            return;
+        };
+        if let Err(error) = built.save(&path) {
+            self.preferences_error = format!("the preferences could not be saved: {error}");
+            return;
+        }
+        self.autosave = Autosave::new(std::time::Duration::from_secs(built.autosave_secs));
+        self.preferences_autosave = built.autosave_secs.to_string();
+        self.shortcut_edits = built.shortcuts.clone();
+        self.preferences = built;
+        self.preferences_error.clear();
+        self.status = format!("Preferences saved to {}", path.display());
+    }
+
+    /// Restore the defaults, apply them and write them when the location is
+    /// known.
+    fn reset_preferences(&mut self) {
+        self.preferences = Preferences::default();
+        self.dark = self.preferences.dark;
+        self.autosave = Autosave::new(std::time::Duration::from_secs(
+            self.preferences.autosave_secs,
+        ));
+        self.preferences_autosave = self.preferences.autosave_secs.to_string();
+        self.shortcut_edits = self.preferences.shortcuts.clone();
+        self.preferences_error.clear();
+        match self.preferences_path.clone() {
+            Some(path) => match self.preferences.save(&path) {
+                Ok(()) => self.status = "Preferences restored to their defaults".to_string(),
+                Err(error) => {
+                    self.preferences_error = format!("the defaults could not be saved: {error}");
+                    self.status = self.preferences_error.clone();
+                }
+            },
+            None => {
+                self.status =
+                    "Preferences restored for this session; the configuration directory is unknown"
+                        .to_string();
+            }
+        }
+    }
+
     fn refresh_recoveries(&mut self) {
         self.recoveries = self
             .recovery
@@ -1037,6 +1178,7 @@ impl DesktopApp {
         let generation = self.media_generation;
         self.show_media = true;
         self.show_ocr = false;
+        self.show_preferences = false;
         self.status = format!("Analysing {}…", path.display());
         Task::perform(async move { media::load_media(&path) }, move |result| {
             Message::MediaLoaded(generation, result)
@@ -1191,6 +1333,7 @@ impl DesktopApp {
         self.ocr_error.clear();
         self.show_ocr = true;
         self.show_media = false;
+        self.show_preferences = false;
         self.status = format!("OCR image: {}", path.display());
         self.ocr_image = Some(path);
     }
@@ -1420,11 +1563,12 @@ impl DesktopApp {
     /// clock. The shortcuts dispatch the same messages the buttons do, and the
     /// clock writes only while the document is dirty.
     pub fn subscription(&self) -> Subscription<Message> {
+        let preferences = self.preferences.clone();
         Subscription::batch([
-            iced::keyboard::listen().filter_map(|event| match event {
-                iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
-                    shortcut(modifiers, key)
-                }
+            iced::keyboard::listen().filter_map(move |event| match event {
+                iced::keyboard::Event::KeyPressed { key, modifiers, .. } => preferences
+                    .action_for(modifiers, key)
+                    .and_then(message_for_action),
                 _ => None,
             }),
             iced::window::events().filter_map(|(_window, event)| match event {
@@ -1447,7 +1591,12 @@ impl DesktopApp {
         let editor_area = column![self.grid(), self.editor_panel()]
             .width(Length::Fill)
             .height(Length::Fill);
-        let body: Element<'_, Message> = if self.show_ocr {
+        let body: Element<'_, Message> = if self.show_preferences {
+            row![editor_area, self.preferences_panel()]
+                .spacing(6)
+                .height(Length::Fill)
+                .into()
+        } else if self.show_ocr {
             row![editor_area, self.ocr_panel()]
                 .spacing(6)
                 .height(Length::Fill)
@@ -1552,6 +1701,12 @@ impl DesktopApp {
                 "OCR panel"
             })
             .on_press(Message::ToggleOcr),
+            button(if self.show_preferences {
+                "Hide preferences"
+            } else {
+                "Preferences"
+            })
+            .on_press(Message::TogglePreferences),
         ]
         .spacing(4);
 
@@ -1584,6 +1739,7 @@ impl DesktopApp {
                 button(text(format!("Checks: {}", issue_summary(issues))))
                     .on_press(Message::ToggleIssues),
                 button("OCR").on_press(Message::ToggleOcr),
+                button("Preferences").on_press(Message::TogglePreferences),
                 space::horizontal(),
                 text(self.document.format().name().to_string()).size(13),
                 space::horizontal(),
@@ -1768,6 +1924,90 @@ impl DesktopApp {
         .height(Length::Fixed(220.0))
         .style(container::rounded_box)
         .into()
+    }
+
+    /// The right-hand preferences panel: theme, autosave cadence and every
+    /// configurable shortcut, with one Save for the validated set.
+    fn preferences_panel(&self) -> Element<'_, Message> {
+        let header = row![
+            text("Preferences").size(14),
+            space::horizontal(),
+            button("Close").on_press(Message::TogglePreferences),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let mut body = column![header].spacing(8);
+
+        body = body.push(
+            row![
+                text("Theme").size(12),
+                space::horizontal(),
+                button(if self.dark {
+                    "Use light theme"
+                } else {
+                    "Use dark theme"
+                })
+                .on_press(Message::ToggleTheme),
+            ]
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text("Autosave seconds").size(12),
+                space::horizontal(),
+                text_input("60", &self.preferences_autosave)
+                    .on_input(Message::PreferenceAutosaveChanged)
+                    .width(Length::Fixed(80.0)),
+            ]
+            .align_y(Alignment::Center),
+        );
+        body = body.push(text("Shortcuts").size(13));
+        for &(action, label) in preferences::ACTIONS {
+            let value = self
+                .shortcut_edits
+                .get(action)
+                .map(String::as_str)
+                .unwrap_or("");
+            let message_action = action.to_string();
+            body = body.push(
+                row![
+                    text(label).size(12).width(Length::Fixed(110.0)),
+                    text_input("Cmd+S", value)
+                        .on_input(move |value| Message::PreferenceShortcutChanged(
+                            message_action.clone(),
+                            value
+                        ))
+                        .width(Length::Fill),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+        }
+        if !self.preferences_error.is_empty() {
+            body = body.push(text(&self.preferences_error).size(11));
+        }
+        body = body.push(
+            row![
+                button("Save preferences").on_press(Message::SavePreferences),
+                button("Restore defaults").on_press(Message::ResetPreferences),
+            ]
+            .spacing(6),
+        );
+        body = body.push(
+            text(
+                "Each binding is Cmd/Ctrl, Shift and Alt in any order plus one letter or digit, \
+                 for example Cmd+Shift+S. Cmd+Y stays a redo alias. Nothing is written until you \
+                 press Save preferences.",
+            )
+            .size(10),
+        );
+
+        container(scrollable(body))
+            .width(Length::Fixed(400.0))
+            .height(Length::Fill)
+            .padding(8)
+            .style(container::rounded_box)
+            .into()
     }
 
     /// The right-hand OCR panel: choose an image, run local Tesseract, review
@@ -2200,31 +2440,16 @@ fn describe(error: &DocumentError) -> String {
 /// macOS, which `Modifiers::command` already resolves. Shift distinguishes
 /// save-as from save and redo from undo; `Ctrl+Y` is accepted as a second redo
 /// because Windows editors teach it.
-fn shortcut(modifiers: iced::keyboard::Modifiers, key: iced::keyboard::Key) -> Option<Message> {
-    if !modifiers.command() {
-        return None;
-    }
-    let shift = modifiers.shift();
-    match key.as_ref() {
-        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("s") => {
-            Some(if shift {
-                Message::SaveAs
-            } else {
-                Message::Save
-            })
-        }
-        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("o") => {
-            Some(Message::Open)
-        }
-        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("n") => {
-            Some(Message::New)
-        }
-        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("z") => {
-            Some(if shift { Message::Redo } else { Message::Undo })
-        }
-        iced::keyboard::Key::Character(character) if character.eq_ignore_ascii_case("y") => {
-            Some(Message::Redo)
-        }
+/// The message an action id stands for, when it has one.
+fn message_for_action(action: &str) -> Option<Message> {
+    match action {
+        "new" => Some(Message::New),
+        "open" => Some(Message::Open),
+        "save" => Some(Message::Save),
+        "save-as" => Some(Message::SaveAs),
+        "undo" => Some(Message::Undo),
+        "redo" => Some(Message::Redo),
+        "find" => Some(Message::FindNext),
         _ => None,
     }
 }
@@ -2345,40 +2570,50 @@ mod tests {
         use iced::keyboard::{Key, Modifiers};
 
         let key = |text: &str| Key::Character(text.into());
+        let preferences = Preferences::default();
+        let action = |modifiers, key| {
+            preferences
+                .action_for(modifiers, key)
+                .and_then(message_for_action)
+        };
         assert!(matches!(
-            shortcut(Modifiers::COMMAND, key("s")),
+            action(Modifiers::COMMAND, key("s")),
             Some(Message::Save)
         ));
         assert!(matches!(
-            shortcut(Modifiers::COMMAND | Modifiers::SHIFT, key("s")),
+            action(Modifiers::COMMAND | Modifiers::SHIFT, key("s")),
             Some(Message::SaveAs)
         ));
         assert!(matches!(
-            shortcut(Modifiers::COMMAND, key("o")),
+            action(Modifiers::COMMAND, key("o")),
             Some(Message::Open)
         ));
         assert!(matches!(
-            shortcut(Modifiers::COMMAND, key("n")),
+            action(Modifiers::COMMAND, key("n")),
             Some(Message::New)
         ));
         assert!(matches!(
-            shortcut(Modifiers::COMMAND, key("z")),
+            action(Modifiers::COMMAND, key("z")),
             Some(Message::Undo)
         ));
         assert!(matches!(
-            shortcut(Modifiers::COMMAND | Modifiers::SHIFT, key("z")),
+            action(Modifiers::COMMAND | Modifiers::SHIFT, key("z")),
             Some(Message::Redo)
         ));
         assert!(matches!(
-            shortcut(Modifiers::COMMAND, key("y")),
+            action(Modifiers::COMMAND, key("y")),
             Some(Message::Redo)
         ));
+        assert!(matches!(
+            action(Modifiers::COMMAND, key("f")),
+            Some(Message::FindNext)
+        ));
         assert!(
-            shortcut(Modifiers::NONE, key("s")).is_none(),
+            action(Modifiers::NONE, key("s")).is_none(),
             "a bare letter must stay available to the text field"
         );
-        assert!(shortcut(Modifiers::COMMAND, key("q")).is_none());
-        assert!(shortcut(Modifiers::COMMAND, Key::Unidentified).is_none());
+        assert!(action(Modifiers::COMMAND, key("q")).is_none());
+        assert!(action(Modifiers::COMMAND, Key::Unidentified).is_none());
     }
 
     #[test]
@@ -2618,6 +2853,108 @@ mod tests {
         assert!(!app.burn_busy);
         assert!(app.burn_error.contains("no subtitles filter"));
         assert!(app.status.contains("Burn failed"));
+    }
+
+    #[test]
+    fn saving_preferences_validates_and_persists_the_panel() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+
+        let _ = app.update(Message::PreferenceAutosaveChanged("120".to_string()));
+        let _ = app.update(Message::PreferenceShortcutChanged(
+            "save".to_string(),
+            "Alt+S".to_string(),
+        ));
+        let _ = app.update(Message::SavePreferences);
+
+        assert!(app.preferences_error.is_empty());
+        assert_eq!(app.preferences.autosave_secs, 120);
+        assert_eq!(
+            app.preferences.shortcut("save"),
+            preferences::parse_shortcut("Alt+S").ok()
+        );
+        assert!(
+            app.preferences
+                .action_for(
+                    iced::keyboard::Modifiers::ALT,
+                    iced::keyboard::Key::Character("s".into())
+                )
+                .and_then(message_for_action)
+                .is_some_and(|message| matches!(message, Message::Save))
+        );
+        assert!(path.is_file());
+        assert!(app.status.contains("Preferences saved"));
+    }
+
+    #[test]
+    fn invalid_preferences_are_reported_without_writing_the_file() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+
+        let _ = app.update(Message::PreferenceAutosaveChanged("0".to_string()));
+        let _ = app.update(Message::SavePreferences);
+        assert!(app.preferences_error.contains("between 10 and 3600"));
+        assert!(!path.exists());
+
+        let _ = app.update(Message::PreferenceAutosaveChanged("60".to_string()));
+        let _ = app.update(Message::PreferenceShortcutChanged(
+            "save".to_string(),
+            "nonsense".to_string(),
+        ));
+        let _ = app.update(Message::SavePreferences);
+        assert!(app.preferences_error.contains("one letter or digit"));
+        assert!(!path.exists());
+        assert_eq!(
+            app.preferences.shortcut("save"),
+            preferences::default_shortcut("save")
+        );
+    }
+
+    #[test]
+    fn restoring_defaults_rewrites_the_file_and_the_live_theme() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        app.dark = false;
+        app.preferences.dark = false;
+
+        let _ = app.update(Message::ResetPreferences);
+        assert!(app.dark);
+        assert_eq!(app.preferences, Preferences::default());
+        assert!(path.is_file());
+        assert_eq!(
+            Preferences::load(&path),
+            Preferences::default(),
+            "the file on disk matches the live defaults"
+        );
+        assert!(app.status.contains("defaults"));
+    }
+
+    #[test]
+    fn the_preferences_panel_shares_the_right_side_with_ocr_and_media() {
+        let mut app = DesktopApp::new();
+        assert!(app.show_media);
+        let _ = app.update(Message::TogglePreferences);
+        assert!(app.show_preferences);
+        assert!(!app.show_media);
+        assert!(!app.show_ocr);
+
+        let _ = app.update(Message::ToggleOcr);
+        assert!(app.show_ocr);
+        assert!(!app.show_preferences);
+
+        let _ = app.update(Message::TogglePreferences);
+        assert!(app.show_preferences);
+        assert!(!app.show_ocr);
+
+        let _ = app.update(Message::ToggleMedia);
+        assert!(app.show_media);
+        assert!(!app.show_preferences);
     }
 
     #[test]
