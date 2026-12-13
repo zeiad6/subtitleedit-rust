@@ -76,3 +76,5 @@ States: `OPEN`, `IN_PROGRESS`, `FIXED`, `PARTIAL`, `BLOCKED`, `NOT VERIFIED`.
 3. A blocker is not a pass. Rotation, credentials, hardware and installers stay
    listed until the external action is done.
 4. If CI has not run the check, the row is at most `NOT VERIFIED`.
+
+| D-060 | The Netflix timed text profiles are ported as a documented subset: the C# loader's text cleanups, its image and embedded-font fallbacks and the Japanese IMSC 1.1 line-fallback rules are not reproduced | Medium | PARTIAL | `crates/subtitle-formats/src/netflix_tt.rs` reads both `.dfxp` and Japanese `.xml` profiles, their regions, spans, referential styling and ruby, and is registered ahead of the generic TTML handler so the profile's styling survives. Not ported: the C# `NetflixTimedText.LoadSubtitle` text normalisation that rewrites cue text before it reaches the document model, the image and font fallbacks both profiles leave unexercised in practice, and the IMSC 1.1 Japanese line-breaking that decides how a long line is divided between regions. Each is named in the module's documented differences rather than silently omitted |

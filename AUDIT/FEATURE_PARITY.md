@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Twenty-five Rust format families cover thirty-five of the 429 C# identifiers. The
+Twenty-six Rust format families cover thirty-seven of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -46,6 +46,8 @@ matrix below still describes the C# source; this table is the Rust status.
 | `SonyDVDArchitect` | `sony_dvd_architect` | Done for the primary centisecond family (`hh:mm:ss:cs`, `|` line breaks, continuation lines). The explicit-duration, tabs and line-number variants are not implemented | unit + detection |
 | `TimedText200604` | `timed_text_drafts` | Done for the 2006-04 namespace subset: `<br>`, italic spans, style references and XML entities; the CData and Ooyala variants are not implemented | unit + detection |
 | `TimedText` | `timed_text_drafts` | Done for the 2006-10 namespace subset: `<br>`, italic spans, style references and XML entities | unit + detection |
+| `NetflixTimedText` | `netflix_tt` | Done for the TTML 1.0 document carrying the `>Netflix Subtitle` title and a parseable `begin`; the C# loader's text cleanups and image/font fallbacks are not ported (D-060) | unit + detection |
+| `NetflixImsc11Japanese` | `netflix_tt` | Done for the `.xml` document carrying the Japanese profile styling marker; region definitions and ruby are read but the C# line-fallback rules are not reproduced (D-060) | unit + detection |
 
 The remaining 394 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
