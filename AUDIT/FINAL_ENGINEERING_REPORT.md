@@ -157,8 +157,10 @@ Security `49058762052` on `6ad321a` (5/5), Security `49057350395` on `4014433`
 builds and SBOM each). CI `49057354644` failed only the downloader pause test;
 that failure is the evidence for D-031.
 
-Local six-gate run on `4b18d7e`: fmt, check, clippy, test, audit and deny all
-exited 0; log `/tmp/opencode/gates-wave2-final.log` (not committed).
+Local six-gate runs on `4b18d7e`, and again on `1add578` after the fuzz-harness
+fix: fmt, check, clippy, test, audit and deny all exited 0. The later run
+reports **314 tests, 0 failed**; logs `/tmp/opencode/gates-wave2-final.log` and
+`/tmp/opencode/gates-wave2-fuzzfix.log` (not committed).
 
 `cargo audit --locked` and `cargo deny check --locked` cannot be invoked as the
 brief states: cargo-audit 0.23 and cargo-deny both reject `--locked`. The
