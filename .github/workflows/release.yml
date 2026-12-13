@@ -18,19 +18,19 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            artifact-name: subtitle-edit-cli-linux-x64
+            artifact-name: subtitle-edit-linux-x64
             archive: tar.gz
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            artifact-name: subtitle-edit-cli-windows-x64
+            artifact-name: subtitle-edit-windows-x64
             archive: zip
           - os: macos-latest
             target: aarch64-apple-darwin
-            artifact-name: subtitle-edit-cli-macos-arm64
+            artifact-name: subtitle-edit-macos-arm64
             archive: tar.gz
-          - os: macos-13
+          - os: macos-15-intel
             target: x86_64-apple-darwin
-            artifact-name: subtitle-edit-cli-macos-x64
+            artifact-name: subtitle-edit-macos-x64
             archive: tar.gz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,18 +38,35 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
-      - name: Build CLI (release, locked)
-        run: cargo build --locked --release -p subtitle-edit-cli
+      - name: Install the Linux windowing libraries the desktop needs
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libfontconfig1
+      - name: Build the CLI and desktop app (release, locked)
+        # Both binaries are part of the product. The release archive is a
+        # portable directory, not an installer; the desktop's platform
+        # packaging remains tracked in AUDIT/IMPLEMENTATION_STATUS.md.
+        run: cargo build --locked --release -p subtitle-edit-cli -p subtitle-edit-desktop
       - name: Package archive
         shell: bash
         run: |
-          BIN="target/release/subtitle-edit-cli"
+          STAGE="subtitle-edit-${{ matrix.target }}"
+          mkdir -p "$STAGE"
+          cp README.md LICENSE "$STAGE/"
           if [[ "${{ matrix.archive }}" == "zip" ]]; then
-            (cd target/release && zip -q "subtitle-edit-cli.exe.zip" "subtitle-edit-cli.exe")
-            mv "target/release/subtitle-edit-cli.exe.zip" "${{ matrix.artifact-name }}.zip"
+            cp target/release/subtitle-edit-cli.exe "$STAGE/"
+            cp target/release/subtitle-edit-desktop.exe "$STAGE/"
+            (cd "$STAGE" && zip -q -r "../${{ matrix.artifact-name }}.zip" .)
           else
-            tar -czf "${{ matrix.artifact-name }}.tar.gz" -C target/release "subtitle-edit-cli"
+            cp target/release/subtitle-edit-cli "$STAGE/"
+            cp target/release/subtitle-edit-desktop "$STAGE/"
+            tar -czf "${{ matrix.artifact-name }}.tar.gz" "$STAGE"
           fi
+          rm -rf "$STAGE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact-name }}
@@ -66,14 +83,21 @@ jobs:
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-cyclonedx
-      - run: cargo cyclonedx --format json --override-filename sbom.cdx.json --locked
+      # cargo-cyclonedx emits one SBOM per workspace package, each beside its
+      # Cargo.toml. The default filenames are unique, so the release job can
+      # attach all of them without one overwriting another.
+      - run: cargo cyclonedx --format json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
-          path: sbom.cdx.json
+          path: "**/*.cdx.json"
 
   release:
     needs: [build, sbom]
+    # A manual dispatch is a packaging dry run: build and SBOM run, but no
+    # release is created without a tag. This lets a branch prove the archives
+    # on hosted runners without publishing them.
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write
