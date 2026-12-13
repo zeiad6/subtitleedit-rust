@@ -91,12 +91,26 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 
 ## Wave 3 — format parity batch, opened 2026-12-13 at `1786c8a`
 
-Coordination model: three format agents run in isolated git worktrees under
+Coordination model: three format agents ran in isolated git worktrees under
 `/tmp/opencode/`, each owning a disjoint set of **new** module files and a
-disjoint set of C# identifiers. MAIN owns `FormatRegistry` ordering, the
+disjoint set of C# identifiers. MAIN owned `FormatRegistry` ordering, the
 registry unit test, the desktop Save-As tests and every merge, so no two agents
-edit the same region of `lib.rs`. Each agent shares one `CARGO_TARGET_DIR`,
-because 3.7 GB of free disk cannot hold three debug target trees.
+edited the same region of `lib.rs`. Each agent shared one `CARGO_TARGET_DIR`,
+because 3.7 GB of free disk cannot hold three debug target trees. The worktrees
+and their branches are removed now that their work is merged.
+
+What the coordination got wrong, recorded so the next wave does not repeat it:
+
+- an agent that had written a module but not yet declared it looked, from the
+  outside, exactly like an agent that had written nothing. The integration read
+  one as the other and removed a declaration that was mid-flight (D-064);
+- two agents ran for hours on a shared `CARGO_TARGET_DIR` that serialises on a
+  lock, so neither could see the other's compile result and each re-ran the same
+  dependencies. Separate target directories cost disk this host did not have,
+  which is why they were shared, but a per-agent fingerprint would be better;
+- the merged branch reached a state where `cargo test` passed while a module was
+  declared and absent. The gate that caught it was the cross-registry
+  round-trip test, which is now the first thing to run after a merge.
 
 | # | Task | Agent / branch | File scope | C# identifiers | State |
 |---|---|---|---|---|---|
