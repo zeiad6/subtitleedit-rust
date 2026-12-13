@@ -588,7 +588,7 @@ impl EbuStl {
     ) -> Result<Vec<[u8; TEXT_LEN]>, FormatError> {
         if table != "00" && !matches!(table, "01" | "02" | "03" | "04") {
             return Err(FormatError::SerializeFailed(format!(
-                "cue {} uses character table {table}, which this reader does not implement",
+                "cue {} uses character table {table}, which this writer does not implement",
                 cue + 1
             )));
         }
