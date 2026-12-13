@@ -249,11 +249,11 @@ impl Default for Guid {
 ///
 /// Matches the C# Nikse.SubtitleEdit.Core.Common.Subtitle class.
 ///
-/// - Paragraphs is a Vec<Paragraph>.
-/// - Header and Footer are optional strings.
-/// - FileName is the source file name.
-/// - OriginalFormat is the SubtitleFormat that was used to load the file.
-/// - OriginalEncoding is the text encoding detected when loading.
+/// - `paragraphs` is a `Vec<Paragraph>`.
+/// - `header` and `footer` are optional strings.
+/// - `file_name` is the source file name.
+/// - `original_format` is the `SubtitleFormat` that was used to load the file.
+/// - `original_encoding` is the text encoding detected when loading.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Subtitle {
     /// Ordered list of paragraphs/cues.
