@@ -1,6 +1,6 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-Snapshot: **2026-12-13**, host Linux x86_64, code head `1786c8a` on branch
+Snapshot: **2026-12-13**, host Linux x86_64, code head `e93e567` on branch
 `engineering/completion-wave-2`, working tree clean. Every status below was
 produced by running the command named in the Evidence column on this host, or
 by reading the file it names. Nothing here is carried over from a previous
@@ -21,7 +21,7 @@ Run on 2026-12-13, toolchain `1.100.0` from `rust-toolchain.toml`:
 | `cargo fmt --all --check` | VERIFIED PASS | exit 0, no findings |
 | `cargo check --workspace --locked` | VERIFIED PASS | `Finished dev profile ... in 10.14s`, exit 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | VERIFIED PASS | `Finished dev profile ... in 3.16s`, exit 0 |
-| `cargo test --workspace --locked` | VERIFIED PASS | **680 tests, 0 failed**, summed over 59 result lines; 32 suites hold tests, 27 are empty (doc-test and harness targets) |
+| `cargo test --workspace --locked` | VERIFIED PASS | **684 tests, 0 failed**, summed over 59 result lines; 32 suites hold tests, 27 are empty (doc-test and harness targets) |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | VERIFIED PASS | exit 0, 28 documents generated |
 | `cargo audit --file Cargo.lock` | VERIFIED PASS, 2 allowed warnings | carried from `AUDIT/CURRENT_STATE.md` at `78794eb`: no vulnerability; `ttf-parser` unmaintained (RUSTSEC-2026-0192), no fixed release; `lru 0.16.4` (RUSTSEC-2026-0253) unsound only in the optional wgpu branch this workspace does not compile (D-055) |
 | `cargo deny check` | VERIFIED PASS | carried from the previous wave: advisories, bans, licenses, sources ok |
@@ -34,19 +34,19 @@ Test distribution, measured by summing each suite's result line:
 | subtitle-formats (fixtures parity) | 10 | | video-engine | 13 |
 | subtitle-edit-desktop | 120 | | translation-engine | 12 |
 | subtitle-formats + subtitles total above | — | | audio-engine | 11 |
-| subtitle-engine | 51 | | core | 10 |
+| subtitle-engine | 51 | | testing (registry round-trip) | 4 |
 | ai-orchestrator | 47 | | settings | 10 |
 | model-manager | 35 | | cli (integration) | 6 |
 | ocr-engine (unit + tesseract) | 20 | | forced-alignment | 6 |
 | asr-engine | 21 | | database | 7 |
 | tts-engine | 5 | | ui-components | 5 |
 | media-pipeline | 5 | | security | 5 |
-| testing | 5 | | diarization | 4 |
+| testing (helpers) | 5 | | diarization | 4 |
 | subtitle-timing | 4 | | plugin-system | 3 |
 | gpu-runtime | 3 | | application | 8 |
 | model-runtime | 2 | | local-providers | 2 |
 
-Sum: 680. **No test is skipped or ignored** (0 ignored, 0 filtered out).
+Sum: 684. **No test is skipped or ignored** (0 ignored, 0 filtered out).
 
 ## B. Workspace shape, measured
 
@@ -73,7 +73,10 @@ Sum: 680. **No test is skipped or ignored** (0 ignored, 0 filtered out).
 | Installers and signing | **NOT IMPLEMENTED** | portable archives and 28 SBOMs built on four hosted targets in dry runs; no MSI/dmg/deb/rpm, no signing |
 | Cross-platform runtime | **UNVERIFIED** | hosted CI compiles and tests Ubuntu, Windows and macOS; only Linux launches the shell headlessly |
 | Independent review | **BLOCKED** | delegated reviews returned no report; see `AUDIT/MODEL_AVAILABILITY.md` for the current availability of reviewer models |
-| Hosted CI at this head | **NOT YET RUN** | `1786c8a` has not been pushed; the recorded hosted runs are at `78794eb` and earlier (`AUDIT/CURRENT_STATE.md` is the run record) |
+| Hosted CI at this head | **VERIFIED PASS** | pushed as `e93e567`; CI `49166748938` is 11/11 green on Ubuntu, Windows and macOS, including the desktop smoke test and the documentation build |
+| Hosted Security at this head | **VERIFIED PASS** | Security `49167199563` dispatched on this head: gitleaks, CodeQL, audit, deny and SBOM, 5/5 green |
+| Hosted Fuzz at this head | **VERIFIED PASS** | Fuzz `49167196083` dispatched on this head: `fuzz-smoke` green with both targets |
+| Hosted Release at this head | NOT VERIFIED | the `release` job is tag-gated and was skipped; no `SHA256SUMS` or attestation exists |
 
 ## D. Blockers carried into this cycle
 
