@@ -30,17 +30,9 @@ jobs:
         run: |
           for t in ${{ steps.targets.outputs.targets }}; do
             echo "::group::fuzz target $t"
-            # A smoke run is time-bounded, so exit 124 from `timeout` is the
-            # expected stop. Any other non-zero exit is a libFuzzer finding
-            # (or a build error) and must fail the job instead of being
-            # swallowed.
-            set +e
-            timeout 180 cargo fuzz run "$t" -- -runs=100000 -max_len=4096
-            status=$?
-            set -e
-            if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
-              echo "::error::fuzz target $t failed with exit $status"
-              exit "$status"
-            fi
+            # libFuzzer stops itself after 150 seconds and exits 0. A crash
+            # or a build error exits non-zero, so no wrapping timeout or
+            # `|| true` can turn a failure into a green smoke run.
+            cargo fuzz run "$t" -- -runs=100000 -max_len=4096 -max_total_time=150
             echo "::endgroup::"
           done
