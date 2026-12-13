@@ -304,6 +304,24 @@ impl Ttml {
         .then_some(code)
     }
 
+    /// The language declared on the root `<tt>` element, if any.
+    ///
+    /// Cues inherit this value when their own tag carries no `xml:lang`, which
+    /// is how TTML documents normally declare one language for the whole file.
+    fn root_language<'a>(all: &'a str, lowercased: &str) -> Option<&'a str> {
+        let position = find_ascii_case_insensitive(lowercased, "<tt", 0)?;
+        let after_name = position + "<tt".len();
+        if !matches!(
+            all.as_bytes().get(after_name),
+            Some(b' ' | b'\t' | b'\r' | b'\n' | b'>' | b'/')
+        ) {
+            return None;
+        }
+        let end = find_tag_end(all, position)?;
+        let tag = &all[position..=end];
+        attribute(tag, "xml:lang").or_else(|| attribute(tag, "lang"))
+    }
+
     /// The first usable cue language, or `en` when the document carries none.
     fn document_language(subtitle: &Subtitle) -> &str {
         subtitle
@@ -383,6 +401,7 @@ impl SubtitleFormat for Ttml {
         let all = lines.join("\n");
         let lowercased = all.to_ascii_lowercase();
         let frame_rate = Ttml::frame_rate(&all, &lowercased);
+        let document_language = Ttml::root_language(&all, &lowercased).unwrap_or("");
         subtitle.paragraphs.clear();
 
         let mut errors = 0usize;
@@ -422,7 +441,7 @@ impl SubtitleFormat for Ttml {
             let mut paragraph = Paragraph::new(0, text, TimeCode::new(begin), TimeCode::new(end));
             paragraph.language = attribute(tag, "xml:lang")
                 .or_else(|| attribute(tag, "lang"))
-                .unwrap_or("")
+                .unwrap_or(document_language)
                 .to_string();
             paragraph.region = attribute(tag, "region")
                 .or_else(|| attribute(tag, "xml:region"))
@@ -518,6 +537,11 @@ mod tests {
         assert_eq!(subtitle.paragraphs[0].end_time.total_milliseconds(), 4500.0);
         assert_eq!(subtitle.paragraphs[0].text, "Hello\nمرحبا & goodbye");
         assert_eq!(subtitle.paragraphs[0].language, "ar");
+        assert_eq!(
+            subtitle.paragraphs[1].language, "ar",
+            "an untagged cue inherits the root language"
+        );
+        assert_eq!(subtitle.paragraphs[2].language, "ar");
         assert_eq!(subtitle.paragraphs[0].region, "bottom");
         assert_eq!(subtitle.paragraphs[0].style, "s0");
         assert_eq!(
@@ -560,7 +584,9 @@ mod tests {
             .unwrap();
         assert_eq!(reread.paragraphs.len(), 3);
         assert_eq!(reread.paragraphs[0].text, "Hello\nمرحبا & goodbye");
-        assert_eq!(reread.paragraphs[0].language, "ar");
+        for paragraph in &reread.paragraphs {
+            assert_eq!(paragraph.language, "ar");
+        }
         assert_eq!(
             reread.paragraphs[2].end_time.total_milliseconds()
                 - reread.paragraphs[2].start_time.total_milliseconds(),
