@@ -16,6 +16,11 @@ fuzz_target!(|data: &[u8]| {
     let (text, _encoding) = decode(data);
     let lines: Vec<String> = text.lines().map(str::to_string).collect();
 
+    // Detection calls every format's `is_mine`, which is a separate input
+    // surface from loading: a file that only claims to be a format still
+    // reaches its scanner.
+    let _ = FormatRegistry::detect_best(&lines, "fuzz.srt");
+
     for format in FormatRegistry::all() {
         let mut subtitle = Subtitle::empty();
         if format
