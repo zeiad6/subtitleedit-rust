@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Fifteen Rust format families cover seventeen of the 429 C# identifiers. The
+Sixteen Rust format families cover eighteen of the 429 C# identifiers. The
 matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -34,9 +34,10 @@ matrix below still describes the C# source; this table is the Rust status.
 | `RealTime` | `realtime` | Done | unit |
 | `SubViewer20` | `subviewer` | Done | unit |
 | `AvidStl` | `avidstl` | Done for the binary Avid layout; refuses overlong or non-Windows-1252 text instead of truncating it | unit |
+| `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) | unit |
 | `ScenaristClosedCaptions` | `scc` | Done for pop-on captions; roll-up and 608 colour/italic/alignment markup are not decoded | unit |
 
-The remaining 412 identifiers have no Rust implementation. A family count and
+The remaining 411 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
@@ -123,7 +124,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 69 | DvdSubtitle | DvdSubtitle.cs | DVDSubtitle | Text | Yes | Yes | P2 |  |
 | 70 | DvdSubtitleSystem | DvdSubtitleSystem.cs | DVD Subtitle System | Text | Yes | Yes | P2 |  |
 | 71 | DvSubtitle | DvSubtitle.cs | DV Subtitle | Text | Yes | Yes | P2 |  |
-| 72 | Ebu | Ebu.cs | EBU STL | Image | Yes | Yes | P0 |  |
+| 72 | Ebu | Ebu.cs | EBU STL | Image | Yes | Yes | P0 | Rust: `ebu` binary reader/writer |
 | 73 | EbuTt | EbuTt.cs | EBU-TT | Text | Yes | Yes | P0 |  |
 | 74 | EbuTtD | EbuTtD.cs | EBU-TT-D | Text | Yes | Yes | P0 |  |
 | 75 | Edius4Frames | Edius4Frames.cs | Edius 4 Frames | Text | Yes | Yes | P2 |  |

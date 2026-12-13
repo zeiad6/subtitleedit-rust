@@ -9,7 +9,7 @@ retained as a historical baseline. This file describes the Rust workspace.
 an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
-Snapshot 2026-12-13 UTC: code head `174372a` on branch
+Snapshot 2026-12-13 UTC: code head `32cc053` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. A documentation-only
 commit may sit above that head; it changes no Rust code, and its CI result is
 visible on the PR. The local seven-gate run and GitHub Actions runs named below
@@ -22,13 +22,13 @@ authority.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **395 tests**, 0 failed, summed from 55 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Tests | Done | **423 tests**, 0 failed, summed from 55 test-binary result lines in `cargo test --workspace --locked`; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
 | Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally. The Ubuntu CI check job now runs the documentation build |
 | Dependency advisories | Done, with warning | 408 locked dependencies; no vulnerability. One allowed unmaintained warning: `ttf-parser 0.25.1`, RUSTSEC-2026-0192, no fixed release. cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
-| Remote CI | Done | CI `49078111808` on `174372a`: 11/11 jobs green (fmt, check, clippy and test on three operating systems each, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
-| GitHub Security | Done | Security `49078119911` on `174372a`: 5/5 jobs green (gitleaks, audit, deny, CodeQL, SBOM); Security `49076326194` on `851aeed` was also 5/5 |
-| Fuzz smoke | Done | Fuzz `49078122366` on `174372a` passed with both `timecode_parse` and `subtitle_parse`, including detection under every registered extension: the step fails on a finding, forces nightly with `RUSTUP_TOOLCHAIN`, and asserts only the documented display range. The earlier run `49066141694` found D-041, fixed at `99fa9e2` |
+| Remote CI | Done | CI `49083172507` on `32cc053`: 11/11 jobs green (fmt, check, clippy and test on three operating systems each, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied |
+| GitHub Security | Done | Security `49083174937` on `32cc053`: 5/5 jobs green (gitleaks, audit, deny, CodeQL, SBOM); `49082310819`, `49078119911` and `49076326194` are earlier proof |
+| Fuzz smoke | Done | Fuzz `49083177610` on `32cc053` passed with both `timecode_parse` and `subtitle_parse`, including detection under every registered extension: the step fails on a finding, forces nightly with `RUSTUP_TOOLCHAIN`, and asserts only the documented display range. The earlier run `49066141694` found D-041, fixed at `99fa9e2` |
 | Review independence | Blocked | Two delegated read-only reviews produced no report: one ran out of model quota, the other hit a provider usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
 
 ## Subtitle formats
@@ -49,10 +49,11 @@ authority.
 | RealText | Done, verified | short timestamp forms, explicit/implicit ends, 8 s ceiling, static timed Window, round trip |
 | SubViewer 2.0 | Done, verified | INFORMATION header carry-over, `[br]`, SSA style tags, digit-count fractions, hundredths carry |
 | Avid STL | Done, verified | binary 1,024-byte header and 128-byte TTI blocks, Windows-1252 text, C#-compatible first-block detection, empty blocks skipped; refuses overlong or non-CP1252 text instead of truncating it |
+| EBU STL | Done, verified | binary GSI header and 128-byte TTI blocks, ISO 6937 with combining accents, ISO 8859-5/-6/-7/-8 tables, open-subtitle italics/underline/box tags, teletext colour/style codes, header preservation, frame-rate conversion and TTI splitting; refuses text the character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) |
 | Scenarist Closed Captions | Done for pop-on, verified | CEA-608 pop-on timing, redundancy handling, PAC row breaks, basic/special/extended character sets, C# centering PACs and transliteration; roll-up captions, 608 colour/italic/alignment markup and drop-frame label arithmetic are documented limits |
 | Legacy encodings | Done, verified | `chardetng` + `encoding_rs` detect and decode windows-1251 Cyrillic and windows-1256 Arabic fixtures; UTF-8/UTF-16 BOM paths unchanged |
-| Format crate total | Done | 130 unit tests + 10 fixture-parity tests; all pass locally and in hosted CI |
-| Remaining formats | **Not started** | Fifteen families cover 17 of the 429 C# identifiers, so 412 remain; counted from `AUDIT/FEATURE_PARITY.md` |
+| Format crate total | Done | 157 unit tests + 10 fixture-parity tests; all pass locally and in hosted CI |
+| Remaining formats | **Not started** | Sixteen families cover 18 of the 429 C# identifiers, so 411 remain; counted from `AUDIT/FEATURE_PARITY.md` |
 | Parity matrix | Partial | 429 identifiers listed; per-row machine-readable status is still missing |
 
 ## AI
@@ -75,8 +76,8 @@ authority.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Framework decision | Done | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; scroll latency and Slint remain unmeasured (see blockers) |
-| Desktop shell | Done, limited | iced app; 2,044 lines across `app.rs` (855), `document.rs` (1,134) and `main.rs` (55). Opens a file, virtualized grid, text editor, status bar; 23 tests |
-| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound; 23 tests in the desktop suite |
+| Desktop shell | Done, limited | iced app; 2,097 lines across `app.rs` (855), `document.rs` (1,187) and `main.rs` (55). Opens a file, virtualized grid, text editor, status bar; 24 tests |
+| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound; 24 tests in the desktop suite |
 | Save/load | Done | format chosen by detected identity; Save-As by extension; shared-extension collision and MPlayer2 regression tested |
 | Screens | Partial | main editor only; no video, waveform, timeline, AI panel, recent files, autosave or configurable shortcuts |
 | Arabic RTL | Partial | Arabic rows render in the 1,000-row screenshot and CI smoke test; no RTL editing controls or translation UI |
@@ -110,7 +111,7 @@ authority.
 |---|---|---|
 | README | Done | product name, real counts, screenshot, honest gap list |
 | Brand identity | Done | `assets/branding/` with sources, exports and guide |
-| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; hosted Release `49078124977` on `174372a`, with `49076331172` on `851aeed` and `49074304841` on `45ca6d6` as earlier proof |
-| Release publication | **Not verified** | the `release` job is tag-gated and was skipped on both dispatches; no GitHub Release, `SHA256SUMS` manifest or provenance attestation exists |
+| Release archives | Done for dry run | Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 archives contain both binaries, README and LICENSE; 28 per-package CycloneDX SBOMs; hosted Release `49083180378` on `32cc053`, with `49082317718`, `49078124977`, `49076331172` and `49074304841` as earlier proof |
+| Release publication | **Not verified** | the `release` job is tag-gated and was skipped on every dispatch; no GitHub Release, `SHA256SUMS` manifest or provenance attestation exists |
 | Installers | **Not started** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm |
 | Benchmarks | **Not started** | no Criterion benches; only the 1,000-row launch smoke test |

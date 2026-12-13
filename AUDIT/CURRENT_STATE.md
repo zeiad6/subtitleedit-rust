@@ -1,6 +1,6 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `174372a` on branch
+Snapshot: 2026-12-13 UTC. Code head `32cc053` on branch
 `engineering/completion-wave-2` (base `3fc0851`), PR #4. A documentation-only
 commit may sit above that head; it changes no Rust code, and its CI result is
 visible on the PR. This page is the short,
@@ -16,17 +16,17 @@ the authority.
 
 | Gate | Status | Evidence / exact limit |
 |---|---|---|
-| `cargo fmt --all --check` | PASS | Local run, exit 0; hosted CI `49078111808` `fmt` job green |
+| `cargo fmt --all --check` | PASS | Local run, exit 0; hosted CI `49083172507` `fmt` job green |
 | `cargo check --workspace --all-targets --locked` | PASS | Local run, exit 0; hosted `check` jobs green on Ubuntu, Windows and macOS |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run, exit 0, zero warnings; hosted `clippy` jobs green on three operating systems |
-| `cargo test --workspace --locked` | PASS | Local run, exit 0; **395 tests** summed from 55 result lines. Hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| `cargo test --workspace --locked` | PASS | Local run, exit 0; **423 tests** summed from 55 result lines. Hosted CI runs the same workspace on Ubuntu, Windows and macOS |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run, exit 0 after backticking a generic in `core`; the Ubuntu CI check job now runs this build |
 | `cargo audit --file Cargo.lock` | PASS, with warning | Exit 0 over 408 dependencies. One allowed warning: `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent. Hosted Security `audit` job green |
 | `cargo deny check` | PASS | Local cargo-deny 0.22.3: `advisories ok, bans ok, licenses ok, sources ok`; hosted Security `deny` job green. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
-| GitHub CI on this branch | PASS | CI `49078111808` on `174372a`: **11/11 jobs** green on Ubuntu, Windows and macOS; the Ubuntu check job includes the documentation build |
-| GitHub Security on this code | PASS | Security `49078119911` on `174372a`: gitleaks, audit, deny, CodeQL and SBOM, **5/5 jobs** green |
-| Release dry run | PASS for builds and SBOMs | Release `49078124977` on `174372a`: four target builds and SBOM green; `release` skipped because the dispatch is tagless |
-| Fuzz smoke | PASS | Fuzz `49078122366` on `174372a`: `fuzz-smoke` green after running both `timecode_parse` and `subtitle_parse`, including `detect_best` under each registered extension. Fuzz `49066141694` found D-041, now fixed and regression-tested. The job fails on a finding (D-035), forces nightly past the workspace toolchain pin (D-036), and bounds the time-code properties (D-037) |
+| GitHub CI on this branch | PASS | CI `49083172507` on `32cc053`: **11/11 jobs** green on Ubuntu, Windows and macOS; the Ubuntu check job includes the documentation build |
+| GitHub Security on this code | PASS | Security `49083174937` on `32cc053`: gitleaks, audit, deny, CodeQL and SBOM, **5/5 jobs** green |
+| Release dry run | PASS for builds and SBOMs | Release `49083180378` on `32cc053`: four target builds and SBOM green; `release` skipped because the dispatch is tagless |
+| Fuzz smoke | PASS | Fuzz `49083177610` on `32cc053`: `fuzz-smoke` green after running both `timecode_parse` and `subtitle_parse`, including `detect_best` under each registered extension. Fuzz `49066141694` found D-041, now fixed and regression-tested. The job fails on a finding (D-035), forces nightly past the workspace toolchain pin (D-036), and bounds the time-code properties (D-037) |
 | Tag-gated publication | **NOT VERIFIED** | The `release` job has never run; no GitHub Release, `SHA256SUMS` or provenance attestation exists |
 | SonarCloud external check | **FAIL / UNVERIFIED** | Check run `150914112783` on `4b18d7e` is `cancelled` with "last analysis has failed". Its issues API reports 0 open issues on PR #4, including the two complexity findings. No token is available to inspect the quality gate, so it is not reported as green. It is not one of the required gates |
 | Independent repository review | BLOCKED | Two delegated read-only review attempts returned no report: the first exhausted its model quota, the second hit the provider's free usage limit. Kimi K3.1 Pro was unavailable. No independent pass is claimed |
@@ -35,25 +35,25 @@ the authority.
 
 | Workflow | Run | Code | Result |
 |---|---|---|---|
-| CI | [49078111808](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49078111808) | `174372a` | PASS, 11/11 jobs |
-| Release | [49078124977](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49078124977) | `174372a` | PASS for four builds and SBOM; `release` skipped |
-| Security | [49078119911](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49078119911) | `174372a` | PASS, 5/5 jobs (gitleaks, audit, deny, CodeQL, SBOM) |
-| Fuzz | [49078122366](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49078122366) | `174372a` | PASS, `timecode_parse` and `subtitle_parse`; previous run `49066141694` found D-041 |
+| CI | [49083172507](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49083172507) | `32cc053` | PASS, 11/11 jobs |
+| Release | [49083180378](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49083180378) | `32cc053` | PASS for four builds and SBOM; `release` skipped |
+| Security | [49083174937](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49083174937) | `32cc053` | PASS, 5/5 jobs (gitleaks, audit, deny, CodeQL, SBOM) |
+| Fuzz | [49083177610](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49083177610) | `32cc053` | PASS, `timecode_parse` and `subtitle_parse`; previous run `49066141694` found D-041 |
 
-The Avid STL head `851aeed` has its own four green runs: CI `49076318065`,
-Security `49076326194`, Release `49076331172` and Fuzz `49076328565`. The
-EBU-TT-D head `45ca6d6` retains the runs recorded in `CI_PIPELINE.md`.
+The previous EBU STL head `159842a`, the SCC head `174372a` and the Avid STL
+head `851aeed` retain their own green runs, recorded in `CI_PIPELINE.md`. The
+EBU-TT-D head `45ca6d6` does too.
 
 ## Product surface
 
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 15 families (17 identifiers), **NOT IMPLEMENTED** for 412 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0, Avid STL (binary) and SCC (pop-on); 130 unit + 10 fixture-parity tests in the format crate. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 16 families (18 identifiers), **NOT IMPLEMENTED** for 411 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0, Avid STL (binary), EBU STL (binary) and SCC (pop-on); 157 unit + 10 fixture-parity tests in the format crate. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
-| Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL binary, SCC text, unknown and extensionless cases tested |
-| Desktop shell | PASS, limited | iced app opens a file from a dialog or `SUBTITLE_RUST_OPEN_FILE`, shows a virtualized grid, and edits text; 2,044 lines, 23 tests |
+| Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
+| Desktop shell | PASS, limited | iced app opens a file from a dialog or `SUBTITLE_RUST_OPEN_FILE`, shows a virtualized grid, and edits text; 2,097 lines, 24 tests |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension. No recent files, autosave or configurable shortcuts |
 | Desktop UX completeness | **NOT IMPLEMENTED** | No video preview, waveform, timeline, AI panel, recent-files list, autosave or keyboard-shortcut manager |
 | Branding | PASS | Original SVG icon/wordmark, PNG exports, raw RGBA icon, guide; the window embeds the RGBA export |
@@ -77,16 +77,16 @@ EBU-TT-D head `45ca6d6` retains the runs recorded in `CI_PIPELINE.md`.
 | Confused-deputy approval | PASS (fixed) | `20ddc0b`; approval bound to registry entry |
 | Redirect / TLS / size / UTF-8 hardening | PASS (tested) | Loopback tests; no external endpoint |
 | Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. A local scan across the local refs found no leaks, and hosted gitleaks is green. The upstream owner must rotate/revoke the published key |
-| Secret scanning | PASS | Hosted gitleaks `49058762052`, `49061749269`, and the `gitleaks` jobs of `49078119911`, `49076326194` and `49074299908`; local `gitleaks detect` over the local refs, "no leaks found" |
+| Secret scanning | PASS | Hosted gitleaks `49058762052`, `49061749269`, and the `gitleaks` jobs of `49083174937`, `49078119911`, `49076326194` and `49074299908`; local `gitleaks detect` over the local refs, "no leaks found" |
 | Dependency advisories | PASS with allowed warning | `cargo audit`; `ttf-parser` unmaintained, no fixed release |
 | Licence policy | PASS | cargo-deny local and hosted |
 | Installer/update signing | NOT IMPLEMENTED | No signed artifacts |
 
 ## Known blockers
 
-1. **412 C# format identifiers** have no implementation; fifteen Rust
-   families cover seventeen of the 429 identifiers. SCC is pop-on only
-   (D-046).
+1. **411 C# format identifiers** have no implementation; sixteen Rust
+   families cover eighteen of the 429 identifiers. SCC is pop-on only
+   (D-046), and EBU STL has the writer and character-table limits in D-047.
 2. **Local ASR/OCR/TTS/translation execution** needs licensed runtimes and
    models; none is claimed.
 3. **Media panels** (video, waveform, timeline) are unbuilt.
@@ -106,8 +106,8 @@ EBU-TT-D head `45ca6d6` retains the runs recorded in `CI_PIPELINE.md`.
 ## Next actions, in order
 
 1. Commit this documentation update and let CI validate it.
-2. Take the next P0 broadcast batch, EBU STL (binary), which reuses the Avid
-   STL byte path; then EBU-TT Part 1.
+2. Take EBU-TT Part 1, the remaining P0 broadcast row, then the text formats
+   with the widest C# fixture coverage.
 3. Add recent files, autosave/recovery, drag-and-drop and configurable keyboard
    shortcuts to the desktop shell.
 4. Wire a real local ASR runtime and a media panel only when their models and

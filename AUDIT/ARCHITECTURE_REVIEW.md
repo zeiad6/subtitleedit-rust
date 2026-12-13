@@ -205,7 +205,7 @@ that path, and the desktop opens and saves it through bytes. EBU STL can use the
 same interface. The container problem is still open: VobSub, BluRay SUP, CDG,
 Matroska and MP4 need stream or container context, and `detect_best` still
 allocates a fresh vector per call. The interface should be settled for those
-containers before the 412 remaining C# format identifiers are written against
+containers before the 411 remaining C# format identifiers are written against
 it.
 
 ## What the reviewer checked and found sound

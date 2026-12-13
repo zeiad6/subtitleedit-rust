@@ -26,10 +26,17 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   C#-compatible transliteration of characters with no 608 code. Roll-up
   captions, 608 colour/italic/alignment markup and drop-frame label
   arithmetic are documented limits.
+- EBU STL (`.stl`): a binary reader/writer for the broadcast GSI/TTI layout,
+  with ISO 6937 (including combining accents), the ISO 8859-5/-6/-7/-8 tables,
+  open-subtitle italics/underline/box tags, teletext colour/style codes, header
+  preservation and frame-rate conversion. The writer refuses text the selected
+  character table cannot represent instead of writing replacement marks; the
+  Chinese 16-bit Unicode headers, teletext box/double-height emission and the
+  fresh header's language/local-time defaults are documented limits.
 - Nine more formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI,
-  TTML 1.0, RealText and SubViewer 2.0. With EBU-TT-D, Avid STL and SCC, the
-  build now registers fifteen format families covering seventeen C#
-  identifiers, with round-trip and detection tests (130 unit and 10 parity
+  TTML 1.0, RealText and SubViewer 2.0. With EBU-TT-D, Avid STL, EBU STL and
+  SCC, the build now registers sixteen format families covering eighteen C#
+  identifiers, with round-trip and detection tests (157 unit and 10 parity
   tests in the format crate).
 - Legacy encoding detection through `chardetng` and `encoding_rs`: the original
   windows-1251 fixture now keeps its Cyrillic text, and a new windows-1256
@@ -38,7 +45,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - A detection/parser/writer fuzz target that runs every registered format on
   arbitrary decoded bytes, in addition to the existing time-code target.
 - Desktop merge and whole-document timing shift, both undoable; the desktop
-  suite is now 23 tests, including Save-As through every shipped extension.
+  suite is now 24 tests, including Save-As through every shipped extension.
 - Hosted release dry runs for Linux x86_64, Windows x86_64, macOS arm64 and
   macOS x64, with both binaries, README, LICENSE, 28 per-package CycloneDX
   SBOMs and SHA-256 values recorded in `AUDIT/FINAL_ENGINEERING_REPORT.md`.
@@ -73,17 +80,27 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - EBU-TT-D rejects a multibyte colour value instead of slicing through a UTF-8
   character, and keeps a real space between two spans instead of dropping it
   with the layout indentation.
+- The EBU STL writer lost the hour when a rounded frame carried 59:59.999 into
+  the next hour, and wrapped the last second before 99 hours to 99:00:00. It now
+  carries through minutes into the hour and refuses a carry past the 99-hour
+  field; a regression test covers both ends.
 
 #### Known limits
 
-- 412 of the 429 C# format identifiers are still unimplemented. The fifteen
-  shipped families cover seventeen identifiers; the parity matrix counts
+- 411 of the 429 C# format identifiers are still unimplemented. The sixteen
+  shipped families cover eighteen identifiers; the parity matrix counts
   identifiers, not families.
 - SCC decoding is the pop-on subset: roll-up captions are skipped, 608 colour,
   italic and alignment codes are not carried into the cue text, the timecode
   frame field is read at 30 fps, and a drop-frame separator is accepted without
   applying drop-frame arithmetic. Avid STL refuses text over 112 bytes or
   outside Windows-1252 rather than truncating it; the C# version truncates.
+- EBU STL refuses text the selected character table cannot represent, does not
+  implement the C# writer's Chinese 16-bit Unicode headers, does not emit
+  teletext box/double-height codes, and accepts a 1,024-byte header-only file
+  that the C# detector rejects. A colour tag read from a file whose header says
+  open subtitling is not written back, and an en dash reads back as an em dash
+  because both use the 0D0h code.
 - No local ASR/OCR/TTS/translation runtime, video preview, waveform or AI panel
   executes.
 - No installer or signed artifact exists, and tag-triggered publication has not

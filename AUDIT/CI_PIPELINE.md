@@ -22,15 +22,20 @@ proves archives and SBOMs, not publication.
 
 | Workflow | Run | Commit | Result |
 |---|---|---|---|
-| CI | `49078111808` | `174372a` | 11/11 jobs green; Ubuntu check job builds docs |
-| Security | `49078119911` | `174372a` | 5/5 jobs green, CodeQL included |
-| Release | `49078124977` | `174372a` | four builds + SBOM green; `release` skipped |
-| Fuzz | `49078122366` | `174372a` | PASS with both targets; probes detection under every registered extension |
+| CI | `49083172507` | `32cc053` | 11/11 jobs green; Ubuntu check job builds docs |
+| Security | `49083174937` | `32cc053` | 5/5 jobs green, CodeQL included |
+| Release | `49083180378` | `32cc053` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49083177610` | `32cc053` | PASS with both targets; probes detection under every registered extension |
 
-Earlier heads retain their own evidence: Avid STL at `851aeed` (CI
-`49076318065`, Security `49076326194`, Fuzz `49076328565`, Release
-`49076331172`) and EBU-TT-D at `45ca6d6` (CI `49074294291`, Security
-`49074299908`, Fuzz `49074302261`, Release `49074304841`). The fuzz job only
+Earlier heads retain their own evidence: EBU STL at `e9ff353` (CI
+`49081419760`, Security `49081518628`, Fuzz `49081521613`, Release
+`49081525292`), its writer corrections at `159842a` (CI `49082307014`, Security
+`49082310819`, Fuzz `49082314322`, Release `49082317718`), SCC at `174372a`
+(CI `49078111808`, Security `49078119911`, Fuzz `49078122366`, Release
+`49078124977`), Avid STL at `851aeed` (CI `49076318065`, Security
+`49076326194`, Fuzz `49076328565`, Release `49076331172`) and EBU-TT-D at
+`45ca6d6` (CI `49074294291`, Security `49074299908`, Fuzz `49074302261`,
+Release `49074304841`). The fuzz job only
 became real earlier in this wave: `49062297987` and `49062492843` failed once
 the swallowed failure was removed, `49062619778` was the first run to build and
 execute the target, and `49062981219` is the first green run.
@@ -81,8 +86,9 @@ reading the checked-in lockfile.
 
 Windows uses PowerShell `Compress-Archive` because the image has no `zip`
 binary. Linux and macOS produce `.tar.gz`. Both binaries, README, LICENSE and
-28 per-package SBOMs were verified from run `49061756112`; run `49074304841`
-at `45ca6d6` rebuilt all four targets and the SBOM set.
+28 per-package SBOMs were verified from run `49061756112`; run `49083180378`
+at `32cc053` rebuilt all four targets and the SBOM set, with `49082317718`,
+`49081525292` and `49078124977` as earlier proof.
 
 ## Not verified
 

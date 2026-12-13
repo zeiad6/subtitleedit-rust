@@ -117,12 +117,14 @@ under every registered extension.
 | EBU-TT-D (`.xml`) | Distribution-profile markers, prefixed or unprefixed TTML, clock/offset/`dur` times, nested spans, referential and inline italic/bold/colour, `xml:lang` inheritance, top/bottom regions, round trip; detection excludes EBU-TT Part 1 and Netflix IMSC 1.1 Japanese | 11 |
 | Avid STL (`.stl`) | Binary 1,024-byte header and 128-byte TTI blocks, Windows-1252 text, first-block detection, empty blocks skipped; the writer refuses overlong or non-CP1252 text instead of truncating it | 11 + 1 registry |
 | Scenarist Closed Captions (`.scc`) | Pop-on CEA-608 with the C# frame timing and redundancy handling, PAC row breaks, basic/special/extended character sets, C# centering PACs, transliteration; roll-up, 608 styling and drop-frame arithmetic are documented limits | 14 |
+| EBU STL (`.stl`) | Binary GSI header and 128-byte TTI blocks, ISO 6937 with combining accents, ISO 8859-5/-6/-7/-8 tables, open-subtitle italics/underline/box tags, teletext colour/style codes, header preservation, frame conversion and TTI splitting; refuses text the table cannot represent, and the Chinese 16-bit headers are not implemented (D-047) | 27 + 1 registry |
 
 The EbuTtD reader follows the C# `ReadParagraph`/`BuildText` semantics: whitespace-only
 text inside a span is a separator, layout indentation is not, and white is the
-default colour. Avid STL added the byte-oriented `BinarySubtitleFormat` path,
-then SCC reused the text path. The format crate now has 130 unit tests and 10
-fixture-parity tests; the workspace has 395 tests. Two EBU-TT-D
+default colour. Avid STL added the byte-oriented `BinarySubtitleFormat` path;
+EBU STL reuses it for the other `.stl` family, and SCC reused the text path.
+The format crate now has 157 unit tests and 10 fixture-parity tests; the
+workspace has 423 tests. Two EBU-TT-D
 implementation-review defects were fixed before the first hosted run: a
 multibyte colour value could split a UTF-8 boundary in `parse_color`, and a
 real space between two spans was dropped with the indentation. Both have
@@ -130,7 +132,7 @@ regression tests.
 
 ## Next batches (from FEATURE_PARITY.md)
 
-- EBU STL (binary), EBU-TT Part 1 and the remaining P0 broadcast formats.
+- EBU-TT Part 1 and the remaining P0 broadcast formats.
 - Adobe/Advanced SubStation variants and the text formats with the widest C#
   fixture coverage.
 - Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles

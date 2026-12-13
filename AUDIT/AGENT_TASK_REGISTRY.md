@@ -8,19 +8,19 @@ MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
 Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `174372a`; **395 tests** passing locally; the hosted
+`3fc0851`, PR #4, code head `32cc053`; **423 tests** passing locally; the hosted
 CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 
 ## Corrections to the earlier registry
 
 | Earlier claim | Corrected state |
 |---|---|
-| 249 tests | **395 tests** registered and passing; summed from the result lines |
-| 3 formats | **15 format families** covering 17 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0, Avid STL and SCC |
-| `apps/desktop` is a 43-line stub | **2,044 lines** across three files; a working editor shell with 23 tests |
+| 249 tests | **423 tests** registered and passing; summed from the result lines |
+| 3 formats | **16 format families** covering 18 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, RealText, SubViewer 2.0, Avid STL, EBU STL and SCC |
+| `apps/desktop` is a 43-line stub | **2,097 lines** across three files; a working editor shell with 24 tests |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
-| Remote CI green implies current branch green | The branch now has its own green run, `49078111808` on `174372a` |
+| Remote CI green implies current branch green | The branch now has its own green run, `49083172507` on `32cc053` |
 | Kimi completed the architecture review | **Not obtained**; Kimi was unavailable and the delegated review exhausted its quota. No independent pass is claimed |
 | Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; this repository's local history scans clean |
 
@@ -28,7 +28,7 @@ CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 
 | # | Task | Owner | State | Evidence |
 |---|---|---|---|---|
-| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 395 tests, 15 format families, desktop shell; see `CURRENT_STATE.md` |
+| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 423 tests, 16 format families, desktop shell; see `CURRENT_STATE.md` |
 | 0.2 | UI framework evaluation | Agent 06 → MAIN | COMPLETED | `UI_FRAMEWORK_EVALUATION.md`; egui + iced measured, Slint blocked |
 | 0.3 | UI framework selection | MAIN (Kimi unavailable) | COMPLETED | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; independent review blocked |
 | 5.1 | Provider traits, gate, invoker, router | MAIN | COMPLETED | `ee6d7e3`–`4e9e7df`, 42 tests |
@@ -39,32 +39,34 @@ CI run named in `CURRENT_STATE.md` is green on Ubuntu, Windows and macOS.
 | F | Architecture review and fixes | MAIN (Kimi unavailable) | COMPLETED for local review | 8 defects fixed at `cbcf1a1`; independent pass blocked |
 | W1 | Desktop shell on iced | MAIN | COMPLETED (shell) | opens a 1,000-row Arabic SRT headless; screenshot and hosted CI desktop job |
 | W1b | Bind the adapter to the approval | MAIN | COMPLETED | `20ddc0b`, `3fc0851`; 9 invoker tests |
-| W2a | Document edit operations | MAIN | COMPLETED | insert/delete/split/merge/undo/redo; 23 desktop tests |
+| W2a | Document edit operations | MAIN | COMPLETED | insert/delete/split/merge/undo/redo; 24 desktop tests |
 | W2b | Search, replace and timing | MAIN | COMPLETED | find-next, replace one/all, exact timing, per-row and whole-document shifts |
 | W3a | Eight P0 formats | Agent 03 → MAIN | COMPLETED | SRT, VTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC; 55 unit + 7 parity tests |
 | W3b | Four more formats and legacy encodings | MAIN | COMPLETED | SAMI, TTML 1.0, RealText, SubViewer 2.0; windows-1251/1256 detection |
 | W3c | EBU-TT-D distribution profile | MAIN | COMPLETED | `45ca6d6`; referential/inline styles, regions, language inheritance, C#-compatible detection; 11 module tests + the original `EbuTtDTest` sample, 104 unit + 10 parity tests in the crate |
 | W3d | Avid STL binary path | MAIN | COMPLETED | `851aeed`; 11 module tests, a binary-registry test and a desktop byte-path test; CI `49076318065`, Security `49076326194`, Fuzz `49076328565` and Release `49076331172` green |
 | W3e | Scenarist Closed Captions | MAIN | COMPLETED in code | `174372a`; 14 module tests and a desktop Save-As round trip; CI `49078111808`, Fuzz `49078122366`, Release `49078124977` and Security `49078119911` green; roll-up/styling/drop-frame limits documented |
+| W3f | EBU STL binary format | MAIN | COMPLETED in code | `e9ff353`, with writer corrections at `40532a3` and `159842a` and a comment-only limit classification at `32cc053`; GSI/TTI header-preserving reader/writer, ISO 6937 accents, four ISO 8859 tables, teletext colours and open-subtitle tags, TTI splitting and frame conversion; 27 module tests, a registry assertion and a desktop shared-`.stl` round trip; limits in D-047 |
 | W8 | Brand identity and logo | MAIN | COMPLETED | `assets/branding/`; window icon embedded |
 | 9.1 | CI-06 security gates | Agent 09 | COMPLETED | gitleaks, audit, deny, CodeQL and SBOM green in `49058762052` and again in `49061749269`; local cargo-deny also passes |
 | 12.1 | Transport hardening | MAIN | COMPLETED | rustls, no redirects, body/SSE caps, incremental UTF-8 |
 | 12.2 | Store and downloader hardening | MAIN | COMPLETED | durable index, atomic writes, bounded channel, stall timeout |
 | 12.3 | Save/format identity defects | MAIN | COMPLETED | Save-As by extension; shared-extension identity; MPlayer2 detection |
 | 12.4 | Downloader progress/file consistency | MAIN | COMPLETED | `e67232d`; failed hosted CI before the fix, then green in `49058734977` and `49061539958` |
-| 12.5 | Fuzz smoke must fail on a finding and build on nightly | MAIN | COMPLETED | `1978dae` removed the swallowed failure; `cfb745a` bounds the run with libFuzzer; `9e442b7` forces nightly with `RUSTUP_TOOLCHAIN`. Fuzz `49062619778` built and ran the target, exposing D-037; `49062981219` passed |
+| 12.5 | Fuzz smoke must fail on a finding and build on nightly | MAIN | COMPLETED | `1978dae` removed the swallowed failure; `cfb745a` bounds the run with libFuzzer; `9e442b7` forces nightly with `RUSTUP_TOOLCHAIN`. Fuzz `49062619778` built and ran the target, exposing D-037; `49083177610` passes both targets at 100,000 runs each, with `49082314322` as earlier proof |
 | 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49074302261` passed both targets |
-| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | `49078111808` on `174372a`, 11/11 jobs; `49074294291` on `45ca6d6` and `49076318065` on `851aeed` were earlier proof |
-| 13.2 | Release packaging dry run | MAIN | COMPLETED | `49078124977` on `174372a`; four targets, both binaries and 28 SBOMs. `49076331172` and `49074304841` are earlier proof |
-| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 395/15 families/2,044 |
+| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | `49083172507` on `32cc053`, 11/11 jobs; `49082307014`, `49078111808`, `49076318065` and `49074294291` were earlier proof |
+| 13.2 | Release packaging dry run | MAIN | COMPLETED | `49083180378` on `32cc053`; four targets, both binaries and 28 SBOMs. `49082317718`, `49078124977`, `49076331172` and `49074304841` are earlier proof |
+| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 423 tests/16 families/2,097 |
 | 13.6 | Avid STL and SCC documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the binary path and pop-on limits at `174372a` |
+| 13.7 | EBU STL documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the EBU STL layout, character tables and D-047 limits at `32cc053` |
 | 14.1 | Complexity refactor for SonarCloud | MAIN | COMPLETED in code | `c43e74e` and `4b18d7e`; tests pass; external gate not green (see below) |
 
 ## In progress / review required
 
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
-| 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 15 families cover 17 of 429 identifiers; 412 remain; next batch is EBU STL and EBU-TT Part 1 |
+| 2.1 | Format parity queue | Agent 03 | IN PROGRESS | 16 families cover 18 of 429 identifiers; 411 remain; next batch is EBU-TT Part 1, then the text formats with the widest C# fixture coverage |
 | 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
 | 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced |
 | 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |

@@ -57,8 +57,23 @@ is **BLOCKED**, not passed.
 > not assemble roll-up captions, discard 608 colour/italic/alignment markup it
 > cannot represent, or apply drop-frame label arithmetic; the writer emits
 > pop-on captions only. Avid STL refuses overlong or non-CP1252 text instead of
-> truncating it. Counts below describe the `1add578` snapshot and must not be
-> quoted as current.
+> truncating it.
+>
+> **Wave 4 addendum, part three (2026-12-13).** EBU STL landed at `e9ff353` as
+> the sixteenth family and eighteenth identifier: a GSI/TTI binary reader/writer
+> with ISO 6937 combining accents, the ISO 8859-5/-6/-7/-8 tables, open-subtitle
+> tags, teletext colours, header preservation and frame conversion. Two writer
+> corrections follow at `40532a3` and `159842a`, and a comment-only commit at
+> `32cc053` separates shared limits from the port's divergences. At `32cc053`,
+> CI `49083172507` is 11/11, Security `49083174937` is 5/5, Fuzz `49083177610`
+> passes both targets, and Release `49083180378` builds four targets plus SBOMs.
+> The format crate now has **157 unit and 10 parity tests**, and the workspace
+> **423 tests**. **411 of the 429 identifiers remain.** The writer refuses text a
+> character table cannot represent, does not implement the Chinese 16-bit
+> Unicode headers, never splits an accent across TTI blocks, and refuses a cue
+> that rounds past 99:59:59; D-047 records the differences, and the Đ/Ð code,
+> open-subtitle colour tags and en dash readback are shared limits. Counts below
+> describe the `1add578` snapshot and must not be quoted as current.
 
 ## 1. What this report covers
 
