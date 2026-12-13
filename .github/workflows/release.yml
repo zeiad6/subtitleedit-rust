@@ -60,7 +60,10 @@ jobs:
           if [[ "${{ matrix.archive }}" == "zip" ]]; then
             cp target/release/subtitle-edit-cli.exe "$STAGE/"
             cp target/release/subtitle-edit-desktop.exe "$STAGE/"
-            (cd "$STAGE" && zip -q -r "../${{ matrix.artifact-name }}.zip" .)
+            # The Windows runner has no `zip` binary. PowerShell's
+            # Compress-Archive is part of the image and needs no install.
+            powershell.exe -NoProfile -Command \
+              "Compress-Archive -Path '${STAGE}/*' -DestinationPath '${{ matrix.artifact-name }}.zip'"
           else
             cp target/release/subtitle-edit-cli "$STAGE/"
             cp target/release/subtitle-edit-desktop "$STAGE/"
