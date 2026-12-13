@@ -90,45 +90,7 @@ impl Lrc {
 
         for raw in lines {
             let line = raw.trim_start_matches('\u{FEFF}');
-            let mut rest = line;
-            let mut times = Vec::new();
-            while let Some((milliseconds, tail)) = Self::leading_timecode(rest) {
-                times.push(milliseconds);
-                rest = tail;
-            }
-            if !times.is_empty() {
-                let text = rest.trim();
-                for milliseconds in times {
-                    paragraphs.push(Paragraph::new(
-                        0,
-                        text,
-                        TimeCode::new(milliseconds),
-                        TimeCode::new(0.0),
-                    ));
-                }
-            } else if line.starts_with("[offset:") {
-                let value = line
-                    .trim_start_matches("[offset:")
-                    .trim_end_matches(']')
-                    .replace(['\'', ' ', ','], "");
-                match value.parse::<f64>() {
-                    Ok(parsed) if parsed.is_finite() => offset = parsed,
-                    _ => errors += 1,
-                }
-            } else if Self::is_header_tag(line) {
-                if paragraphs.is_empty() {
-                    header.push_str(line.trim());
-                    header.push_str(NEWLINE);
-                }
-            } else if !line.trim().is_empty() {
-                if paragraphs.is_empty() {
-                    header.push_str(line.trim());
-                    header.push_str(NEWLINE);
-                }
-                errors += 1;
-            } else if paragraphs.is_empty() {
-                header.push_str(NEWLINE);
-            }
+            Self::parse_line(line, &mut paragraphs, &mut header, &mut offset, &mut errors);
         }
 
         paragraphs.sort_by(|left, right| {
@@ -136,33 +98,102 @@ impl Lrc {
                 .total_milliseconds()
                 .total_cmp(&right.start_time.total_milliseconds())
         });
+        Self::assign_end_times(&mut paragraphs);
+        Self::retain_and_shift(&mut paragraphs, offset);
 
+        Parsed {
+            paragraphs,
+            header,
+            errors,
+        }
+    }
+
+    /// Read one line into cues, the header, the offset or the error count.
+    fn parse_line(
+        line: &str,
+        paragraphs: &mut Vec<Paragraph>,
+        header: &mut String,
+        offset: &mut f64,
+        errors: &mut usize,
+    ) {
+        let mut rest = line;
+        let mut times = Vec::new();
+        while let Some((milliseconds, tail)) = Self::leading_timecode(rest) {
+            times.push(milliseconds);
+            rest = tail;
+        }
+        if !times.is_empty() {
+            let text = rest.trim();
+            for milliseconds in times {
+                paragraphs.push(Paragraph::new(
+                    0,
+                    text,
+                    TimeCode::new(milliseconds),
+                    TimeCode::new(0.0),
+                ));
+            }
+        } else if line.starts_with("[offset:") {
+            let value = line
+                .trim_start_matches("[offset:")
+                .trim_end_matches(']')
+                .replace(['\'', ' ', ','], "");
+            match value.parse::<f64>() {
+                Ok(parsed) if parsed.is_finite() => *offset = parsed,
+                _ => *errors += 1,
+            }
+        } else if Self::is_header_tag(line) {
+            if paragraphs.is_empty() {
+                Self::push_header(header, line);
+            }
+        } else if !line.trim().is_empty() {
+            if paragraphs.is_empty() {
+                Self::push_header(header, line);
+            }
+            *errors += 1;
+        } else if paragraphs.is_empty() {
+            header.push_str(NEWLINE);
+        }
+    }
+
+    fn push_header(header: &mut String, line: &str) {
+        header.push_str(line.trim());
+        header.push_str(NEWLINE);
+    }
+
+    /// LRC has no duration, so a cue ends just before the next one, with the
+    /// C# display ceiling; the last cue gets an estimated display time.
+    fn assign_end_times(paragraphs: &mut [Paragraph]) {
         for index in 0..paragraphs.len() {
             let start = paragraphs[index].start_time.total_milliseconds();
-            let end = if let Some(next) = paragraphs.get(index + 1) {
-                let next_start = next.start_time.total_milliseconds();
-                let mut end = if next.text.is_empty() {
-                    next_start
-                } else {
-                    next_start - MINIMUM_GAP
-                };
-                if end - start > MAXIMUM_DISPLAY {
-                    end = start + MAXIMUM_DISPLAY;
+            let end = match paragraphs.get(index + 1) {
+                Some(next) => {
+                    let next_start = next.start_time.total_milliseconds();
+                    let mut end = if next.text.is_empty() {
+                        next_start
+                    } else {
+                        next_start - MINIMUM_GAP
+                    };
+                    if end - start > MAXIMUM_DISPLAY {
+                        end = start + MAXIMUM_DISPLAY;
+                    }
+                    end.max(start)
                 }
-                end.max(start)
-            } else {
-                start + optimal_display_milliseconds(&paragraphs[index].text, 16.0) + 1500.0
+                None => {
+                    start + optimal_display_milliseconds(&paragraphs[index].text, 16.0) + 1500.0
+                }
             };
             paragraphs[index].end_time = TimeCode::new(end);
         }
+    }
 
+    /// Drop empty cues, number the rest and apply `[offset:]` inside the
+    /// supported range. A hostile offset must not push a cue outside that
+    /// range, and a large negative one must not make it negative.
+    fn retain_and_shift(paragraphs: &mut Vec<Paragraph>, offset: f64) {
         paragraphs.retain(|paragraph| !paragraph.text.is_empty());
         for (index, paragraph) in paragraphs.iter_mut().enumerate() {
             paragraph.number = index as i32 + 1;
             if offset.abs() > 0.01 {
-                // A hostile offset must not push a cue outside the range the
-                // editor supports, and a large negative one must not make it
-                // negative.
                 let shift = |time: TimeCode| {
                     TimeCode::new(
                         (time.total_milliseconds() + offset)
@@ -172,12 +203,6 @@ impl Lrc {
                 paragraph.start_time = shift(paragraph.start_time);
                 paragraph.end_time = shift(paragraph.end_time);
             }
-        }
-
-        Parsed {
-            paragraphs,
-            header,
-            errors,
         }
     }
 
