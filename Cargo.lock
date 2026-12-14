@@ -3214,6 +3214,7 @@ dependencies = [
  "subtitle-formats",
  "tempfile",
  "thiserror 2.0.21",
+ "video-engine",
 ]
 
 [[package]]

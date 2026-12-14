@@ -7,7 +7,9 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, Command, value_parser};
-use subtitle_edit_cli::{convert, format_time, inspect, plan_jobs, writer_for};
+use subtitle_edit_cli::{
+    convert, extract_subtitle_track, format_time, inspect, plan_jobs, stream_list, writer_for,
+};
 use subtitle_formats::{BinaryFormatRegistry, FormatRegistry};
 
 // The workspace lint forbids `process::exit` in libraries and parsers. The CLI
@@ -20,7 +22,7 @@ fn main() {
 fn run() -> i32 {
     let matches = Command::new("subtitle-edit-cli")
         .version(env!("CARGO_PKG_VERSION"))
-        .about("Convert, inspect and list subtitle formats")
+        .about("Convert, inspect and list subtitle formats; list and extract media tracks")
         .arg_required_else_help(true)
         .subcommand_required(true)
         .subcommand(Command::new("formats").about("List registered subtitle formats"))
@@ -33,6 +35,49 @@ fn run() -> i32 {
                         .num_args(1..)
                         .required(true)
                         .value_parser(value_parser!(PathBuf)),
+                ),
+        )
+        .subcommand(
+            Command::new("streams")
+                .about("List the tracks a media container holds")
+                .arg(
+                    Arg::new("files")
+                        .value_name("FILE")
+                        .num_args(1..)
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .after_help(
+                    "Examples:\n  subtitle-edit-cli streams movie.mkv",
+                ),
+        )
+        .subcommand(
+            Command::new("extract")
+                .about("Extract one embedded subtitle track from a media container as text")
+                .arg(
+                    Arg::new("input")
+                        .value_name("FILE")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("track")
+                        .long("track")
+                        .value_name("INDEX")
+                        .required(true)
+                        .value_parser(value_parser!(u32))
+                        .help("The container's stream index, as the 'streams' listing reports it"),
+                )
+                .arg(
+                    Arg::new("output")
+                        .short('o')
+                        .long("output")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("Output file; defaults to the input name with a .track<index>.srt suffix"),
+                )
+                .after_help(
+                    "Examples:\n  subtitle-edit-cli extract movie.mkv --track 2\n  subtitle-edit-cli extract movie.mkv --track 2 -o arabic.srt",
                 ),
         )
         .subcommand(
@@ -110,6 +155,64 @@ fn run() -> i32 {
             }
             i32::from(failed > 0)
         }
+        Some(("streams", submatches)) => {
+            let files: Vec<PathBuf> = submatches
+                .get_many::<PathBuf>("files")
+                .expect("clap requires one file")
+                .cloned()
+                .collect();
+            let mut failed = 0;
+            for file in files {
+                match stream_list(&file) {
+                    Ok(streams) => {
+                        println!("{}", file.display());
+                        for stream in &streams {
+                            let mut line = format!("  {}", stream.label());
+                            if let (Some(width), Some(height)) = (stream.width, stream.height) {
+                                line.push_str(&format!(" {width}x{height}"));
+                            }
+                            if let Some(channels) = stream.channels {
+                                line.push_str(&format!(" {channels}ch"));
+                            }
+                            println!("{line}");
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("error: {error}");
+                        failed += 1;
+                    }
+                }
+            }
+            i32::from(failed > 0)
+        }
+        Some(("extract", submatches)) => {
+            let input = submatches
+                .get_one::<PathBuf>("input")
+                .expect("clap requires the input")
+                .clone();
+            let track = *submatches
+                .get_one::<u32>("track")
+                .expect("clap requires --track");
+            let output = submatches
+                .get_one::<PathBuf>("output")
+                .cloned()
+                .unwrap_or_else(|| default_track_output(&input, track));
+            match extract_subtitle_track(&input, track, &output) {
+                Ok(()) => {
+                    println!(
+                        "{} track #{} -> {}",
+                        input.display(),
+                        track,
+                        output.display()
+                    );
+                    0
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    1
+                }
+            }
+        }
         Some(("convert", submatches)) => {
             let inputs: Vec<PathBuf> = submatches
                 .get_many::<PathBuf>("inputs")
@@ -127,6 +230,17 @@ fn run() -> i32 {
         }
         _ => 2,
     }
+}
+
+/// Where an extracted track lands when the caller names nothing: beside the
+/// media file, under a name that says which track it was, as SubRip.
+fn default_track_output(input: &Path, track: u32) -> PathBuf {
+    let stem = input
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_string())
+        .unwrap_or_else(|| "media".to_string());
+    let parent = input.parent().unwrap_or_else(|| Path::new("."));
+    parent.join(format!("{stem}.track{track}.srt"))
 }
 
 /// Print every text reader and every binary reader this build registers.
