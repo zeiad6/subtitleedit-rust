@@ -1,0 +1,15 @@
+//! Test fixtures for the workspace's network-facing crates.
+//!
+//! A production crate's public API should carry what the application needs
+//! and nothing else: a loopback HTTP server that records requests is test
+//! infrastructure, and shipping it in `cloud_providers::openai_compatible`
+//! put it in every release build. It lives here instead, as a
+//! `dev-dependency` of the crates whose tests need it, so a production build
+//! neither compiles it nor exposes it.
+//!
+//! Nothing here is a mock: the server binds a real loopback socket on an
+//! ephemeral port, so a test exercises the real transport, the real gate
+//! classification and the real request framing, and can assert on the bytes
+//! that actually arrived.
+
+pub mod fake_server;

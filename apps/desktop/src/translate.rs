@@ -3,9 +3,11 @@
 //! The desktop does not talk to the provider directly. It builds the
 //! registry entry the adapter exposes, hands it to the invoker, and lets the
 //! privacy gate approve or refuse every cue. A loopback endpoint is local and
-//! may run in `LocalOnly` mode; a remote endpoint needs both the category
-//! opt-in and the user's acknowledgement, so ticking the consent box is the
-//! only way cue text leaves the machine.
+//! may run in `LocalOnly` mode; a remote endpoint needs three separate
+//! decisions from the user — cloud use for the translation category, the
+//! provider's data-handling disclosure acknowledged, and an endpoint that is
+//! not blocked by the offline switch — so no cue text leaves the machine
+//! unless the user said each one explicitly.
 //!
 //! # Limits
 //!
@@ -56,6 +58,14 @@ pub struct TranslationConfig {
     pub target: String,
     /// Whether a remote endpoint may be used.
     pub allow_cloud: bool,
+    /// Whether the user acknowledged the provider's data-handling disclosure
+    /// for this endpoint and the current policy version.
+    ///
+    /// Cloud consent and disclosure are separate decisions: the consent says
+    /// the category may use a remote provider at all, and the acknowledgement
+    /// says the user read what the provider does with cue text. Neither
+    /// implies the other, and a local endpoint needs neither.
+    pub disclosure_acknowledged: bool,
     /// Whether the offline gate must refuse outbound requests.
     ///
     /// The settings' switch, not a copy of it: it is stronger than the consent
@@ -75,6 +85,7 @@ impl Default for TranslationConfig {
             source: "auto".to_string(),
             target: "ar".to_string(),
             allow_cloud: false,
+            disclosure_acknowledged: false,
             offline_mode: true,
             credential_source: CredentialSourceKind::Environment,
         }
@@ -117,6 +128,10 @@ pub enum TranslationError {
     CueTooLong { cue: usize },
     #[error("a remote endpoint needs the consent checkbox in the AI panel")]
     ConsentRequired,
+    #[error(
+        "acknowledge the provider's data-handling disclosure in the AI panel before cue text leaves this machine"
+    )]
+    DisclosureRequired,
     #[error("the provider cannot be used: {message}")]
     ProviderRefused { message: String },
     #[error("the translation run was cancelled")]
@@ -177,11 +192,19 @@ pub async fn translate_cues_with_cancel(
         // panel's status names which source answered.
         CredentialSourceKind::Keyring => Arc::new(KeyringCredentials::new(KEYRING_SERVICE)),
     };
-    let entry = registry_entry(spec, credentials)
-        .map_err(|error| TranslationError::ProviderRefused {
+    let mut entry =
+        registry_entry(spec, credentials).map_err(|error| TranslationError::ProviderRefused {
             message: error.to_string(),
-        })?
-        .acknowledged();
+        })?;
+    // The entry is registered *unacknowledged*, and it is marked acknowledged
+    // only when the user's recorded decision says so: the flag comes from an
+    // acknowledgement stored with its policy version and provider identity,
+    // not from the fact that a run is happening. Without it the invoker's
+    // gate refuses every remote call before a credential is retrieved or a
+    // cue is sent, so registration is not approval and cannot become one.
+    if config.disclosure_acknowledged {
+        entry = entry.acknowledged();
+    }
 
     let mut policy = GatePolicy {
         mode: if config.allow_cloud {
@@ -261,16 +284,16 @@ fn provider_error(
     error: ProviderError,
 ) -> TranslationError {
     match error {
-        ProviderError::PrivacyDenied(denial) => {
-            if config.allow_cloud {
-                TranslationError::Provider {
-                    cue,
-                    message: format!("the privacy gate refused the request: {denial}"),
-                }
-            } else {
-                TranslationError::ConsentRequired
+        ProviderError::PrivacyDenied(denial) => match denial {
+            ai_orchestrator::privacy::PrivacyDenial::PolicyNotAcknowledged { .. } => {
+                TranslationError::DisclosureRequired
             }
-        }
+            _ if config.allow_cloud => TranslationError::Provider {
+                cue,
+                message: format!("the privacy gate refused the request: {denial}"),
+            },
+            _ => TranslationError::ConsentRequired,
+        },
         other => TranslationError::Provider {
             cue,
             message: other.to_string(),
@@ -295,6 +318,17 @@ pub fn validate(subtitle: &Subtitle, config: &TranslationConfig) -> Result<(), T
     }
     if config.target.trim().is_empty() {
         return Err(TranslationError::MissingTarget);
+    }
+    // A remote destination needs the disclosure acknowledged before the run
+    // starts. This is a fail-fast for the message the user sees, not the
+    // decision itself: the invoker's gate refuses the same run on its own,
+    // before a credential is retrieved or a cue is sent. A local endpoint
+    // stays on this machine and needs no cloud disclosure.
+    if config.allow_cloud
+        && !config.disclosure_acknowledged
+        && ai_orchestrator::privacy::classify_destination(Some(endpoint), false).is_remote()
+    {
+        return Err(TranslationError::DisclosureRequired);
     }
     let mut count = 0;
     for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
@@ -339,8 +373,8 @@ impl CredentialSource for EnvCredentials {
 mod tests {
     use super::*;
     use ai_orchestrator::providers::ProviderError;
-    use cloud_providers::openai_compatible::FakeServer;
     use core::{Paragraph, TimeCode};
+    use test_support::fake_server::FakeServer;
 
     fn block_on<F: std::future::Future>(future: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
@@ -372,10 +406,11 @@ mod tests {
             endpoint: endpoint.to_string(),
             source: "en".to_string(),
             target: "ar".to_string(),
-            // The loopback tests exercise the loopback path, which the offline
-            // gate refuses even for a local endpoint; the production default
-            // is offline on.
+            // The tests exercise the loopback path, which the offline gate
+            // allows: a loopback server answers on this machine. The remote
+            // tests set allow_cloud themselves.
             allow_cloud: true,
+            disclosure_acknowledged: true,
             offline_mode: false,
             credential_source: CredentialSourceKind::Environment,
             ..TranslationConfig::default()
@@ -469,10 +504,12 @@ mod tests {
 
     #[test]
     fn offline_mode_refuses_a_remote_endpoint_even_with_consent() {
-        // Consent on, offline on: the switch is the stronger rule, so no cue
-        // leaves the machine whatever the consent checkbox says.
+        // Consent on, disclosure acknowledged, offline on: the switch is the
+        // stronger rule, so no cue leaves the machine whatever the consent
+        // checkbox says.
         let mut settings = config("https://example.invalid/v1");
         settings.allow_cloud = true;
+        settings.disclosure_acknowledged = true;
         settings.offline_mode = true;
         let error = block_on(translate_cues_with(
             &subtitle(&["hello"]),
@@ -486,6 +523,80 @@ mod tests {
         assert!(
             message.contains("offline") || message.contains("consent"),
             "{message}"
+        );
+    }
+
+    #[test]
+    fn a_remote_endpoint_without_the_disclosure_is_refused_before_anything_is_sent() {
+        // Consent on but the disclosure unacknowledged: the run is refused
+        // before a provider is built, so no credential is resolved and no
+        // socket can open.
+        let mut settings = config("https://example.invalid/v1");
+        settings.allow_cloud = true;
+        settings.disclosure_acknowledged = false;
+        let error = block_on(translate_cues_with(
+            &subtitle(&["hello"]),
+            &settings,
+            Arc::new(FixedToken),
+        ))
+        .expect_err("the disclosure was never acknowledged");
+        assert!(
+            matches!(error, TranslationError::DisclosureRequired),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn a_local_endpoint_needs_no_disclosure_at_all() {
+        // Local execution is not a cloud decision: a loopback provider runs
+        // with consent off and the disclosure unacknowledged.
+        let reply = chat_response("مرحبا");
+        let server = FakeServer::start(move |_request| reply.clone());
+        let mut settings = config(&format!("{}/v1", server.base_url()));
+        settings.allow_cloud = false;
+        settings.disclosure_acknowledged = false;
+        settings.offline_mode = true;
+        let report = block_on(translate_cues_with(
+            &subtitle(&["hello"]),
+            &settings,
+            Arc::new(FixedToken),
+        ))
+        .expect("a loopback provider is local work, not a cloud decision");
+        assert_eq!(report.cue_count(), 1);
+        assert_eq!(server.requests().len(), 1);
+    }
+
+    #[test]
+    fn an_acknowledged_disclosure_is_what_lets_the_remote_call_through() {
+        // The same remote configuration is refused without the
+        // acknowledgement and allowed with it: the acknowledgement is the
+        // only difference, so it is doing the work the gate describes.
+        let mut without = config("https://example.invalid/v1");
+        without.disclosure_acknowledged = false;
+        assert!(matches!(
+            block_on(translate_cues_with(
+                &subtitle(&["hello"]),
+                &without,
+                Arc::new(FixedToken)
+            ))
+            .expect_err("unacknowledged"),
+            TranslationError::DisclosureRequired
+        ));
+
+        let mut with = without.clone();
+        with.disclosure_acknowledged = true;
+        // Allowed past the acknowledgement: the run now fails on the
+        // unreachable endpoint rather than on the policy, which proves the
+        // refusal was the disclosure and nothing else.
+        let error = block_on(translate_cues_with(
+            &subtitle(&["hello"]),
+            &with,
+            Arc::new(FixedToken),
+        ))
+        .expect_err("the endpoint does not answer");
+        assert!(
+            !matches!(error, TranslationError::DisclosureRequired),
+            "{error:?}"
         );
     }
 

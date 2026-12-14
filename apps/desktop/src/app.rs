@@ -163,6 +163,16 @@ pub struct DesktopApp {
     ai_target: String,
     /// Whether the user allows a remote endpoint.
     ai_cloud_consent: bool,
+    /// Whether the user acknowledged the provider's data-handling disclosure
+    /// for the endpoint named in the AI panel.
+    ///
+    /// Cloud consent and disclosure are separate decisions, so this is a
+    /// separate field with a separate checkbox: the consent says the
+    /// translation category may use a remote provider, and this says the user
+    /// read what that provider does with cue text. A local endpoint needs
+    /// neither, and changing the endpoint drops the acknowledgement because
+    /// the stored one named a different provider.
+    ai_disclosure_acknowledged: bool,
     /// The offline gate's switch: on, no cue leaves the machine.
     offline_mode: bool,
     /// Where a bearer token is resolved from.
@@ -277,6 +287,9 @@ pub enum Message {
     AiTargetChanged(String),
     /// The user allowed or refused a remote endpoint.
     AiConsentToggled,
+    /// The user acknowledged or withdrew the provider's data-handling
+    /// disclosure.
+    AiDisclosureToggled,
     /// The offline gate's switch moved.
     OfflineToggled,
     /// The credential source changed.
@@ -354,6 +367,8 @@ impl DesktopApp {
         let ai_source = preferences.ai_source.clone();
         let ai_target = preferences.ai_target.clone();
         let ai_cloud_consent = preferences.ai_cloud_consent;
+        let ai_disclosure_acknowledged =
+            preferences.disclosure_acknowledged_for(&preferences.ai_endpoint);
         let offline_mode = preferences.offline_mode;
         let credential_source = preferences.credential_source;
         let validation_strategy = preferences.validation.strategy();
@@ -429,6 +444,7 @@ impl DesktopApp {
             ai_source,
             ai_target,
             ai_cloud_consent,
+            ai_disclosure_acknowledged,
             offline_mode,
             credential_source,
             ai_busy: false,
@@ -681,6 +697,13 @@ impl DesktopApp {
             }
             Message::AiEndpointChanged(value) => {
                 self.ai_endpoint = value;
+                // The stored acknowledgement names one provider: a different
+                // endpoint is a different recipient, so the panel drops it
+                // rather than carrying a decision forward to a provider it
+                // was never made about.
+                self.ai_disclosure_acknowledged = self
+                    .preferences
+                    .disclosure_acknowledged_for(&self.ai_endpoint);
                 Task::none()
             }
             Message::AiModelChanged(value) => {
@@ -701,6 +724,10 @@ impl DesktopApp {
             }
             Message::AiConsentToggled => {
                 self.ai_cloud_consent = !self.ai_cloud_consent;
+                Task::none()
+            }
+            Message::AiDisclosureToggled => {
+                self.ai_disclosure_acknowledged = !self.ai_disclosure_acknowledged;
                 Task::none()
             }
             Message::OfflineToggled => {
@@ -1274,6 +1301,9 @@ impl DesktopApp {
         built.ai_source = self.preferences.ai_source.clone();
         built.ai_target = self.preferences.ai_target.clone();
         built.ai_cloud_consent = self.preferences.ai_cloud_consent;
+        built.ai_disclosure_acknowledged = self.preferences.ai_disclosure_acknowledged;
+        built.ai_disclosure_provider = self.preferences.ai_disclosure_provider.clone();
+        built.ai_disclosure_policy_version = self.preferences.ai_disclosure_policy_version;
         built.offline_mode = self.preferences.offline_mode;
         built.credential_source = self.preferences.credential_source;
         let Some(path) = self.preferences_path.clone() else {
@@ -1311,6 +1341,9 @@ impl DesktopApp {
         self.ai_source = self.preferences.ai_source.clone();
         self.ai_target = self.preferences.ai_target.clone();
         self.ai_cloud_consent = self.preferences.ai_cloud_consent;
+        self.ai_disclosure_acknowledged = self
+            .preferences
+            .disclosure_acknowledged_for(&self.preferences.ai_endpoint);
         self.offline_mode = self.preferences.offline_mode;
         self.credential_source = self.preferences.credential_source;
         self.reload_validation_fields();
@@ -1379,6 +1412,7 @@ impl DesktopApp {
             source: self.ai_source.clone(),
             target: self.ai_target.clone(),
             allow_cloud: self.ai_cloud_consent,
+            disclosure_acknowledged: self.ai_disclosure_acknowledged,
             offline_mode: self.offline_mode,
             credential_source: self.credential_source,
         };
@@ -1487,6 +1521,16 @@ impl DesktopApp {
         preferences.ai_source = self.ai_source.clone();
         preferences.ai_target = self.ai_target.clone();
         preferences.ai_cloud_consent = self.ai_cloud_consent;
+        if self.ai_disclosure_acknowledged {
+            // The acknowledgement records the provider it was made about and
+            // the policy version it was made under.
+            let endpoint = preferences.ai_endpoint.clone();
+            preferences.acknowledge_disclosure(&endpoint);
+        } else {
+            preferences.ai_disclosure_acknowledged = false;
+            preferences.ai_disclosure_provider.clear();
+            preferences.ai_disclosure_policy_version = 0;
+        }
         let preferences = preferences.sanitized();
         self.ai_endpoint = preferences.ai_endpoint.clone();
         self.ai_model = preferences.ai_model.clone();
@@ -1681,9 +1725,19 @@ impl DesktopApp {
         self.show_preferences = false;
         self.show_ai = false;
         self.status = format!("Analysing {}…", path.display());
-        Task::perform(async move { media::load_media(&path) }, move |result| {
-            Message::MediaLoaded(generation, result)
-        })
+        Task::perform(
+            async move {
+                // ffprobe is an external process: a blocking call on an async
+                // worker would stall every other task sharing it, so it runs
+                // on the blocking pool where a long probe belongs.
+                tokio::task::spawn_blocking(move || media::load_media(&path))
+                    .await
+                    .unwrap_or_else(|error| {
+                        Err(format!("the media analysis did not finish: {error}"))
+                    })
+            },
+            move |result| Message::MediaLoaded(generation, result),
+        )
     }
 
     fn media_loaded(
@@ -1777,7 +1831,14 @@ impl DesktopApp {
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
         Task::perform(
-            async move { media::load_preview_path(&path, time_ms) },
+            async move {
+                // ffmpeg is an external process; see the analysis path above.
+                tokio::task::spawn_blocking(move || media::load_preview_path(&path, time_ms))
+                    .await
+                    .unwrap_or_else(|error| {
+                        Err(format!("the frame extraction did not finish: {error}"))
+                    })
+            },
             move |result| Message::PreviewLoaded(generation, result),
         )
     }
@@ -1879,7 +1940,12 @@ impl DesktopApp {
         let generation = self.ocr_generation;
         self.status = format!("Recognising {}…", path.display());
         Task::perform(
-            async move { ocr::recognize(&path, &language) },
+            async move {
+                // Tesseract is an external process; see the analysis path.
+                tokio::task::spawn_blocking(move || ocr::recognize(&path, &language))
+                    .await
+                    .unwrap_or_else(|error| Err(format!("the recognition did not finish: {error}")))
+            },
             move |result| Message::OcrLoaded(generation, result),
         )
     }
@@ -2034,7 +2100,12 @@ impl DesktopApp {
         let subtitle = self.document.subtitle().clone();
         self.status = format!("Burning subtitles into {}…", output.display());
         Task::perform(
-            async move { burn::burn(&subtitle, &input, &output) },
+            async move {
+                // ffmpeg is an external process; see the analysis path.
+                tokio::task::spawn_blocking(move || burn::burn(&subtitle, &input, &output))
+                    .await
+                    .unwrap_or_else(|error| Err(format!("the export did not finish: {error}")))
+            },
             move |result| Message::BurnFinished(generation, result),
         )
     }
@@ -2515,6 +2586,24 @@ impl DesktopApp {
                 .size(14)
                 .text_size(11),
         );
+        // The disclosure acknowledgement is only meaningful for a remote
+        // endpoint: a local one answers on this machine and needs no cloud
+        // disclosure, so the checkbox appears when the endpoint leaves the
+        // machine and stays out of the way when it does not.
+        let remote_endpoint =
+            ai_orchestrator::privacy::classify_destination(Some(self.ai_endpoint.trim()), false)
+                .is_remote();
+        if remote_endpoint {
+            body = body.push(
+                checkbox(self.ai_disclosure_acknowledged)
+                    .label(
+                        "I have read this provider's data-handling disclosure: it may send cue text and its metadata outside this machine",
+                    )
+                    .on_toggle(|_| Message::AiDisclosureToggled)
+                    .size(14)
+                    .text_size(11),
+            );
+        }
         body = body.push(
             checkbox(self.offline_mode)
                 .label("Stay offline: no cue text leaves this machine")
@@ -2535,6 +2624,20 @@ impl DesktopApp {
             .width(Length::Fixed(220.0))
             .text_size(11),
         );
+        // Name where the token actually comes from, so the choice is visible
+        // rather than implied by a pick list.
+        body = body.push(text(match self.credential_source {
+            CredentialSourceKind::Environment => format!(
+                "The token is read from the {} environment variable when a call is made.",
+                self.ai_credential_env.trim()
+            ),
+            CredentialSourceKind::Keyring => format!(
+                "The token is read from this machine's OS credential store under the \"{}\" account."
+                ,
+                self.ai_credential_env.trim()
+            ),
+        })
+        .size(11));
 
         let selected = self
             .selected
@@ -4100,6 +4203,85 @@ mod tests {
         assert_eq!(app.document.paragraph(0).expect("row 0").text, "hello");
         assert_eq!(app.ai_applied, 0);
         assert!(app.ai_error.contains("refused"));
+    }
+
+    #[test]
+    fn an_acknowledged_disclosure_is_loaded_with_the_endpoint_it_names() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut stored = Preferences {
+            ai_endpoint: "https://api.example.com/v1".to_string(),
+            ..Preferences::default()
+        };
+        stored.acknowledge_disclosure(&stored.ai_endpoint.clone());
+        stored.save(&path).expect("the preferences save");
+
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        app.preferences = Preferences::load(&path);
+        app.ai_endpoint = app.preferences.ai_endpoint.clone();
+        app.ai_disclosure_acknowledged = app
+            .preferences
+            .disclosure_acknowledged_for(&app.ai_endpoint);
+        assert!(
+            app.ai_disclosure_acknowledged,
+            "the acknowledgement is loaded with its provider identity"
+        );
+        // Cloud consent is a separate decision, and it was never given here.
+        assert!(!app.ai_cloud_consent);
+    }
+
+    #[test]
+    fn pointing_the_panel_at_another_endpoint_drops_the_acknowledgement() {
+        let mut app = DesktopApp::new();
+        app.preferences
+            .acknowledge_disclosure("https://api.example.com/v1");
+        app.ai_endpoint = "https://api.example.com/v1".to_string();
+        app.ai_disclosure_acknowledged = app
+            .preferences
+            .disclosure_acknowledged_for(&app.ai_endpoint);
+        assert!(app.ai_disclosure_acknowledged);
+
+        app.ai_endpoint = "https://other.example.com/v1".to_string();
+        let _ = app.update(Message::AiEndpointChanged(app.ai_endpoint.clone()));
+        assert!(
+            !app.ai_disclosure_acknowledged,
+            "a different recipient is a different disclosure"
+        );
+    }
+
+    #[test]
+    fn the_disclosure_checkbox_is_its_own_decision_and_it_persists_on_save() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        app.ai_endpoint = "https://api.example.com/v1".to_string();
+        app.ai_cloud_consent = true;
+        assert!(!app.ai_disclosure_acknowledged);
+
+        // Ticking the disclosure box is separate from ticking the consent box.
+        let _ = app.update(Message::AiDisclosureToggled);
+        assert!(app.ai_disclosure_acknowledged);
+        let _ = app.update(Message::SaveAiSettings);
+        assert!(app.ai_error.is_empty(), "{}", app.ai_error);
+
+        let loaded = Preferences::load(&path);
+        assert!(loaded.ai_cloud_consent, "the consent is kept");
+        assert!(
+            loaded.disclosure_acknowledged_for("https://api.example.com/v1"),
+            "the acknowledgement names its provider and its policy version"
+        );
+
+        // Withdrawing it and saving removes it rather than leaving it stale.
+        let _ = app.update(Message::AiDisclosureToggled);
+        assert!(!app.ai_disclosure_acknowledged);
+        let _ = app.update(Message::SaveAiSettings);
+        let withdrawn = Preferences::load(&path);
+        assert!(
+            !withdrawn.disclosure_acknowledged_for("https://api.example.com/v1"),
+            "a withdrawn acknowledgement is not a remembered one"
+        );
     }
 
     #[test]

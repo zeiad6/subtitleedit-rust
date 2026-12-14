@@ -36,6 +36,13 @@
 //! - The C# `Math.Round` is banker's rounding; the port rounds half away from
 //!   zero. The two differ only for a frame count that lands exactly on a
 //!   half-millisecond.
+//! - The C# `Sptx.IsMine` defers to its base `IsMine`, which loads the whole
+//!   file and counts the cues it got to decide whether the format claims it.
+//!   The port checks the shape instead: the size window, the `.sptx` extension,
+//!   a first byte above 10 with a zero after it, and sixteen ASCII digits where
+//!   that first byte points, the record head the reader scans for. A file that
+//!   passes the shape check and then fails to parse is reported as a load
+//!   failure, not as a file Sptx declines.
 
 use core::{Paragraph, Subtitle, TimeCode};
 use encoding_rs::{UTF_16LE, WINDOWS_1252};
@@ -248,6 +255,23 @@ impl BinarySubtitleFormat for Spt {
     }
 }
 
+/// Whether the record the first byte points at begins the way an Sptx record
+/// does: sixteen ASCII digits, the start time-code block and the end one, the
+/// same block `Sptx::parse_record` scans the file for.
+///
+/// The check reads one record head and stops. It walks no further records,
+/// decodes no text and looks at no cue bytes, so it costs the same whatever the
+/// file holds.
+fn looks_like_sptx(bytes: &[u8]) -> bool {
+    let Some(&first) = bytes.first() else {
+        return false;
+    };
+    let offset = first as usize;
+    bytes
+        .get(offset..offset + 16)
+        .is_some_and(|head| head.iter().all(u8::is_ascii_digit))
+}
+
 impl BinarySubtitleFormat for Sptx {
     fn extension(&self) -> &str {
         "sptx"
@@ -259,13 +283,11 @@ impl BinarySubtitleFormat for Sptx {
 
     fn is_mine_bytes(&self, bytes: &[u8], file_name: &str) -> bool {
         let in_window = bytes.len() > MINIMUM_FILE_LENGTH && bytes.len() < MAXIMUM_FILE_LENGTH;
-        if !in_window || !file_name.to_ascii_lowercase().ends_with(".sptx") {
-            return false;
-        }
-        // The C# detector then loads the file, as its base IsMine does.
-        Self::load_bytes(bytes)
-            .map(|paragraphs| !paragraphs.is_empty())
-            .unwrap_or(false)
+        in_window
+            && bytes.first().is_some_and(|byte| *byte > 10)
+            && bytes.get(1) == Some(&0)
+            && looks_like_sptx(bytes)
+            && file_name.to_ascii_lowercase().ends_with(".sptx")
     }
 
     fn load_subtitle_bytes(
@@ -569,5 +591,108 @@ mod tests {
         assert!(!Spt.is_mine_bytes(&file[..20], "clip.spt"), "too short");
         assert!(!Sptx.is_mine_bytes(&file, "clip.spt"));
         assert!(Spt.is_mine_bytes(&file, "CLIP.SPT"));
+    }
+
+    #[test]
+    fn a_well_formed_sptx_file_is_claimed_by_its_shape() {
+        let file = sptx_file(
+            24,
+            &[sptx_record("00000200", "00000600", "Très bien", false)],
+        );
+        assert!(Sptx.is_mine_bytes(&file, "clip.sptx"));
+        // Detection and the parse agree on the file the shape describes: a
+        // detector that claims a file which then refuses to load is guessing.
+        assert_eq!(load_sptx(&file).paragraphs.len(), 1);
+    }
+
+    #[test]
+    fn an_sptx_file_whose_record_head_is_not_a_time_code_is_not_claimed() {
+        // The right size window and the right extension, but the bytes the
+        // first byte points at are not two eight-digit clocks. The C# detector
+        // rejected these by failing the parse; the port rejects them on the
+        // shape, and the parse refuses them all the same.
+        let file = sptx_file(24, &[vec![b'A'; 60]]);
+        assert!(!Sptx.is_mine_bytes(&file, "clip.sptx"));
+        let mut subtitle = Subtitle::empty();
+        assert!(
+            Sptx.load_subtitle_bytes(&mut subtitle, &file, "clip.sptx")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_corrupt_text_region_is_claimed_but_fails_the_load() {
+        // The record head is intact and the file is big enough, but the cue
+        // text the record promises is not all there. Detection is structural:
+        // the detector still claims the file, and the parse failure has to
+        // reach the caller instead of hiding as "not my format".
+        let text = "abcdefghij".repeat(6);
+        let mut file = sptx_file(24, &[sptx_record("00000200", "00000600", &text, false)]);
+        file.truncate(24 + 50 + 60);
+        assert!(Sptx.is_mine_bytes(&file, "clip.sptx"));
+        let mut subtitle = Subtitle::empty();
+        assert!(
+            Sptx.load_subtitle_bytes(&mut subtitle, &file, "clip.sptx")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_truncated_sptx_file_is_not_claimed() {
+        let file = sptx_file(24, &[sptx_record("00000200", "00000600", "hello", false)]);
+        // The header and a few bytes of the first record: below the size
+        // window, and never enough bytes left to read a record head.
+        for cut in [1, 24, 32, 60] {
+            assert!(
+                !Sptx.is_mine_bytes(&file[..cut], "clip.sptx"),
+                "the file cut at {cut} bytes is claimed"
+            );
+        }
+        // Inside the window, but only the start time code survived the cut, so
+        // the sixteen bytes at the offset are not all digits.
+        let mut cut_record = sptx_file(24, &[]);
+        cut_record[24..32].copy_from_slice(b"00000200");
+        cut_record.truncate(120);
+        assert!(!Sptx.is_mine_bytes(&cut_record, "clip.sptx"));
+        // Inside the window, but the offset points past what is left of the
+        // file, so there is no record head to read at all.
+        let mut pointing_past_the_end = sptx_file(200, &[]);
+        pointing_past_the_end.truncate(150);
+        assert!(!Sptx.is_mine_bytes(&pointing_past_the_end, "clip.sptx"));
+    }
+
+    #[test]
+    fn an_sptx_file_with_the_wrong_extension_is_not_claimed() {
+        let file = sptx_file(24, &[sptx_record("00000200", "00000600", "hello", false)]);
+        assert!(!Sptx.is_mine_bytes(&file, "clip.spt"));
+        assert!(!Sptx.is_mine_bytes(&file, "clip.txt"));
+        assert!(Sptx.is_mine_bytes(&file, "CLIP.SPTX"));
+    }
+
+    #[test]
+    fn a_payload_that_only_looks_like_an_sptx_header_is_not_claimed() {
+        // A first byte above 10 and a zero after it are two bytes of shape; the
+        // record head is the part that says the file is Sptx. This payload has
+        // digits in it, every third byte, but no sixteen-digit block where the
+        // header says the first record starts.
+        let mut payload = vec![24u8, 0];
+        for index in 0..200 {
+            payload.push(if index % 3 == 0 {
+                b'7'
+            } else {
+                b'a' + (index % 26) as u8
+            });
+        }
+        assert!(payload.len() > MINIMUM_FILE_LENGTH);
+        assert!(!Sptx.is_mine_bytes(&payload, "clip.sptx"));
+
+        // A whole time-code block in the wrong place does not help either. The
+        // detector reads the record the header points at; it does not scan the
+        // file for one, which is what the C# parse-and-count detector did.
+        let mut displaced = vec![24u8, 0];
+        displaced.extend(std::iter::repeat_n(b'x', 24));
+        displaced.extend_from_slice(b"0000000100000002");
+        displaced.extend(std::iter::repeat_n(b'x', 300));
+        assert!(!Sptx.is_mine_bytes(&displaced, "clip.sptx"));
     }
 }

@@ -19,6 +19,11 @@
 //! What is *not* here yet: the transport that pins a resolved address to
 //! loopback for the connection, and the redirect re-gating that follows from
 //! it. Both need the network layer, and both are named as follow-ups.
+//!
+//! One more rule is stated here so it cannot drift: **offline is a rule about
+//! destinations, not about modes.** It refuses a destination that leaves the
+//! machine and allows an in-process adapter or a verified loopback one, so a
+//! local model keeps working with the switch on.
 
 use std::fmt;
 
@@ -152,8 +157,12 @@ pub enum PrivacyDenial {
         data_class: DataClass,
     },
 
-    /// The offline switch denies the destination.
-    #[error("offline: the destination {destination} is not reachable")]
+    /// The offline switch denies a destination that leaves the machine.
+    ///
+    /// In-process inference and a verified loopback destination answer on
+    /// this machine, so offline allows them: the switch refuses outbound
+    /// requests, not local work.
+    #[error("offline: the destination {destination} leaves this machine")]
     Offline { destination: String },
 
     /// The provider's declared location cannot hold its endpoint.
@@ -296,7 +305,12 @@ impl PrivacyGate {
         // routing decision.
         location_agrees(profile, &destination)?;
 
-        if inputs.offline && destination != Destination::InProcess {
+        // Offline refuses what leaves the machine. In-process inference and a
+        // verified loopback server answer on this machine, so offline allows
+        // them: the switch's job is to stop outbound requests, not to disable
+        // a local model. A wildcard never reaches this line, because it is
+        // already a location mismatch above.
+        if inputs.offline && !destination.stays_on_this_machine() {
             return Err(PrivacyDenial::Offline {
                 destination: destination.to_string(),
             });
@@ -386,6 +400,16 @@ impl Destination {
             self,
             Destination::InProcess | Destination::Loopback { .. } | Destination::Wildcard { .. }
         )
+    }
+
+    /// True when the destination answers on this machine: an in-process or
+    /// FFI adapter, or a destination verified to be loopback.
+    ///
+    /// This is the offline switch's rule. A remote hostname answers elsewhere,
+    /// and an endpoint nobody could classify is refused rather than assumed
+    /// local, so neither of them keeps the switch satisfied.
+    pub fn stays_on_this_machine(&self) -> bool {
+        matches!(self, Destination::InProcess | Destination::Loopback { .. })
     }
 }
 
@@ -727,6 +751,73 @@ mod tests {
             PrivacyGate::authorize(&ProviderProfile::local_process("llama-cpp"), &local).unwrap(),
             Destination::InProcess
         );
+    }
+
+    #[test]
+    fn offline_keeps_local_work_and_refuses_every_remote_shape() {
+        let intent = translation_intent();
+        let offline = GateInputs {
+            offline: true,
+            mode: ExecutionMode::LocalOnly,
+            intent: &intent,
+            category_allows_cloud: false,
+            policy_acknowledged: false,
+            loopback_verified: false,
+        };
+
+        // An in-process model, an IPv4 loopback literal and a bracketed IPv6
+        // loopback literal all answer on this machine, so offline allows them.
+        for endpoint in [
+            None,
+            Some("http://127.0.0.1:8080/v1"),
+            Some("http://[::1]:8080/v1"),
+        ] {
+            let profile = match endpoint {
+                None => ProviderProfile::local_process("llama-cpp"),
+                Some(endpoint) => ProviderProfile::loopback("local", endpoint),
+            };
+            assert!(
+                PrivacyGate::authorize(&profile, &offline).is_ok(),
+                "{endpoint:?} answers on this machine"
+            );
+        }
+
+        // `localhost` is a name: offline refuses it until the transport has
+        // resolved and pinned it, because a name that resolves elsewhere is
+        // not the machine.
+        let localhost = ProviderProfile::loopback("local", "http://localhost:11434");
+        assert_eq!(
+            PrivacyGate::authorize(&localhost, &offline).unwrap_err(),
+            PrivacyDenial::UnverifiedHostname {
+                host: "localhost".to_string()
+            }
+        );
+        let verified = GateInputs {
+            loopback_verified: true,
+            ..offline
+        };
+        assert_eq!(
+            PrivacyGate::authorize(&localhost, &verified).unwrap(),
+            Destination::Loopback {
+                host: "localhost".to_string()
+            }
+        );
+
+        // A wildcard, an unsupported scheme, a malformed authority and a
+        // remote hostname all leave the machine or cannot be placed on it, so
+        // offline refuses every one of them.
+        for endpoint in [
+            "http://0.0.0.0:8080/v1",
+            "http://api.example.invalid/v1",
+            "ftp://127.0.0.1/v1",
+            "http://user@api.example.invalid:8080/v1",
+        ] {
+            let profile = ProviderProfile::loopback("local", endpoint);
+            assert!(
+                PrivacyGate::authorize(&profile, &offline).is_err(),
+                "offline must refuse {endpoint}"
+            );
+        }
     }
 
     #[test]

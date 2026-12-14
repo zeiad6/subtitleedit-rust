@@ -1,7 +1,7 @@
 //! The download path behind the [`crate::store::DownloadControl`] seam: resume,
 //! pause, cancel and progress, with truncation caught while it happens.
 //!
-//! Two decisions shape this module:
+//! Three decisions shape this module:
 //!
 //! - **The download transfers; the store verifies.** A publisher states one
 //!   digest for the whole file, not one per range, so there is nothing to check
@@ -13,6 +13,13 @@
 //! - **The partial file is the resume state.** Its length is the offset the
 //!   next attempt starts from, so a pause, a crash and a network failure leave
 //!   exactly the same recoverable state.
+//! - **A transfer has a ceiling.** A stated length can be a lie, and a source
+//!   that states no length can send for as long as the connection holds; either
+//!   way the bytes reach this disk before the digest ever sees them. A stated
+//!   length over the ceiling is therefore refused before a byte moves, and a
+//!   lengthless source is stopped the moment the received count passes it, so
+//!   what a broken or hostile source can write is bounded by the ceiling rather
+//!   than by its own honesty.
 //!
 //! A pause leaves the partial file; a cancel discards it. Neither can be
 //! confused for the other, because the control's `Cancelled` state is final.
@@ -36,6 +43,15 @@ const CHUNK_SIZE: usize = 64 * 1024;
 /// A connection that is open but silent would otherwise hold a download - and
 /// the task driving it - forever.
 const DEFAULT_CHUNK_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The transfer-size ceiling a download runs under when the caller states none.
+///
+/// The stall timeout bounds how long a silent connection is waited on; this
+/// bounds what a talkative one can write to the disk. 8 GiB is far above the
+/// largest model this build's catalogs carry and far below the disk it sits on,
+/// so a caller that states no ceiling of its own still gets a bounded transfer
+/// rather than whatever the publisher is willing to send.
+pub const DEFAULT_MAX_DOWNLOAD_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 
 /// A boxed future, so the source trait stays dyn-compatible the way
 /// [`ai_orchestrator::providers`] does it.
@@ -78,6 +94,9 @@ pub enum DownloadError {
     #[error("the source reported a length longer than the publisher's: {found} > {expected}")]
     TooLong { found: u64, expected: u64 },
 
+    #[error("the transfer reached {found} bytes, over the {limit} byte ceiling")]
+    TooLarge { limit: u64, found: u64 },
+
     #[error("the source did not answer")]
     Unavailable,
 
@@ -119,6 +138,7 @@ pub struct Downloader {
     expected_length: Option<u64>,
     progress: Progress,
     chunk_timeout: Duration,
+    max_bytes: u64,
 }
 
 impl Downloader {
@@ -126,6 +146,10 @@ impl Downloader {
     ///
     /// A file already there is a resume: its length is the offset the first
     /// request starts from, and nothing already written is read back.
+    ///
+    /// The transfer runs under [`DEFAULT_MAX_DOWNLOAD_BYTES`]; a caller with its
+    /// own bound - a user preference, a smaller disk - states it with
+    /// [`Downloader::with_max_bytes`].
     pub fn new(
         source: Arc<dyn ByteSource>,
         control: DownloadControl,
@@ -138,6 +162,7 @@ impl Downloader {
             expected_length: None,
             progress: Progress::default(),
             chunk_timeout: DEFAULT_CHUNK_TIMEOUT,
+            max_bytes: DEFAULT_MAX_DOWNLOAD_BYTES,
         }
     }
 
@@ -145,6 +170,19 @@ impl Downloader {
     /// test uses a short bound rather than waiting a minute to see a stall.
     pub fn with_chunk_timeout(mut self, timeout: Duration) -> Self {
         self.chunk_timeout = timeout;
+        self
+    }
+
+    /// Override how many bytes the transfer may write.
+    ///
+    /// The ceiling is enforced three ways: a stated length above it is refused
+    /// before a byte moves, a source that states no length is stopped the
+    /// moment the received count passes it, and a partial file already longer
+    /// than it is refused rather than resumed. Stating a ceiling does not lift
+    /// the partial file a previous attempt left behind: resume it, and the
+    /// bytes already there are counted against the new ceiling.
+    pub fn with_max_bytes(mut self, bytes: u64) -> Self {
+        self.max_bytes = bytes;
         self
     }
 
@@ -166,6 +204,15 @@ impl Downloader {
         self.expected_length = self.source.length().await?;
         if let Some(total) = self.expected_length {
             self.progress.total_bytes = Some(total);
+            // A length over the ceiling is refused here, where the answer costs
+            // one request, rather than after the transfer has written the whole
+            // of it to be discarded.
+            if total > self.max_bytes {
+                return Err(DownloadError::TooLarge {
+                    limit: self.max_bytes,
+                    found: total,
+                });
+            }
         }
 
         let received = self.resume_offset().await;
@@ -176,6 +223,15 @@ impl Downloader {
             return Err(DownloadError::TooLong {
                 found: received,
                 expected: total,
+            });
+        }
+        // A partial file already past the ceiling belongs to a transfer the
+        // ceiling does not allow: it is refused rather than appended to, so a
+        // resume cannot grow a file the ceiling has already ruled out.
+        if received > self.max_bytes {
+            return Err(DownloadError::TooLarge {
+                limit: self.max_bytes,
+                found: received,
             });
         }
 
@@ -258,6 +314,16 @@ impl Downloader {
                 return Err(DownloadError::TooLong {
                     found: received,
                     expected: total,
+                });
+            }
+            // The ceiling bounds a source that states no length as well: the
+            // transfer stops the moment the count passes it, rather than
+            // reading to the end of the body to find out how long the body is.
+            // At most the chunk that crossed the ceiling is written past it.
+            if self.progress.received_bytes > self.max_bytes {
+                return Err(DownloadError::TooLarge {
+                    limit: self.max_bytes,
+                    found: self.progress.received_bytes,
                 });
             }
         }
@@ -684,6 +750,137 @@ mod tests {
                     found: 500,
                     expected: 100
                 }
+            );
+        });
+    }
+
+    /// A ceiling low enough for a test to reach, rather than the 8 GiB default.
+    const CEILING: u64 = 100_000;
+
+    #[test]
+    fn a_stated_length_over_the_ceiling_is_refused_before_a_byte_moves() {
+        block_on(async {
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("model.partial");
+            let control = DownloadControl::new();
+            // The source holds and states 200_000, over a 100_000 ceiling.
+            let mut downloader = Downloader::new(source(vec![6u8; 200_000]), control, &partial)
+                .with_max_bytes(CEILING);
+
+            let error = downloader.run().await.unwrap_err();
+
+            assert_eq!(
+                error,
+                DownloadError::TooLarge {
+                    limit: CEILING,
+                    found: 200_000
+                }
+            );
+            assert!(
+                !partial.exists(),
+                "no byte was transferred, so nothing was written"
+            );
+            assert_eq!(downloader.progress().received_bytes, 0);
+        });
+    }
+
+    #[test]
+    fn a_lengthless_source_over_the_ceiling_is_stopped_mid_stream() {
+        block_on(async {
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("model.partial");
+            let control = DownloadControl::new();
+            let mut downloader = Downloader::new(
+                Arc::new(MemorySource::without_length(vec![8u8; 200_000])),
+                control,
+                &partial,
+            )
+            .with_max_bytes(CEILING);
+
+            let error = downloader.run().await.unwrap_err();
+
+            // Two 64 KiB chunks: the count passes the ceiling on the second,
+            // which is where the transfer stops rather than at the end.
+            assert_eq!(
+                error,
+                DownloadError::TooLarge {
+                    limit: CEILING,
+                    found: 2 * CHUNK_SIZE as u64
+                }
+            );
+            let written = std::fs::metadata(&partial).expect("the partial file").len();
+            assert_eq!(
+                written,
+                2 * CHUNK_SIZE as u64,
+                "the chunk that crossed the ceiling is the last one written"
+            );
+            assert!(
+                written < 200_000,
+                "the whole payload was not written: {written}"
+            );
+        });
+    }
+
+    #[test]
+    fn a_partial_file_past_the_ceiling_is_refused_on_resume() {
+        block_on(async {
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("model.partial");
+            std::fs::write(&partial, vec![4u8; 200_000]).expect("a partial file");
+            // The source states no length, so the ceiling is the only bound
+            // this resume is measured against.
+            let mut downloader = Downloader::new(
+                Arc::new(MemorySource::without_length(vec![4u8; 200_000])),
+                DownloadControl::new(),
+                &partial,
+            )
+            .with_max_bytes(CEILING);
+
+            let error = downloader.run().await.unwrap_err();
+
+            assert_eq!(
+                error,
+                DownloadError::TooLarge {
+                    limit: CEILING,
+                    found: 200_000
+                }
+            );
+            assert_eq!(
+                downloader.progress().received_bytes,
+                200_000,
+                "the partial file's length is the offset it measured"
+            );
+            assert_eq!(
+                std::fs::metadata(&partial).expect("the partial file").len(),
+                200_000,
+                "nothing was appended to a resume the ceiling refuses"
+            );
+        });
+    }
+
+    #[test]
+    fn a_lengthless_source_under_the_ceiling_completes() {
+        block_on(async {
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("model.partial");
+            let control = DownloadControl::new();
+            // The same payload the test above is refused for, under a ceiling
+            // that holds it: no false refusal.
+            let mut downloader = Downloader::new(
+                Arc::new(MemorySource::without_length(vec![2u8; 200_000])),
+                control.clone(),
+                &partial,
+            )
+            .with_max_bytes(300_000);
+
+            let progress = downloader.run().await.expect("it completes");
+
+            assert_eq!(progress.received_bytes, 200_000);
+            assert_eq!(progress.total_bytes, None, "no length was stated");
+            assert_eq!(control.state(), DownloadState::Finished);
+            assert_eq!(
+                std::fs::metadata(&partial).expect("the file").len(),
+                200_000
             );
         });
     }

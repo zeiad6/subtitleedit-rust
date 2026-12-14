@@ -14,7 +14,9 @@
 //!   picking one.
 //! - **Storage and hardware are checked before a download starts**, and a
 //!   licence restriction is surfaced with the model rather than discovered
-//!   after it is on disk.
+//!   after it is on disk. The ceiling a download may transfer under is checked
+//!   the same way, by [`ModelStore::can_transfer`], so a model too large for it
+//!   never spends the user's bandwidth to be refused.
 //!
 //! The store never downloads anything itself: it verifies and installs what a
 //! caller hands it, so the network path stays behind [`DownloadControl`] and
@@ -136,6 +138,9 @@ pub enum StoreError {
 
     #[error("the machine does not meet the requirements for {id}: {reason}")]
     HardwareMismatch { id: String, reason: String },
+
+    #[error("{id} states {found} bytes, over the {limit} byte transfer ceiling")]
+    TransferTooLarge { id: String, limit: u64, found: u64 },
 
     #[error("{0}")]
     Io(String),
@@ -490,6 +495,31 @@ impl ModelStore {
         Ok(())
     }
 
+    /// Whether a download of this model may start under `ceiling`.
+    ///
+    /// This is the pre-flight the downloader's own ceiling makes stateable
+    /// before the transfer: a stated length above it is refused by the
+    /// downloader after one request, and the user would rather read that from
+    /// the model's row than watch the refusal happen. It is stated apart from
+    /// [`ModelStore::can_install`] because it governs a *transfer*, not an
+    /// install: a file sideloaded onto the disk and staged is not bounded by
+    /// any download ceiling, and refusing it here would close the escape hatch
+    /// [`crate::http_source`] documents.
+    ///
+    /// The ceiling is the caller's, because it is the caller's download: pass
+    /// [`crate::download::DEFAULT_MAX_DOWNLOAD_BYTES`] for the default one, or
+    /// the user's own bound.
+    pub fn can_transfer(descriptor: &ModelDescriptor, ceiling: u64) -> Result<(), StoreError> {
+        if descriptor.size_bytes > ceiling {
+            return Err(StoreError::TransferTooLarge {
+                id: descriptor.id.clone(),
+                limit: ceiling,
+                found: descriptor.size_bytes,
+            });
+        }
+        Ok(())
+    }
+
     /// Install a staged file, verifying its digest first.
     ///
     /// The staged file is left where it is on failure, and the installed model
@@ -831,6 +861,29 @@ mod tests {
             StoreError::NoDigest {
                 id: "unverified-model".to_string()
             }
+        );
+    }
+
+    #[test]
+    fn a_model_over_the_transfer_ceiling_is_refused_before_a_download_starts() {
+        let ceiling = 1_000_000u64;
+
+        let too_big = descriptor("huge-model", ABC_DIGEST, ceiling + 1);
+        let just_right = descriptor("large-model", ABC_DIGEST, ceiling);
+
+        assert_eq!(
+            ModelStore::can_transfer(&too_big, ceiling),
+            Err(StoreError::TransferTooLarge {
+                id: "huge-model".to_string(),
+                limit: ceiling,
+                found: ceiling + 1,
+            })
+        );
+        assert_eq!(ModelStore::can_transfer(&just_right, ceiling), Ok(()));
+        // And the default ceiling holds the models this build's profiles carry.
+        assert_eq!(
+            ModelStore::can_transfer(&just_right, crate::download::DEFAULT_MAX_DOWNLOAD_BYTES),
+            Ok(())
         );
     }
 
