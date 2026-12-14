@@ -253,15 +253,20 @@ impl KeyringCredentials {
             .map_err(|_| ProviderError::CredentialUnavailable)
     }
 
-    /// Whether an entry exists for the account, without reading the secret.
+    /// Whether a usable entry exists for the account, without reading it.
+    ///
+    /// An entry that holds an empty secret is not a credential, so this
+    /// answers the same question [`Self::retrieve`] answers: a caller that
+    /// checks availability and then reads cannot be told "yes" and then
+    /// "missing".
     ///
     /// A store that cannot answer is [`ProviderError::CredentialUnavailable`],
     /// which is how a caller tells "no credential stored" from "this machine
     /// has no keyring".
     pub fn has_credential(&self, account: impl Into<String>) -> Result<bool, ProviderError> {
         match self.store.get(&account.into()) {
-            Ok(Some(_)) => Ok(true),
-            Ok(None) => Ok(false),
+            Ok(Some(secret)) if !secret.is_empty() => Ok(true),
+            Ok(_) => Ok(false),
             Err(_) => Err(ProviderError::CredentialUnavailable),
         }
     }
@@ -417,6 +422,13 @@ mod tests {
         assert_eq!(
             credentials.retrieve("provider/openai"),
             Err(ProviderError::CredentialMissing)
+        );
+        // Availability answers what the read answers, so a caller that checks
+        // first is never told "yes" and then "missing".
+        assert!(
+            !credentials
+                .has_credential("provider/openai")
+                .expect("an answer")
         );
     }
 

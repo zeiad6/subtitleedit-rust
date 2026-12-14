@@ -92,6 +92,66 @@ impl Default for TranslationConfig {
     }
 }
 
+/// What the credential lifecycle answers when it is asked to store or remove.
+///
+/// The status names the account and the outcome and carries nothing else: the
+/// token is not a parameter of the message and there is no way to put it in
+/// the status bar, a log line or a preferences file by way of these functions.
+pub const CREDENTIAL_STORED: &str =
+    "The token is stored in the OS credential store under this account.";
+pub const CREDENTIAL_REMOVED: &str = "The stored token was removed from the OS credential store.";
+pub const CREDENTIAL_MISSING_REFERENCE: &str =
+    "Name the credential reference before storing a token in the OS store.";
+pub const CREDENTIAL_MISSING_TOKEN: &str = "Type the token before storing it.";
+pub const CREDENTIAL_STORE_UNAVAILABLE: &str =
+    "The OS credential store is unavailable on this machine, so the token was not stored.";
+
+/// Store a token in the OS credential store under `reference`.
+///
+/// The reference is the account name a run reads back, so the panel field that
+/// names the environment variable also names the store account. The write is
+/// the add and the update path: storing again replaces the entry.
+///
+/// This is a blocking OS call; the caller runs it on a blocking pool rather
+/// than on the async executor.
+pub fn store_token(reference: &str, token: &str) -> String {
+    store_token_with(&KeyringCredentials::new(KEYRING_SERVICE), reference, token)
+}
+
+/// Remove the token stored under `reference`.
+pub fn remove_token(reference: &str) -> String {
+    remove_token_with(&KeyringCredentials::new(KEYRING_SERVICE), reference)
+}
+
+/// The store path over an explicit source, so the message can be tested
+/// without a keyring and without a machine that has one.
+pub fn store_token_with(credentials: &KeyringCredentials, reference: &str, token: &str) -> String {
+    let reference = reference.trim();
+    let token = token.trim();
+    if reference.is_empty() {
+        return CREDENTIAL_MISSING_REFERENCE.to_string();
+    }
+    if token.is_empty() {
+        return CREDENTIAL_MISSING_TOKEN.to_string();
+    }
+    match credentials.store(reference, token) {
+        Ok(()) => CREDENTIAL_STORED.to_string(),
+        Err(_) => CREDENTIAL_STORE_UNAVAILABLE.to_string(),
+    }
+}
+
+/// The removal path over an explicit source.
+pub fn remove_token_with(credentials: &KeyringCredentials, reference: &str) -> String {
+    let reference = reference.trim();
+    if reference.is_empty() {
+        return CREDENTIAL_MISSING_REFERENCE.to_string();
+    }
+    match credentials.delete(reference) {
+        Ok(()) => CREDENTIAL_REMOVED.to_string(),
+        Err(_) => CREDENTIAL_STORE_UNAVAILABLE.to_string(),
+    }
+}
+
 /// The result of a successful run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TranslationReport {
@@ -190,6 +250,11 @@ pub async fn translate_cues_with_cancel(
         // The OS store answer falls back to the environment source when the
         // machine has no store, so a headless desktop keeps working; the
         // panel's status names which source answered.
+        // No fallback to the environment source: a source named "OS
+        // credential store" that silently reads an environment variable would
+        // report a credential the user never stored. A machine with no keyring
+        // answers CredentialUnavailable when the call is made, which is the
+        // honest answer and the one the panel's status names.
         CredentialSourceKind::Keyring => Arc::new(KeyringCredentials::new(KEYRING_SERVICE)),
     };
     let mut entry =
@@ -326,7 +391,7 @@ pub fn validate(subtitle: &Subtitle, config: &TranslationConfig) -> Result<(), T
     // stays on this machine and needs no cloud disclosure.
     if config.allow_cloud
         && !config.disclosure_acknowledged
-        && ai_orchestrator::privacy::classify_destination(Some(endpoint), false).is_remote()
+        && ai_orchestrator::privacy::classify_destination(Some(endpoint), None).is_remote()
     {
         return Err(TranslationError::DisclosureRequired);
     }
@@ -569,8 +634,9 @@ mod tests {
     #[test]
     fn an_acknowledged_disclosure_is_what_lets_the_remote_call_through() {
         // The same remote configuration is refused without the
-        // acknowledgement and allowed with it: the acknowledgement is the
-        // only difference, so it is doing the work the gate describes.
+        // acknowledgement and allowed with it, and the difference is checked
+        // without opening a socket: a regression test must not depend on an
+        // external name resolving, or on it not resolving.
         let mut without = config("https://example.invalid/v1");
         without.disclosure_acknowledged = false;
         assert!(matches!(
@@ -585,19 +651,32 @@ mod tests {
 
         let mut with = without.clone();
         with.disclosure_acknowledged = true;
-        // Allowed past the acknowledgement: the run now fails on the
-        // unreachable endpoint rather than on the policy, which proves the
-        // refusal was the disclosure and nothing else.
-        let error = block_on(translate_cues_with(
+        validate(&subtitle(&["hello"]), &with)
+            .expect("the acknowledged run passes the pre-flight, so the gate is the next decision");
+        assert!(
+            matches!(
+                validate(&subtitle(&["hello"]), &without),
+                Err(TranslationError::DisclosureRequired)
+            ),
+            "the unacknowledged run never reaches a provider"
+        );
+
+        // And the acknowledged run really does reach a provider when the
+        // endpoint answers: the loopback server proves the call path end to
+        // end with the acknowledgement in place.
+        let reply = chat_response("مرحبا");
+        let server = FakeServer::start(move |_request| reply.clone());
+        let mut loopback = with.clone();
+        loopback.endpoint = format!("{}/v1", server.base_url());
+        loopback.disclosure_acknowledged = true;
+        let report = block_on(translate_cues_with(
             &subtitle(&["hello"]),
-            &with,
+            &loopback,
             Arc::new(FixedToken),
         ))
-        .expect_err("the endpoint does not answer");
-        assert!(
-            !matches!(error, TranslationError::DisclosureRequired),
-            "{error:?}"
-        );
+        .expect("an acknowledged run reaches the endpoint that answers");
+        assert_eq!(report.calls, 1);
+        assert_eq!(server.requests().len(), 1);
     }
 
     #[test]
@@ -614,6 +693,107 @@ mod tests {
             matches!(error, TranslationError::ProviderRefused { .. }),
             "{error:?}"
         );
+    }
+
+    /// A source over an in-memory store, so the credential lifecycle is
+    /// proven without a keyring and without a machine that has one.
+    fn fake_store() -> Arc<cloud_providers::keyring_source::MemoryStore> {
+        Arc::new(cloud_providers::keyring_source::MemoryStore::new())
+    }
+
+    #[test]
+    fn a_token_can_be_stored_and_removed_through_the_product_path() {
+        let store = fake_store();
+        let credentials = KeyringCredentials::with_store("subtitle-edit", store.clone());
+
+        assert_eq!(
+            store_token_with(&credentials, "provider/compat/default", "sk-token"),
+            CREDENTIAL_STORED
+        );
+        assert!(
+            credentials
+                .has_credential("provider/compat/default")
+                .expect("an answer")
+        );
+        // A run reads the same account the write named.
+        assert_eq!(
+            credentials.bearer_token("provider/compat/default"),
+            Ok("sk-token".to_string())
+        );
+
+        // Updating replaces rather than adding a second entry.
+        assert_eq!(
+            store_token_with(&credentials, "provider/compat/default", "sk-rotated"),
+            CREDENTIAL_STORED
+        );
+        assert_eq!(
+            credentials.bearer_token("provider/compat/default"),
+            Ok("sk-rotated".to_string())
+        );
+
+        assert_eq!(
+            remove_token_with(&credentials, "provider/compat/default"),
+            CREDENTIAL_REMOVED
+        );
+        assert!(
+            !credentials
+                .has_credential("provider/compat/default")
+                .expect("an answer")
+        );
+    }
+
+    #[test]
+    fn a_locked_store_is_reported_without_the_token_in_the_message() {
+        let store = fake_store();
+        store.set_locked(true);
+        let credentials = KeyringCredentials::with_store("subtitle-edit", store);
+
+        let token = "sk-DO-NOT-SHOW-1234";
+        let status = store_token_with(&credentials, "provider/compat/default", token);
+        assert_eq!(status, CREDENTIAL_STORE_UNAVAILABLE);
+        assert!(!status.contains(token), "{status}");
+        let removal = remove_token_with(&credentials, "provider/compat/default");
+        assert!(!removal.contains(token), "{removal}");
+    }
+
+    #[test]
+    fn an_incomplete_credential_is_refused_before_the_store_is_asked() {
+        let store = fake_store();
+        let credentials = KeyringCredentials::with_store("subtitle-edit", store.clone());
+
+        assert_eq!(
+            store_token_with(&credentials, "", "sk-token"),
+            CREDENTIAL_MISSING_REFERENCE
+        );
+        assert_eq!(
+            store_token_with(&credentials, "provider/compat/default", "   "),
+            CREDENTIAL_MISSING_TOKEN
+        );
+        assert_eq!(
+            remove_token_with(&credentials, "  "),
+            CREDENTIAL_MISSING_REFERENCE
+        );
+        // The store was never asked, because the request was incomplete.
+        assert!(store.accounts().is_empty(), "{:?}", store.accounts());
+    }
+
+    #[test]
+    fn no_status_message_can_carry_a_token() {
+        // Every message the lifecycle can answer with is one of the constants,
+        // and none of them interpolates the secret: the only value that
+        // reaches a message is the reference the user typed.
+        let store = fake_store();
+        let credentials = KeyringCredentials::with_store("subtitle-edit", store.clone());
+        let token = "sk-DO-NOT-SHOW-1234";
+        for status in [
+            store_token_with(&credentials, "provider/compat/default", token),
+            store_token_with(&credentials, "provider/compat/default", ""),
+            store_token_with(&credentials, "", token),
+            remove_token_with(&credentials, "provider/compat/default"),
+            CREDENTIAL_STORED.to_string(),
+        ] {
+            assert!(!status.contains(token), "{status}");
+        }
     }
 
     #[test]

@@ -177,6 +177,14 @@ pub struct DesktopApp {
     offline_mode: bool,
     /// Where a bearer token is resolved from.
     credential_source: CredentialSourceKind,
+    /// The token being typed for the OS credential store.
+    ///
+    /// It is held only for as long as the field is being written to: storing
+    /// clears it, and it is never persisted in preferences, logged, or echoed
+    /// in a status message.
+    ai_token: String,
+    /// What the last store or remove operation answered.
+    ai_credential_status: String,
     /// Whether a translation run is in flight.
     ai_busy: bool,
     /// Why the last translation failed, or an empty string.
@@ -288,12 +296,22 @@ pub enum Message {
     /// The user allowed or refused a remote endpoint.
     AiConsentToggled,
     /// The user acknowledged or withdrew the provider's data-handling
-    /// disclosure.
+    /// disclosure. The decision is written to the preferences when it is
+    /// made, so the gate's approval comes from a record that exists on disk
+    /// rather than from a flag this session happens to hold.
     AiDisclosureToggled,
     /// The offline gate's switch moved.
     OfflineToggled,
     /// The credential source changed.
     CredentialSourcePicked(CredentialSourceKind),
+    /// The token being typed for the OS credential store changed.
+    AiTokenChanged(String),
+    /// Store the typed token in the OS credential store.
+    StoreAiToken,
+    /// Remove the stored token from the OS credential store.
+    RemoveAiToken,
+    /// A store or remove operation answered; the string is the status line.
+    TokenOperationFinished(String),
     /// Translate every non-empty cue.
     TranslateDocument,
     /// Translate only the selected cue.
@@ -447,6 +465,8 @@ impl DesktopApp {
             ai_disclosure_acknowledged,
             offline_mode,
             credential_source,
+            ai_token: String::new(),
+            ai_credential_status: String::new(),
             ai_busy: false,
             ai_error: String::new(),
             ai_selection: None,
@@ -728,6 +748,12 @@ impl DesktopApp {
             }
             Message::AiDisclosureToggled => {
                 self.ai_disclosure_acknowledged = !self.ai_disclosure_acknowledged;
+                // The acknowledgement is a record of a decision, not a session
+                // flag: it is written when it is made and removed when it is
+                // withdrawn, and the write names the endpoint it was made
+                // about, so a later run against another provider cannot
+                // inherit it.
+                self.persist_disclosure();
                 Task::none()
             }
             Message::OfflineToggled => {
@@ -736,6 +762,21 @@ impl DesktopApp {
             }
             Message::CredentialSourcePicked(kind) => {
                 self.credential_source = kind;
+                self.ai_credential_status.clear();
+                Task::none()
+            }
+            Message::AiTokenChanged(token) => {
+                self.ai_token = token;
+                Task::none()
+            }
+            Message::StoreAiToken => self.store_token(),
+            Message::RemoveAiToken => self.remove_token(),
+            Message::TokenOperationFinished(status) => {
+                // The typed token leaves the field the moment the store has
+                // answered, whether it stored the token or refused to.
+                self.ai_token.clear();
+                self.ai_credential_status = status.clone();
+                self.status = status;
                 Task::none()
             }
             Message::TranslateDocument => self.start_translation(None),
@@ -1380,6 +1421,55 @@ impl DesktopApp {
         }
     }
 
+    /// Store the typed token in the OS credential store.
+    ///
+    /// The keyring is a blocking OS call, so the write runs on the blocking
+    /// pool: a run that holds an async worker for a keychain round trip would
+    /// stall every other task on it. The token is cleared from the field when
+    /// the store answers, whichever way it answers.
+    fn store_token(&mut self) -> Task<Message> {
+        let reference = self.ai_credential_env.trim().to_string();
+        let token = self.ai_token.clone();
+        if reference.is_empty() || token.trim().is_empty() {
+            // The incomplete cases are answered without touching the store,
+            // so there is nothing to move off the executor for.
+            let status = translate::store_token(&reference, &token);
+            self.ai_credential_status = status.clone();
+            self.status = status;
+            return Task::none();
+        }
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || translate::store_token(&reference, &token))
+                    .await
+                    .unwrap_or_else(|error| {
+                        format!("the credential store could not be reached: {error}")
+                    })
+            },
+            Message::TokenOperationFinished,
+        )
+    }
+
+    /// Remove the token the OS credential store holds for this reference.
+    fn remove_token(&mut self) -> Task<Message> {
+        let reference = self.ai_credential_env.trim().to_string();
+        if reference.is_empty() {
+            self.ai_credential_status = translate::CREDENTIAL_MISSING_REFERENCE.to_string();
+            self.status = self.ai_credential_status.clone();
+            return Task::none();
+        }
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || translate::remove_token(&reference))
+                    .await
+                    .unwrap_or_else(|error| {
+                        format!("the credential store could not be reached: {error}")
+                    })
+            },
+            Message::TokenOperationFinished,
+        )
+    }
+
     /// Start a gated translation of the whole document or one cue.
     ///
     /// The panel's fields become the configuration at the moment the run
@@ -1508,6 +1598,32 @@ impl DesktopApp {
                 self.ai_error = error.clone();
                 self.status = format!("Translation failed: {error}");
             }
+        }
+    }
+
+    /// Write the disclosure acknowledgement, or its withdrawal, now.
+    ///
+    /// A separate write rather than part of `save_ai_settings`, because the
+    /// acknowledgement is the user's own act and the other panel fields are
+    /// not: a user who ticks the disclosure box and then navigates away has
+    /// still made the decision that box records.
+    fn persist_disclosure(&mut self) {
+        if !self.ai_disclosure_acknowledged {
+            self.preferences.ai_disclosure_acknowledged = false;
+            self.preferences.ai_disclosure_provider.clear();
+            self.preferences.ai_disclosure_policy_version = 0;
+        } else {
+            let endpoint = self.ai_endpoint.trim().to_string();
+            self.preferences.acknowledge_disclosure(&endpoint);
+        }
+        let Some(path) = self.preferences_path.clone() else {
+            self.preferences_error =
+                "the configuration directory is unknown, so the acknowledgement cannot be saved"
+                    .to_string();
+            return;
+        };
+        if let Err(error) = self.preferences.save(&path) {
+            self.preferences_error = format!("the acknowledgement could not be saved: {error}");
         }
     }
 
@@ -2591,7 +2707,7 @@ impl DesktopApp {
         // disclosure, so the checkbox appears when the endpoint leaves the
         // machine and stays out of the way when it does not.
         let remote_endpoint =
-            ai_orchestrator::privacy::classify_destination(Some(self.ai_endpoint.trim()), false)
+            ai_orchestrator::privacy::classify_destination(Some(self.ai_endpoint.trim()), None)
                 .is_remote();
         if remote_endpoint {
             body = body.push(
@@ -2624,6 +2740,29 @@ impl DesktopApp {
             .width(Length::Fixed(220.0))
             .text_size(11),
         );
+        // The credential lifecycle, for the store option: without it the
+        // choice is a promise the application cannot keep, because nothing in
+        // the product could put a token where a run reads one from.
+        if self.credential_source == CredentialSourceKind::Keyring {
+            body = body.push(
+                row![
+                    text("Token").size(12).width(Length::Fixed(110.0)),
+                    text_input("paste the token", &self.ai_token)
+                        .secure(true)
+                        .on_input(Message::AiTokenChanged)
+                        .width(Length::Fill),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+            body = body.push(
+                row![
+                    button("Save token").on_press(Message::StoreAiToken),
+                    button("Remove token").on_press(Message::RemoveAiToken),
+                ]
+                .spacing(6),
+            );
+        }
         // Name where the token actually comes from, so the choice is visible
         // rather than implied by a pick list.
         body = body.push(text(match self.credential_source {
@@ -2658,6 +2797,9 @@ impl DesktopApp {
         body = body.push(text(format!("Selection: {selected}")).size(11));
         if self.ai_busy {
             body = body.push(text("A translation run is in progress…").size(11));
+        }
+        if !self.ai_credential_status.is_empty() {
+            body = body.push(text(self.ai_credential_status.clone()).size(11));
         }
         if !self.ai_error.is_empty() {
             body = body.push(text(&self.ai_error).size(11));
@@ -4282,6 +4424,62 @@ mod tests {
             !withdrawn.disclosure_acknowledged_for("https://api.example.com/v1"),
             "a withdrawn acknowledgement is not a remembered one"
         );
+    }
+
+    #[test]
+    fn an_incomplete_token_is_refused_before_the_store_is_asked() {
+        // The panel cannot store a token with no reference or no token, and
+        // the answer names which is missing without contacting the machine's
+        // keyring: the run of this test must not depend on one existing.
+        let mut app = DesktopApp::new();
+        app.credential_source = CredentialSourceKind::Keyring;
+        app.ai_credential_env = "  ".to_string();
+
+        let _ = app.update(Message::StoreAiToken);
+        assert_eq!(
+            app.ai_credential_status,
+            translate::CREDENTIAL_MISSING_REFERENCE
+        );
+        assert!(app.ai_token.is_empty());
+
+        app.ai_credential_env = "SUBTITLE_RUST_AI_API_KEY".to_string();
+        let _ = app.update(Message::StoreAiToken);
+        assert_eq!(
+            app.ai_credential_status,
+            translate::CREDENTIAL_MISSING_TOKEN
+        );
+
+        // The same for the removal path with no reference.
+        app.ai_credential_env = String::new();
+        let _ = app.update(Message::RemoveAiToken);
+        assert_eq!(
+            app.ai_credential_status,
+            translate::CREDENTIAL_MISSING_REFERENCE
+        );
+    }
+
+    #[test]
+    fn the_disclosure_box_writes_the_decision_when_it_is_ticked() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        app.ai_endpoint = "https://api.example.com/v1".to_string();
+
+        // Ticking the box records the decision on disk, naming the provider.
+        let _ = app.update(Message::AiDisclosureToggled);
+        assert!(app.ai_disclosure_acknowledged);
+        let stored = Preferences::load(&path);
+        assert!(
+            stored.disclosure_acknowledged_for("https://api.example.com/v1"),
+            "the gate's approval comes from a record that exists on disk"
+        );
+
+        // Withdrawing it removes the record, so the next run asks again.
+        let _ = app.update(Message::AiDisclosureToggled);
+        assert!(!app.ai_disclosure_acknowledged);
+        let withdrawn = Preferences::load(&path);
+        assert!(!withdrawn.disclosure_acknowledged_for("https://api.example.com/v1"));
     }
 
     #[test]

@@ -19,7 +19,9 @@
 //!   length over the ceiling is therefore refused before a byte moves, and a
 //!   lengthless source is stopped the moment the received count passes it, so
 //!   what a broken or hostile source can write is bounded by the ceiling rather
-//!   than by its own honesty.
+//!   than by its own honesty. A partial file past the ceiling is discarded
+//!   rather than left behind: its length now fails every resume, so keeping it
+//!   would wedge the download with no way out but a manual delete.
 //!
 //! A pause leaves the partial file; a cancel discards it. Neither can be
 //! confused for the other, because the control's `Cancelled` state is final.
@@ -226,9 +228,12 @@ impl Downloader {
             });
         }
         // A partial file already past the ceiling belongs to a transfer the
-        // ceiling does not allow: it is refused rather than appended to, so a
-        // resume cannot grow a file the ceiling has already ruled out.
+        // ceiling does not allow: it is refused rather than appended to, and
+        // discarded rather than kept, because its length now fails every
+        // resume and a wedged download with no escape is worse than starting
+        // again.
         if received > self.max_bytes {
+            self.discard_partial()?;
             return Err(DownloadError::TooLarge {
                 limit: self.max_bytes,
                 found: received,
@@ -319,8 +324,14 @@ impl Downloader {
             // The ceiling bounds a source that states no length as well: the
             // transfer stops the moment the count passes it, rather than
             // reading to the end of the body to find out how long the body is.
-            // At most the chunk that crossed the ceiling is written past it.
+            // At most the chunk that crossed the ceiling is written past it,
+            // and then the partial is discarded: a file past the ceiling
+            // cannot be resumed under this ceiling, so a fresh attempt under a
+            // larger one starts clean.
             if self.progress.received_bytes > self.max_bytes {
+                drop(stream);
+                drop(file);
+                self.discard_partial()?;
                 return Err(DownloadError::TooLarge {
                     limit: self.max_bytes,
                     found: self.progress.received_bytes,
@@ -778,6 +789,10 @@ mod tests {
             );
             assert!(
                 !partial.exists(),
+                "an over-ceiling partial is discarded rather than left to fail every resume"
+            );
+            assert!(
+                !partial.exists(),
                 "no byte was transferred, so nothing was written"
             );
             assert_eq!(downloader.progress().received_bytes, 0);
@@ -808,15 +823,12 @@ mod tests {
                     found: 2 * CHUNK_SIZE as u64
                 }
             );
-            let written = std::fs::metadata(&partial).expect("the partial file").len();
-            assert_eq!(
-                written,
-                2 * CHUNK_SIZE as u64,
-                "the chunk that crossed the ceiling is the last one written"
-            );
+            // The chunk that crossed the ceiling is the last one written, and
+            // the file is then discarded: a partial past the ceiling fails
+            // every later resume, so keeping it would wedge the download.
             assert!(
-                written < 200_000,
-                "the whole payload was not written: {written}"
+                !partial.exists(),
+                "an over-ceiling partial is discarded rather than left to fail every resume"
             );
         });
     }
@@ -845,15 +857,14 @@ mod tests {
                     found: 200_000
                 }
             );
+            assert!(
+                !partial.exists(),
+                "an over-ceiling partial is discarded rather than left to fail every resume"
+            );
             assert_eq!(
                 downloader.progress().received_bytes,
                 200_000,
                 "the partial file's length is the offset it measured"
-            );
-            assert_eq!(
-                std::fs::metadata(&partial).expect("the partial file").len(),
-                200_000,
-                "nothing was appended to a resume the ceiling refuses"
             );
         });
     }

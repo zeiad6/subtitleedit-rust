@@ -150,7 +150,7 @@ pub fn registry_entry(
         .next()
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let location = match ai_orchestrator::privacy::classify_destination(Some(&spec.endpoint), false)
+    let location = match ai_orchestrator::privacy::classify_destination(Some(&spec.endpoint), None)
     {
         ai_orchestrator::privacy::Destination::Loopback { .. } => {
             ai_orchestrator::privacy::ProviderLocation::Loopback
@@ -1232,7 +1232,7 @@ mod tests {
         assert_eq!(
             ai_orchestrator::privacy::classify_destination(
                 loopback.profile.endpoint.as_deref(),
-                false
+                None
             ),
             Destination::Loopback {
                 host: "127.0.0.1".to_string()
