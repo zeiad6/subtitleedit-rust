@@ -11,13 +11,13 @@
 //! ## State of this module
 //!
 //! No aligner backend is registered in this build. [`align`] therefore reports
-//! [`Error::BackendUnavailable`] for any transcript it cannot trivially
-//! answer, because timing a transcript without reading the audio would return
-//! numbers that look like alignment and are not: a subtitle editor that
-//! accepted them would show the user cues timed by a constant rather than by
-//! their speech. [`paragraphs_from_segments`] is the layout half and is kept
-//! and tested, because the backend that arrives later feeds it segments
-//! measured from the audio.
+//! [`Error::BackendUnavailable`](forced_alignment_error::Error::BackendUnavailable)
+//! for any transcript it cannot trivially answer, because timing a transcript
+//! without reading the audio would return numbers that look like alignment and
+//! are not: a subtitle editor that accepted them would show the user cues timed
+//! by a constant rather than by their speech. [`paragraphs_from_segments`] is
+//! the layout half and is kept and tested, because the backend that arrives
+//! later feeds it segments measured from the audio.
 
 use asr_engine::WordSegment;
 use core::{Paragraph, Subtitle, TimeCode};
