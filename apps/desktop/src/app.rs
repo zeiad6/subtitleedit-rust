@@ -287,14 +287,16 @@ pub enum Message {
     PreviewAtCue,
     /// The background frame extraction finished.
     PreviewLoaded(u64, Result<video_engine::Frame, String>),
-    /// The loaded media's track listing finished.
-    MediaTracksLoaded(Result<Vec<video_engine::tracks::StreamInfo>, String>),
+    /// The loaded media's track listing finished. The value is the media
+    /// generation the listing was started for, so a listing that arrives for a
+    /// file no longer open is dropped rather than shown.
+    MediaTracksLoaded(u64, Result<Vec<video_engine::tracks::StreamInfo>, String>),
     /// Extract one track out of the loaded media; the value is the stream index.
     ExtractSubtitleTrack(u32),
     /// A track extraction finished.
     SubtitleTrackExtracted(Result<std::path::PathBuf, String>),
-    /// The media's keyframe listing finished.
-    MediaKeyframesLoaded(Result<Vec<f64>, String>),
+    /// The media's keyframe listing finished, with its media generation.
+    MediaKeyframesLoaded(u64, Result<Vec<f64>, String>),
     /// Show or hide the media panel.
     ToggleMedia,
     /// Show or hide the OCR panel.
@@ -695,7 +697,13 @@ impl DesktopApp {
                 self.preview_loaded(generation, result);
                 Task::none()
             }
-            Message::MediaTracksLoaded(result) => {
+            Message::MediaTracksLoaded(generation, result) => {
+                // A listing that arrives for a file no longer open is dropped:
+                // the panel shows the tracks of the media it holds, not of
+                // whatever was being listed a moment ago.
+                if generation != self.media_generation {
+                    return Task::none();
+                }
                 match result {
                     Ok(tracks) => {
                         self.media_tracks = tracks;
@@ -711,7 +719,10 @@ impl DesktopApp {
                 }
                 Task::none()
             }
-            Message::MediaKeyframesLoaded(result) => {
+            Message::MediaKeyframesLoaded(generation, result) => {
+                if generation != self.media_generation {
+                    return Task::none();
+                }
                 match result {
                     Ok(times) => self.media_keyframes = times,
                     Err(_) => self.media_keyframes.clear(),
@@ -1983,6 +1994,7 @@ impl DesktopApp {
     /// `media_loaded` so opening a file stays responsive.
     fn list_media_tracks(&mut self, path: &std::path::Path) -> Task<Message> {
         let path = path.to_path_buf();
+        let generation = self.media_generation;
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || media::list_tracks(&path))
@@ -1991,7 +2003,7 @@ impl DesktopApp {
                         Err(format!("the track listing did not finish: {error}"))
                     })
             },
-            Message::MediaTracksLoaded,
+            move |result| Message::MediaTracksLoaded(generation, result),
         )
     }
 
@@ -2002,6 +2014,7 @@ impl DesktopApp {
     /// can see the file's seek granularity without running ffprobe themselves.
     fn list_media_keyframes(&mut self, path: &std::path::Path) -> Task<Message> {
         let path = path.to_path_buf();
+        let generation = self.media_generation;
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || media::keyframes(&path))
@@ -2010,7 +2023,7 @@ impl DesktopApp {
                         Err(format!("the keyframe listing did not finish: {error}"))
                     })
             },
-            Message::MediaKeyframesLoaded,
+            move |result| Message::MediaKeyframesLoaded(generation, result),
         )
     }
 
@@ -4603,6 +4616,56 @@ mod tests {
             !withdrawn.disclosure_acknowledged_for("https://api.example.com/v1"),
             "a withdrawn acknowledgement is not a remembered one"
         );
+    }
+
+    #[test]
+    fn a_track_listing_for_a_file_no_longer_open_is_dropped() {
+        let mut app = DesktopApp::new();
+        app.media = Some(media::MediaAsset {
+            path: std::env::temp_dir().join("one.mp4"),
+            video: None,
+            waveform: None,
+            duration_ms: 0.0,
+            notes: Vec::new(),
+        });
+        // The user opens a second file while the first file's listing is still
+        // running: the generation moves, so the first listing's answer belongs
+        // to a file the panel no longer holds.
+        app.media_generation = 1;
+        let stale = video_engine::tracks::StreamInfo {
+            index: 2,
+            kind: video_engine::tracks::StreamKind::Subtitle,
+            codec: "subrip".to_string(),
+            language: None,
+            title: None,
+            channels: None,
+            width: None,
+            height: None,
+            is_default: false,
+        };
+
+        // A listing for the current file is applied.
+        let _ = app.update(Message::MediaTracksLoaded(1, Ok(vec![stale.clone()])));
+        assert_eq!(app.media_tracks.len(), 1);
+
+        app.media_generation = 2;
+        let _ = app.update(Message::MediaTracksLoaded(1, Ok(vec![])));
+        assert_eq!(
+            app.media_tracks.len(),
+            1,
+            "the stale listing did not replace the panel's tracks"
+        );
+
+        // A current listing still lands.
+        let _ = app.update(Message::MediaTracksLoaded(2, Ok(Vec::new())));
+        assert!(app.media_tracks.is_empty());
+
+        // And so does a stale keyframe listing's refusal to be applied.
+        app.media_generation = 3;
+        let _ = app.update(Message::MediaKeyframesLoaded(2, Ok(vec![0.0, 1.0])));
+        assert!(app.media_keyframes.is_empty());
+        let _ = app.update(Message::MediaKeyframesLoaded(3, Ok(vec![0.0])));
+        assert_eq!(app.media_keyframes, vec![0.0]);
     }
 
     #[test]
