@@ -10,7 +10,7 @@
 
 use std::fs;
 
-use subtitle_formats::formats::{Ass, Srt, Vtt};
+use subtitle_formats::formats::{Ass, EbuTtD, Srt, Vtt};
 use subtitle_formats::text::decode;
 use subtitle_formats::{Subtitle, SubtitleFormat};
 
@@ -56,22 +56,103 @@ fn seconv_fixture_test2_srt_parses() {
 }
 
 #[test]
-fn cp1251_sample_survives_decoding_with_a_known_gap() {
-    // KNOWN GAP (tracked in AUDIT/SUBTITLE_FORMATS_PROGRESS.md): the fixture is
-    // windows-1251. The current decoder handles UTF-8/UTF-16 only, so the
-    // high bytes become replacement characters; structure must still survive.
-    // The C# builds this via libse/DetectEncoding — porting it is a wave-3 item.
-    let (text, _encoding) = decode(
+fn cp1251_sample_keeps_its_cyrillic_text() {
+    // The original repository ships this windows-1251 fixture specifically to
+    // test detection. The high bytes must decode to Cyrillic, not replacement
+    // characters.
+    let (text, encoding) = decode(
         &fs::read(format!(
             "{}/tests/fixtures/auto_detect_windows-1251.srt",
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap(),
     );
+    assert_eq!(encoding.to_string(), "windows-1251");
     assert!(text.contains("-->"), "time code lines survive decoding");
+    assert!(text.contains("Г О Р Ш Т А К"), "Cyrillic survives: {text}");
     assert!(
         text.contains("www.titlovi.com"),
         "ASCII content survives decoding"
+    );
+}
+
+#[test]
+fn a_cyrillic_fixture_written_for_this_engine_is_detected() {
+    let (text, encoding) = decode(
+        &fs::read(format!(
+            "{}/tests/fixtures/auto_detect_windows-1251-rust.srt",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    );
+    assert_eq!(encoding.to_string(), "windows-1251");
+    assert!(text.contains("Привет, мир!"));
+    assert!(text.contains("Кириллица должна читаться."));
+}
+
+#[test]
+fn a_windows_1256_arabic_fixture_is_detected_and_remains_arabic() {
+    let (text, encoding) = decode(
+        &fs::read(format!(
+            "{}/tests/fixtures/auto_detect_windows-1256.srt",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    );
+    assert_eq!(encoding.to_string(), "windows-1256");
+    assert!(text.contains("مرحبا بالعالم، هذه ترجمة عربية."));
+    assert!(text.contains("يجب أن تبقى الحروف العربية سليمة."));
+
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let mut subtitle = Subtitle::empty();
+    Srt.load_subtitle(&mut subtitle, &lines, "arabic.srt")
+        .unwrap();
+    assert_eq!(subtitle.len(), 2);
+    assert_eq!(
+        subtitle.get_paragraph(0).unwrap().text,
+        "مرحبا بالعالم، هذه ترجمة عربية."
+    );
+}
+
+#[test]
+fn ebu_tt_d_broadcaster_fixture_matches_the_csharp_expectations() {
+    // This is the prefixed, referentially styled document from the original
+    // EbuTtDTest.LoadsExternalSample, not a writer-generated fixture.
+    let (_text, lines) = read("ebu-tt-d.xml");
+    assert!(EbuTtD.is_mine(&lines, "ebu-tt-d.xml"));
+    let mut subtitle = Subtitle::empty();
+    EbuTtD
+        .load_subtitle(&mut subtitle, &lines, "ebu-tt-d.xml")
+        .unwrap();
+    assert_eq!(subtitle.len(), 1);
+    let paragraph = subtitle.get_paragraph(0).unwrap();
+    assert_eq!(paragraph.start_time.total_milliseconds(), 1240.0);
+    assert_eq!(paragraph.end_time.total_milliseconds(), 3120.0);
+    assert_eq!(paragraph.text, "Erste Zeile\n<i>kursive zweite Zeile</i>");
+    assert_eq!(paragraph.language, "de");
+
+    let written = EbuTtD.to_text(&subtitle, String::new()).unwrap();
+    let written_lines: Vec<String> = written.lines().map(str::to_string).collect();
+    let mut reread = Subtitle::empty();
+    EbuTtD
+        .load_subtitle(&mut reread, &written_lines, "round-trip.xml")
+        .unwrap();
+    assert_eq!(reread.get_paragraph(0).unwrap().text, paragraph.text);
+    assert_eq!(
+        reread
+            .get_paragraph(0)
+            .unwrap()
+            .start_time
+            .total_milliseconds(),
+        1240.0
+    );
+    assert_eq!(
+        reread
+            .get_paragraph(0)
+            .unwrap()
+            .end_time
+            .total_milliseconds(),
+        3120.0
     );
 }
 

@@ -13,6 +13,77 @@ Every row carries a **Rust migration priority**:
 
 No feature is omitted because it is hard. Anything the prior audit could not verify is flagged **UNVERIFIED**.
 
+## Rust implementation status
+
+Fifty-five Rust format families cover sixty-seven of the 429 C# identifiers.
+The matrix below still describes the C# source; this table is the Rust status.
+
+| C# identifier(s) | Rust module | Status | Tests |
+|---|---|---|---|
+| `SubRip` | `srt` | Done | unit + original fixtures |
+| `WebVTT` | `vtt` | Done | unit + original fixtures |
+| `AdvancedSubStationAlpha` | `assa` | Done | unit + original fixture |
+| `YouTubeSbv` | `sbv` | Done | unit |
+| `MicroDvd` | `microdvd` | Done | unit |
+| `MPlayer2` | `mpl2` | Done | unit |
+| `TMPlayer` | `tmplayer` | Done | unit |
+| `Lrc` | `lrc` | Done | unit |
+| `Sami`, `SamiModern`, `SamiYouTube` | `sami` | Done for the shared on-disk family | unit |
+| `TimedText10` | `ttml` | Done for the practical TTML 1.0 subset | unit |
+| `EbuTtD` | `ebuttd` | Done for the EBU-TT-D distribution profile | unit + original test sample |
+| `RealTime` | `realtime` | Done | unit |
+| `SubViewer20` | `subviewer` | Done | unit |
+| `AvidStl` | `avidstl` | Done for the binary Avid layout; refuses overlong or non-Windows-1252 text instead of truncating it | unit |
+| `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) | unit |
+| `ScenaristClosedCaptions` | `scc` | Done for pop-on captions; roll-up and 608 colour/italic/alignment markup are not decoded | unit |
+| `AdobeEncore`, `AdobeEncoreLineTabNewLine`, `AdobeEncoreLineTabs`, `AdobeEncoreTabs`, `AdobeEncoreWithLineNumbers`, `AdobeEncoreWithLineNumbersNtsc` | `adobe_encore` | Done for all six line layouts; `LineTabNewLine` keeps the author's line breaks instead of rebalancing through editor settings, and italic repair closes a dangling tag rather than running the full C# repair | unit + desktop `.txt` Save-As |
+| `AvidCaption`, `AvidCaptionDropFrame` | `avid_caption` | Done for both variants; the marker block, frame times and the C# bad-end-frame repair. The clock is the C# default 23.976 and the drop-frame identifier is a label, not drop-frame arithmetic (D-051) | unit + detection |
+| `Spruce`, `SpruceWithSpace` | `spruce` | Done for both separator variants; style toggles, line breaks and alignment directives. The clock is the C# default 23.976 (D-051) | unit + detection |
+| `JacoSub` | `jacosub` | Done; comment commands and frame times through the non-clamping C# conversion. The clock is the C# default 23.976 (D-051) | unit + detection |
+| `SubViewer10` | `subviewer1` | Done; header directives, hundredths carry and round trip | unit |
+| `EbuTt` | `ebu_tt` | Done as a documented subset: document structure, timing, spans, cell-grid regions and referential styles; teletext global settings, images, embedded fonts, animation, span timing and deep inheritance are not interpreted (D-052) | unit + detection |
+| `Scenarist` | `scenarist` | Done for `hh:mm:ss:ff` cue lines at the C# default 23.976 rate, with the C# 24 ms end-time adjustment (D-051) | unit + detection |
+| `SonyDVDArchitect` | `sony_dvd_architect` | Done for the primary centisecond family (`hh:mm:ss:cs`, `|` line breaks, continuation lines). The explicit-duration, tabs and line-number variants are not implemented | unit + detection |
+| `TimedText200604` | `timed_text_drafts` | Done for the 2006-04 namespace subset: `<br>`, italic spans, style references and XML entities; the CData and Ooyala variants are not implemented | unit + detection |
+| `TimedText` | `timed_text_drafts` | Done for the 2006-10 namespace subset: `<br>`, italic spans, style references and XML entities | unit + detection |
+| `AvidDvd` | `avid_dvd` | Done for `number start end` cue lines with `.tif/.tiff/.png/.bmp` bitmaps and the Sonic Scenarist exclusion | unit + detection |
+| `AvidLocationMarkers` | `avid_location_markers` | Done for the tab-separated marker list with the C# `FixShortDisplayTimes` repair over point cues | unit + detection |
+| `AdobePremiereMarkersCsv` | `premiere_markers` | Done for the CSV export's header, tab-separated fields and drop-frame clocks | unit |
+| `AdobePremierePrProj` | `premiere_prproj` | Done for the gzip-wrapped project XML's text clips; read-only, as the C# `ToText` throws | unit |
+| `Spt`, `Sptx` | `spt` | Done for both binary records; read-only, because the C# writers never write record content (D-061) | unit + detection |
+| `SubUrbia` | `suburbia` | Done for the JSON document's cues, comments and identifier; reads the joined lines, which the C# `StringBuilder` bug means it cannot (D-062) | unit + round trip |
+| `YouTubeChapters` | `youtube_chapters` | Done for the description list's `[h:]mm:ss[sep]title` lines, including the optional hours group's backtracking and the zero entry the writer adds | unit + round trip |
+| `YouTubeTimedText` | `youtube_timed_text` | Done for the `timedtext format="3"` document, its head pens, window positions and styles and its timed `<s>` runs; the `.srv3` and `.xml` alternate extensions are not representable in the `SubtitleFormat` trait and the named-colour table is hex plus a short name list | unit + round trip |
+| `NetflixTimedText` | `netflix_tt` | Done for the TTML 1.0 document carrying the `>Netflix Subtitle` title and a parseable `begin`; the C# loader's text cleanups and image/font fallbacks are not ported (D-060) | unit + detection |
+| `NetflixImsc11Japanese` | `netflix_tt` | Done for the `.xml` document carrying the Japanese profile styling marker; region definitions and ruby are read but the C# line-fallback rules are not reproduced (D-060) | unit + detection |
+| `FinalCutProXml` | `fcp_xmeml` | Done for the xmeml v5 `generatoritem` document: frame counts in child elements, the `str`/`str1`/`str2`/`sourcetext`/`text` parameter fallbacks, the style value list, and the C# writer's frame clock. The clock is the C# default 23.976 because the Rust workspace has no process-wide frame-rate setting (D-051), and the writer's uuid is derived rather than a `Guid` | unit + round trip |
+| `FinalCutProTestXml`, `FinalCutProTest2Xml` | `fcp_xmeml` | Done; both are the base shape with their own identifier, detection and round trip | unit + round trip |
+| `FinalCutProImage` | `fcp_xmeml` | Done as a reader; the writer refuses, because the C# `ToText` throws `NotImplementedException` and writing a file that looks right and holds no cues would lose data | unit + read-only assertion |
+| `FinalCutProXXml`, `FinalCutProXmlGap`, `FinalCutProXmlName`, `FinalCutProXCM` | `fcp_fcpxml` | Done for the four shape walks (`<clip`, gap title, title `name`, chapter marker); they accept any root version, as the C# markers do | unit + round trip |
+| `FinalCutProXml13`, `FinalCutProXml14`, `FinalCutProXml14Text` | `fcp_fcpxml` | Done for the 1.2/1.3 and 1.4/1.5 root versions and the 1.4 title-text shape; the C# default clock and the version gate the C# loaders apply | unit + round trip |
+| `FinalCutProXmlCaptions` | `fcp_fcpxml` | Done for the caption lane walk, the parent-clip offset arithmetic and the sequence `tcStart`; the C# image and font fallbacks are not ported | unit + round trip |
+| `FinalCutProXml15`, `…16`, `…17`, `…18`, `…19`, `…110`, `…111`, `…112`, `…113` | `fcp_fcpxml` | Done: one engine per root version, the rational media-time walk, per-run styling with the definitions beside `<text>`, and the duplicate-cue suppression the C# applies | unit + round trip |
+| `FinalCutProXml114` | `fcp_fcpxml` | Done, including the future-version rule its `VersionRegex` carries | unit + round trip |
+
+The remaining 362 identifiers have no Rust implementation. A family count and
+an identifier count are not interchangeable: one SAMI reader covers three C#
+class names, and several C# classes are variants of one on-disk shape.
+
+## Rust quality-check status
+
+The C# editor's `FixCommonErrors` family both detects and repairs timing and
+text problems. The Rust engine currently detects only; each finding names its
+rule and threshold.
+
+| C# source | Rust module | Status | Tests |
+|---|---|---|---|
+| `FixOverlappingDisplayTimes`, `FixShortDisplayTimes`, `FixLongDisplayTimes`, `FixShortGaps`, `FixEmptyLines`, `FixLongLines`, plus the reading-speed and duplicate-text checks | `subtitle-engine::validation` | Partial: reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and repeated visible text. All eleven C# `TextLengthCalculator` strategies are ported under their class names; the preferences panel edits the strategy and every threshold; spacing is measured against the previous cue in start-time order, and the short-gap repair walks the same order; the minimum gap defaults to the C# profile's 24 ms; an ASSA/SSA document ignores brace comments while other formats keep them as text; the C# fix rules repair every finding except a sorted-order retime, and the desktop applies them as one undo step (D-053, D-054) | 51 engine tests + desktop preference, live-check, ASSA and repair tests |
+
+The desktop toolbar counts findings, its panel opens the selected cue's row, and
+its Fix all action repairs them as one undo step, reporting what stayed unfixed.
+The preferences panel selects the counting strategy and edits every threshold;
+there is still no rule enable/disable list.
+
 ---
 
 ## A. Subtitle formats — all 429 handlers
@@ -27,12 +98,12 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 |---|---|---|---|---|---|---|---|---|
 | 1 | AbcIViewer | AbcIViewer.cs | ABC iView | Text | Yes | Yes | P2 |  |
 | 2 | AdobeAfterEffectsFTME | AdobeAfterEffectsFTME.cs | Adobe After Effects ft-MarkerExporter | Text | Yes | Yes | P2 |  |
-| 3 | AdobeEncore | AdobeEncore.cs | Adobe Encore | Text | Yes | Yes | P1 |  |
-| 4 | AdobeEncoreLineTabNewLine | AdobeEncoreLineTabNewLine.cs | Adobe Encore (line#/tabs/n) | Text | Yes | Yes | P1 |  |
-| 5 | AdobeEncoreLineTabs | AdobeEncoreLineTabs.cs | Adobe Encore (line/tabs) | Text | Yes | Yes | P1 |  |
-| 6 | AdobeEncoreTabs | AdobeEncoreTabs.cs | Adobe Encore (tabs) | Text | Yes | Yes | P1 |  |
-| 7 | AdobeEncoreWithLineNumbers | AdobeEncoreWithLineNumbers.cs | Adobe Encore w. line# | Text | Yes | Yes | P1 |  |
-| 8 | AdobeEncoreWithLineNumbersNtsc | AdobeEncoreWithLineNumbersNtsc.cs | Adobe Encore NTSC | Text | Yes | Yes | P1 |  |
+| 3 | AdobeEncore | AdobeEncore.cs | Adobe Encore | Text | Yes | Yes | P1 | Rust: `adobe_encore` |
+| 4 | AdobeEncoreLineTabNewLine | AdobeEncoreLineTabNewLine.cs | Adobe Encore (line#/tabs/n) | Text | Yes | Yes | P1 | Rust: `adobe_encore`; author line breaks kept |
+| 5 | AdobeEncoreLineTabs | AdobeEncoreLineTabs.cs | Adobe Encore (line/tabs) | Text | Yes | Yes | P1 | Rust: `adobe_encore` |
+| 6 | AdobeEncoreTabs | AdobeEncoreTabs.cs | Adobe Encore (tabs) | Text | Yes | Yes | P1 | Rust: `adobe_encore` |
+| 7 | AdobeEncoreWithLineNumbers | AdobeEncoreWithLineNumbers.cs | Adobe Encore w. line# | Text | Yes | Yes | P1 | Rust: `adobe_encore` |
+| 8 | AdobeEncoreWithLineNumbersNtsc | AdobeEncoreWithLineNumbersNtsc.cs | Adobe Encore NTSC | Text | Yes | Yes | P1 | Rust: `adobe_encore`; semicolon time codes |
 | 9 | AdobePremiereMarkersCsv | AdobePremiereMarkersCsv.cs | Adobe Premiere Markers | Text | Yes | Yes | P1 |  |
 | 10 | AdobePremierePrProj | AdobePremierePrProj.cs | Adobe Premiere PrProj Xml | Text | Yes | Yes | P1 |  |
 | 11 | AdvancedSubStationAlpha | AdvancedSubStationAlpha.cs | Advanced Sub Station Alpha | Text | Yes | Yes | P0 |  |
@@ -45,7 +116,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 18 | AvidCaptionDropFrame | AvidCaptionDropFrame.cs | Avid Caption Drop Frame | Text | Yes | Yes | P1 |  |
 | 19 | AvidDvd | AvidDvd.cs | Avid DVD | Text | Yes | Yes | P1 |  |
 | 20 | AvidLocationMarkers | AvidLocationMarkers.cs | Avid Loc Markers | Text | Yes | Yes | P1 |  |
-| 21 | AvidStl | AvidStl.cs | Avid STL | Text | Yes | Yes | P0 |  |
+| 21 | AvidStl | AvidStl.cs | Avid STL | Text | Yes | Yes | P0 | Rust: `avidstl` binary reader/writer |
 | 22 | AwsTranscribeJson | AwsTranscribeJson.cs | AWS Transcribe | Text | Yes | Yes | P2 |  |
 | 23 | Ayato | Ayato.cs | Ayato | Text | Yes | Yes | P2 |  |
 | 24 | BdnXml | BdnXml.cs | BDN Xml | Text | Yes | Yes | P2 |  |
@@ -96,7 +167,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 69 | DvdSubtitle | DvdSubtitle.cs | DVDSubtitle | Text | Yes | Yes | P2 |  |
 | 70 | DvdSubtitleSystem | DvdSubtitleSystem.cs | DVD Subtitle System | Text | Yes | Yes | P2 |  |
 | 71 | DvSubtitle | DvSubtitle.cs | DV Subtitle | Text | Yes | Yes | P2 |  |
-| 72 | Ebu | Ebu.cs | EBU STL | Image | Yes | Yes | P0 |  |
+| 72 | Ebu | Ebu.cs | EBU STL | Image | Yes | Yes | P0 | Rust: `ebu` binary reader/writer |
 | 73 | EbuTt | EbuTt.cs | EBU-TT | Text | Yes | Yes | P0 |  |
 | 74 | EbuTtD | EbuTtD.cs | EBU-TT-D | Text | Yes | Yes | P0 |  |
 | 75 | Edius4Frames | Edius4Frames.cs | Edius 4 Frames | Text | Yes | Yes | P2 |  |
@@ -244,9 +315,9 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 217 | SamiModern | SamiModern.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 218 | SamiYouTube | SamiYouTube.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 219 | SatBoxPng | SatBoxPng.cs | SatBox png | Image | Yes | Yes | P2 |  |
-| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 |  |
+| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on captions only |
 | 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | <see Name property> | Text | Yes | Yes | P0 |  |
-| 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 |  |
+| 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 | Rust: `scenarist` |
 | 223 | SeImageHtmlIndex | SeImageHtmlIndex.cs | SE image HTML index | Image | Yes | Yes | P2 |  |
 | 224 | SmartTitler | SmartTitler.cs | Smart Titler | Text | Yes | Yes | P2 |  |
 | 225 | Smil30 | Smil30.cs | SMIL 3.0 | Text | Yes | Yes | P2 | (file present, commented out of active AllSubtitleFormats registry) |
@@ -257,7 +328,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 230 | Son | Son.cs | SON | Text | Yes | Yes | P2 |  |
 | 231 | SonicDvdProducer | SonicDvdProducer.cs | Sonic DVD Producer | Image | Yes | Yes | P2 |  |
 | 232 | SonicScenaristBitmaps | SonicScenaristBitmaps.cs | Sonic Scenarist Bitmaps | Image | Yes | Yes | P2 |  |
-| 233 | SonyDVDArchitect | SonyDVDArchitect.cs | Sony DVDArchitect | Text | Yes | Yes | P0 |  |
+| 233 | SonyDVDArchitect | SonyDVDArchitect.cs | Sony DVDArchitect | Text | Yes | Yes | P0 | Rust: `sony_dvd_architect`, primary family only |
 | 234 | SonyDVDArchitectExplicitDuration | SonyDVDArchitectExplicitDuration.cs | Sony DVDArchitect Explicit duration | Text | Yes | Yes | P2 |  |
 | 235 | SonyDVDArchitectLineAndDuration | SonyDVDArchitectLineAndDuration.cs | Sony DVDArchitect line/duration | Text | Yes | Yes | P2 |  |
 | 236 | SonyDVDArchitectLineDurationLength | SonyDVDArchitectLineDurationLength.cs | Sony DVDArchitect line/dur/length | Text | Yes | Yes | P2 |  |
@@ -289,10 +360,10 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 262 | TimedImagesXml | TimedImagesXml.cs | Timed Images XML | Image | Yes | Yes | P2 |  |
 | 263 | TimedText10 | TimedText10.cs | Timed Text 1.0 | Text | Yes | Yes | P0 |  |
 | 264 | TimedText200604CData | TimedText200604CData.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 265 | TimedText200604 | TimedText200604.cs | Timed Text draft 2006-04 | Text | Yes | Yes | P0 |  |
+| 265 | TimedText200604 | TimedText200604.cs | Timed Text draft 2006-04 | Text | Yes | Yes | P0 | Rust: `timed_text_drafts` (2006-04) |
 | 266 | TimedText200604Ooyala | TimedText200604Ooyala.cs | Timed Text draft 2006-04 Ooyala | Text | Yes | Yes | P2 |  |
 | 267 | TimedTextBase64Image | TimedTextBase64Image.cs | Timed Text Base64 Image | Image | Yes | Yes | P2 |  |
-| 268 | TimedText | TimedText.cs | Timed Text draft 2006-10 | Text | Yes | Yes | P0 |  |
+| 268 | TimedText | TimedText.cs | Timed Text draft 2006-10 | Text | Yes | Yes | P0 | Rust: `timed_text_drafts` (2006-10) |
 | 269 | TimedTextImage | TimedTextImage.cs | Timed Text Image | Image | Yes | Yes | P2 |  |
 | 270 | TimedTextImsc11 | TimedTextImsc11.cs | Timed Text IMSC 1.1 | Text | Yes | Yes | P0 |  |
 | 271 | TimedTextImscRosetta | TimedTextImscRosetta.cs | Timed Text IMSC Rosetta | Text | Yes | Yes | P2 |  |
@@ -493,7 +564,7 @@ Known text/interchange core (P0 candidates): SubRip (.srt), SubStationAlpha/SSA,
 
 | Engine | Source | Kind | Offline-capable | Priority | Notes |
 |---|---|---|---|---|---|
-| Tesseract | `Features/Ocr/Engines/TesseractOcr.cs`, download `DownloadTesseract*` | local binary + language packs | yes | P0 | Bundled binaries; language packs downloaded |
+| Tesseract | `Features/Ocr/Engines/TesseractOcr.cs`, download `DownloadTesseract*` | local binary + language packs | yes | P0 | Bundled binaries in C#; Rust: `ocr-engine` runs an installed Tesseract CLI and bundles nothing |
 | PaddleOCR | `Features/Ocr/Engines/PaddleOcr.cs`, `PaddleOcrDownloadType.cs`, `PaddleOcrModels.cs` | downloaded model | yes | P1 | Standalone + python variants |
 | CrispEmbed | `Features/Ocr/Engines/CrispEmbedOcr.cs`, `CrispEmbedBackend/Model/ModelDisplay`, `CrispEmbedSettings/*` | local GGUF/embedding | yes (loopback) | P1 | Guarded by offline handler even though loopback-only |
 | llama.cpp (vision) | `Features/Ocr/Engines/LlamaCppOcr.cs` | local GGUF | yes | P1 | Server URL is a user setting → guarded |

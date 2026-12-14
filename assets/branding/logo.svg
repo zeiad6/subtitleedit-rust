@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">ZeidexSoft Subtitle Edit icon</title>
+  <desc id="desc">A subtitle frame with three caption lines and an amber play triangle.</desc>
+  <rect width="512" height="512" rx="112" fill="#0B1F33"/>
+  <rect x="88" y="112" width="336" height="288" rx="36" fill="#102A43" stroke="#14B8A6" stroke-width="12"/>
+  <rect x="132" y="168" width="176" height="26" rx="13" fill="#F8FAFC"/>
+  <rect x="132" y="220" width="240" height="26" rx="13" fill="#F8FAFC"/>
+  <rect x="132" y="272" width="144" height="26" rx="13" fill="#F8FAFC"/>
+  <path d="M304 304 L372 350 L304 396 Z" fill="#F59E0B"/>
+  <circle cx="388" cy="140" r="18" fill="#14B8A6"/>
+</svg>

@@ -13,15 +13,14 @@
 //!
 //! Two properties are structural here rather than conventional:
 //!
-//! - **A denial never reaches the provider.** The gate runs before the caller's
-//!   closure is invoked, so a refused candidate is not asked to do anything -
+//! - **A denial never reaches the provider.** The gate runs before the
+//!   adapter is resolved, so a refused candidate is not asked to do anything -
 //!   not even to report an error.
 //! - **Every call is gated on its own.** There is no cached approval: a
 //!   fallback candidate passes the same gate as the original, so a fallback
 //!   list cannot route around a denial.
 //!
-//! What is deferred to the next increment: the router that orders candidates
-//! and classifies failures to walk them, and the credential store the
+//! What is deferred to the next increment: the credential store the
 //! restricted transport would draw from. The trait for both is already fixed
 //! by `crate::privacy` and `crate::providers`.
 
@@ -123,6 +122,11 @@ pub struct RegistryEntry {
     /// entry* is what makes the approval mean something: the profile the gate
     /// checks, the destination it approves and the code that executes are one
     /// object, so a caller cannot describe one provider and run another.
+    ///
+    /// Private, with no accessor: a caller in another crate holding an entry
+    /// reaches a provider only through the invoker, which re-runs the gate
+    /// for the entry it was handed, and the public `provider` handle answers
+    /// what the entry can do without handing over the code that executes.
     tasks: TaskAdapters,
 }
 
@@ -188,11 +192,6 @@ impl RegistryEntry {
     pub fn with_embedding(mut self, adapter: Box<dyn EmbeddingProvider>) -> Self {
         self.tasks.embedding = Some(adapter);
         self
-    }
-
-    /// The task adapters, for the router's capability check.
-    pub fn tasks(&self) -> &TaskAdapters {
-        &self.tasks
     }
 }
 

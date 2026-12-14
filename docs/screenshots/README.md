@@ -27,10 +27,14 @@ The visible evidence:
   rows as noise, because no Arabic language data is installed for `tesseract`
   — that is the OCR's limit, not the shell's: the glyphs are rendered.
 
+The capture predates the search/replace bar and the timing fields added in the
+current wave, so those controls are absent from the picture even though they
+ship. The grid, file loading and Arabic rendering it demonstrates are unchanged.
+
 What is *not* shown, so the picture is not read as more than it is:
 
-- no video preview, waveform, timeline or AI panel — those surfaces are not
-  built yet, and the shell reserves their space in the layout;
+- no media panel, video still frame, waveform or timeline in this capture; the
+  media panel arrived after the screenshot, and no AI panel is built yet;
 - no light theme, and no menu beyond the shell's File/Edit/View rows;
 - the peak RSS of this run was 21.5 MiB, and the shell stayed alive for the
   whole 12-second window without logging a panic.

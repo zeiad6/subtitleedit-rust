@@ -1,3 +1,8 @@
+> **Historical wave record.** The counts and states here describe an earlier
+> point in the migration (for example, 173 tests when three formats existed).
+> They are retained for provenance, not as current status. The current Rust
+> state is `CURRENT_STATE.md` and `IMPLEMENTATION_STATUS.md`.
+
 Main-side supersessions, uncommitted registry, component-ownership addendum
 
 Task Registry — Subtitle Edit Rust Reengineering

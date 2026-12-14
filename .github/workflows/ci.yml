@@ -71,6 +71,9 @@ jobs:
           toolchain: 1.100.0
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       - run: cargo check --workspace --all-targets --locked
+      - name: Build documentation with warnings denied
+        if: matrix.os == 'ubuntu-latest'
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 
   # CI-03: the desktop shell builds and starts, and it loads a real file.
   # A screen cannot be inspected on a runner, so the test is that the shell

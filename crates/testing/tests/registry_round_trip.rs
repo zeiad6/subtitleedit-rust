@@ -1,0 +1,220 @@
+//! A writer in the registry must not drop or duplicate a cue.
+//!
+//! Every format this build ships is asked to write the sample subtitle and read
+//! its own output back. The property asserted here is the one a user feels: the
+//! cue count and the cue order survive the cycle. Text is compared after the
+//! format's own tag stripping, because several formats legitimately rewrite or
+//! escape their text (Scenarist escapes, SCC keeps its control codes, ASS adds
+//! and removes its own tags), and the per-format module tests assert those
+//! transformations exactly. Time codes are not compared here either: frame
+//! formats round to their frame rate, which is a per-format property with its
+//! own tests, not something a registry-wide assertion should guess at.
+
+use subtitle_formats::{
+    BinaryFormatRegistry, FormatError, FormatRegistry, Subtitle as FormatSubtitle,
+};
+
+/// The subtitle every registered writer is asked to write and read back.
+fn sample() -> FormatSubtitle {
+    let mut subtitle = FormatSubtitle::empty();
+    subtitle.paragraphs.push(subtitle_formats::Paragraph::new(
+        1,
+        "Hello world",
+        subtitle_formats::TimeCode::new(1_000.0),
+        subtitle_formats::TimeCode::new(4_000.0),
+    ));
+    subtitle.paragraphs.push(subtitle_formats::Paragraph::new(
+        2,
+        "Goodbye world",
+        subtitle_formats::TimeCode::new(5_000.0),
+        subtitle_formats::TimeCode::new(8_000.0),
+    ));
+    subtitle
+}
+
+fn report(format: &str, error: &FormatError) -> String {
+    match error {
+        FormatError::NotDetected => format!("{format}: not detected"),
+        FormatError::LoadFailed(message) => format!("{format}: load failed: {message}"),
+        FormatError::SerializeFailed(message) => {
+            format!("{format}: serialise failed: {message}")
+        }
+    }
+}
+
+/// Text writers whose C# `ToText` is a stub, so the port refuses rather than
+/// writing a file that loses every cue. Each is documented in its module.
+const READ_ONLY_TEXT_FORMATS: &[&str] = &["Adobe Premiere PrProj Xml", "Final Cut Pro Image"];
+
+/// Binary writers whose C# writer never writes record content.
+const READ_ONLY_BINARY_FORMATS: &[&str] = &["spt", "sptx"];
+
+/// Formats that legitimately read back more cues than they were written.
+const GROWS_A_CUE: &[&str] = &["YouTube chapters"];
+
+/// The text a viewer reads, with the format's own decoration removed.
+///
+/// A format that stores an alignment in a header writes it back as an ASSA
+/// alignment tag, and the frame formats round their times, so the cycle is
+/// compared on what survives rather than on the bytes.
+fn visible(text: &str) -> String {
+    subtitle_formats::text::strip_html_tags(&subtitle_formats::text::remove_ssa_tags(
+        text, false, false,
+    ))
+    .trim()
+    .to_string()
+}
+
+/// Whether every cue written survives the cycle, by text and by start time.
+fn cues_survive(
+    written: &FormatSubtitle,
+    read_back: &FormatSubtitle,
+    name: &str,
+    failures: &mut Vec<String>,
+) -> bool {
+    let mut ok = true;
+    for cue in &written.paragraphs {
+        let wanted = visible(&cue.text);
+        let found = read_back.paragraphs.iter().any(|read| {
+            visible(&read.text) == wanted
+                && (read.start_time.total_milliseconds() - cue.start_time.total_milliseconds())
+                    .abs()
+                    < 1_000.0
+        });
+        if !found {
+            failures.push(format!(
+                "{name}: cue {} ({:?}) did not survive",
+                cue.number, cue.text
+            ));
+            ok = false;
+        }
+    }
+    ok
+}
+
+#[test]
+fn every_text_writer_round_trips_its_own_output() {
+    let original = sample();
+    let mut failures = Vec::new();
+    let mut read_only = Vec::new();
+    for format in FormatRegistry::all() {
+        let name = format.name().to_string();
+        let Ok(text) = format.to_text(&original, String::new()) else {
+            read_only.push(name);
+            continue;
+        };
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        let mut read_back = FormatSubtitle::empty();
+        if let Err(error) = format.load_subtitle(&mut read_back, &lines, "round-trip.srt") {
+            failures.push(report(&name, &error));
+            continue;
+        }
+        if !cues_survive(&original, &read_back, &name, &mut failures) {
+            continue;
+        }
+        let preserved = read_back.paragraphs.len() == original.paragraphs.len();
+        if !preserved && !GROWS_A_CUE.contains(&name.as_str()) {
+            failures.push(format!(
+                "{name}: {} cues written, {} read back",
+                original.paragraphs.len(),
+                read_back.paragraphs.len()
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "registered writers that lose cues:\n{}",
+        failures.join("\n")
+    );
+    // A reader that refuses to write is a decision, not a defect, but it has to
+    // be a decision that is written down: an unlisted writer that starts
+    // refusing fails this assertion.
+    assert_eq!(
+        read_only,
+        READ_ONLY_TEXT_FORMATS
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>(),
+        "the writers that refused are not the ones this repository documents"
+    );
+}
+
+#[test]
+fn every_binary_writer_round_trips_its_own_output() {
+    let original = sample();
+    let mut failures = Vec::new();
+    let mut read_only = Vec::new();
+    for format in BinaryFormatRegistry::all() {
+        let name = format.name().to_string();
+        let Ok(bytes) = format.to_bytes(&original) else {
+            read_only.push(name);
+            continue;
+        };
+        if !format.is_mine_bytes(&bytes, "round-trip.stl") {
+            failures.push(format!("{name}: its own bytes are not detected as its own"));
+            continue;
+        }
+        let mut read_back = FormatSubtitle::empty();
+        if let Err(error) = format.load_subtitle_bytes(&mut read_back, &bytes, "round-trip.stl") {
+            failures.push(report(&name, &error));
+            continue;
+        }
+        if !cues_survive(&original, &read_back, &name, &mut failures) {
+            continue;
+        }
+        if read_back.paragraphs.len() != original.paragraphs.len() {
+            failures.push(format!(
+                "{name}: {} cues written, {} read back",
+                original.paragraphs.len(),
+                read_back.paragraphs.len()
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "binary writers that lose cues:\n{}",
+        failures.join("\n")
+    );
+    assert_eq!(
+        read_only,
+        READ_ONLY_BINARY_FORMATS
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>(),
+        "the writers that refused are not the ones this repository documents"
+    );
+}
+
+#[test]
+fn the_registry_answers_a_document_with_the_format_that_owns_it() {
+    // The sample document is SubRip, and the text readers in the registry must
+    // not each claim it: the first reader that answers is the one that owns it.
+    let text = "1\n00:00:01,000 --> 00:00:04,000\nHello world\n";
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let detected = FormatRegistry::detect_best(&lines, "round-trip.srt");
+    assert_eq!(
+        detected.map(|format| format.name().to_string()),
+        Some("SubRip".to_string())
+    );
+}
+
+#[test]
+fn no_format_is_registered_twice_under_one_name_and_extension() {
+    let mut seen = std::collections::HashSet::new();
+    for id in FormatRegistry::format_ids() {
+        assert!(
+            seen.insert((id.name.clone(), id.extension.clone())),
+            "{} ({}) is registered twice",
+            id.name,
+            id.extension
+        );
+    }
+    for id in BinaryFormatRegistry::format_ids() {
+        assert!(
+            seen.insert((id.name.clone(), id.extension.clone())),
+            "{} ({}) is registered twice",
+            id.name,
+            id.extension
+        );
+    }
+}

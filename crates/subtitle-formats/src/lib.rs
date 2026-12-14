@@ -10,10 +10,44 @@
 
 pub use core::{Paragraph, Subtitle, TimeCode};
 
+pub mod adobe_encore;
 pub mod assa;
+pub mod avid_caption;
+pub mod avid_dvd;
+pub mod avid_location_markers;
+pub mod avidstl;
+pub mod ebu;
+pub mod ebu_tt;
+pub mod ebuttd;
+pub mod fcp_fcpxml;
+pub mod fcp_xmeml;
+pub mod jacosub;
+pub mod lrc;
+mod markup;
+pub mod microdvd;
+pub mod mpl2;
+pub mod netflix_tt;
+pub mod premiere_markers;
+pub mod premiere_prproj;
+pub mod realtime;
+pub mod sami;
+pub mod sbv;
+pub mod scc;
+pub mod scenarist;
+pub mod sony_dvd_architect;
+pub mod spruce;
+pub mod spt;
 pub mod srt;
+pub mod suburbia;
+pub mod subviewer;
+pub mod subviewer1;
 pub mod text;
+pub mod timed_text_drafts;
+pub mod tmplayer;
+pub mod ttml;
 pub mod vtt;
+pub mod youtube_chapters;
+pub mod youtube_timed_text;
 
 use std::fmt;
 
@@ -93,6 +127,36 @@ pub trait SubtitleFormat: Send + Sync + 'static {
     fn to_text(&self, subtitle: &Subtitle, title: String) -> Result<String, FormatError>;
 }
 
+/// Trait for formats whose file is binary rather than text.
+///
+/// The text [`SubtitleFormat`] trait starts from decoded lines, which cannot
+/// represent a byte field, a padding marker or a binary header. Formats such as
+/// Avid STL and EBU STL are registered here and are detected before the bytes
+/// are decoded as text.
+pub trait BinarySubtitleFormat: Send + Sync + 'static {
+    /// The file extension associated with this format, without leading dot.
+    fn extension(&self) -> &str;
+
+    /// Human-readable format name.
+    fn name(&self) -> &str;
+
+    /// Whether these bytes belong to this format.
+    ///
+    /// Detection must be lightweight and must not fully parse the file.
+    fn is_mine_bytes(&self, bytes: &[u8], file_name: &str) -> bool;
+
+    /// Parse the bytes into a subtitle instance.
+    fn load_subtitle_bytes(
+        &self,
+        subtitle: &mut Subtitle,
+        bytes: &[u8],
+        file_name: &str,
+    ) -> Result<(), FormatError>;
+
+    /// Serialize the subtitle into the format's native bytes.
+    fn to_bytes(&self, subtitle: &Subtitle) -> Result<Vec<u8>, FormatError>;
+}
+
 /// A module containing the format skeletons that ship with this build.
 pub mod formats {
     /// SubRip (SRT) — the real implementation lives in [`crate::srt`].
@@ -101,12 +165,166 @@ pub mod formats {
     /// Advanced SubStation Alpha (ASS) — the real implementation lives in [`crate::assa`].
     pub use crate::assa::Ass;
 
+    /// The Final Cut Pro XML family — the real implementations live in
+    /// [`crate::fcp_fcpxml`] (the `.fcpxml` identifiers) and
+    /// [`crate::fcp_xmeml`] (the `.xml` xmeml identifiers).
+    pub use crate::fcp_fcpxml::{FcpXml, FcpXmlVariant};
+    pub use crate::fcp_xmeml::{
+        FinalCutProImage, FinalCutProTest2Xml, FinalCutProTestXml, FinalCutProXml,
+    };
+
+    /// The two Netflix TTML profiles — the real implementations live in [`crate::netflix_tt`].
+    pub use crate::netflix_tt::{NetflixImsc11Japanese, NetflixTimedText};
+
+    /// SubUrbia — the real implementation lives in [`crate::suburbia`].
+    pub use crate::suburbia::SubUrbia;
+
+    /// YouTube chapters — the real implementation lives in [`crate::youtube_chapters`].
+    pub use crate::youtube_chapters::YouTubeChapters;
+
+    /// YouTube timed text (srv3) — the real implementation lives in
+    /// [`crate::youtube_timed_text`].
+    pub use crate::youtube_timed_text::YouTubeTimedText;
+
     /// WebVTT — the real implementation lives in [`crate::vtt`].
     pub use crate::vtt::Vtt;
+
+    /// YouTube SBV — the real implementation lives in [`crate::sbv`].
+    pub use crate::sbv::Sbv;
+
+    /// MicroDVD — the real implementation lives in [`crate::microdvd`].
+    pub use crate::microdvd::MicroDvd;
+
+    /// MPlayer2 — the real implementation lives in [`crate::mpl2`].
+    pub use crate::mpl2::MPlayer2;
+
+    /// TMPlayer — the real implementation lives in [`crate::tmplayer`].
+    pub use crate::tmplayer::TmPlayer;
+
+    /// LRC lyrics — the real implementation lives in [`crate::lrc`].
+    pub use crate::lrc::Lrc;
+
+    /// SAMI — the real implementation lives in [`crate::sami`].
+    pub use crate::sami::Sami;
+
+    /// SubViewer 2.0 — the real implementation lives in [`crate::subviewer`].
+    pub use crate::subviewer::SubViewer2;
+
+    /// EBU-TT-D — the real implementation lives in [`crate::ebuttd`].
+    pub use crate::ebuttd::EbuTtD;
+
+    /// EBU-TT Part 1 — the real implementation lives in [`crate::ebu_tt`].
+    pub use crate::ebu_tt::EbuTt;
+
+    /// TTML 1.0 / DFXP — the real implementation lives in [`crate::ttml`].
+    pub use crate::ttml::Ttml;
+
+    /// RealText — the real implementation lives in [`crate::realtime`].
+    pub use crate::realtime::RealTime;
+
+    /// Scenarist Closed Captions — the real implementation lives in [`crate::scc`].
+    pub use crate::scc::ScenaristClosedCaptions;
+
+    /// Scenarist — the real implementation lives in [`crate::scenarist`].
+    pub use crate::scenarist::Scenarist;
+
+    /// Sony DVD Architect — the real implementation lives in
+    /// [`crate::sony_dvd_architect`].
+    pub use crate::sony_dvd_architect::SonyDvdArchitect;
+
+    /// Timed Text draft 2006-04 — the real implementation lives in
+    /// [`crate::timed_text_drafts`].
+    pub use crate::timed_text_drafts::TimedText200604;
+
+    /// Timed Text draft 2006-10 — the real implementation lives in
+    /// [`crate::timed_text_drafts`].
+    pub use crate::timed_text_drafts::TimedText200610;
+
+    /// The six Adobe Encore line layouts — the real implementation lives in
+    /// [`crate::adobe_encore`].
+    pub use crate::adobe_encore::{AdobeEncore, AdobeEncoreVariant};
+
+    /// Avid Caption and Avid Caption Drop Frame — the real implementation
+    /// lives in [`crate::avid_caption`].
+    pub use crate::avid_caption::AvidCaption;
+
+    /// Avid DVD — the real implementation lives in [`crate::avid_dvd`].
+    pub use crate::avid_dvd::AvidDvd;
+
+    /// Avid location markers — the real implementation lives in
+    /// [`crate::avid_location_markers`].
+    pub use crate::avid_location_markers::AvidLocationMarkers;
+
+    /// Adobe Premiere markers — the real implementation lives in
+    /// [`crate::premiere_markers`].
+    pub use crate::premiere_markers::AdobePremiereMarkers;
+
+    /// Adobe Premiere project XML — the real implementation lives in
+    /// [`crate::premiere_prproj`].
+    pub use crate::premiere_prproj::AdobePremierePrProj;
+
+    /// JACOsub — the real implementation lives in [`crate::jacosub`].
+    pub use crate::jacosub::JacoSub;
+
+    /// Spruce Subtitle File and Spruce Subtitle With Space — the real
+    /// implementation lives in [`crate::spruce`].
+    pub use crate::spruce::Spruce;
+
+    /// SubViewer 1.0 — the real implementation lives in [`crate::subviewer1`].
+    pub use crate::subviewer1::SubViewer1;
+}
+
+/// The binary formats that ship with this build.
+pub mod binary_formats {
+    /// Avid STL — the real implementation lives in [`crate::avidstl`].
+    pub use crate::avidstl::AvidStl;
+    /// EBU STL — the real implementation lives in [`crate::ebu`].
+    pub use crate::ebu::EbuStl;
+}
+
+/// The binary formats this build knows about, and detection over them.
+///
+/// A caller holding raw file bytes asks this registry before decoding them as
+/// text; an EBU STL or Avid STL file is not valid UTF-8 and would otherwise be
+/// damaged by the text decoder.
+pub struct BinaryFormatRegistry;
+
+impl BinaryFormatRegistry {
+    /// Build the set of binary formats.
+    pub fn all() -> Vec<Box<dyn BinarySubtitleFormat>> {
+        // Avid stays first: both formats share `.stl`, and the desktop picks
+        // the first writer for a new file. EBU is detected by its own GSI
+        // header, which Avid rejects.
+        vec![
+            Box::new(binary_formats::AvidStl),
+            Box::new(binary_formats::EbuStl),
+            // The two Softiture/DVD Studio Pro records carry their own
+            // extension and their own byte shape, so they cannot collide with
+            // the STL pair above.
+            Box::new(spt::Spt),
+            Box::new(spt::Sptx),
+        ]
+    }
+
+    /// Format ids for every registered binary format, in registration order.
+    pub fn format_ids() -> Vec<FormatId> {
+        Self::all()
+            .iter()
+            .map(|format| FormatId::new(format.name().to_string(), format.extension().to_string()))
+            .collect()
+    }
+
+    /// Look up the first binary format that claims these bytes.
+    pub fn detect_best(bytes: &[u8], file_name: &str) -> Option<Box<dyn BinarySubtitleFormat>> {
+        Self::all()
+            .into_iter()
+            .find(|format| format.is_mine_bytes(bytes, file_name))
+    }
 }
 
 /// The formats that ship with the application, and the detection helpers over
-/// them. Mirrors the C# `FormatRegistry` (~330 instances, built once).
+/// them. This is the Rust registry; the C# `FormatRegistry` still enumerates
+/// 429 identifiers, and `AUDIT/FEATURE_PARITY.md` tracks the difference.
 pub struct FormatRegistry;
 
 impl FormatRegistry {
@@ -116,9 +334,126 @@ impl FormatRegistry {
     /// can serve every file of a batch conversion.
     pub fn all() -> Vec<Box<dyn SubtitleFormat>> {
         vec![
+            // Specific containers claim before the looser text formats: a
+            // SubViewer file must not be taken for SBV just because both use a
+            // `hh:mm:ss.ff,hh:mm:ss.ff` line.
+            Box::new(formats::Sami),
+            // EBU-TT-D is a TTML profile: its marker must win before the
+            // generic TTML handler claims the document.
+            Box::new(formats::EbuTtD),
+            Box::new(formats::EbuTt),
+            // Both Netflix profiles are TTML 1.0 documents carrying a
+            // Netflix-specific marker, and both must be asked before the
+            // generic TTML handler claims their namespace. They sit after the
+            // EBU-TT readers, which stay first for `.xml` and keep the writer
+            // a Save-As to that extension resolves to.
+            Box::new(formats::NetflixTimedText),
+            Box::new(formats::NetflixImsc11Japanese),
+            Box::new(formats::Ttml),
+            // The two early TTML drafts have their own namespaces; both generic
+            // TTML handlers above reject them before this point.
+            Box::new(formats::TimedText200604),
+            Box::new(formats::TimedText200610),
+            // A Premiere Pro project is an XML document, so its two markers
+            // must be asked before any generic XML or text reader claims it.
+            Box::new(formats::AdobePremierePrProj),
+            // The Final Cut Pro family in the C# registry's order: the xmeml
+            // base first (it is the only one reading `<generatoritem>`), then
+            // the shape readers that claim by element and any version, then
+            // the versioned 1.2–1.14 readers that claim by exact root version,
+            // then the two xmeml test documents and the read-only image walk.
+            // The C# `FinalCutProXmlName` marker is a bare `<title`, which an
+            // EBU-TT-D document can carry too; EBU-TT-D is asked earlier in
+            // this list, so a distribution profile never reaches here as a
+            // title.
+            Box::new(formats::FinalCutProXml::new()),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::XmlXXml)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::XmlGap)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::XmlName)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::ChapterMarker)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml13)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml14)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml14Text)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::XmlCaptions)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml15)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml16)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml17)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml18)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml19)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml110)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml111)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml112)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml113)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml114)),
+            Box::new(formats::FinalCutProTestXml::new()),
+            Box::new(formats::FinalCutProTest2Xml::new()),
+            // The read-only image walk sits last: its C# writer is a stub, so
+            // it refuses to write, and nothing else may claim a clipitem list.
+            Box::new(formats::FinalCutProImage::new()),
+            Box::new(formats::RealTime),
+            Box::new(formats::ScenaristClosedCaptions),
+            // Scenarist shares `.txt` with TMPlayer, whose loose
+            // `HH:MM:SS:text` shape also matches a Scenarist cue line. The
+            // specific reader must be asked first.
+            Box::new(formats::Scenarist),
+            Box::new(formats::SubViewer2),
+            Box::new(formats::SubViewer1),
             Box::new(formats::Srt),
             Box::new(formats::Ass),
             Box::new(formats::Vtt),
+            Box::new(formats::Sbv),
+            // The frame-based formats carry a marker or a shape of their own,
+            // but their `hh:mm:ss:ff` times also parse as a loose TMPlayer
+            // line. They must be asked before TMPlayer for detection to work.
+            Box::new(formats::AvidCaption::new(false)),
+            Box::new(formats::AvidCaption::new(true)),
+            // Avid DVD is another `hh:mm:ss:ff` `.txt` cue list, and an Avid
+            // location-marker file is another `.txt` cue list whose marker line
+            // is looser still. Both must be asked before the Adobe Encore,
+            // MicroDVD and TMPlayer fallbacks below.
+            Box::new(formats::AvidDvd),
+            Box::new(formats::AvidLocationMarkers),
+            Box::new(formats::Spruce::new(false)),
+            Box::new(formats::Spruce::new(true)),
+            // Sony DVD Architect shares `.sub` with MicroDVD and SubViewer, and
+            // its `hh:mm:ss:cs - hh:mm:ss:cs` line is also a loose TMPlayer
+            // line. It is specific enough to claim before those fallbacks.
+            Box::new(formats::SonyDvdArchitect),
+            Box::new(formats::JacoSub),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::Standard,
+            )),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::LineTabNewLine,
+            )),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::LineTabs,
+            )),
+            Box::new(formats::AdobeEncore::new(formats::AdobeEncoreVariant::Tabs)),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::WithLineNumbers,
+            )),
+            Box::new(formats::AdobeEncore::new(
+                formats::AdobeEncoreVariant::WithLineNumbersNtsc,
+            )),
+            Box::new(formats::MicroDvd),
+            Box::new(formats::MPlayer2),
+            Box::new(formats::TmPlayer),
+            // A Premiere marker list is a CSV whose first line is a fixed
+            // header, so nothing else claims it; it sits with the other plain
+            // text readers.
+            Box::new(formats::AdobePremiereMarkers),
+            // SubUrbia is a JSON document, and YouTube chapters another `.txt`
+            // cue list whose clock is looser than Scenarist's. Both are asked
+            // after the existing `.txt` readers so those keep the writer the
+            // shared extensions resolve to.
+            Box::new(formats::SubUrbia),
+            Box::new(formats::YouTubeChapters),
+            // A YouTube timed text document is an XML file with its own closing
+            // element, so it is claimed by that marker before any of the text
+            // fallbacks below can take its `<p>` cue line for theirs.
+            Box::new(formats::YouTubeTimedText),
+            Box::new(formats::Lrc),
         ]
     }
 
@@ -154,11 +489,202 @@ mod tests {
         assert_eq!(
             ids,
             vec![
+                FormatId::new("SAMI".to_string(), "smi".to_string()),
+                FormatId::new("EBU-TT-D".to_string(), "xml".to_string()),
+                FormatId::new("EBU-TT".to_string(), "xml".to_string()),
+                FormatId::new("Netflix Timed Text".to_string(), "dfxp".to_string()),
+                FormatId::new("Netflix IMSC 1.1 Japanese".to_string(), "xml".to_string()),
+                FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
+                FormatId::new("Timed Text draft 2006-04".to_string(), "xml".to_string()),
+                FormatId::new("Timed Text draft 2006-10".to_string(), "xml".to_string()),
+                FormatId::new("Adobe Premiere PrProj Xml".to_string(), "xml".to_string()),
+                // The Final Cut Pro family, in registration order.
+                FormatId::new("Final Cut Pro Xml".to_string(), "xml".to_string()),
+                FormatId::new("Final Cut Pro X Xml".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Xml Gap".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml Name".to_string(), "fcpxml".to_string()),
+                FormatId::new(
+                    "Final Cut Pro X Chapter Marker".to_string(),
+                    "fcpxml".to_string(),
+                ),
+                FormatId::new("Final Cut Pro Xml 1.3".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.4".to_string(), "fcpxml".to_string()),
+                FormatId::new(
+                    "Final Cut Pro Xml 1.4 Text".to_string(),
+                    "fcpxml".to_string()
+                ),
+                FormatId::new(
+                    "Final Cut Pro Xml Captions".to_string(),
+                    "fcpxml".to_string()
+                ),
+                FormatId::new("Final Cut Pro Xml 1.5".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.6".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.7".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.8".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.9".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.10".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.11".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.12".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.13".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.14".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Test Xml".to_string(), "xml".to_string()),
+                FormatId::new("Final Cut Pro Test2 Xml".to_string(), "xml".to_string()),
+                FormatId::new("Final Cut Pro Image".to_string(), "xml".to_string()),
+                FormatId::new("RealTime".to_string(), "rt".to_string()),
+                FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
+                FormatId::new("Scenarist".to_string(), "txt".to_string()),
+                FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
+                FormatId::new("SubViewer 1.0".to_string(), "sub".to_string()),
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
                 FormatId::new("WebVTT".to_string(), "vtt".to_string()),
+                FormatId::new("YouTube sbv".to_string(), "sbv".to_string()),
+                FormatId::new("Avid Caption".to_string(), "txt".to_string()),
+                FormatId::new("Avid Caption Drop Frame".to_string(), "txt".to_string()),
+                FormatId::new("Avid DVD".to_string(), "txt".to_string()),
+                FormatId::new("Avid Loc Markers".to_string(), "txt".to_string()),
+                FormatId::new("Spruce Subtitle File".to_string(), "stl".to_string()),
+                FormatId::new("Spruce Subtitle With Space".to_string(), "stl".to_string()),
+                FormatId::new("Sony DVDArchitect".to_string(), "sub".to_string()),
+                FormatId::new("JACOsub".to_string(), "jss".to_string()),
+                FormatId::new("Adobe Encore".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore (line#/tabs/n)".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore (line/tabs)".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore (tabs)".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore w. line#".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Encore NTSC".to_string(), "txt".to_string()),
+                FormatId::new("MicroDVD".to_string(), "sub".to_string()),
+                FormatId::new("MPlayer2".to_string(), "txt".to_string()),
+                FormatId::new("TMPlayer".to_string(), "txt".to_string()),
+                FormatId::new("Adobe Premiere Markers".to_string(), "csv".to_string()),
+                FormatId::new("SubUrbia".to_string(), "json".to_string()),
+                FormatId::new("YouTube chapters".to_string(), "txt".to_string()),
+                FormatId::new("YouTube timed text srv3".to_string(), "ytt".to_string()),
+                FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn the_binary_registry_lists_its_formats_and_detects_avid_stl() {
+        let ids = BinaryFormatRegistry::format_ids();
+        assert_eq!(
+            ids,
+            vec![
+                FormatId::new("Avid STL".to_string(), "stl".to_string()),
+                FormatId::new("EBU STL".to_string(), "stl".to_string()),
+                FormatId::new("spt".to_string(), "spt".to_string()),
+                FormatId::new("sptx".to_string(), "sptx".to_string()),
+            ]
+        );
+
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Avid",
+            TimeCode::new(1000.0),
+            TimeCode::new(2000.0),
+        ));
+        let bytes = binary_formats::AvidStl
+            .to_bytes(&subtitle)
+            .expect("the sample writes");
+        let detected = BinaryFormatRegistry::detect_best(&bytes, "a.stl")
+            .expect("the Avid writer's output is detected");
+        assert_eq!(detected.name(), "Avid STL");
+
+        assert!(
+            BinaryFormatRegistry::detect_best(b"not a binary subtitle", "a.stl").is_none(),
+            "text is not claimed by a binary reader"
+        );
+
+        let mut ebu_subtitle = Subtitle::empty();
+        ebu_subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "EBU",
+            TimeCode::new(1000.0),
+            TimeCode::new(2000.0),
+        ));
+        let ebu_bytes = binary_formats::EbuStl
+            .to_bytes(&ebu_subtitle)
+            .expect("the EBU sample writes");
+        let detected = BinaryFormatRegistry::detect_best(&ebu_bytes, "a.stl")
+            .expect("the EBU writer's output is detected");
+        assert_eq!(detected.name(), "EBU STL");
+    }
+
+    #[test]
+    fn each_new_format_is_detected_from_its_own_shape() {
+        let cases: [(&str, &str, &str); 19] = [
+            ("0:00:07.500,0:00:13.500\nhello", "a.sbv", "YouTube sbv"),
+            ("{0}{48}hello", "a.sub", "MicroDVD"),
+            ("[0][48]hello", "a.txt", "MPlayer2"),
+            ("00:00:07:hello", "a.txt", "TMPlayer"),
+            ("[00:07.50]hello", "a.lrc", "LRC Lyrics"),
+            (
+                "<SAMI><BODY><SYNC Start=1000><P>hello</BODY></SAMI>",
+                "a.smi",
+                "SAMI",
+            ),
+            (
+                "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><p begin=\"1s\">hello</p></body></tt>",
+                "a.ttml",
+                "Timed Text 1.0",
+            ),
+            (
+                "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ebutts=\"urn:ebu:tt:style\" ttp:timeBase=\"media\"><body><p begin=\"1s\" end=\"2s\"><span>hello</span></p></body></tt>",
+                "a.xml",
+                "EBU-TT-D",
+            ),
+            (
+                "[INFORMATION]\n[SUBTITLE]\n00:00:01.00,00:00:02.00\nhello",
+                "a.sub",
+                "SubViewer 2.0",
+            ),
+            ("<Window><Time begin=\"1\" />hello", "a.rt", "RealTime"),
+            (
+                "Scenarist_SCC V1.0\n\n00:00:01:00\t9420 9420 94ae 94ae 9470 9470 c1c2 942f 942f",
+                "a.scc",
+                "Scenarist Closed Captions",
+            ),
+            (
+                "<begin subtitles>\n00:00:01:00 00:00:03:00\nhello\n<end subtitles>",
+                "a.txt",
+                "Avid Caption",
+            ),
+            (
+                "<begin subtitles>\n00:00:01;00 00:00:03;00\nhello\n<end subtitles>",
+                "a.txt",
+                "Avid Caption Drop Frame",
+            ),
+            (
+                "$FontName = Arial\n$VertAlign = Bottom\n00:00:01:00,00:00:03:00,hello",
+                "a.stl",
+                "Spruce Subtitle File",
+            ),
+            (
+                "$FontName = Arial\n$VertAlign = Bottom\n00:00:01:00, 00:00:03:00, hello",
+                "a.stl",
+                "Spruce Subtitle With Space",
+            ),
+            (
+                "[BEGIN]\n[00:00:01]\nhello\n[00:00:02]",
+                "a.sub",
+                "SubViewer 1.0",
+            ),
+            ("0:00:01.00 0:00:02.00 D hello", "a.jss", "JACOsub"),
+            ("00:00:01:00 00:00:03:00 hello", "a.txt", "Adobe Encore"),
+            (
+                "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ebuttm=\"urn:ebu:tt:metadata\"><head><metadata><ebuttm:documentMetadata><ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion></ebuttm:documentMetadata></metadata></head><body><div><p begin=\"00:00:01.000\" end=\"00:00:02.000\">hello</p></div></body></tt>",
+                "a.xml",
+                "EBU-TT",
+            ),
+        ];
+        for (source, file_name, expected) in cases {
+            let lines: Vec<String> = source.lines().map(str::to_string).collect();
+            let detected =
+                FormatRegistry::detect_best(&lines, file_name).expect("a format claims the file");
+            assert_eq!(detected.name(), expected, "source: {source:?}");
+        }
     }
 
     #[test]
@@ -179,6 +705,36 @@ mod tests {
         let detected =
             FormatRegistry::detect_best(&lines, "a.srt").expect("a format claims the file");
         assert_eq!(detected.name(), "SubRip");
+    }
+
+    #[test]
+    fn hostile_input_never_panics_in_a_loader_or_writer() {
+        // The hosted fuzzer found the ASS byte-slice panic in the fourth
+        // input below. Keep a deterministic copy of that class here so a
+        // regression fails `cargo test`, not only the weekly fuzz job.
+        let inputs: [&[u8]; 8] = [
+            b"",
+            b"\0\0\0",
+            b"\xff\xfe",
+            b"picture:\xa7}\xf9",
+            b"<SAMI><SYNC Start=\xef\xbf\xbd",
+            b"\xef\xbb\xbf",
+            "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n".as_bytes(),
+            b"{\\an9}Dialogue: \xf0\x9f\x92\xa9",
+        ];
+        for bytes in inputs {
+            let (document, _) = text::decode(bytes);
+            let lines: Vec<String> = document.lines().map(str::to_string).collect();
+            for format in FormatRegistry::all() {
+                let mut subtitle = Subtitle::empty();
+                if format
+                    .load_subtitle(&mut subtitle, &lines, "hostile.srt")
+                    .is_ok()
+                {
+                    let _ = format.to_text(&subtitle, "hostile".to_string());
+                }
+            }
+        }
     }
 
     #[test]

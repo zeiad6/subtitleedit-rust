@@ -1,0 +1,624 @@
+//! Privacy-gated subtitle translation through an OpenAI-compatible endpoint.
+//!
+//! The desktop does not talk to the provider directly. It builds the
+//! registry entry the adapter exposes, hands it to the invoker, and lets the
+//! privacy gate approve or refuse every cue. A loopback endpoint is local and
+//! may run in `LocalOnly` mode; a remote endpoint needs both the category
+//! opt-in and the user's acknowledgement, so ticking the consent box is the
+//! only way cue text leaves the machine.
+//!
+//! # Limits
+//!
+//! - One run translates at most [`MAX_CUES`] non-empty cues, one request per
+//!   cue, in document order. This keeps a runaway selection from spending an
+//!   unbounded amount of a user's quota.
+//! - A cue over [`MAX_CUE_CHARS`] characters is refused rather than truncated.
+//! - The credential is an environment variable *name*. The value is read when
+//!   a call is made and is never stored in preferences or in the document.
+//! - A failed run applies nothing: the caller receives the translated texts
+//!   only after every cue succeeded, and applies them as one undo step.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The OS credential store service the keyring source looks in.
+///
+/// The configuration carries only the reference; the store carries the token.
+const KEYRING_SERVICE: &str = "subtitle-edit";
+
+use ai_orchestrator::invoker::{GatePolicy, Invoker};
+use ai_orchestrator::privacy::{DataClass, ExecutionMode, RequestIntent, TaskCategory};
+use ai_orchestrator::providers::{ModelId, ProviderError, TranslationRequest};
+use cloud_providers::keyring_source::KeyringCredentials;
+use cloud_providers::openai_compatible::{CredentialSource, ProviderSpec, registry_entry};
+use core::Subtitle;
+
+use crate::preferences::CredentialSourceKind;
+
+/// The most cues one run will translate.
+pub const MAX_CUES: usize = 200;
+
+/// The longest single cue this module will send.
+pub const MAX_CUE_CHARS: usize = 20_000;
+
+/// The settings the AI panel passes to a translation run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TranslationConfig {
+    /// OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`.
+    pub endpoint: String,
+    /// Chat model name; empty means the adapter default.
+    pub model: String,
+    /// Environment variable holding the bearer token; empty means no token.
+    pub credential_env: String,
+    /// Source language, or `auto` to let the provider detect it.
+    pub source: String,
+    /// Target language.
+    pub target: String,
+    /// Whether a remote endpoint may be used.
+    pub allow_cloud: bool,
+    /// Whether the offline gate must refuse outbound requests.
+    ///
+    /// The settings' switch, not a copy of it: it is stronger than the consent
+    /// checkbox, and with it on no cue leaves the machine whatever the
+    /// consent says.
+    pub offline_mode: bool,
+    /// Where the bearer token comes from.
+    pub credential_source: CredentialSourceKind,
+}
+
+impl Default for TranslationConfig {
+    fn default() -> Self {
+        Self {
+            endpoint: String::new(),
+            model: "gpt-4o-mini".to_string(),
+            credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
+            source: "auto".to_string(),
+            target: "ar".to_string(),
+            allow_cloud: false,
+            offline_mode: true,
+            credential_source: CredentialSourceKind::Environment,
+        }
+    }
+}
+
+/// The result of a successful run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TranslationReport {
+    /// The translated cues, in document order, with the index they replace.
+    pub translations: Vec<(usize, String)>,
+    /// The model the provider reported.
+    pub model: String,
+    /// How many provider calls were made.
+    pub calls: usize,
+}
+
+impl TranslationReport {
+    /// How many cues will change.
+    #[cfg(test)]
+    pub fn cue_count(&self) -> usize {
+        self.translations.len()
+    }
+}
+
+/// Why a translation run could not start or finish.
+#[derive(Debug, thiserror::Error)]
+pub enum TranslationError {
+    #[error("enter an OpenAI-compatible endpoint such as http://127.0.0.1:8080/v1")]
+    MissingEndpoint,
+    #[error("the endpoint must start with http:// or https:// and contain no spaces")]
+    InvalidEndpoint,
+    #[error("enter a target language such as ar or en")]
+    MissingTarget,
+    #[error("the document has no non-empty cue to translate")]
+    NoCues,
+    #[error("this run would translate {count} cues; select a cue or use at most {MAX_CUES}")]
+    TooManyCues { count: usize },
+    #[error("cue {cue} is longer than {MAX_CUE_CHARS} characters")]
+    CueTooLong { cue: usize },
+    #[error("a remote endpoint needs the consent checkbox in the AI panel")]
+    ConsentRequired,
+    #[error("the provider cannot be used: {message}")]
+    ProviderRefused { message: String },
+    #[error("the translation run was cancelled")]
+    Cancelled,
+    #[error("cue {cue}: {message}")]
+    Provider { cue: usize, message: String },
+}
+
+/// Translate every non-empty cue through the configured provider.
+///
+/// Tests call this to exercise the environment credential source; the desktop
+/// calls [`translate_cues_with_cancel`] so the panel's Cancel stops the loop.
+#[cfg(test)]
+pub async fn translate_cues(
+    subtitle: &Subtitle,
+    config: &TranslationConfig,
+) -> Result<TranslationReport, TranslationError> {
+    translate_cues_with_cancel(subtitle, config, Arc::new(EnvCredentials), None).await
+}
+
+/// Translate with an explicit credential source.
+#[cfg(test)]
+pub async fn translate_cues_with(
+    subtitle: &Subtitle,
+    config: &TranslationConfig,
+    credentials: Arc<dyn CredentialSource>,
+) -> Result<TranslationReport, TranslationError> {
+    translate_cues_with_cancel(subtitle, config, credentials, None).await
+}
+
+/// Translate with an explicit credential source and an optional stop flag.
+///
+/// The flag is checked before each provider call, so cancelling stops the loop
+/// after the call already in flight instead of leaving it to spend the rest of
+/// the run's quota. The caller still ignores any report returned by a cancelled
+/// run.
+pub async fn translate_cues_with_cancel(
+    subtitle: &Subtitle,
+    config: &TranslationConfig,
+    credentials: Arc<dyn CredentialSource>,
+    cancel: Option<Arc<AtomicBool>>,
+) -> Result<TranslationReport, TranslationError> {
+    validate(subtitle, config)?;
+    let cancelled = || {
+        cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    };
+
+    let mut spec = ProviderSpec::new("desktop-openai", config.endpoint.trim());
+    if !config.credential_env.trim().is_empty() {
+        spec = spec.with_credential_ref(config.credential_env.trim());
+    }
+    let credentials: Arc<dyn CredentialSource> = match config.credential_source {
+        CredentialSourceKind::Environment => credentials,
+        // The OS store answer falls back to the environment source when the
+        // machine has no store, so a headless desktop keeps working; the
+        // panel's status names which source answered.
+        CredentialSourceKind::Keyring => Arc::new(KeyringCredentials::new(KEYRING_SERVICE)),
+    };
+    let entry = registry_entry(spec, credentials)
+        .map_err(|error| TranslationError::ProviderRefused {
+            message: error.to_string(),
+        })?
+        .acknowledged();
+
+    let mut policy = GatePolicy {
+        mode: if config.allow_cloud {
+            ExecutionMode::Hybrid
+        } else {
+            ExecutionMode::LocalOnly
+        },
+        offline: config.offline_mode,
+        ..GatePolicy::default()
+    };
+    if config.allow_cloud {
+        policy.allow_cloud(TaskCategory::Translation);
+    }
+    let invoker = Invoker::new(policy);
+    let intent = RequestIntent {
+        category: TaskCategory::Translation,
+        data_classes: vec![DataClass::SubtitleText],
+        explicitly_requested: true,
+    };
+    let source = match config.source.trim().to_ascii_lowercase().as_str() {
+        "" | "auto" => None,
+        other => Some(other.to_string()),
+    };
+    let target = config.target.trim().to_ascii_lowercase();
+    let model = config.model.trim();
+    let model = if model.is_empty() {
+        None
+    } else {
+        Some(ModelId::from(model))
+    };
+
+    let mut translations = Vec::new();
+    let mut calls = 0;
+    let mut reported_model = String::new();
+    for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
+        let text = paragraph.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        if cancelled() {
+            return Err(TranslationError::Cancelled);
+        }
+        let result = invoker
+            .translate(
+                &entry,
+                &intent,
+                TranslationRequest {
+                    text: paragraph.text.clone(),
+                    source: source.clone(),
+                    target: target.clone(),
+                    model: model.clone(),
+                },
+            )
+            .await
+            .map_err(|error| provider_error(index + 1, config, error))?;
+        if cancelled() {
+            return Err(TranslationError::Cancelled);
+        }
+        calls += 1;
+        if reported_model.is_empty() {
+            reported_model = result.model;
+        }
+        translations.push((index, result.text));
+    }
+
+    Ok(TranslationReport {
+        translations,
+        model: reported_model,
+        calls,
+    })
+}
+
+/// Turn a provider refusal into a message the user can act on.
+fn provider_error(
+    cue: usize,
+    config: &TranslationConfig,
+    error: ProviderError,
+) -> TranslationError {
+    match error {
+        ProviderError::PrivacyDenied(denial) => {
+            if config.allow_cloud {
+                TranslationError::Provider {
+                    cue,
+                    message: format!("the privacy gate refused the request: {denial}"),
+                }
+            } else {
+                TranslationError::ConsentRequired
+            }
+        }
+        other => TranslationError::Provider {
+            cue,
+            message: other.to_string(),
+        },
+    }
+}
+
+/// Check every setting and the document before a provider is built.
+///
+/// The desktop calls this before it starts a background task, so a bad
+/// endpoint or an oversized run is reported immediately rather than after a
+/// task has been queued.
+pub fn validate(subtitle: &Subtitle, config: &TranslationConfig) -> Result<(), TranslationError> {
+    let endpoint = config.endpoint.trim();
+    if endpoint.is_empty() {
+        return Err(TranslationError::MissingEndpoint);
+    }
+    if (!endpoint.starts_with("http://") && !endpoint.starts_with("https://"))
+        || endpoint.chars().any(char::is_whitespace)
+    {
+        return Err(TranslationError::InvalidEndpoint);
+    }
+    if config.target.trim().is_empty() {
+        return Err(TranslationError::MissingTarget);
+    }
+    let mut count = 0;
+    for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
+        if paragraph.text.trim().is_empty() {
+            continue;
+        }
+        if paragraph.text.chars().count() > MAX_CUE_CHARS {
+            return Err(TranslationError::CueTooLong { cue: index + 1 });
+        }
+        count += 1;
+    }
+    if count == 0 {
+        return Err(TranslationError::NoCues);
+    }
+    if count > MAX_CUES {
+        return Err(TranslationError::TooManyCues { count });
+    }
+    Ok(())
+}
+
+/// Read the bearer token from the environment variable the reference names.
+///
+/// The reference is a variable name, never a token. A missing or empty
+/// variable is an authentication failure, not an anonymous call.
+pub struct EnvCredentials;
+
+impl CredentialSource for EnvCredentials {
+    fn bearer_token(&self, reference: &str) -> Result<String, ProviderError> {
+        let name = reference.trim();
+        if name.is_empty() {
+            return Err(ProviderError::CredentialMissing);
+        }
+        let value = std::env::var(name).map_err(|_| ProviderError::CredentialMissing)?;
+        if value.trim().is_empty() {
+            return Err(ProviderError::CredentialMissing);
+        }
+        Ok(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ai_orchestrator::providers::ProviderError;
+    use cloud_providers::openai_compatible::FakeServer;
+    use core::{Paragraph, TimeCode};
+
+    fn block_on<F: std::future::Future>(future: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a current-thread runtime")
+            .block_on(future)
+    }
+
+    fn subtitle(texts: &[&str]) -> Subtitle {
+        Subtitle::new(
+            texts
+                .iter()
+                .enumerate()
+                .map(|(index, text)| {
+                    Paragraph::new(
+                        index as i32 + 1,
+                        *text,
+                        TimeCode::new(index as f64 * 1000.0),
+                        TimeCode::new(index as f64 * 1000.0 + 900.0),
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    fn config(endpoint: &str) -> TranslationConfig {
+        TranslationConfig {
+            endpoint: endpoint.to_string(),
+            source: "en".to_string(),
+            target: "ar".to_string(),
+            // The loopback tests exercise the loopback path, which the offline
+            // gate refuses even for a local endpoint; the production default
+            // is offline on.
+            allow_cloud: true,
+            offline_mode: false,
+            credential_source: CredentialSourceKind::Environment,
+            ..TranslationConfig::default()
+        }
+    }
+
+    /// A fixed token source that also proves the adapter asked for one.
+    struct FixedToken;
+
+    impl CredentialSource for FixedToken {
+        fn bearer_token(&self, _reference: &str) -> Result<String, ProviderError> {
+            Ok("test-token".to_string())
+        }
+    }
+
+    fn chat_response(content: &str) -> String {
+        serde_json::json!({
+            "choices": [{
+                "message": {"role": "assistant", "content": content},
+                "finish_reason": "stop"
+            }],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 2}
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn a_loopback_translation_reaches_the_provider_in_order() {
+        let reply = chat_response("مرحبا");
+        let server = FakeServer::start(move |_request| reply.clone());
+        let endpoint = format!("{}/v1", server.base_url());
+        let report = block_on(translate_cues_with(
+            &subtitle(&["hello", "goodbye"]),
+            &config(&endpoint),
+            Arc::new(FixedToken),
+        ))
+        .expect("the loopback provider answers");
+
+        assert_eq!(report.cue_count(), 2);
+        assert_eq!(report.calls, 2);
+        assert_eq!(report.translations[0], (0, "مرحبا".to_string()));
+        assert_eq!(report.translations[1], (1, "مرحبا".to_string()));
+        assert_eq!(report.model, "gpt-4o-mini");
+        let requests = server.requests();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path, "/v1/chat/completions");
+        assert_eq!(
+            requests[0].authorization.as_deref(),
+            Some("Bearer test-token")
+        );
+        assert!(requests[0].body.contains("\"model\":\"gpt-4o-mini\""));
+    }
+
+    #[test]
+    fn empty_cues_are_skipped_and_an_empty_document_is_refused() {
+        let reply = chat_response("مرحبا");
+        let server = FakeServer::start(move |_request| reply.clone());
+        let endpoint = format!("{}/v1", server.base_url());
+        let report = block_on(translate_cues_with(
+            &subtitle(&["hello", "  ", ""]),
+            &config(&endpoint),
+            Arc::new(FixedToken),
+        ))
+        .expect("one cue remains");
+        assert_eq!(report.cue_count(), 1);
+        assert_eq!(server.requests().len(), 1);
+
+        let error = block_on(translate_cues_with(
+            &subtitle(&["", " "]),
+            &config(&endpoint),
+            Arc::new(FixedToken),
+        ))
+        .expect_err("nothing to translate");
+        assert!(matches!(error, TranslationError::NoCues));
+    }
+
+    #[test]
+    fn a_remote_endpoint_without_consent_is_refused_before_a_socket_opens() {
+        // Consent off: the shared test config allows the loopback, and this
+        // test is the one path that must stay local-only.
+        let mut settings = config("https://example.invalid/v1");
+        settings.allow_cloud = false;
+        let error = block_on(translate_cues_with(
+            &subtitle(&["hello"]),
+            &settings,
+            Arc::new(FixedToken),
+        ))
+        .expect_err("local-only mode forbids a remote endpoint");
+        assert!(matches!(error, TranslationError::ConsentRequired));
+    }
+
+    #[test]
+    fn offline_mode_refuses_a_remote_endpoint_even_with_consent() {
+        // Consent on, offline on: the switch is the stronger rule, so no cue
+        // leaves the machine whatever the consent checkbox says.
+        let mut settings = config("https://example.invalid/v1");
+        settings.allow_cloud = true;
+        settings.offline_mode = true;
+        let error = block_on(translate_cues_with(
+            &subtitle(&["hello"]),
+            &settings,
+            Arc::new(FixedToken),
+        ))
+        .expect_err("offline mode forbids a remote endpoint");
+        // The refusal lands wherever the policy is enforced first; what
+        // matters is that it lands before a socket opens.
+        let message = error.to_string();
+        assert!(
+            message.contains("offline") || message.contains("consent"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_plaintext_remote_endpoint_is_refused_before_a_socket_opens() {
+        // http:// to a non-loopback host would carry cue text and the token in
+        // the clear; the entry is not built at all.
+        let error = block_on(translate_cues_with(
+            &subtitle(&["hello"]),
+            &config("http://api.example.invalid/v1"),
+            Arc::new(FixedToken),
+        ))
+        .expect_err("a plaintext remote endpoint is refused");
+        assert!(
+            matches!(error, TranslationError::ProviderRefused { .. }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn the_keyring_source_is_selectable_on_a_machine_without_a_store() {
+        // A headless machine has no secret service; the source still builds,
+        // and a missing store answers as CredentialUnavailable rather than a
+        // silent plaintext fallback.
+        let credentials = KeyringCredentials::new("subtitle-edit-test");
+        let error = credentials
+            .bearer_token("provider/compat/default")
+            .expect_err("no store answers on this machine");
+        // A store that answers "no entry" and a machine with no store are both
+        // refusals; neither falls back to a plaintext token.
+        assert!(
+            matches!(
+                error,
+                ProviderError::CredentialMissing | ProviderError::CredentialUnavailable
+            ),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn bad_settings_and_an_oversized_run_are_refused() {
+        let endpoint = "http://127.0.0.1:9/v1";
+        let mut missing = config("");
+        assert!(matches!(
+            block_on(translate_cues_with(
+                &subtitle(&["hello"]),
+                &missing,
+                Arc::new(FixedToken)
+            ))
+            .expect_err("no endpoint"),
+            TranslationError::MissingEndpoint
+        ));
+        missing.endpoint = endpoint.to_string();
+        missing.target.clear();
+        assert!(matches!(
+            block_on(translate_cues_with(
+                &subtitle(&["hello"]),
+                &missing,
+                Arc::new(FixedToken)
+            ))
+            .expect_err("no target"),
+            TranslationError::MissingTarget
+        ));
+        let mut invalid = config("ftp://127.0.0.1/v1");
+        assert!(matches!(
+            block_on(translate_cues_with(
+                &subtitle(&["hello"]),
+                &invalid,
+                Arc::new(FixedToken)
+            ))
+            .expect_err("not http"),
+            TranslationError::InvalidEndpoint
+        ));
+        invalid.endpoint = "http://127.0.0.1:9/v1 with space".to_string();
+        assert!(matches!(
+            block_on(translate_cues_with(
+                &subtitle(&["hello"]),
+                &invalid,
+                Arc::new(FixedToken)
+            ))
+            .expect_err("a space is not a URL"),
+            TranslationError::InvalidEndpoint
+        ));
+
+        let many: Vec<String> = (0..MAX_CUES + 1).map(|_| "cue".to_string()).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert!(matches!(
+            block_on(translate_cues_with(
+                &subtitle(&many),
+                &config(endpoint),
+                Arc::new(FixedToken)
+            ))
+            .expect_err("the run is capped"),
+            TranslationError::TooManyCues { count } if count == MAX_CUES + 1
+        ));
+    }
+
+    #[test]
+    fn a_cancelled_run_stops_before_a_provider_call() {
+        let reply = chat_response("مرحبا");
+        let server = FakeServer::start(move |_request| reply.clone());
+        let endpoint = format!("{}/v1", server.base_url());
+        let cancel = Arc::new(AtomicBool::new(true));
+        let error = block_on(translate_cues_with_cancel(
+            &subtitle(&["hello", "goodbye"]),
+            &config(&endpoint),
+            Arc::new(FixedToken),
+            Some(cancel),
+        ))
+        .expect_err("the flag is already set");
+        assert!(matches!(error, TranslationError::Cancelled));
+        assert!(
+            server.requests().is_empty(),
+            "a cancelled run must not spend a provider call"
+        );
+    }
+
+    #[test]
+    fn a_missing_credential_is_reported_after_the_gate_allows_the_loopback_call() {
+        let reply = chat_response("مرحبا");
+        let server = FakeServer::start(move |_request| reply.clone());
+        let endpoint = format!("{}/v1", server.base_url());
+        let mut with_key = config(&endpoint);
+        with_key.credential_env = "SUBTITLE_RUST_TEST_KEY_THAT_DOES_NOT_EXIST".to_string();
+        let error = block_on(translate_cues(&subtitle(&["hello"]), &with_key))
+            .expect_err("the environment has no such key");
+        assert!(
+            matches!(&error, TranslationError::Provider { message, .. } if message.contains("credential")),
+            "{error}"
+        );
+        assert!(
+            server.requests().is_empty(),
+            "no request can carry a token that was never resolved"
+        );
+    }
+}

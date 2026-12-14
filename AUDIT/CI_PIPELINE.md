@@ -1,17 +1,58 @@
 # CI Pipeline
 
-Documents `.github/` as built. Nothing has run on GitHub yet — every claim about
-workflow behavior is UNVERIFIED until the first push. Actions are pinned to
-immutable release-tag SHAs resolved via the GitHub API on 2026-12-11.
+Documents `.github/` as built and as executed. Actions are pinned to immutable
+release-tag or branch-head SHAs resolved via the GitHub API on 2026-12-11.
+Hosted evidence is cited by run id; a workflow existing is not evidence that it
+passed.
 
 ## Workflows
 
 | Workflow | Triggers | Jobs |
 |---|---|---|
-| `ci.yml` | pull_request, push to main | fmt (ubuntu), clippy / test / check on ubuntu + windows + macos (fail-fast: off) |
-| `security.yml` | weekly (Mon 04:00 UTC), manual | gitleaks full-history, cargo-audit, cargo-deny, CodeQL (rust, manual build), SBOM (cargo cyclonedx) |
-| `fuzz.yml` | weekly (Sat 03:00 UTC), manual | fuzz smoke: each `[[bin]]` in fuzz/Cargo.toml, 180 s × 100k runs |
-| `release.yml` | tag `v*`, manual | build matrix (linux-x64, windows-x64, macos-arm64, macos-x64), SBOM, SHA256SUMS, build provenance attestation, GitHub release |
+| `ci.yml` | pull request, push to `main` | fmt; check, clippy and test on Ubuntu, Windows and macOS; documentation build on Ubuntu; desktop smoke test |
+| `security.yml` | weekly (Mon 04:00 UTC), manual | gitleaks full history, cargo-audit, cargo-deny, CodeQL (Rust, `build-mode: none`), SBOM |
+| `fuzz.yml` | weekly (Sat 03:00 UTC), manual | fuzz smoke: each `[[bin]]` in `fuzz/Cargo.toml`; libFuzzer stops itself after 150 s, and a crash or build error fails the job |
+| `release.yml` | tag `v*`, manual | build matrix (linux-x64, windows-x64, macos-arm64, macos-x64), SBOM, tag-gated `SHA256SUMS` + provenance + GitHub release |
+
+A manual Release dispatch is a **packaging dry run**: build and SBOM run, but
+the `release` job is skipped because no tag exists. That is why a green dry run
+proves archives and SBOMs, not publication.
+
+## Hosted evidence
+
+| Workflow | Run | Commit | Result |
+|---|---|---|---|
+| CI | `49136578242` | `e11e96b` | 11/11 jobs green; Ubuntu check job builds docs; headless desktop smoke test passes |
+| Security | `49136663258` | `e11e96b` | PASS, 5/5 jobs (gitleaks, CodeQL, audit, deny, SBOM) |
+| Release | `49136674811` | `e11e96b` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49136669136` | `e11e96b` | PASS, `fuzz-smoke` with both targets |
+| CI | `49128017078` | `ff7d84c` | 11/11 jobs green; Ubuntu check job builds docs |
+| Security | `49128049884` | `ff7d84c` | PASS, 5/5 jobs |
+| Release | `49128087404` | `ff7d84c` | four builds + SBOM green; `release` skipped |
+| Fuzz | `49128072783` | `ff7d84c` | PASS with both targets; probes detection under every registered extension |
+
+The media/OCR/format head `e11e96b` retains CI `49136578242`, Security
+`49136663258`, Fuzz `49136669136` and Release `49136674811`. The validation head
+`09d406d` retains CI `49126394929`, Security `49126560752`, Fuzz `49126572508`
+and Release `49126583204`. The desktop/format wave head
+`aec6987` retains CI `49102082233`, Security
+`49122999067`, Fuzz `49123024289` and Release `49123039443`. The Adobe Encore
+head `2197c00` retains CI `49085653022`, Security
+`49085718915`, Fuzz `49085718211` and Release `49085718407`. Earlier heads
+retain their own evidence: EBU STL at `32cc053` (CI
+`49083172507`, Security `49083174937`, Fuzz `49083177610`, Release
+`49083180378`), `e9ff353` (CI
+`49081419760`, Security `49081518628`, Fuzz `49081521613`, Release
+`49081525292`), its writer corrections at `159842a` (CI `49082307014`, Security
+`49082310819`, Fuzz `49082314322`, Release `49082317718`), SCC at `174372a`
+(CI `49078111808`, Security `49078119911`, Fuzz `49078122366`, Release
+`49078124977`), Avid STL at `851aeed` (CI `49076318065`, Security
+`49076326194`, Fuzz `49076328565`, Release `49076331172`) and EBU-TT-D at
+`45ca6d6` (CI `49074294291`, Security `49074299908`, Fuzz `49074302261`,
+Release `49074304841`). The fuzz job only
+became real earlier in this wave: `49062297987` and `49062492843` failed once
+the swallowed failure was removed, `49062619778` was the first run to build and
+execute the target, and `49062981219` is the first green run.
 
 ## Pinned actions (SHA → version)
 
@@ -31,28 +72,43 @@ immutable release-tag SHAs resolved via the GitHub API on 2026-12-11.
 
 Note: `dtolnay/rust-toolchain` publishes branch refs, not release tags; the SHA
 pins the branch head as of the date above. `rust-toolchain.toml` (1.100.0) is
-the authoritative toolchain pin and overrides whatever the action installs.
+the authoritative toolchain pin for the workspace and overrides whatever the
+action installs. The fuzz job is the exception: it sets
+`RUSTUP_TOOLCHAIN=nightly-2026-12-11` at job level, which takes precedence over
+the file and gives `cargo-fuzz` the nightly it requires.
 
 ## Permissions model
 
 - Top-level `permissions: contents: read` in every workflow.
-- `codeql` job adds `security-events: write`; `release` job adds
-  `id-token: write` + `attestations: write` for provenance attestation.
+- `codeql` adds `security-events: write`; `release` adds `id-token: write` and
+  `attestations: write` for provenance.
 - No workflow uses `pull_request_target`; no secrets are referenced except the
   automatic `GITHUB_TOKEN`.
 
 ## Security scans
 
-gitleaks → secrets (config at .gitleaks.toml); cargo-audit → RUSTSEC advisories;
-cargo-deny → licenses/ban list (config at deny.toml; GPL/LGPL/CC-BY-NC deny-by-default
-per AUDIT/SECURITY_BASELINE.md); CodeQL → static analysis; cargo cyclonedx → SBOM.
+gitleaks → secrets (config in `.gitleaks.toml`); cargo-audit → RUSTSEC
+advisories; cargo-deny → licences/bans/sources (config in `deny.toml`); CodeQL
+→ static analysis; cargo-cyclonedx → SBOM.
 
-## UNVERIFIED
+`cargo audit --locked` and `cargo deny check --locked` from the original brief
+are not valid invocations: cargo-audit 0.23 and cargo-deny reject `--locked`.
+The workflows run `cargo audit --file Cargo.lock` and `cargo deny check`, both
+reading the checked-in lockfile.
 
-- No workflow has executed; YAML validity was checked locally with
-  `python3 -c "yaml.safe_load(...)"` for all five files, but semantics (step
-  correctness, runner availability, tool versions) are unproven.
-- macOS x64 uses `macos-13`; whether that runner image is still offered by
-  GitHub at release time is UNVERIFIED.
-- Windows zip step requires `zip` on the runner (present on windows-latest images;
-  not re-verified here).
+## Packaging
+
+Windows uses PowerShell `Compress-Archive` because the image has no `zip`
+binary. Linux and macOS produce `.tar.gz`. Both binaries, README, LICENSE and
+28 per-package SBOMs were verified from run `49061756112`; run `49136674811`
+at `e11e96b` rebuilt all four targets and the SBOM set, with `49128087404` on
+`ff7d84c`, `49126583204`, `49123039443`, `49085718407`, `49083180378`,
+`49082317718`, `49081525292` and `49078124977` as earlier proof.
+
+## Not verified
+
+- Tag-triggered publication: the `release` job has never run.
+- Fuzz duration and coverage: the smoke run is a bounded check, not a campaign.
+- macOS x64 uses `macos-15-intel`; availability at a future release date is not
+  guaranteed.
+- No installer (MSI/MSIX, dmg/pkg, AppImage/deb/rpm) is built.

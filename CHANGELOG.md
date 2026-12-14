@@ -5,7 +5,612 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
-### Added
+### Wave 4 — integration, quality and the Final Cut Pro family — 2026-12-13
+
+#### Added
+
+- Final Cut Pro XML family (22 identifiers). `fcp_xmeml` reads and writes the
+  xmeml v5 `generatoritem` document — frame counts in child elements, the
+  `str`/`str1`/`str2`/`sourcetext`/`text` parameter fallbacks, the style value
+  list — with the Test and Test2 variants; `fcp_fcpxml` carries the FCPXML
+  1.2–1.14 family with the X, Name, Gap, Captions and chapter-marker shapes,
+  rational media times, per-run styling and the future-version rule of 1.14.
+  Final Cut Pro Image stays read-only, as its C# writer is a stub (D-063).
+- OS-keyring credential storage (`KeyringCredentials`) behind the existing
+  `CredentialSource` seam: a missing entry answers `CredentialMissing` and an
+  unavailable store `CredentialUnavailable`, and the secret never reaches an
+  error, a log or a `Debug` string (D-058). The desktop AI panel gained the
+  source choice beside the consent.
+- An independent security review of PR #4 with its findings integrated:
+  the task adapters are no longer reachable from another crate, a remote
+  endpoint that is not https is refused when its registry entry is built, and
+  the settings' offline switch drives the translation gate (D-065–D-069 carry
+  the remaining Low findings).
+
+#### Fixed
+
+- The desktop file dialogs offered fifteen extensions while the registry
+  answered for twenty-two; a Premiere markers CSV, a SubUrbia JSON document,
+  a YouTube timed text file, a JACOsub script, the two `spt` binaries and the
+  new `.fcpxml` family could not be picked at all. One constant now feeds
+  both lists, and a test walks the registry so an extension that ships
+  without a filter entry fails here.
+- PR #4's description cited a stale head, a stale test count and a stale
+  remaining-work figure; it now records the measured ones, including the
+  SonarCloud failure's diagnosis rather than a claim it was green.
+
+### Format parity batch — 2026-12-13
+
+#### Added
+
+- Avid DVD (`.txt`): the `number start end` cue lines, the Sonic Scenarist
+  bitmap exclusion and the `.dost` extension check.
+- Avid location markers (`.txt`): the tab-separated marker list, and the C#
+  `FixShortDisplayTimes` repair that gives a point marker a display time.
+- Adobe Premiere Markers (`.csv`): the export header, tab-separated fields and
+  drop-frame clocks.
+- Adobe Premiere PrProj (`.xml`): the gzip-wrapped project XML's text clips.
+  Read-only, as the C# `ToText` throws `NotImplementedException`.
+- Softiture / DVD Studio Pro `spt` and `sptx` (`.spt`, `.sptx`): both binary
+  records, their frame clocks at the C# default 23.976 rate and the italic
+  flag. Read-only, because the C# writers never write record content (D-061).
+- SubUrbia (`.json`): cues, comments and the document identifier, with the
+  `<br />` line-break placeholder and the `\uXXXX` escapes the C# decoders
+  accept (D-062).
+- YouTube chapters (`.txt`): the description list's `[h:]mm:ss[sep]title`
+  lines, including the optional hours group's backtracking and the zero entry
+  the writer adds when the first cue is not at zero.
+- YouTube timed text srv3 (`.ytt`): the `timedtext format="3"` document, its
+  head pens, window positions and styles, and its timed `<s>` runs, with the
+  quote-aware tag end the C# first-`>` search lacks.
+- Netflix Timed Text (`.dfxp`) and Netflix IMSC 1.1 Japanese (`.xml`): both
+  TTML profiles, their regions, spans, referential styling and ruby (D-060).
+
+The workspace covers thirty-three format families over forty-five of the 429 C#
+identifiers; 384 remain.
+
+#### Changed
+
+- The registry round-trip test now names the writers that refuse and the format
+  that reads back one cue more than it was written, and compares a cue's
+  visible text after the format's own alignment decoration is removed. An
+  unlisted writer that starts refusing, or an unlisted format that changes its
+  cue count, fails the assertion rather than being absorbed into it.
+- Both Netflix readers are asked before the generic TTML handler, which would
+  otherwise claim their namespace and drop the profile's styling, and after the
+  EBU-TT readers, so a Save-As to `.xml` still writes EBU-TT-D.
+
+#### Not delivered
+
+- The Final Cut Pro XML family (24 identifiers) was in this batch and produced
+  no module; D-063 carries it in the queue with its real size. The srv3 `.ytt`
+  format did land, and the integration briefly dropped its registration while
+  the module was still being written, which is D-064.
+
+### Validation spacing and gap parity — 2026-12-13
+
+#### Changed
+
+- The spacing check measures a cue against the previous cue **in start-time
+  order** rather than against its file-order neighbour. For a document that is
+  already in order nothing changes; for a hand-edited file whose cues are out
+  of order, the overlap now names the pair of cues a viewer actually sees
+  instead of the pair the file order puts together.
+- The short-gap repair walks the same order, so a gap the checks report is a
+  gap the repair can reach.
+- `ValidationRules::default().min_gap_ms` is the C# profile's 24 ms
+  (`GeneralSettings.MinimumMillisecondsBetweenLines`) instead of 0. Documents
+  the original editor flags as back-to-back cues are flagged here too, and the
+  short-gap repair now runs without a threshold edit. A caller that wants the
+  old silence sets the threshold to 0.
+
+#### Limits
+
+- The render cost of the checks is still unmeasured, and no fixer reorders a
+  wrongly ordered document; the checks and the repairs read the sorted
+  neighbour, but the document keeps the order it was read in (D-053).
+
+The engine suite grows from 49 to 51 tests, with a case for the C# 24 ms
+default and one for the sorted-order measurement; the desktop suite stays at
+120, with its default-gap expectation updated.
+
+### Validation spacing and gap parity — audit records — 2026-12-13
+
+#### Documentation
+
+- `AUDIT/CURRENT_STATE_REPORT.md`, `TECHNICAL_DEBT.md`, `UPDATED_ROADMAP.md`,
+  `DEVELOPMENT_TOOLCHAIN.md`, `MODEL_AVAILABILITY.md`, `BENCHMARK_RESULTS.md`,
+  `SECURITY_REVIEW.md` and `RELEASE_READINESS.md` are added, and
+  `IMPLEMENTATION_STATUS.md`, `AGENT_TASK_REGISTRY.md`, `FEATURE_PARITY.md`,
+  `DEFECT_REGISTER.md`, `CURRENT_STATE.md`, `UPDATED_ROADMAP.md` and `README.md`
+  are reconciled at the head they describe. Two identifier corrections come out
+  of reading the NVIDIA catalogue live: `z-ai/glm-5.3-flash` and
+  `mistralai/mistral-large-4-1t-a52b` are the real spellings, and every
+  unauthenticated inference call returns HTTP 401, so no hosted model is
+  reported as working.
+
+### Validation repairs — 2026-12-13
+
+#### Added
+
+- `subtitle-engine::repair` answers the findings the validator reports, porting
+  the C# fix-common-errors rules the checks are named after: negative display
+  times, overlapping display times, short display times (including the
+  reading-speed case), long display times, short gaps against the configured
+  minimum, empty lines at the top or bottom of a cue, doubled line breaks inside
+  one, and cues whose visible text is empty.
+- A repair no neighbouring cue leaves room for is reported unfixed with its
+  reason, instead of forcing a change that would break another rule. The report
+  names what was applied and what was not.
+- The line-shape repair is this port's own: the longest line is split at the
+  space nearest its middle, and a cue with more lines than the maximum keeps
+  its first lines and joins the rest onto the last one. A cue whose text carries
+  tags is left alone rather than losing its styling, because the repair works on
+  the visible lines instead of porting the C# `AutoBreakLine`, which needs a
+  language for dialog detection.
+- The desktop's timing and text checks panel has a **Fix all** action. It
+  repairs the document against the same rules the panel reports, recomputes the
+  checks, renumbers after an empty cue is removed, and says in the status line
+  how many findings were repaired and how many could not be.
+  `Document::repair_issues` snapshots before it writes, so one undo restores the
+  whole result, and a repair that changes nothing takes no snapshot.
+
+#### Tests
+
+- Twenty-one engine tests cover every ported branch: the negative-duration
+  ladder and the boxed-in case, the overlap ladder including the unfixable pair,
+  short and long durations, the reading-speed extension, the gap repair with and
+  without a configured minimum, the long-line split and its unbreakable and
+  tagged refusals, surplus-line merging, empty-line cleanup, empty-cue removal
+  with its neighbour kept, comment cues untouched, Arabic text, idempotence and
+  the cue numbers the report carries.
+- Five desktop tests cover the panel action, a clean document, a document
+  nothing can repair, the one-undo-step guarantee and the renumber.
+
+The workspace suite grows from 653 to **678 tests** across 59 result lines; the
+engine suite grows from 28 to **49 tests** and the desktop suite from 116 to
+**120 tests**.
+
+### Validation parity and router hardening — 2026-12-13
+
+#### Added
+
+- All eleven C# `TextLengthCalculator` strategies are ported to
+  `subtitle-engine`, including the no-space, CJK, composition,
+  no-space-or-punctuation and Arabic-diacritic families. The stored value is
+  the C# class name, so a `preferences.json` written by either edition selects
+  the same counter. The two CPS-only strategies count line length with the all
+  characters rule and reading speed with their own rule, as the C# classes do.
+- The desktop preferences panel persists and edits the character-count
+  strategy, maximum characters per second, maximum line length, maximum lines,
+  minimum and maximum duration, and minimum gap. Save refuses an out-of-range
+  field with its name instead of clamping it; load repairs a malformed file.
+  Live checks use the saved rules rather than fixed defaults.
+- The validator is told whether the open document is ASSA/SSA. Only then does
+  `ignore_assa_comment_blocks` remove a `{...}` comment; every other format
+  keeps a literal brace block as visible text.
+
+#### Fixed
+
+- The AI router now enforces `call_timeout` on capability negotiation and on
+  every provider call. A stalled negotiation or call becomes
+  `FailureClass::Timeout` and cannot hang the walk.
+- Retry sleeps use a bounded jitter in `[0.5, 1.5] × retry_backoff` instead of
+  a fixed delay, so clients that failed together do not retry in lockstep. A
+  zero base still disables the wait.
+
+#### Tests
+
+- Seven new engine tests pin every strategy, CJK half/full-width weights,
+  composition counts, Arabic diacritics, standalone zero-width and BiDi
+  controls, the ASSA-only brace comment rule and strategy-driven findings.
+  Three router tests cover the jitter bounds and stalled negotiation and call
+  timeouts. Desktop tests cover the persisted validation settings, strict
+  panel parsing and ASSA recognition.
+
+The workspace suite grows from 639 to **653 tests** across 59 result lines; the
+desktop suite grows from 112 to **116 tests**.
+
+### Desktop AI translation wave — 2026-12-13
+
+#### Added
+
+- The desktop has a real AI panel, not a placeholder. It translates the whole
+  document or the selected cue through the OpenAI-compatible adapter and the
+  privacy-gated invoker, one request per non-empty cue in document order.
+  A loopback endpoint runs under Local Only; a remote endpoint needs the
+  panel's explicit consent checkbox and the translation category opt-in.
+- The endpoint, model, token variable *name*, source and target languages and
+  consent flag persist in `preferences.json`. The token value is read from
+  that environment variable at call time and is never stored, logged or
+  written to the document.
+- A run is capped at 200 non-empty cues of 20,000 characters each. A cue over
+  the limit is refused rather than truncated. Nothing is applied unless every
+  cue succeeds; a successful run replaces the texts as one undo step.
+- Text the user edits while a run is in flight is never overwritten: each
+  result is applied only when the cue still holds the text the run started
+  from. Opening another document, making a new one or restoring a draft
+  invalidates the run, and Cancel sets a stop flag that halts the loop before
+  the next provider call. A stale generation cannot apply a late result.
+- The token field may be left empty for a local server that needs no token.
+
+#### Fixed
+
+- The keyboard shortcut subscription captured `preferences` inside
+  `Subscription::filter_map`. The iced 0.14 zero-sized-closure check turned
+  that into a release-only `E0080` build failure, so CI `49144055728` and
+  Release `49144093279` failed at `cd19f99` while debug tests passed. The
+  bindings now travel through `Subscription::with` and the `filter_map`
+  closure captures nothing.
+
+#### Tests
+
+- Eighteen desktop tests cover the loopback provider's request order and
+  bearer header, empty-cue skipping, consent refusal before a socket opens,
+  a missing token, endpoint and size validation, cancellation before the first
+  request, whole-document and selected-cue application, edit-during-run
+  protection, new-document invalidation, the one-undo batch, stale results and
+  AI preference round-trip and repair.
+
+The workspace suite grows from 621 to **639 tests** across 59 result lines; the
+desktop suite from 94 to **112 tests**.
+
+### Drag-and-drop, burn-in and preferences wave — 2026-12-13
+
+#### Added
+
+- Dropping a file on the window routes it the same way the matching dialog
+  does: a subtitle opens in the editor, an image fills the OCR panel, and a
+  video or audio file starts media analysis. A folder is refused with a
+  reason.
+- The media panel exports a hard-subtitled copy through ffmpeg's real
+  `subtitles` filter. The document is written as SRT into a private temporary
+  directory, the subtitle is copied under a neutral name so filter
+  metacharacters in the real path cannot change the graph, and the workspace is
+  removed whether the pass succeeds or fails. The source video is never
+  replaced and the audio stream is copied.
+- The preferences panel persists the theme, autosave interval and every
+  command shortcut in `preferences.json` under the platform configuration
+  directory. Save validates the whole panel before writing: each binding is
+  one letter or digit with Cmd/Ctrl or Alt, no two actions may share a
+  binding, and the interval is 10–3600 seconds. Load repairs unknown actions,
+  invalid specs and out-of-range intervals. Restore defaults rewrites the file
+  and the live theme. The shortcut subscription reads the saved set; `Cmd+Y`
+  remains a redo alias.
+
+#### Tests
+
+- Twenty tests cover drop routing, a real dropped-document open, the export
+  preconditions, a real burn that extracts a frame and counts rendered white
+  text, shortcut parsing and matching, duplicate refusal, complete-panel
+  validation, repair on load, JSON round-trip and corrupt-file fallback, and
+  the panel save/refusal/reset paths.
+
+The workspace suite grows from 601 to **621 tests** across 59 result lines;
+the desktop suite from 76 to **94 tests**. The video-engine gains two burn
+tests.
+
+### Desktop OCR wave — 2026-12-13
+
+#### Added
+
+- The desktop has a real OCR panel over the installed Tesseract CLI: choose
+  an image, set a language such as `eng` or `ara`, run inference as a
+  background task, review the recognised text, then insert one cue per line
+  at an entered start and duration, or replace the selected cue. A run in
+  flight is invalidated when another image is chosen, so a stale result cannot
+  appear under the new file.
+- Inserting a batch is one undo step. Generated times are sanitised in
+  `Document::insert_cues`; a negative or non-finite start becomes zero, an end
+  before the start is raised, and the largest supported time caps the end.
+- Recognised text is bounded at 500 lines, 2,000 characters per line, 4,000
+  preview characters and 4,000 characters when replacing one cue. Multi-byte
+  text is truncated on a character boundary.
+- Thirteen tests cover reading order, sequential timing, hostile time fields,
+  byte-safe truncation, the line cap, empty-language refusal, the app-level
+  insert/replace/stale paths and a real Tesseract run over the committed PNG
+  when the tool is installed.
+
+The workspace suite grows from 588 to **601 tests** across 59 result lines;
+the desktop suite from 63 to **76 tests**.
+
+### Batch CLI wave — 2026-12-13
+
+#### Added
+
+- `subtitle-edit-cli convert` loads each input through the format registries
+  (binary formats from bytes before text decoding) and writes the requested
+  format. One input can name a file; a batch names a directory and each output
+  takes the input stem. The plan is built before the first write, so a
+  collision or a mismatched output extension fails the command without leaving
+  a partial batch. Existing outputs need `--force`, and a failing file does not
+  discard the good outputs beside it.
+- `subtitle-edit-cli info` reports the detected format and extension, total
+  and comment cue counts, first-to-last range, span and text encoding (or
+  `binary` for Avid/EBU STL).
+- `subtitle-edit-cli formats` now lists the binary readers as well as the text
+  readers and states the split, instead of counting only the text registry.
+- Writes go through a sibling temporary file and a rename, and inputs are
+  capped at 64 MiB with a manual bounded read.
+- Sixteen CLI tests cover name/extension/alias resolution, SRT and VTT
+  round-trips, a binary Avid STL round-trip, overwrite safety, collisions,
+  batch naming, extension checks, partial failure and the spawned binary.
+
+The workspace suite grows from 572 to **588 tests** across 59 result lines.
+
+### Media, OCR and format wave — 2026-12-13
+
+#### Added
+
+- `audio-engine` decodes a display waveform from a real media file by running
+  the installed `ffmpeg` as a child process, resampling to 8 kHz mono f32 and
+  keeping one peak per 10 ms bucket. The decode is bounded at twelve hours by
+  default, drains stderr on its own thread, kills the child at the cap and
+  reports a missing binary as `ToolNotFound` rather than an empty waveform.
+  `Waveform::peaks_for_width` resamples to display columns by maximum, so a
+  transient survives a narrow panel. Eleven tests include a generated PCM WAV
+  decode and a truncation cap.
+- `video-engine` probes the first video stream through `ffprobe` (dimensions,
+  average frame rate, stream or container duration) and extracts a still frame
+  through `ffmpeg` as raw RGBA at a requested width. Frame memory is capped at
+  32 MiB and the frame is scaled down if the request would cross it. Eleven
+  tests include a generated clip that is probed and decoded.
+- The desktop media panel: open a video or audio file, show its dimensions,
+  frame rate and duration, draw the waveform and cue starts on a canvas
+  timeline, seek with a slider, and extract a still frame at the seek position
+  or at the selected cue. Audio-only files get the same timeline and waveform
+  without a frame. Analysis and frame extraction run as iced tasks; generation
+  counters discard a result from an abandoned load or seek. A new end-to-end
+  test generates a clip with picture and tone, analyses it through the panel
+  module and extracts a frame. This test found and fixed a real cap defect:
+  raw frames were being limited by the 256 KiB text-output cap, so a
+  320x240 frame was truncated. Frame extraction now uses the 32 MiB frame
+  budget, and the engine test extracts a full-size frame above 256 KiB.
+- `ocr-engine` now runs a real local Tesseract through its command line. It
+  validates language codes before they reach the argument list, reads image
+  bytes through a 64 MiB cap, sends them over stdin (`tesseract - - tsv`),
+  caps stdout at 16 MiB and stderr at 8 KiB, kills the child after 120 seconds,
+  and parses TSV word rows into line-level regions with union boxes and mean
+  confidence. The committed 720x180 PNG fixture is recognised by Tesseract
+  5.5.4 as `SUBTITLERUST OCR`; the integration test asserts that text and
+  skips cleanly when the binary or `eng.traineddata` is absent. Nineteen unit
+  tests cover grouping, malformed and hostile TSV, language injection and the
+  timeout path.
+- Three format families: Scenarist (`.txt`, `hh:mm:ss:ff` cue lines at the C#
+  default 23.976 rate, with the C# 24 ms end-time adjustment), Sony DVD
+  Architect (`.sub`, `hh:mm:ss:cs` clock pairs, `|` line breaks and continuation
+  lines), and the two early Timed Text drafts (`.xml`, namespaces 2006-04 and
+  2006-10, `<br>`, italic spans, style references and XML entities). Detection
+  is shape-based; the shared `.txt` and `.sub` extensions are ordered behind the
+  specific readers. The four identifiers and three families bring the registry
+  to 25 families covering 35 C# identifiers; the format crate now has 223 unit
+  and 10 fixture-parity tests.
+
+#### Limits
+
+- There is no media playback engine, audio output, subtitle burn-in or
+  keyframe extraction. The panel shows a still frame and a waveform only.
+- Media decoding depends on the installed `ffmpeg`/`ffprobe` and their codecs;
+  the binaries can be overridden with `SUBTITLE_RUST_FFMPEG` and
+  `SUBTITLE_RUST_FFPROBE`. The waveform is display-resolution, not mastering
+  audio.
+- OCR assigns no times and does not read video frames; timing remains a
+  separate pipeline. Only Tesseract TSV output is parsed, and languages must
+  already be installed locally.
+- Scenarist and Sony DVD Architect use their C# default frame/centisecond
+  arithmetic rather than a project setting. The Timed Text writers use the C#
+  default clock shape and read only unprefixed timing attributes.
+- Local ASR, TTS and translation still do not execute; the AI panel and
+  preferences/shortcut editor remain unbuilt.
+
+The workspace suite grows from 510 to **572 tests** across 56 result lines.
+
+### Timing and text checks — 2026-12-13
+
+#### Added
+
+- `subtitle-engine` validation: a document is checked against the C# rule
+  profile's default thresholds — 25 characters per second, 43 characters per
+  line, two lines, a one-to-eight-second display, no overlaps and no repeated
+  visible text. Findings carry errors for negative durations and overlaps and
+  warnings for the quality rules. Characters are Unicode grapheme clusters
+  after SSA and HTML tags are removed, so Arabic letters and combining marks
+  count as a viewer reads them; comment cues are skipped.
+- A desktop checks panel: the toolbar shows the finding count, the panel lists
+  each finding with its threshold, and selecting a finding opens its row. The
+  check is recomputed for the rendered document, so an edit cannot leave a
+  stale report on screen; it never changes the subtitle.
+
+#### Limits
+
+- Only the default `CalcAll` character-count shape is ported. The C# build also
+  offers no-space, CJK, Arabic-diacritic and composition strategies, and a
+  user-editable rule profile; none of them is implemented.
+- The document model does not retain the format it was read from, so an ASSA
+  brace comment is counted as visible text rather than skipped the way the C#
+  editor skips it for an ASSA/SSA document (D-054).
+- Spacing is checked against the previous cue in document order, not against
+  cues sorted by start time, and there is no auto-fix. The minimum gap defaults
+  to 0 rather than the C# profile's 24 ms, so back-to-back cues are not
+  reported as short gaps unless a caller configures a gap. (All three points
+  are superseded by the validation spacing and gap parity entry above.)
+- The desktop does not expose a preferences editor for the thresholds.
+
+The engine suite grows to 21 tests (15 for validation), the desktop suite to
+51, and the workspace from 492 to 510.
+
+### Format and desktop wave — 2026-12-13
+
+#### Added
+
+- Avid Caption and Avid Caption Drop Frame (`.txt`): the marker block,
+  `hh:mm:ss:ff` frame times at the C# default 23.976 rate, multi-line cues and
+  the writer's repair for the end frames Avid rejects (02/07/12/17/22/27). The
+  drop-frame identifier changes the frame label to `;` and otherwise uses the
+  same arithmetic, as the C# pair does (D-051).
+- Spruce Subtitle File and Spruce Subtitle With Space (`.stl`, text): `$`
+  header directives, frame times, `^I`/`^B`/`^U` style toggles, `|` line breaks,
+  and `{\anX}` alignment round-tripping through `$VertAlign`/`$HorzAlign`.
+- SubViewer 1.0 (`.sub`): the `[INFORMATION]` header, hundredths carry in the
+  writer, and detection ahead of SubViewer 2.0's looser shapes.
+- JACOsub (`.jss`): comment/command lines, frame times through the C#
+  non-clamping `FramesToMilliseconds`, style-tag stripping and round trip.
+- EBU-TT Part 1 (`.xml`, `.ttml`, `.dfxp`): the `documentEbuttVersion` marker,
+  TTML clock/offset/frame times, spans to box/font/italic/bold/underline,
+  cell-grid regions, `margin_v`, `{\anX}` mapping and a referential style
+  writer. The generic TTML reader now rejects a document carrying the EBU-TT
+  marker so this reader owns it. Global teletext settings, images, embedded
+  fonts, animation, span timing, deep inheritance and GSI metadata projection
+  remain documented limits (D-052).
+- Recent files in the desktop shell: a bounded, de-duplicated list persisted
+  beside the configuration directory, a one-click recent strip, a clear action,
+  and pruning when a remembered file no longer exists.
+- Autosave recovery: a dirty document is snapshotted in its own format once per
+  five-second interval, with a JSON sidecar naming the source path and format.
+  Restore and Discard actions recover or remove drafts; a successful save or a
+  fresh open removes the snapshot. Snapshots are written atomically and read
+  through a size cap; a non-UTF-8 source path restores as an unnamed document
+  rather than losing the work.
+- Command-key shortcuts for new, open, save, save-as, undo and redo, using the
+  platform command modifier; unmodified keys stay available to text fields.
+
+#### Fixed
+
+- `Document::insert_after` inserted at `index + 1` without clamping, so making
+  the first paragraph in an empty document panicked; Insert also refused when
+  no row was selected. An empty document now accepts its first paragraph, a
+  past-the-end index appends, and Insert creates or appends (D-049).
+- The atomic-write test exposed a temporary path built with `PathBuf::push`,
+  which appends a directory component; the suffix is now built on the
+  `OsString` so `file.tmp` lands beside `file`.
+
+The format crate grows from 174 to 202 unit tests; the desktop suite from 25 to
+48; the workspace from 441 to 492.
+
+### Completion wave — 2026-12-13
+
+#### Added
+
+- EBU-TT-D (`.xml`): a real reader/writer for the distribution profile, with
+  prefixed or unprefixed TTML, clock/offset/`dur` times, nested spans,
+  referential and inline italic/bold/colour, `xml:lang` inheritance and
+  top/bottom regions. Detection follows the C# markers and excludes EBU-TT
+  Part 1 and Netflix IMSC 1.1 Japanese.
+- Avid STL (`.stl`): a binary reader/writer with the 1,024-byte header,
+  128-byte TTI blocks, Windows-1252 text and C#-compatible first-block
+  detection. This also adds the byte-oriented `BinarySubtitleFormat` registry
+  and desktop open/save path. The port refuses a cue over 112 bytes or
+  characters outside Windows-1252 instead of truncating or replacing them, and
+  recognises the writer's own 1,024-byte empty header.
+- Scenarist Closed Captions (`.scc`): a CEA-608 pop-on reader/writer with the
+  C# loader's frame timing, doubled-code handling, PAC row breaks, the basic,
+  special and extended character sets, the C# centering PAC tables, and
+  C#-compatible transliteration of characters with no 608 code. Roll-up
+  captions, 608 colour/italic/alignment markup and drop-frame label
+  arithmetic are documented limits.
+- EBU STL (`.stl`): a binary reader/writer for the broadcast GSI/TTI layout,
+  with ISO 6937 (including combining accents), the ISO 8859-5/-6/-7/-8 tables,
+  open-subtitle italics/underline/box tags, teletext colour/style codes, header
+  preservation and frame-rate conversion. The writer refuses text the selected
+  character table cannot represent instead of writing replacement marks; the
+  Chinese 16-bit Unicode headers, teletext box/double-height emission and the
+  fresh header's language/local-time defaults are documented limits.
+- Adobe Encore (`.txt`): six line layouts behind one module — the plain
+  space-separated form, the four-digit line-number forms, tab-separated forms,
+  and the NTSC semicolon time code. Times are frames on the C# default 23.976
+  rate with the writer's carry into the next second; `@Italic@` is restored to
+  `<i>`/`</i>`, and `//` and carriage returns become line breaks where the
+  layout defines them. `LineTabNewLine` keeps the author's line breaks instead
+  of rebalancing through editor settings, and italic repair closes a dangling
+  tag rather than running the full C# repair.
+- Nine more formats: YouTube SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI,
+  TTML 1.0, RealText and SubViewer 2.0. With EBU-TT-D, Avid STL, EBU STL, SCC
+  and the six Adobe Encore layouts, the build now registers seventeen format
+  families covering twenty-four C# identifiers, with round-trip and detection
+  tests (174 unit and 10 parity tests in the format crate).
+- Legacy encoding detection through `chardetng` and `encoding_rs`: the original
+  windows-1251 fixture now keeps its Cyrillic text, and a new windows-1256
+  fixture keeps its Arabic text. Valid UTF-8 and BOM-selected UTF-16 are
+  unchanged.
+- A detection/parser/writer fuzz target that runs every registered format on
+  arbitrary decoded bytes, in addition to the existing time-code target.
+- Desktop merge and whole-document timing shift, both undoable; the desktop
+  suite is now 25 tests, including Save-As through every shipped extension and
+  the Adobe Encore `.txt` layout.
+- Hosted release dry runs for Linux x86_64, Windows x86_64, macOS arm64 and
+  macOS x64, with both binaries, README, LICENSE, 28 per-package CycloneDX
+  SBOMs and SHA-256 values recorded in `AUDIT/FINAL_ENGINEERING_REPORT.md`.
+- CodeQL, gitleaks, cargo-audit, cargo-deny and SBOM results on GitHub-hosted
+  runners, plus a fuzz smoke job that fails on a finding, bounds itself with
+  libFuzzer and runs on the nightly toolchain `cargo-fuzz` requires.
+
+#### Fixed
+
+- The model downloader counted a buffered chunk before it reached the file,
+  which could corrupt a resumed download; each chunk is flushed first.
+- The desktop could not merge rows or retime the whole document.
+- LRC/TMPlayer/SBV arithmetic is checked and offsets must be finite; hostile
+  input cannot overflow a debug build or poison a timestamp.
+- A one-cue MPlayer2 file is detected; blank trailing lines are not errors.
+- The undo stack is bounded at 256 snapshots and ignores no-op edits.
+- The fuzz job built with the wrong toolchain, swallowed failures and asserted
+  a time-code round-trip outside its display range. It now runs on a pinned
+  nightly, fails on a finding, and its first genuinely executed run passed in
+  `49062981219`.
+- The parser fuzz target found a panic in the ASS event splitter: it sliced at
+  byte nine, which cuts through any multibyte character after the keyword.
+  Payloads now start after the colon, so `Comment:` and `Picture:` no longer
+  lose a character either; the centisecond parser uses a checked slice.
+- The TTML writer hardcoded `xml:lang="en"`, so an Arabic or French document
+  came back as English. It now writes the first cue's language, keeps each
+  cue's own tag, and drops values that are not BCP-47-shaped. Untagged cues
+  also inherit the root `<tt>` language on read instead of losing it.
+- `cargo doc` now builds with warnings denied in the Ubuntu CI check job; the
+  first run of that gate exposed and fixed an unescaped generic in a core doc
+  comment.
+- EBU-TT-D rejects a multibyte colour value instead of slicing through a UTF-8
+  character, and keeps a real space between two spans instead of dropping it
+  with the layout indentation.
+- The EBU STL writer lost the hour when a rounded frame carried 59:59.999 into
+  the next hour, and wrapped the last second before 99 hours to 99:00:00. It now
+  carries through minutes into the hour and refuses a carry past the 99-hour
+  field; a regression test covers both ends.
+
+#### Known limits
+
+- 398 of the 429 C# format identifiers are still unimplemented. The twenty-two
+  shipped families cover thirty-one identifiers; the parity matrix counts
+  identifiers, not families.
+- Adobe Encore uses the C# default 23.976 frame rate and writes four fields on
+  a fixed clock; a dropped/duplicated NTSC frame is not modelled beyond the
+  semicolon label. `LineTabNewLine` keeps author line breaks rather than
+  applying the C# editor's line-length rebalancing. Avid Caption, Spruce and
+  JACOsub share the fixed-clock limit, and their drop-frame identifiers are
+  labels, not drop-frame arithmetic (D-051).
+- EBU-TT Part 1 is a documented subset: global teletext settings, images,
+  embedded fonts, animation, `<span>` timing, deep style inheritance and GSI
+  metadata projection are not interpreted; unknown cue elements are dropped
+  while their text is kept (D-052).
+- SCC decoding is the pop-on subset: roll-up captions are skipped, 608 colour,
+  italic and alignment codes are not carried into the cue text, the timecode
+  frame field is read at 30 fps, and a drop-frame separator is accepted without
+  applying drop-frame arithmetic. Avid STL refuses text over 112 bytes or
+  outside Windows-1252 rather than truncating it; the C# version truncates.
+- EBU STL refuses text the selected character table cannot represent, does not
+  implement the C# writer's Chinese 16-bit Unicode headers, does not emit
+  teletext box/double-height codes, and accepts a 1,024-byte header-only file
+  that the C# detector rejects. A colour tag read from a file whose header says
+  open subtitling is not written back, and an en dash reads back as an em dash
+  because both use the 0D0h code.
+- No local ASR/TTS/translation runtime, video playback or AI panel executed at
+  that head. The OCR adapter and still-frame media panel arrived in the later
+  wave above.
+- No installer or signed artifact exists, and tag-triggered publication has not
+  run.
+- Windows and macOS compile and test, but their desktop windows are not
+  launched in CI.
+
+### Added (earlier wave — counts and format list are historical)
 - Cargo workspace: 26 crates + CLI + desktop stub, toolchain pinned to 1.100.0,
   workspace lints (clippy `-D warnings`), rustfmt config.
 - GitHub CI: fmt/clippy/test/check across ubuntu+windows+macos; security scans
@@ -40,7 +645,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   insert/delete/split, undo/redo, a virtualized 10,000-row grid and a text
   editor, all driving a document model that is tested without a window.
 
-### Fixed
+### Fixed (earlier wave)
 - Workspace passes `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, and `cargo test --workspace` (173 tests) locally and on
   all three CI operating systems.

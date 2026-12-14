@@ -249,11 +249,11 @@ impl Default for Guid {
 ///
 /// Matches the C# Nikse.SubtitleEdit.Core.Common.Subtitle class.
 ///
-/// - Paragraphs is a Vec<Paragraph>.
-/// - Header and Footer are optional strings.
-/// - FileName is the source file name.
-/// - OriginalFormat is the SubtitleFormat that was used to load the file.
-/// - OriginalEncoding is the text encoding detected when loading.
+/// - `paragraphs` is a `Vec<Paragraph>`.
+/// - `header` and `footer` are optional strings.
+/// - `file_name` is the source file name.
+/// - `original_format` is the `SubtitleFormat` that was used to load the file.
+/// - `original_encoding` is the text encoding detected when loading.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Subtitle {
     /// Ordered list of paragraphs/cues.
@@ -445,6 +445,18 @@ mod tests {
         assert_eq!(TimeCode::new(3_599_999.0).to_string(), "00:59:59,999");
         assert_eq!(TimeCode::new(3_600_000.0).to_string(), "01:00:00,000");
         assert_eq!(TimeCode::new(0.0).to_string(), "00:00:00,000");
+    }
+
+    #[test]
+    fn time_code_display_round_trips_only_within_its_documented_range() {
+        let max = TimeCode::MAX_TIME_CODE_TOTAL_MILLIS;
+        assert_eq!(TimeCode::new(max).to_string(), "99:59:59,999");
+
+        // Outside the documented range Display must still not panic, but it
+        // does not promise to preserve the value.
+        for outside in [-1.0, -8.988_465_674_311_334e307, max + 1.0, 9.0e307] {
+            let _ = TimeCode::new(outside).to_string();
+        }
     }
 
     #[test]

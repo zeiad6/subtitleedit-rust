@@ -1,4 +1,5 @@
 [package]
+publish = false
 name = "subtitle-edit-desktop"
 version.workspace = true
 edition.workspace = true
@@ -17,7 +18,14 @@ path = "src/main.rs"
 core = { path = "../../crates/core" }
 subtitle-engine = { path = "../../crates/subtitle-engine" }
 subtitle-formats = { path = "../../crates/subtitle-formats" }
+audio-engine = { path = "../../crates/audio-engine" }
+video-engine = { path = "../../crates/video-engine" }
+ocr-engine = { path = "../../crates/ocr-engine" }
+ai-orchestrator = { path = "../../crates/ai-orchestrator" }
+cloud-providers = { path = "../../crates/cloud-providers" }
 thiserror = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 rfd = "0.18.0"
 iced = { version = "=0.14.0", default-features = false, features = [
     "tiny-skia",
@@ -26,7 +34,10 @@ iced = { version = "=0.14.0", default-features = false, features = [
     "wayland",
     "thread-pool",
     "tokio",
+    "canvas",
+    "image-without-codecs",
 ] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
+tokio = { workspace = true, features = ["rt", "macros", "time"] }

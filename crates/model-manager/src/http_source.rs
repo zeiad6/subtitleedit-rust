@@ -37,6 +37,7 @@ impl HttpRangeSource {
                 // progress; this is a ceiling on a single stalled connection,
                 // not on the transfer.
                 .connect_timeout(std::time::Duration::from_secs(30))
+                .read_timeout(std::time::Duration::from_secs(60))
                 .build()
                 .expect("an HTTP client builds"),
             url: url.into(),
@@ -95,22 +96,24 @@ impl ByteSource for HttpRangeSource {
                     expected: offset,
                 });
             }
-            // The body is pumped into a channel by its own task: the caller's
-            // stream owns the receiver, so dropping it stops the transfer -
-            // which is what a pause and a cancel amount to.
-            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            // The body is pumped into a bounded channel by its own task: the
+            // caller's stream owns the receiver, so dropping it stops the
+            // transfer - which is what a pause and a cancel amount to. A full
+            // channel slows the network read instead of buffering an entire
+            // model in memory.
+            let (sender, receiver) = tokio::sync::mpsc::channel(4);
             tokio::spawn(async move {
                 let mut response = response;
                 loop {
                     match response.chunk().await {
                         Ok(Some(chunk)) => {
-                            if sender.send(Ok(chunk.to_vec())).is_err() {
+                            if sender.send(Ok(chunk.to_vec())).await.is_err() {
                                 break;
                             }
                         }
                         Ok(None) => break,
                         Err(_) => {
-                            let _ = sender.send(Err(DownloadError::Unavailable));
+                            let _ = sender.send(Err(DownloadError::Unavailable)).await;
                             break;
                         }
                     }
@@ -134,7 +137,7 @@ fn total_from_content_range(headers: &reqwest::header::HeaderMap) -> Option<u64>
 
 /// A response body arriving over a channel, pulled one chunk at a time.
 struct ChannelChunks {
-    receiver: tokio::sync::mpsc::UnboundedReceiver<Result<Vec<u8>, DownloadError>>,
+    receiver: tokio::sync::mpsc::Receiver<Result<Vec<u8>, DownloadError>>,
 }
 
 impl ByteChunks for ChannelChunks {

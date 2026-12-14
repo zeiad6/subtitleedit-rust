@@ -1,39 +1,248 @@
-# Subtitle Edit — Rust Edition
+# ZeidexSoft Subtitle Edit
 
 A ground-up Rust reengineering of [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit)
-by **ZeidexSoft**: the full professional subtitle editor, rebuilt as a Rust-only, cross-platform
-desktop application with an integrated local/cloud/hybrid AI ecosystem.
+by **ZeidexSoft**: a cross-platform subtitle editor with an integrated
+local/cloud/hybrid AI architecture. It is an independent project, not an
+official build of the upstream application.
+
+![The desktop shell with a 1,000-row Arabic subtitle open](docs/screenshots/desktop-shell-1000-rows.png)
+
+*The running iced shell, loaded through format detection. The screenshot
+predates the search/replace, timing and media panels added in the current wave;
+the format and editing behaviour it shows is still current.*
 
 ## Status: engineering in progress
 
-What exists today, verified by CI (ubuntu + windows + macos, all jobs green):
+The workspace builds, its tests pass, and the desktop shell performs real
+editing. It is not a finished product: the format catalogue, local
+ASR/TTS/translation, media playback and installers are incomplete, and the
+pages under `AUDIT/` name every gap rather than rounding it up.
 
-- **Rust workspace** — 26 crates + CLI + desktop stub, toolchain pinned, 173 tests green.
-  `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` pass.
-- **Subtitle formats** — SubRip (.srt), WebVTT (.vtt) and SubStation Alpha (.ass/.ssa)
-  parse + emit, ported from the C# implementation and round-tripped against the original
-  repository's own fixtures. 423 of 429 formats remain (see `AUDIT/FEATURE_PARITY.md`).
-- **AI runtime** — the eight provider traits and the privacy gate (local-only / cloud-only /
-  hybrid routing with a hard offline block) exist with contract tests; no inference runtime
-  is wired yet.
-- **CI/CD** — fmt/clippy/test/check on three OSes, security scans (gitleaks, cargo-audit,
-  cargo-deny, CodeQL, SBOM), fuzz smoke, release automation; actions pinned to verified SHAs.
-- `AUDIT/` — the engineering record. Start with `AUDIT/REPOSITORY_AUDIT.md`; the honest
-  status of what is *not* done is in `AUDIT/FINAL_ENGINEERING_REPORT.md`.
-- `src/` — the original C# implementation, kept as the read-only functional specification.
+What exists today:
 
-No benchmark or accuracy claim is made that is not backed by a measured result in `AUDIT/`.
+- **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
+  edition 2024, toolchain 1.100.0. **857 tests** pass locally; the gate record
+  is `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — thirty-three real readers/writers covering forty-five
+  C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
+  (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
+  TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
+  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
+  draft 2006-04 and 2006-10 (`.xml`), Netflix Timed Text (`.dfxp`) and Netflix
+  IMSC 1.1 Japanese (`.xml`), RealText (`.rt`), SubViewer 1.0 and 2.0
+  (`.sub`), Avid STL (`.stl`, binary), EBU STL (`.stl`, binary, open and
+  teletext subtitles), Scenarist Closed Captions (`.scc`, pop-on captions),
+  Scenarist (`.txt`, frame clocks), Sony DVD Architect (`.sub`, centisecond
+  clocks), Avid Caption and Avid Caption Drop Frame (`.txt`), Avid DVD
+  (`.txt`), Avid location markers (`.txt`), Adobe Premiere Markers (`.csv`),
+  Adobe Premiere PrProj (`.xml`, read-only), Softiture/DVD Studio Pro `spt`
+  and `sptx` (`.spt`/`.sptx`, read-only), Spruce and Spruce With Space
+  (`.stl`, text), JACOsub (`.jss`), SubUrbia (`.json`), YouTube chapters
+  (`.txt`), YouTube timed text srv3 (`.ytt`), the six Adobe Encore `.txt`
+  line layouts, and the Final Cut Pro XML family — the xmeml v5 base with
+  its Test, Test2 and Image variants (`.xml`) and the FCPXML 1.2–1.14
+  readers and writers with the X, Name, Gap, Captions and chapter-marker
+  shapes (`.fcpxml`).
+  Each is detection- and round-trip-tested, and a registry-wide test asserts
+  that every registered writer keeps its cues across a write-and-read cycle;
+  **362 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+- **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
+  reports a file's detected format, cue count, time range and encoding, and
+  converts one file or a batch through the same registry as the desktop.
+  Conversion plans the whole batch first, refuses output collisions and
+  overwrites without `--force`, writes atomically, and handles binary STL
+  input and output.
+- **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
+  Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
+  Arabic, decoded through `encoding_rs` rather than replacement characters.
+- **Desktop editor** — open through native dialogs, drag-and-drop, the recent
+  list or `SUBTITLE_RUST_OPEN_FILE`; save/save-as with the format chosen by
+  extension, virtualized grid, text editor, search and replace, exact timing,
+  per-row and whole-document shifts, insert/delete/split/merge, bounded
+  undo/redo, configurable command shortcuts, light/dark themes, and a brand
+  window icon. A preferences panel persists the theme, the autosave interval
+  and every shortcut in `preferences.json`, validating the whole panel before
+  writing. Dirty documents are autosaved to a recovery store in their own
+  format and can be restored or discarded. Timing and text checks report
+  overlaps, out-of-range durations, long or too many lines, empty cues,
+  repeated text and fast reading speeds, and a finding opens its row. All
+  eleven C# character counters are selectable, every threshold is editable, an
+  ASSA/SSA brace comment is ignored only in that format, and the panel repairs
+  its findings as one undo step, saying which ones stayed unfixed.
+- **Media panel** — open or drop a video or audio file, read its first video
+  stream through `ffprobe`, decode a peak waveform through `ffmpeg`, extract a
+  still RGBA frame at the seek position or the selected cue, and see cue starts
+  on a canvas timeline. Export writes a new video with the document burned in
+  through ffmpeg's real `subtitles` filter; the source is never replaced and
+  the subtitle is copied to a neutral temporary name. Missing tools are
+  reported by name; no codec is bundled. There is no playback engine or audio
+  output yet (D-018).
+- **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
+  command line, sends image bytes over stdin, parses TSV word rows into
+  line-level regions. The desktop has an OCR panel: choose an image, set a
+  Tesseract language, run inference as a background task, review the
+  recognised text, then insert one cue per line at an entered start and
+  duration, or replace the selected cue. Inserts are one undo step, and the
+  text is capped at 500 lines of 2,000 characters. The integration test OCRs a
+  committed PNG with Tesseract 5.5.4 and asserts the recognised word.
+  Languages must already be installed; no model is downloaded, no video frame
+  is sampled, and no image leaves the machine.
+- **AI plumbing and translation panel** — the eight provider traits, privacy
+  gate and gated invoker, provider router, durable model store, bounded
+  downloader, and one real OpenAI-compatible adapter with TLS, refused
+  redirects, request/response caps and incremental UTF-8 streaming. The
+  desktop AI panel translates the whole document or the selected cue through
+  that adapter and the invoker: a loopback endpoint runs under Local Only, a
+  remote endpoint needs the panel's explicit consent checkbox, and every cue
+  is one gated call. A run is capped at 200 non-empty cues of 20,000
+  characters, applies as one undo step only after every cue succeeds, and
+  never overwrites text the user edited while it ran; a new document or a
+  Cancel discards the result. Only the name of the environment variable that
+  holds the token is saved, and the value is read when a call is made. Local
+  ASR, TTS and translation runtimes do not execute yet, OS keyring storage is
+  not wired (D-058), and no commercial endpoint is exercised by CI.
+- **Release packaging** — tagless dry runs have built and uploaded portable
+  archives for Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 on
+  GitHub-hosted runners, each with both binaries, plus 28 per-package
+  CycloneDX SBOMs. The tag-gated publication step that adds `SHA256SUMS` and
+  build provenance has not run; publication and signing remain unproven. There
+  are no platform installers. Artifact SHA-256 values are recorded in
+  `AUDIT/FINAL_ENGINEERING_REPORT.md`.
+- **Branding** — original icon and wordmark sources, raster exports, the
+  embedded window-icon pixels, and a guide in `assets/branding/BRAND.md`.
+- `src/` — the original C# implementation, kept as the read-only functional
+  specification.
+
+No benchmark, accuracy or "production ready" claim is made that is not backed
+by a measured result in `AUDIT/`.
 
 ## What the finished product must be
 
-- The complete subtitle editing capability of the original, including its 400+ format parsers
-  (see `AUDIT/FEATURE_PARITY.md` for the tracked matrix).
-- Three AI execution modes — local only, cloud only, and hybrid — under one provider
-  abstraction, with a hard privacy gate: `LOCAL DATA NEVER LEAVES THIS DEVICE`.
-- Arabic-first speech recognition with reproducible benchmarks, plus VAD, diarization, forced
-  alignment, word-level timestamps, OCR of image-based subtitles, translation, and TTS.
-- Cross-platform: Windows, Linux, macOS.
+- The complete subtitle editing capability of the original, including its
+  format catalogue (tracked in `AUDIT/FEATURE_PARITY.md`).
+- Three AI execution modes — local only, cloud only, and hybrid — under one
+  provider abstraction, with a hard privacy gate: `LOCAL DATA NEVER LEAVES
+  THIS DEVICE`.
+- Arabic-first speech recognition with reproducible benchmarks, plus VAD,
+  diarization, forced alignment, word-level timestamps, OCR of image-based
+  subtitles, translation and TTS.
+- Cross-platform builds for Windows, Linux and macOS, with installers and
+  signed release artifacts.
+
+## Building
+
+```sh
+cargo build --workspace --locked
+cargo test --workspace --locked
+cargo run -p subtitle-edit-desktop            # or -p subtitle-edit-cli -- --help
+```
+
+The CLI converts and inspects without the desktop:
+
+```sh
+cargo run -p subtitle-edit-cli -- formats
+cargo run -p subtitle-edit-cli -- info movie.srt
+cargo run -p subtitle-edit-cli -- convert movie.srt --to vtt -o movie.vtt
+cargo run -p subtitle-edit-cli -- convert *.srt --to "Avid STL" -o converted/
+```
+
+A batch needs a directory, and its outputs are named after each input stem.
+`--to` accepts an exact writer name or an extension; the name wins when
+formats share `.sub`, `.txt` or `.stl`. `ssa` and `dfxp` are accepted as
+aliases for the ASSA and TTML writers. Existing outputs are kept unless
+`--force` is passed.
+
+On Linux the desktop needs winit's X11/Wayland development libraries; the CI
+workflow lists the exact package set. The shell can be launched with a file:
+
+```sh
+SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
+```
+
+The media tests generate and probe a clip with `ffmpeg`/`ffprobe`, the burn
+test renders a subtitle into a black clip and counts the white text pixels,
+and the OCR integration test runs an installed `tesseract` with
+`eng.traineddata`. Each prints a skip and passes when the tool is absent, so
+the full suite needs no external binaries; install those tools to exercise the
+real paths.
+
+## Verification
+
+`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The hosted
+runs attributed to heads in this section are recorded at the head that produced
+them, not at the head reading about them: the last full green set is at
+`78794eb` — CI
+[49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352)
+(11/11), Security
+[49153293097](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153293097)
+(5/5), Fuzz
+[49153295310](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295310)
+and Release
+[49153295890](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153295890)
+(four builds plus SBOM; `release` skipped as tagless). `CURRENT_STATE.md` is the
+running record, including the failure at `fdf512c` recorded there and the commit
+that fixed it. The previous full set at `6dcf5de` remains
+[49146658591](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146658591)
+/ [49146697196](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146697196)
+/ [49146706987](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146706987)
+/ [49146713304](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146713304).
+The media/OCR evidence set on `e11e96b` remains:
+
+- CI [49136578242](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136578242)
+  — 11/11 jobs on Ubuntu, Windows and macOS. The Ubuntu check job also builds
+  the documentation with warnings denied.
+- Security [49136663258](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136663258)
+  — gitleaks, cargo-audit, cargo-deny, CodeQL and SBOM, 5/5 jobs.
+- Release [49136674811](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136674811)
+  — four target builds and SBOMs; publication skipped because the dispatch had
+  no tag.
+- Fuzz [49136669136](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49136669136)
+  — both `timecode_parse` and `subtitle_parse` pass. The parser target probes
+  detection under every registered extension, fails on a finding, and forces
+  the nightly toolchain `cargo-fuzz` needs past the workspace pin.
+- The CLI/docs head `811a75e` also passed CI
+  [49139879293](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139879293)
+  (11/11), Security
+  [49139951315](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139951315)
+  (5/5), Fuzz
+  [49139957744](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139957744)
+  and Release
+  [49139968959](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49139968959),
+  and the desktop-OCR head `b42db98` passed the seven local gates.
+  `CURRENT_STATE.md` is the running record.
+
+`cargo audit --locked` and `cargo deny check --locked` from the original brief
+cannot be invoked as written: cargo-audit 0.23 and cargo-deny both reject
+`--locked`. The equivalents actually run are `cargo audit --file Cargo.lock` and
+`cargo deny check`, which read the checked-in lockfile. SonarCloud's external
+check is red/cancelled and is not reported as passing; details are in
+`AUDIT/CURRENT_STATE.md`.
+
+## Documentation
+
+- `AUDIT/CURRENT_STATE_REPORT.md` — the coordinator's snapshot: gates run,
+  counts measured, what is verified, blocked and not implemented.
+- `AUDIT/CURRENT_STATE.md` — the hosted run record the snapshot points at.
+- `AUDIT/DEFECT_REGISTER.md` — every known defect and its state.
+- `AUDIT/TECHNICAL_DEBT.md` — the debt register, ranked by what it blocks.
+- `AUDIT/UPDATED_ROADMAP.md` — the live phase ordering; supersedes
+  `MASTER_COMPLETION_PLAN.md`, which is kept as the wave-2 record.
+- `AUDIT/IMPLEMENTATION_STATUS.md` — per-area status with exact limits.
+- `AUDIT/AGENT_TASK_REGISTRY.md` — task ownership and agent state, including
+  the wave-3 format batch.
+- `AUDIT/DEVELOPMENT_TOOLCHAIN.md` — the verified toolchain, and the tools this
+  environment does not have.
+- `AUDIT/MODEL_AVAILABILITY.md` — the NVIDIA catalogue measured live, and which
+  identifiers the earlier documentation spelled wrong.
+- `AUDIT/BENCHMARK_RESULTS.md` — what was measured, and what is deliberately
+  not claimed.
+- `AUDIT/SECURITY_REVIEW.md` — posture, advisories, privacy enforcement.
+- `AUDIT/RELEASE_READINESS.md` — the readiness matrix and the blockers.
+- `AUDIT/FEATURE_PARITY.md` — the 429-identifier format matrix.
+- `docs/screenshots/` — how the desktop evidence was captured.
 
 ## License
 
-MIT, like the upstream project — see `LICENSE` and the third-party/model license notes.
+MIT, like the upstream project — see `LICENSE` and the third-party/model
+license notes. The brand artwork is original to this repository and gives no
+endorsement by the upstream authors.

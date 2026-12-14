@@ -3,12 +3,42 @@
 //! Video processing utilities related to subtitle rendering and timing.
 //!
 //! ## Interface contract
-//! - Video frame metadata extraction
+//! - Metadata extraction through ffprobe
+//! - Still-frame extraction through ffmpeg, for the editor's video preview
 //! - Subtitle overlay positioning
 //! - Frame-rate conversion utilities matching the C# engine
+//!
+//! Both tools are child processes. The path to each can be overridden with
+//! `SUBTITLE_RUST_FFMPEG` and `SUBTITLE_RUST_FFPROBE`; otherwise `ffmpeg` and
+//! `ffprobe` are resolved on `PATH`. A missing tool is a typed error, not an
+//! empty result.
+//!
+//! # Limits
+//!
+//! - No codec is bundled. The format must be one the installed ffmpeg decodes.
+//! - Frames are returned as raw RGBA at the requested width, capped so a frame
+//!   cannot exhaust memory.
+//! - There is no playback engine here. The editor extracts a still at a time;
+//!   audio playback and A/V sync are separate workstreams.
 
 use core::Paragraph;
+use std::ffi::OsString;
 use std::fmt;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+
+/// The default maximum width of an extracted preview frame.
+pub const DEFAULT_MAX_FRAME_WIDTH: u32 = 640;
+
+/// The largest raw RGBA frame this engine will keep.
+pub const MAX_FRAME_BYTES: u64 = 32 * 1024 * 1024;
+
+/// The most metadata or diagnostic text kept from a child process.
+const MAX_TOOL_OUTPUT_BYTES: u64 = 256 * 1024;
 
 /// Video resolution descriptor.
 ///
@@ -38,6 +68,536 @@ impl fmt::Display for Resolution {
             height = self.height
         )
     }
+}
+
+/// Metadata for the first video stream in a file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VideoInfo {
+    /// Frame width in pixels.
+    pub width: u32,
+    /// Frame height in pixels.
+    pub height: u32,
+    /// Stream or container duration, when the file declares one.
+    pub duration_ms: Option<f64>,
+    /// Average frame rate, when the file declares one.
+    pub frame_rate: Option<f64>,
+}
+
+impl VideoInfo {
+    /// The frame's resolution.
+    pub fn resolution(&self) -> Resolution {
+        Resolution::new(self.width, self.height)
+    }
+}
+
+/// One decoded still frame, in RGBA order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Frame {
+    /// Frame width in pixels.
+    pub width: u32,
+    /// Frame height in pixels.
+    pub height: u32,
+    /// `width * height * 4` bytes, row-major RGBA.
+    pub pixels: Vec<u8>,
+    /// The position that was requested, in milliseconds.
+    pub time_ms: f64,
+}
+
+impl Frame {
+    /// Whether the pixel buffer matches the stated dimensions.
+    pub fn is_well_formed(&self) -> bool {
+        self.pixels.len() == self.width as usize * self.height as usize * 4
+    }
+}
+
+/// Error type for video engine operations.
+pub mod video_error {
+    use std::path::PathBuf;
+
+    /// The video file could not be probed, decoded or read.
+    #[derive(Debug, thiserror::Error)]
+    pub enum Error {
+        /// The ffmpeg or ffprobe binary is not installed or not on `PATH`.
+        #[error("{tool} was not found at {path}; install it or set {variable}")]
+        ToolNotFound {
+            /// The tool name ("ffmpeg" or "ffprobe").
+            tool: &'static str,
+            /// The path that was tried.
+            path: PathBuf,
+            /// The environment variable that overrides it.
+            variable: &'static str,
+        },
+        /// The child process could not be started.
+        #[error("could not start {tool}: {message}")]
+        Spawn {
+            /// The tool name.
+            tool: &'static str,
+            /// The operating-system error.
+            message: String,
+        },
+        /// The file has no video stream this engine can preview.
+        #[error("the file has no video stream")]
+        NoVideoStream,
+        /// The file could not be probed or decoded.
+        #[error("video error: {0}")]
+        Decode(String),
+        /// A frame exceeded the memory cap at every useful width.
+        #[error("the requested frame would exceed the 32 MiB cap")]
+        FrameTooLarge,
+    }
+}
+
+/// Probe the first video stream in `path`.
+pub fn probe_video(path: &Path) -> Result<VideoInfo, video_error::Error> {
+    probe_video_with(&tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"), path)
+}
+
+/// Burn the subtitles in `subtitles` into `input`, writing `output`.
+///
+/// This is a real ffmpeg pass: video is re-encoded with the `subtitles` filter
+/// and the first audio stream is copied without re-encoding. The output must
+/// differ from the input; an existing output is replaced. A missing ffmpeg or
+/// subtitle filter is a typed error, and nothing is written when ffmpeg fails.
+pub fn burn_subtitles(
+    input: &Path,
+    subtitles: &Path,
+    output: &Path,
+) -> Result<(), video_error::Error> {
+    burn_subtitles_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        input,
+        subtitles,
+        output,
+    )
+}
+
+/// Burn subtitles with an explicit ffmpeg binary.
+///
+/// The subtitle file is copied into a fresh temporary directory under a plain
+/// name, and ffmpeg runs there, so a path containing `:`, `'`, `[` or a space
+/// cannot change the meaning of the filter graph. Input and output are made
+/// absolute before the working directory changes.
+pub fn burn_subtitles_with(
+    ffmpeg: &Path,
+    input: &Path,
+    subtitles: &Path,
+    output: &Path,
+) -> Result<(), video_error::Error> {
+    if !input.is_file() {
+        return Err(video_error::Error::Decode(format!(
+            "the input video {} does not exist",
+            input.display()
+        )));
+    }
+    if !subtitles.is_file() {
+        return Err(video_error::Error::Decode(format!(
+            "the subtitle file {} does not exist",
+            subtitles.display()
+        )));
+    }
+    let input = std::path::absolute(input)
+        .map_err(|error| video_error::Error::Decode(format!("the input path: {error}")))?;
+    let output = std::path::absolute(output)
+        .map_err(|error| video_error::Error::Decode(format!("the output path: {error}")))?;
+    if input == output {
+        return Err(video_error::Error::Decode(
+            "the output must not replace the input video".to_string(),
+        ));
+    }
+
+    let workspace = BurnWorkspace::new()?;
+    let extension = subtitles
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let subtitle_name = if extension == "ass" || extension == "ssa" {
+        "subtitles.ass"
+    } else {
+        "subtitles.srt"
+    };
+    fs::copy(subtitles, workspace.path.join(subtitle_name))
+        .map_err(|error| video_error::Error::Decode(format!("the subtitles: {error}")))?;
+
+    let filter = format!("subtitles={subtitle_name}");
+    let arguments: Vec<OsString> = vec![
+        "-hide_banner".into(),
+        "-nostdin".into(),
+        "-y".into(),
+        "-i".into(),
+        input.into_os_string(),
+        "-vf".into(),
+        filter.into(),
+        "-c:a".into(),
+        "copy".into(),
+        output.into_os_string(),
+    ];
+    let result = run_command(
+        "ffmpeg",
+        ffmpeg,
+        "SUBTITLE_RUST_FFMPEG",
+        &arguments,
+        Some(&workspace.path),
+        MAX_TOOL_OUTPUT_BYTES,
+    )?;
+    if !result.success {
+        let message = String::from_utf8_lossy(&result.stderr).trim().to_string();
+        return Err(video_error::Error::Decode(if message.is_empty() {
+            format!("ffmpeg exited with {}", result.status)
+        } else {
+            format!("ffmpeg could not burn the subtitles: {message}")
+        }));
+    }
+    Ok(())
+}
+
+/// A temporary working directory that is removed on drop, including after an
+/// early error.
+struct BurnWorkspace {
+    path: PathBuf,
+}
+
+impl BurnWorkspace {
+    fn new() -> Result<Self, video_error::Error> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        for _ in 0..16 {
+            let path = std::env::temp_dir().join(format!(
+                "subtitle-rust-burn-{}-{}",
+                std::process::id(),
+                COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self { path }),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => {
+                    return Err(video_error::Error::Decode(format!(
+                        "the burn workspace: {error}"
+                    )));
+                }
+            }
+        }
+        Err(video_error::Error::Decode(
+            "could not create a burn workspace after 16 attempts".to_string(),
+        ))
+    }
+}
+
+impl Drop for BurnWorkspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+/// Probe `path` with an explicit ffprobe binary.
+pub fn probe_video_with(ffprobe: &Path, path: &Path) -> Result<VideoInfo, video_error::Error> {
+    let output = run_tool(
+        "ffprobe",
+        ffprobe,
+        "SUBTITLE_RUST_FFPROBE",
+        &[
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height,avg_frame_rate,duration:format=duration",
+            "-of",
+            "default=noprint_wrappers=1",
+            "@input",
+        ],
+        Some(path),
+        MAX_TOOL_OUTPUT_BYTES,
+    )?;
+    if !output.success {
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(video_error::Error::Decode(if message.is_empty() {
+            format!("ffprobe exited with {}", output.status)
+        } else {
+            message
+        }));
+    }
+    parse_probe_output(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Extract the frame at `time_ms` as raw RGBA.
+///
+/// The returned width is at most `max_width` and never larger than the source.
+/// Time is clamped to zero; a time past the end is an error because ffmpeg
+/// produces no frame there.
+pub fn extract_frame(
+    path: &Path,
+    time_ms: f64,
+    max_width: u32,
+) -> Result<Frame, video_error::Error> {
+    let info = probe_video(path)?;
+    extract_frame_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        path,
+        &info,
+        time_ms,
+        max_width,
+    )
+}
+
+/// Extract a frame with explicit tools and already-probed metadata.
+pub fn extract_frame_with(
+    ffmpeg: &Path,
+    path: &Path,
+    info: &VideoInfo,
+    time_ms: f64,
+    max_width: u32,
+) -> Result<Frame, video_error::Error> {
+    if info.width == 0 || info.height == 0 {
+        return Err(video_error::Error::NoVideoStream);
+    }
+    let requested_width = max_width.max(1).min(info.width);
+    let (width, height) = fit_frame(info.width, info.height, requested_width)?;
+    let scale = format!("scale={width}:{height}");
+    let seek = format!("{:.3}", time_ms.max(0.0) / 1000.0);
+    let output = run_tool(
+        "ffmpeg",
+        ffmpeg,
+        "SUBTITLE_RUST_FFMPEG",
+        &[
+            "-nostdin",
+            "-v",
+            "error",
+            "-ss",
+            &seek,
+            "-i",
+            "@input",
+            "-frames:v",
+            "1",
+            "-vf",
+            &scale,
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-",
+        ],
+        Some(path),
+        MAX_FRAME_BYTES,
+    )?;
+    if !output.success {
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(video_error::Error::Decode(if message.is_empty() {
+            format!("ffmpeg exited with {}", output.status)
+        } else {
+            message
+        }));
+    }
+    let expected = width as usize * height as usize * 4;
+    if output.stdout.len() != expected {
+        return Err(video_error::Error::Decode(format!(
+            "ffmpeg returned {} bytes for a {width}x{height} RGBA frame",
+            output.stdout.len()
+        )));
+    }
+    Ok(Frame {
+        width,
+        height,
+        pixels: output.stdout,
+        time_ms: time_ms.max(0.0),
+    })
+}
+
+/// The largest frame size under [`MAX_FRAME_BYTES`] for an aspect ratio.
+fn fit_frame(
+    source_width: u32,
+    source_height: u32,
+    requested_width: u32,
+) -> Result<(u32, u32), video_error::Error> {
+    let mut width = requested_width.max(1);
+    loop {
+        let height = ((source_height as u64 * width as u64) / source_width as u64).max(1) as u32;
+        let bytes = width as u64 * height as u64 * 4;
+        if bytes <= MAX_FRAME_BYTES {
+            return Ok((width, height));
+        }
+        if width == 1 {
+            return Err(video_error::Error::FrameTooLarge);
+        }
+        width = (width * 9 / 10).max(1);
+    }
+}
+
+/// Parse ffprobe's `key=value` lines.
+fn parse_probe_output(text: &str) -> Result<VideoInfo, video_error::Error> {
+    let mut width = None;
+    let mut height = None;
+    let mut frame_rate = None;
+    let mut stream_duration = None;
+    let mut format_duration = None;
+
+    for line in text.lines() {
+        let Some((key, value)) = line.trim().split_once('=') else {
+            continue;
+        };
+        match key.trim() {
+            "width" => width = value.trim().parse::<u32>().ok(),
+            "height" => height = value.trim().parse::<u32>().ok(),
+            "avg_frame_rate" => frame_rate = parse_rate(value.trim()),
+            "duration" => {
+                if stream_duration.is_none() {
+                    stream_duration = parse_milliseconds(value.trim());
+                } else {
+                    format_duration = parse_milliseconds(value.trim());
+                }
+            }
+            _ => {}
+        }
+    }
+    let (Some(width), Some(height)) = (width, height) else {
+        return Err(video_error::Error::NoVideoStream);
+    };
+    if width == 0 || height == 0 {
+        return Err(video_error::Error::NoVideoStream);
+    }
+    Ok(VideoInfo {
+        width,
+        height,
+        duration_ms: stream_duration.or(format_duration),
+        frame_rate,
+    })
+}
+
+fn parse_rate(text: &str) -> Option<f64> {
+    let (numerator, denominator) = text.split_once('/')?;
+    let numerator: f64 = numerator.parse().ok()?;
+    let denominator: f64 = denominator.parse().ok()?;
+    if numerator <= 0.0 || denominator <= 0.0 || !numerator.is_finite() || !denominator.is_finite()
+    {
+        return None;
+    }
+    let rate = numerator / denominator;
+    rate.is_finite().then_some(rate)
+}
+
+fn parse_milliseconds(text: &str) -> Option<f64> {
+    let seconds: f64 = text.parse().ok()?;
+    if seconds.is_finite() && seconds >= 0.0 {
+        Some(seconds * 1000.0)
+    } else {
+        None
+    }
+}
+
+fn tool_path(variable: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(variable)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(fallback))
+}
+
+struct ToolOutput {
+    success: bool,
+    status: String,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+/// Run a tool with a capped capture of both output pipes.
+///
+/// The two readers run on their own threads, so neither pipe can fill and
+/// deadlock the child. The input path is substituted for the `@input` marker so
+/// a caller cannot accidentally split it into arguments.
+fn run_tool(
+    tool: &'static str,
+    binary: &Path,
+    variable: &'static str,
+    arguments: &[&str],
+    input: Option<&Path>,
+    stdout_limit: u64,
+) -> Result<ToolOutput, video_error::Error> {
+    let mut resolved = Vec::with_capacity(arguments.len());
+    for argument in arguments {
+        if *argument == "@input" {
+            let path = input.ok_or_else(|| {
+                video_error::Error::Decode("the tool arguments need an input path".to_string())
+            })?;
+            resolved.push(path.as_os_str().to_os_string());
+        } else {
+            resolved.push(OsString::from(argument));
+        }
+    }
+    run_command(tool, binary, variable, &resolved, None, stdout_limit)
+}
+
+/// Run a tool with already-resolved arguments and a capped capture of both
+/// output pipes.
+///
+/// The two readers run on their own threads, so neither pipe can fill and
+/// deadlock the child. `current_dir` is set only when a caller needs a
+/// directory it controls.
+fn run_command(
+    tool: &'static str,
+    binary: &Path,
+    variable: &'static str,
+    arguments: &[OsString],
+    current_dir: Option<&Path>,
+    stdout_limit: u64,
+) -> Result<ToolOutput, video_error::Error> {
+    let mut command = Command::new(binary);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(directory) = current_dir {
+        command.current_dir(directory);
+    }
+    command.args(arguments);
+    let mut child = command.spawn().map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            video_error::Error::ToolNotFound {
+                tool,
+                path: binary.to_path_buf(),
+                variable,
+            }
+        } else {
+            video_error::Error::Spawn {
+                tool,
+                message: error.to_string(),
+            }
+        }
+    })?;
+    let stdout = child
+        .stdout
+        .take()
+        .map(|pipe| thread::spawn(move || read_capped(pipe, stdout_limit)));
+    let stderr = child
+        .stderr
+        .take()
+        .map(|pipe| thread::spawn(move || read_capped(pipe, MAX_TOOL_OUTPUT_BYTES)));
+    let status = child
+        .wait()
+        .map_err(|error| video_error::Error::Decode(format!("waiting for {tool}: {error}")))?;
+    Ok(ToolOutput {
+        success: status.success(),
+        status: status.to_string(),
+        stdout: stdout
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default(),
+        stderr: stderr
+            .and_then(|reader| reader.join().ok())
+            .unwrap_or_default(),
+    })
+}
+
+fn read_capped(mut reader: impl Read, cap: u64) -> Vec<u8> {
+    let mut kept = Vec::new();
+    let mut buffer = [0u8; 8192];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => {
+                let room = (cap as usize).saturating_sub(kept.len());
+                if room > 0 {
+                    kept.extend_from_slice(&buffer[..read.min(room)]);
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    kept
 }
 
 /// Parse a video dimension string (e.g. "1920x1080") into a `Resolution`.
@@ -87,6 +647,7 @@ fn parse_margin(margin: &str) -> Option<i32> {
     }
     digits.parse::<i32>().ok()
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,5 +701,244 @@ mod tests {
         let resolution = Resolution::new(1920, 1080);
 
         assert_eq!(position_paragraph(&paragraph, &resolution), (960, 1080));
+    }
+
+    #[test]
+    fn a_probe_reply_parses_dimensions_rate_and_duration() {
+        let info = parse_probe_output(
+            "width=1920\nheight=1080\navg_frame_rate=24000/1001\nduration=12.345000\n\
+             duration=12.345000\n",
+        )
+        .expect("the probe output parses");
+        assert_eq!(info.width, 1920);
+        assert_eq!(info.height, 1080);
+        assert_eq!(info.frame_rate, Some(24000.0 / 1001.0));
+        assert_eq!(info.duration_ms, Some(12_345.0));
+    }
+
+    #[test]
+    fn a_probe_reply_without_a_stream_is_rejected() {
+        assert!(matches!(
+            parse_probe_output("duration=1.0\n"),
+            Err(video_error::Error::NoVideoStream)
+        ));
+        assert!(matches!(
+            parse_probe_output("width=0\nheight=0\n"),
+            Err(video_error::Error::NoVideoStream)
+        ));
+        assert!(parse_probe_output("nonsense").is_err());
+    }
+
+    #[test]
+    fn a_rate_of_zero_or_garbage_is_none() {
+        assert_eq!(parse_rate("0/1"), None);
+        assert_eq!(parse_rate("25/0"), None);
+        assert_eq!(parse_rate("N/A"), None);
+        assert_eq!(parse_rate("25"), None);
+        assert_eq!(parse_rate("50/2"), Some(25.0));
+    }
+
+    #[test]
+    fn frames_are_limited_by_width_and_by_the_memory_cap() {
+        assert_eq!(
+            fit_frame(1920, 1080, 640).expect("a small frame"),
+            (640, 360)
+        );
+        let (width, height) = fit_frame(16_384, 16_384, 16_384).expect("a capped frame");
+        assert!(width as u64 * height as u64 * 4 <= MAX_FRAME_BYTES);
+        assert!(width < 16_384);
+    }
+
+    #[test]
+    fn a_frame_reports_whether_its_pixels_match_its_size() {
+        let frame = Frame {
+            width: 2,
+            height: 2,
+            pixels: vec![0; 16],
+            time_ms: 0.0,
+        };
+        assert!(frame.is_well_formed());
+        let broken = Frame {
+            pixels: vec![0; 15],
+            ..frame
+        };
+        assert!(!broken.is_well_formed());
+    }
+
+    #[test]
+    fn a_missing_ffprobe_is_a_typed_error() {
+        let error = probe_video_with(
+            Path::new("subtitle-rust-definitely-not-ffprobe"),
+            Path::new("anything.mp4"),
+        )
+        .expect_err("the binary does not exist");
+        assert!(matches!(
+            error,
+            video_error::Error::ToolNotFound {
+                tool: "ffprobe",
+                ..
+            }
+        ));
+    }
+
+    fn tool_available(binary: &str) -> bool {
+        Command::new(binary)
+            .arg("-version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    #[test]
+    fn burn_in_refuses_missing_files_and_replacing_the_input() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("movie.mp4");
+        let subtitles = directory.path().join("captions.srt");
+
+        let error = burn_subtitles(&input, &subtitles, &directory.path().join("out.mp4"))
+            .expect_err("the input does not exist");
+        assert!(error.to_string().contains("does not exist"));
+
+        std::fs::write(&input, b"not really a video").expect("the placeholder writes");
+        let error = burn_subtitles(&input, &subtitles, &directory.path().join("out.mp4"))
+            .expect_err("the subtitles do not exist");
+        assert!(error.to_string().contains("does not exist"));
+
+        std::fs::write(&subtitles, b"1\n00:00:00,000 --> 00:00:01,000\nx\n")
+            .expect("the subtitle writes");
+        let error = burn_subtitles(&input, &subtitles, &input)
+            .expect_err("the output must differ from the input");
+        assert!(error.to_string().contains("must not replace"));
+    }
+
+    fn make_test_video(directory: &Path) -> Option<PathBuf> {
+        make_test_video_from(
+            directory,
+            "preview.mp4",
+            "testsrc=size=320x240:rate=25:duration=1",
+        )
+    }
+
+    /// Build a black clip so rendered subtitle pixels are the only bright ones.
+    fn make_black_video(directory: &Path) -> Option<PathBuf> {
+        make_test_video_from(
+            directory,
+            "black.mp4",
+            "color=c=black:size=320x240:rate=25:duration=1",
+        )
+    }
+
+    /// Build a one-second clip with the installed ffmpeg.
+    ///
+    /// `mpeg4` is an optional encoder in some builds, so a generation failure
+    /// skips the integration test rather than turning a missing encoder into a
+    /// product failure.
+    fn make_test_video_from(directory: &Path, name: &str, source: &str) -> Option<PathBuf> {
+        let path = directory.join(name);
+        let status = Command::new("ffmpeg")
+            .args([
+                "-nostdin", "-v", "error", "-f", "lavfi", "-i", source, "-c:v", "mpeg4", "-y",
+            ])
+            .arg(&path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        (status.is_ok_and(|status| status.success()) && path.is_file()).then_some(path)
+    }
+
+    fn has_subtitles_filter() -> bool {
+        Command::new("ffmpeg")
+            .args(["-hide_banner", "-filters"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout)
+                        .lines()
+                        .any(|line| line.split_whitespace().any(|word| word == "subtitles"))
+            })
+    }
+
+    #[test]
+    fn a_real_clip_probes_and_yields_a_frame_when_ffmpeg_is_installed() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the ffmpeg preview test: the tools are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(path) = make_test_video(directory.path()) else {
+            eprintln!("skipping the ffmpeg preview test: this build cannot encode mpeg4");
+            return;
+        };
+
+        let info = probe_video(&path).expect("the test clip probes");
+        assert_eq!((info.width, info.height), (320, 240));
+        assert!(info.duration_ms.is_some_and(|duration| duration > 0.0));
+        assert!(info.frame_rate.is_some_and(|rate| rate > 0.0));
+
+        let frame = extract_frame(&path, 500.0, 640).expect("a frame is extracted");
+        assert_eq!((frame.width, frame.height), (320, 240));
+        assert!(frame.is_well_formed());
+        assert_eq!(frame.time_ms, 500.0);
+        assert!(
+            frame
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[0] > 0 || pixel[1] > 0 || pixel[2] > 0),
+            "the test pattern is not entirely black"
+        );
+    }
+
+    #[test]
+    fn a_real_burn_renders_subtitle_pixels_when_ffmpeg_has_libass() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the burn-in test: the tools are not installed");
+            return;
+        }
+        if !has_subtitles_filter() {
+            eprintln!("skipping the burn-in test: this ffmpeg has no subtitles filter");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(video) = make_black_video(directory.path()) else {
+            eprintln!("skipping the burn-in test: this build cannot encode mpeg4");
+            return;
+        };
+
+        // A directory and file name with filter metacharacters proves the
+        // engine's neutral working copy is what ffmpeg sees.
+        let awkward = directory.path().join("sub titles:take [1]");
+        std::fs::create_dir(&awkward).expect("the awkward directory");
+        let subtitles = awkward.join("captions 'one'.srt");
+        std::fs::write(
+            &subtitles,
+            "1\n00:00:00,000 --> 00:00:00,900\nBURNED TEXT\n",
+        )
+        .expect("the subtitle fixture writes");
+        let output = directory.path().join("burned.mp4");
+
+        burn_subtitles(&video, &subtitles, &output).expect("the real burn writes a video");
+        let info = probe_video(&output).expect("the burned video probes");
+        assert_eq!((info.width, info.height), (320, 240));
+        assert!(info.duration_ms.is_some_and(|duration| duration > 0.0));
+
+        let frame = extract_frame(&output, 400.0, 640).expect("a burned frame extracts");
+        let bright = frame
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[0] > 160 && pixel[1] > 160 && pixel[2] > 160)
+            .count();
+        assert!(
+            bright > 100,
+            "the burn should render visible white text, found {bright} bright pixels"
+        );
     }
 }

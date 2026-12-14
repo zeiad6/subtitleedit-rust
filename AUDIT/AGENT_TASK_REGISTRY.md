@@ -1,55 +1,172 @@
-Agent Task Registry — Subtitle Edit Rust Edition
+Agent Task Registry — ZeidexSoft Subtitle Edit
 
 States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED,
 SUPERSEDED.
 
 Owners are the mission's model assignments where a specialist is available, and
-MAIN (Step 5 Preview, this session) otherwise. Every state below was verified by
+MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
+
+Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
+`3fc0851`, PR #4, code head `455615e`; **756 tests** passing locally, re-measured
+at this head with 0 failed and 0 ignored. This head is not yet pushed.
+CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
+`49153295890` are green at `78794eb`. The previous green set is CI
+`49146658591`, Security `49146697196`, Fuzz `49146706987` and Release
+`49146713304` at `6dcf5de`. The
+`cd19f99` set failed in the desktop release build (D-057), fixed at `6dcf5de`.
+
+## Corrections to the earlier registry
+
+| Earlier claim | Corrected state |
+|---|---|
+| Tests | **756 tests** registered and passing; summed from 59 result lines |
+| Formats | **25 format families** covering 35 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
+| `apps/desktop` is a 43-line stub | **9,328 lines** across eleven files; a working editor shell with 120 tests, drag-and-drop, media, OCR, AI translation and preferences panels, recent files, autosave recovery, configurable shortcuts, hard-subtitle export and a timing/text checks panel with editable validation rules and a one-step repair action |
+| W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
+| W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
+| Remote CI green implies current branch green | The `ff7d84c` run is history; CI for `a5a0694` is recorded once complete, and `0a9bfe2` is green |
+| Kimi completed the architecture review | **Not obtained**; Kimi was unavailable and the delegated review exhausted its quota. No independent pass is claimed |
+| Google Lens leak is in this repository's history | **Scope corrected**: the credential is in the upstream C# history and the ignored local `src/` tree; `gitleaks git --log-opts=HEAD` and a tracked-tree export scan are clean, while all-ref and working-directory scans only find the upstream refs and checkout (D-015) |
 
 ## Completed and verified
 
 | # | Task | Owner | State | Evidence |
 |---|---|---|---|---|
-| 0.1 | Repository baseline verification | MAIN | COMPLETED | 26 crates, 249 tests green, 3 formats, apps/desktop 43 lines |
+| 0.1 | Repository baseline verification | MAIN | COMPLETED | 28 members, 572 tests, 25 format families, desktop shell with a media panel; see `CURRENT_STATE.md` |
 | 0.2 | UI framework evaluation | Agent 06 → MAIN | COMPLETED | `UI_FRAMEWORK_EVALUATION.md`; egui + iced measured, Slint blocked |
-| 0.3 | UI framework selection | Kimi (review) + MAIN | COMPLETED | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers |
+| 0.3 | UI framework selection | MAIN (Kimi unavailable) | COMPLETED | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; independent review blocked |
 | 5.1 | Provider traits, gate, invoker, router | MAIN | COMPLETED | `ee6d7e3`–`4e9e7df`, 42 tests |
-| 5.2 | Provider migration mappings (§15 criteria 7+8) | MAIN | COMPLETED | 32 translation entries, 35 STT identifiers |
-| 5.3 | Model store + download + HTTP Range | MAIN | COMPLETED | `2da7fff`–`3a6fb81`, 27 tests, digest-verified |
-| 5.4 | First real adapter (OpenAI-compatible) | MAIN | COMPLETED | `2edb043`, 10 tests against a loopback server |
+| 5.2 | Provider migration mappings | MAIN | COMPLETED | 32 translation entries, 35 STT identifiers |
+| 5.3 | Model store + download + HTTP Range | MAIN | COMPLETED | digest-verified; durable index, stall timeout, per-chunk flush |
+| 5.4 | First real adapter (OpenAI-compatible) | MAIN | COMPLETED | loopback tests; TLS/redirect/size/UTF-8 hardening |
 | 5.5 | FAST/BALANCED/MAXIMUM profiles | MAIN | COMPLETED | `41616a5`, 7 tests |
+| F | Architecture review and fixes | MAIN (Kimi unavailable) | COMPLETED for local review | 8 defects fixed at `cbcf1a1`; independent pass blocked |
+| W1 | Desktop shell on iced | MAIN | COMPLETED (shell) | opens a 1,000-row Arabic SRT headless; screenshot and hosted CI desktop job |
+| W1b | Bind the adapter to the approval | MAIN | COMPLETED | `20ddc0b`, `3fc0851`; 9 invoker tests |
+| W2a | Document edit operations | MAIN | COMPLETED | insert/delete/split/merge/undo/redo; 24 desktop tests |
+| W2b | Search, replace and timing | MAIN | COMPLETED | find-next, replace one/all, exact timing, per-row and whole-document shifts |
+| W2c | Timing and text validation | MAIN | COMPLETED, limited | `0739b91`, `09d406d` and `ff7d84c`; the later validation wave adds all eleven C# counters, strict threshold preferences, live rules and ASSA-only brace comments, with 49 engine tests. `c50d4ab` and `fdf512c` add the repairs the C# fix rules describe. `023dd5f` closes D-053's two parity items: spacing and its repair walk a stable sort by start time, and the minimum gap defaults to the C# profile's 24 ms; 51 engine tests. The render cost is unmeasured and no fixer reorders the document |
+| W3a | Eight P0 formats | Agent 03 → MAIN | COMPLETED | SRT, VTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC; 55 unit + 7 parity tests |
+| W3b | Four more formats and legacy encodings | MAIN | COMPLETED | SAMI, TTML 1.0, RealText, SubViewer 2.0; windows-1251/1256 detection |
+| W3c | EBU-TT-D distribution profile | MAIN | COMPLETED | `45ca6d6`; referential/inline styles, regions, language inheritance, C#-compatible detection; 11 module tests + the original `EbuTtDTest` sample, 104 unit + 10 parity tests in the crate |
+| W3d | Avid STL binary path | MAIN | COMPLETED | `851aeed`; 11 module tests, a binary-registry test and a desktop byte-path test; CI `49076318065`, Security `49076326194`, Fuzz `49076328565` and Release `49076331172` green |
+| W3e | Scenarist Closed Captions | MAIN | COMPLETED in code | `174372a`; 14 module tests and a desktop Save-As round trip; CI `49078111808`, Fuzz `49078122366`, Release `49078124977` and Security `49078119911` green; roll-up/styling/drop-frame limits documented |
+| W3f | EBU STL binary format | MAIN | COMPLETED in code | `e9ff353`, with writer corrections at `40532a3` and `159842a` and a comment-only limit classification at `32cc053`; GSI/TTI header-preserving reader/writer, ISO 6937 accents, four ISO 8859 tables, teletext colours and open-subtitle tags, TTI splitting and frame conversion; 27 module tests, a registry assertion and a desktop shared-`.stl` round trip; limits in D-047 |
+| W3g | Adobe Encore family | MAIN | COMPLETED in code | `2197c00`; one module for the six C# identifiers, 23.976 fps frame clock with writer carry, all six line layouts, detection exclusions, `@Italic@` restoration; 17 module tests and a desktop shared-`.txt` round trip; limits in D-048 |
+| W8 | Brand identity and logo | MAIN | COMPLETED | `assets/branding/`; window icon embedded |
+| 9.1 | CI-06 security gates | Agent 09 | COMPLETED | gitleaks, audit, deny, CodeQL and SBOM green in `49136663258` on `e11e96b`, in `49128049884` on `ff7d84c`, and again in `49058762052` and `49061749269`; local cargo-deny also passes |
+| 12.1 | Transport hardening | MAIN | COMPLETED | rustls, no redirects, body/SSE caps, incremental UTF-8 |
+| 12.2 | Store and downloader hardening | MAIN | COMPLETED | durable index, atomic writes, bounded channel, stall timeout |
+| 12.3 | Save/format identity defects | MAIN | COMPLETED | Save-As by extension; shared-extension identity; MPlayer2 detection |
+| 12.4 | Downloader progress/file consistency | MAIN | COMPLETED | `e67232d`; failed hosted CI before the fix, then green in `49058734977` and `49061539958` |
+| 12.5 | Fuzz smoke must fail on a finding and build on nightly | MAIN | COMPLETED | `1978dae` removed the swallowed failure; `cfb745a` bounds the run with libFuzzer; `9e442b7` forces nightly with `RUSTUP_TOOLCHAIN`. Fuzz `49062619778` built and ran the target, exposing D-037; `49085718211` passes both targets at 100,000 runs each, with `49083177610` and `49082314322` as earlier proof |
+| 12.6 | Fuzz property must match the documented display range | MAIN | COMPLETED | `1add578`; the round-trip is asserted only in `0..=MAX_TIME_CODE_TOTAL_MILLIS`, with a core boundary test. Fuzz `49074302261` passed both targets |
+| 13.1 | Branch CI on `engineering/completion-wave-2` | MAIN | COMPLETED | CI `49141628291` at `0a9bfe2`, 11/11 jobs; `49139879293` on `811a75e`, `49136578242` on `e11e96b`, `49128017078` on `ff7d84c` and earlier heads were earlier proof |
+| 13.2 | Release packaging dry run | MAIN | COMPLETED | Release `49141670561` at `0a9bfe2`; four targets, both binaries and 28 SBOMs. `49139968959`, `49136674811`, `49128087404` and earlier runs are earlier proof |
+| 13.3 | Docs reconciliation | MAIN | COMPLETED | README, status, plan, registry, current state and defect register updated to 621 tests / 25 families / 7,163 desktop lines |
+| 13.9 | Media, OCR and format wave | MAIN | COMPLETED in code | `293b3b4` media engines and panel, `bf56007` real Tesseract adapter, `9672464` Scenarist/Sony DVD Architect/Timed Text drafts; `e11e96b` evidence docs. Local gates pass, CI `49136578242` is 11/11, Security `49136663258` is 5/5, Fuzz `49136669136` and Release `49136674811` pass |
+| 13.10 | Batch CLI converter and inspector | MAIN | COMPLETED in code | `347c765`; `convert`, `info` and expanded `formats` over the same registries as the desktop, including binary STL; 16 tests. Local seven gates pass at the head; hosted runs recorded when complete |
+| 13.11 | Desktop OCR surface | MAIN | COMPLETED, limited | `b42db98`; image picker, Tesseract language, background run, bounded preview, one undoable timed cue per line and selected-cue replacement; 13 tests including a real Tesseract run. No video-frame sampling (D-017) |
+| 13.12 | Drag-and-drop, burn-in and preferences | MAIN | COMPLETED, limited | `ee4586d` routes dropped subtitles, images and media by extension and exports a hard-subtitled copy through ffmpeg's `subtitles` filter in a private workspace; `a5a0694` persists the theme, autosave interval and seven validated shortcuts. Twenty tests, including a real dropped-document open, a real burn with rendered-text pixels and preference save/refusal/reset |
+| W5 | Media engines and panel | Agent 06 → MAIN | COMPLETED, limited | `293b3b4`; ffmpeg waveform, ffprobe metadata, RGBA still, cue timeline and seek; `ee4586d` adds hard-subtitle export. No playback or audio output (D-018) |
+| W5b | Local OCR runtime | Agent 05 | COMPLETED, limited | `bf56007` engine, `b42db98` desktop panel; real Tesseract CLI over stdin, TSV parsing, caps and timeout, then timed cue insertion or cue replacement. No video-frame sampling or automatic sync (D-017) |
+| 13.6 | Avid STL and SCC documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the binary path and pop-on limits at `174372a` |
+| 13.7 | EBU STL documentation | MAIN | COMPLETED | README, changelog, parity matrix, progress, status, CI record and this registry describe the EBU STL layout, character tables and D-047 limits at `32cc053` |
+| 13.8 | Validation documentation | MAIN | COMPLETED | README, changelog, architecture, parity, implementation status, current state, defect register and this registry describe the checks, the desktop panel and the D-053/D-054 limits. The validation commits are `0739b91` and `09d406d`; `ff7d84c` fixes literal brace handling |
+| 14.1 | Complexity refactor for SonarCloud | MAIN | COMPLETED in code | `c43e74e` and `4b18d7e`; tests pass; external gate not green (see below) |
+| 14.3 | Validation parity and visible thresholds | MAIN | COMPLETED | All eleven C# `TextLengthCalculator` strategies, C# class-name persistence, strict preference parsing for every threshold, live checks through `validate_with`, and ASSA/SSA format tracking; 22 engine tests and desktop preference/document/live-check tests |
+| 14.5 | Validation auto-repair | MAIN | COMPLETED | `c50d4ab` and `fdf512c`; the C# fix rules for negative durations, overlaps, short and long durations, short gaps, empty lines and empty cues over the same rules the checks report, a one-undo-step desktop action, and unfixable findings reported with their reason; 21 engine tests and five desktop tests |
+| 14.4 | Router timeout and retry hardening | MAIN | COMPLETED in code | `call_timeout` wraps negotiation and every provider call, timeout maps to `FailureClass::Timeout`, and retry sleeps use `[0.5, 1.5] × retry_backoff` jitter with zero disabling the wait; 3 new router tests |
 
-## In progress
+## In progress / review required
 
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
-| F | Independent architecture review (Kimi K3.1 Pro) | Kimi | COMPLETED | `AUDIT/ARCHITECTURE_REVIEW.md`: 8 defects found and FIXED (fail-open classifier, localhost, 127.-prefix parsing, CloudOnly category opt-in, Remote+InProcess, store path traversal, cancel discard, desktop lints); 9 findings accepted as the next workstreams, in the reviewer's priority order |
-| W1 | Desktop shell on iced | MAIN | COMPLETED (shell) | opens a 1,000-row Arabic SRT headless, paints the grid with real timecodes and text, 21.5 MiB RSS; screenshot in `docs/screenshots/`. The AI panel is BLOCKED on the invoker fix (review §9-§11) |
-| W1b | Invoker: bind the adapter to the approval | MAIN | NOT_STARTED | the reviewer's highest priority: the gate currently approves a caller-supplied closure rather than the provider that runs |
-| 9.1 | CI-06 security gates | Agent 09 | IN_PROGRESS | cargo-audit green; cargo-deny not installed; the input policy (capped reads) is enforced and caught two of this session's own unbounded reads |
-| W2 | Core editing workflows | MAIN | NOT_STARTED | the document model's edit operations are done and tested (insert/delete/split/undo/redo); search/replace and bulk retiming are next |
-| 2.1 | Format parity, P0 batch | Agent 03 | NOT_STARTED | 426 of 429 unported; the parallel session owns this crate |
+| 2.1 | Format parity queue | Agent 03 → MAIN | IN PROGRESS | 33 families cover 45 of 429 identifiers; 384 remain. This wave added Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt, sptx, SubUrbia, YouTube chapters, YouTube timed text (srv3) and the two Netflix TTML profiles. Next batch: the Final Cut Pro XML family, which is a batch of its own (D-063) |
+| 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
+| 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced. **Update 2026-12-13:** `moonshotai/kimi-k3.1-pro` is present in the live NVIDIA catalogue (`AUDIT/MODEL_AVAILABILITY.md`); a third attempt needs an API key, which this environment does not hold |
+| 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |
+| 13.5 | Tag-gated release publication | MAIN | NOT VERIFIED | `release` job is tag-gated and was skipped on both dry runs; no checksum manifest or attestation exists |
+
+## Wave 3 — format parity batch, opened 2026-12-13 at `1786c8a`
+
+Coordination model: three format agents ran in isolated git worktrees under
+`/tmp/opencode/`, each owning a disjoint set of **new** module files and a
+disjoint set of C# identifiers. MAIN owned `FormatRegistry` ordering, the
+registry unit test, the desktop Save-As tests and every merge, so no two agents
+edited the same region of `lib.rs`. Each agent shared one `CARGO_TARGET_DIR`,
+because 3.7 GB of free disk cannot hold three debug target trees. The worktrees
+and their branches are removed now that their work is merged.
+
+What the coordination got wrong, recorded so the next wave does not repeat it:
+
+- an agent that had written a module but not yet declared it looked, from the
+  outside, exactly like an agent that had written nothing. The integration read
+  one as the other and removed a declaration that was mid-flight (D-064);
+- two agents ran for hours on a shared `CARGO_TARGET_DIR` that serialises on a
+  lock, so neither could see the other's compile result and each re-ran the same
+  dependencies. Separate target directories cost disk this host did not have,
+  which is why they were shared, but a per-agent fingerprint would be better;
+- the merged branch reached a state where `cargo test` passed while a module was
+  declared and absent. The gate that caught it was the cross-registry
+  round-trip test, which is now the first thing to run after a merge.
+
+| # | Task | Agent / branch | File scope | C# identifiers | State |
+|---|---|---|---|---|---|
+| 3.1 | Final Cut Pro XML family | Agent 03a, `feature/format-fcp-xml` (`/tmp/opencode/wt-fcp`) | `crates/subtitle-formats/src/finalcutpro.rs` (new) | 24: `FinalCutProXml` and its version, gap, name, captions, text, image, test2, XCM and X variants | **NOT DELIVERED** — the branch is empty at `1786c8a`; back in the queue (D-063) |
+| 3.2 | NLE and web marker formats | Agent 03b, `feature/format-nle-text` (`/tmp/opencode/wt-nle`) | new modules in `crates/subtitle-formats/src/` | 9: `AvidDvd`, `AvidLocationMarkers`, `AdobePremiereMarkersCsv`, `AdobePremierePrProj`, `Spt`, `Sptx`, `SubUrbia`, `YouTubeChapters`, `YouTubeTimedText` | **COMPLETED** at `3812463`; 295 module tests. The integration briefly removed the `youtube_timed_text` declaration before the module arrived, which is D-064, and it is registered again |
+| 3.3 | Netflix TTML profiles | Agent 03c, `feature/format-netflix-tt` (`/tmp/opencode/wt-netflix`) | `crates/subtitle-formats/src/netflix_tt.rs` (new) | 2: `NetflixTimedText`, `NetflixImsc11Japanese` | **COMPLETED** at `4421189`; 19 module tests, three follow-up fixes |
+| 3.4 | Registry integration, order and identity | MAIN | `crates/subtitle-formats/src/lib.rs`, desktop Save-As tests | — | PENDING on 3.1–3.3 |
+| 3.5 | Independent review of the merged batch | a reviewer with quota | read-only | — | BLOCKED on an API key |
+
+Acceptance for 3.1–3.3, per identifier: a detection test, a parse test, a
+round-trip test, and a negative test that an unrelated document is not claimed.
+A family is counted only when its fixture round-trips — the same rule
+`FEATURE_PARITY.md` applies to the 25 families already shipped.
 
 ## Not started, with what unblocks each
 
 | # | Task | Owner | Unblocked by |
 |---|---|---|---|
-| W4 | Local ASR adapter (whisper.cpp / Crisp ASR) | Agent 04 | a licensed model download; the traits and profiles are ready |
-| W5 | Media engine (ffmpeg/mpv, waveform, preview) | Agent 07 | W1's panel surface |
-| W6 | OCR pipeline | Agent 07 | W1's OCR workspace |
-| W7 | Translation/TTS execution | Agent 08 | W1's panels; the 32-entry mapping is done |
-| W8 | Brand identity and logo | Agent 09 (brand) | nothing — can start immediately |
-| W9 | Installers and packaging | Agent 11 | W1 at minimum |
-| W10 | Performance baselines (Criterion) | Agent 07 (perf) | W3/W5 for the parsing and waveform axes |
-| 11.1 | Test-data parity corpus | Agent 11 | the original's fixture permissions |
+| W2d | Media playback and audio output | MAIN | a playback engine that does not block the render thread |
+| W4 | Local ASR adapter | Agent 04 | licensed model/runtime download |
+| W7 | Translation/TTS execution | Agent 08 | AI panels; 32-entry mapping is ready |
+| W9 | Installers and signing | Agent 11 | per-platform toolchains and certificates |
+| W10 | Criterion benchmarks | Agent 07 | format/media work to measure |
 
 ## Blocked, and why
 
 | # | Task | Blocking cause | Owner action |
 |---|---|---|---|
-| B1 | GPU validation | no GPU on the GitHub-hosted runners the mission permits | authorize a cloud GPU runner |
-| B2 | Slint measurement | no C++ toolchain confirmed; disk at 2.9 GB | provide a runner with a toolchain |
-| B3 | Scroll-latency measurement | no window manager under Xvfb; synthetic events undelivered | run with a WM or on real hardware |
-| B4 | Live-provider CI tests | paid API availability | keep them out of PR validation, per §7 CI-05 |
-| B5 | Historical Google Lens credential | rotation is the credential owner's action | owner rotates; the finding is not suppressed |
+| B1 | GPU validation | no GPU on permitted GitHub runners | authorize a cloud GPU runner |
+| B2 | Slint measurement | no C++ toolchain; disk pressure | provide a runner with a toolchain |
+| B3 | Scroll-latency measurement | no window manager under Xvfb; synthetic events undelivered | run with a WM or real hardware |
+| B4 | Live-provider tests | paid API availability | keep out of PR validation; run in a protected job |
+| B5 | Upstream Google Lens credential | rotation is the credential owner's action | upstream owner rotates/revokes; finding not suppressed |
+| B6 | Windows/macOS desktop runtime | hosted runners cannot show a window; no interactive session | add a platform-specific smoke test where feasible |
+| B7 | Independent review | model quota unavailable in this environment | provide a reviewer with sufficient quota |
+
+## Wave 4 — opened 2026-12-13 at `4486299` (after the format batch)
+
+Five agents run in isolated git worktrees off `4486299`, each with its own
+`CARGO_TARGET_DIR`, and each owned a disjoint file set: the shared-target
+serialization and the declaration-without-file mistakes of wave 3 are the two
+lessons this wave is built to avoid. No agent merges or pushes; MAIN integrates.
+
+| # | Task | Owner (model actually used) | Worktree/branch | State |
+|---|---|---|---|---|
+| W4a | SonarCloud quality fixes: 11 cognitive-complexity findings and 13 style warnings, behavior-preserving | Agent S (`nvidia/minimaxai/minimax-m3.1-flash`) | `wave4-sonar` / `wave4/sonar-quality` | COMPLETED — `0bc2aee`; all 24 annotations answered at the source, 756 tests unchanged as the behavior proof; hosted check not re-run |
+| W4b | OS-keyring credential storage behind the existing `CredentialSource` seam (D-058) | Agent K (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `wave4-keyring` / `wave4/keyring-credentials` | COMPLETED — `4ed3b67`; 18 cloud-providers tests with a fake store; desktop wiring in `0384d1d` |
+| W4c | FCP xmeml XML family: 4 identifiers off `FinalCutProXml.cs` | Agent F1 (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `wave4-fcp-xmeml` / `wave4/fcp-xmeml` | COMPLETED with integration corrections — the agent's first draft read an attribute-shaped format no Final Cut Pro file has; the coordinator rewrote the core against the C# and the family is integrated at `1e74397` |
+| W4d | FCPXML family: 18 identifiers off `FinalCutProXml15.cs` and its siblings | Agent F2 (`nvidia/minimaxai/minimax-m3.1-flash`) | `wave4-fcp-fcpxml` / `wave4/fcp-fcpxml` | COMPLETED with integration corrections — the 2,451-line draft carried a close-tag search that ended elements at `</parameterid>`, a reverse-order traversal, definitions inside `<text>` and unfaithful caption expectations; fixed at `1e74397` |
+| W4e | Independent security review of PR #4's critical boundaries | Agent R (`nvidia/z-ai/glm-5.3-flash`) | read-only, report to the coordinator | COMPLETED — 9 confirmed findings (1 High, 2 Medium, 6 Low), 23 refuted with the defense named; the High and both Mediums are fixed in `0384d1d`, the Lows are D-065–D-069 |
+| W4f | Security follow-up: close the review's High and Medium findings | MAIN | — | COMPLETED — `0384d1d`; adapters private to the invoker, https enforced for remote endpoints, offline switch wired, keyring source selectable |
+| W4g | Desktop dialog extensions and documentation reconciliation | MAIN | — | COMPLETED — `0c070ac`, `5529535`; registry counts measured (66 registrations, 55 families, 67 of 429 identifiers, 362 remaining, 857 tests) |
+
+Acceptance per agent: `cargo fmt --all --check`, clippy `-D warnings`, the new
+module's tests, and the full workspace suite (756 tests at this head, plus each
+agent's additions) with 0 failed. Integration gates MAIN runs before any merge:
+the cross-registry round-trip test with the read-only allowlist updated, the
+registry duplicate-name test, the CLI detection path, and the desktop Save-As
+extension table.

@@ -19,6 +19,7 @@ use std::path::Path;
 
 pub mod openai_compatible;
 
+pub mod keyring_source;
 /// A cloud provider that can store and retrieve subtitle files.
 pub trait CloudStorage: Send + Sync + 'static {
     /// Upload a subtitle file to the cloud.

@@ -2,6 +2,13 @@
 
 Current audit head: `a3c2b35ffe`. Earlier local-only results are retained in Git history; this report uses source review and GitHub Actions evidence, and does not infer success from configuration alone.
 
+> **Scope:** this is the security audit of the upstream C# application in
+> `zeiad6/subtitleedit`, not of the Rust workspace. The Google Lens key in
+> SEC-1 lives in that repository's history and in the local, git-ignored `src/`
+> reference tree; the Rust repository's tracked history contains no copy
+> (all local refs scanned by gitleaks, 0 findings, 2026-12-13). Rotation
+> remains the owner's action. The current Rust status is in `CURRENT_STATE.md`.
+
 ## 1. Automated evidence
 
 On `a3c2b35ffe`:
@@ -111,7 +118,7 @@ The application is MIT, but bundled FFmpeg/libmpv builds can be GPLv2. `THIRD-PA
 |---|---|
 | Managed dependency/static/workflow scans | Pass on the cited `a3c2b35ffe` Security run |
 | Current source free of embedded vendor keys | Pass for the reviewed Google API-key pattern; regression test present |
-| Git history free of exposed credentials | **Fail/open — one real historical key** |
+| Upstream C# history free of exposed credentials | **Fail/open — one real historical key**; this Rust repository's local history is clean |
 | Offline-by-default network enforcement | Pass for reviewed application paths |
 | Model integrity available and applied universally | **Partial** — strong core and selected legacy coverage; migration incomplete |
 | Tests and cross-platform package validation | Pass on the cited `a3c2b35ffe` runs |

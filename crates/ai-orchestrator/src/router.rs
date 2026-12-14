@@ -21,7 +21,7 @@
 //! - **A local-only mode never promotes a remote candidate into the walk**,
 //!   because the gate denies it on the first candidate and the walk is over.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::invoker::{Invoker, RegistryEntry};
 use crate::privacy::RequestIntent;
@@ -146,9 +146,9 @@ pub struct RouteReport {
 pub struct RouterPolicy {
     /// How many times one provider may be retried for a retriable failure.
     pub max_same_provider_retries: u32,
-    /// How long to wait before a retry. A real transport would jitter this;
-    /// the walk is deterministic in tests and the jitter is applied where the
-    /// sleep happens.
+    /// The base delay before a retry. The actual sleep is jittered between
+    /// half and one-and-a-half times this value, so several clients failing
+    /// together do not retry in lockstep.
     pub retry_backoff: Duration,
     /// How long one provider call gets before the walk gives up on it.
     pub call_timeout: Duration,
@@ -162,6 +162,37 @@ impl Default for RouterPolicy {
             call_timeout: PROVIDER_CALL_TIMEOUT,
         }
     }
+}
+
+impl RouterPolicy {
+    /// The bounded, jittered delay before retry number `attempt`.
+    ///
+    /// A zero base stays zero, so a test can disable waiting without losing the
+    /// bound. Otherwise the delay lands in `[0.5, 1.5] * retry_backoff`. The
+    /// entropy is the wall clock mixed with the attempt number; this is jitter
+    /// against synchronized retries, not a security secret.
+    pub fn retry_delay(&self, attempt: u32) -> Duration {
+        if self.retry_backoff.is_zero() {
+            return Duration::ZERO;
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos() as u64)
+            .unwrap_or(0);
+        let seed = now ^ (u64::from(attempt)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let jitter = splitmix64(seed) % 1001;
+        let factor = 0.5 + jitter as f64 / 1000.0;
+        self.retry_backoff.mul_f64(factor)
+    }
+}
+
+/// A small mixing function, so adjacent clock readings do not produce
+/// adjacent jitter values.
+fn splitmix64(mut value: u64) -> u64 {
+    value = value.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    value ^ (value >> 31)
 }
 
 /// The router: an ordered walk over candidates for one task.
@@ -203,17 +234,31 @@ impl Router {
             let id = entry.profile.id.clone();
 
             // A candidate that cannot serve the request is skipped before the
-            // gate, so a capability gap does not read as a denial.
-            match entry.provider.negotiate_capabilities(needed).await {
-                Ok(capabilities) if capabilities.satisfies(needed) => {}
-                Ok(_) => {
+            // gate, so a capability gap does not read as a denial. Negotiation
+            // is a provider call too, so it carries the same timeout: a provider
+            // that stalls here must not stall the whole walk.
+            let negotiation = tokio::time::timeout(
+                self.policy.call_timeout,
+                entry.provider.negotiate_capabilities(needed),
+            )
+            .await;
+            match negotiation {
+                Err(_) => {
+                    attempts.push(RouteAttempt {
+                        provider: id.clone(),
+                        failure: Some(FailureClass::Timeout),
+                    });
+                    continue;
+                }
+                Ok(Ok(capabilities)) if capabilities.satisfies(needed) => {}
+                Ok(Ok(_)) => {
                     attempts.push(RouteAttempt {
                         provider: id.clone(),
                         failure: Some(FailureClass::Capability),
                     });
                     continue;
                 }
-                Err(error) => {
+                Ok(Err(error)) => {
                     let class = classify(&error);
                     attempts.push(RouteAttempt {
                         provider: id.clone(),
@@ -233,7 +278,12 @@ impl Router {
             // answer, not a reason to keep looking.
             let mut tries = 0;
             loop {
-                let result = invoker.transcribe(entry, intent, request.clone()).await;
+                let result = tokio::time::timeout(
+                    self.policy.call_timeout,
+                    invoker.transcribe(entry, intent, request.clone()),
+                )
+                .await
+                .unwrap_or(Err(ProviderError::Timeout));
 
                 match result {
                     Ok(transcript) => {
@@ -259,7 +309,7 @@ impl Router {
                         let may_retry = class.retriable_on_same_provider()
                             && tries <= self.policy.max_same_provider_retries;
                         if may_retry {
-                            tokio::time::sleep(self.policy.retry_backoff).await;
+                            tokio::time::sleep(self.policy.retry_delay(tries)).await;
                             continue;
                         }
                         if !class.moves_on() {
@@ -301,6 +351,17 @@ mod tests {
             .block_on(future)
     }
 
+    /// A runtime whose clock advances only when every task is waiting, so a
+    /// timeout test does not spend the stalled time.
+    fn block_on_paused<F: std::future::Future>(future: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .expect("a paused current-thread runtime")
+            .block_on(future)
+    }
+
     /// A provider whose transcription fails a fixed number of times, so the
     /// retry-and-move-on behaviour can be observed.
     #[derive(Clone)]
@@ -310,6 +371,10 @@ mod tests {
         calls: Arc<AtomicUsize>,
         /// The error every failing call returns.
         failure: ProviderError,
+        /// How long negotiation stalls before answering, when set.
+        negotiation_stall: Option<Duration>,
+        /// How long transcription stalls before answering, when set.
+        transcription_stall: Option<Duration>,
     }
 
     impl FlakyProvider {
@@ -333,7 +398,21 @@ mod tests {
                 failures_left: Arc::new(AtomicUsize::new(failures)),
                 calls: Arc::new(AtomicUsize::new(0)),
                 failure,
+                negotiation_stall: None,
+                transcription_stall: None,
             }
+        }
+
+        /// Make negotiation sleep this long before answering.
+        fn with_negotiation_stall(mut self, delay: Duration) -> Self {
+            self.negotiation_stall = Some(delay);
+            self
+        }
+
+        /// Make transcription sleep this long before answering.
+        fn with_transcription_stall(mut self, delay: Duration) -> Self {
+            self.transcription_stall = Some(delay);
+            self
         }
 
         fn calls(&self) -> usize {
@@ -356,7 +435,11 @@ mod tests {
         ) -> ProviderFuture<Result<NegotiatedCapabilities, ProviderError>> {
             let capabilities = self.descriptor.capabilities.clone();
             let requested = requested.clone();
+            let stall = self.negotiation_stall;
             Box::pin(async move {
+                if let Some(delay) = stall {
+                    tokio::time::sleep(delay).await;
+                }
                 let unavailable: Vec<String> = requested
                     .modalities
                     .iter()
@@ -407,8 +490,12 @@ mod tests {
             let calls = Arc::clone(&self.calls);
             let failures_left = Arc::clone(&self.failures_left);
             let failure = self.failure.clone();
+            let stall = self.transcription_stall;
             Box::pin(async move {
                 calls.fetch_add(1, Ordering::SeqCst);
+                if let Some(delay) = stall {
+                    tokio::time::sleep(delay).await;
+                }
                 if failures_left.fetch_sub(1, Ordering::SeqCst) > 0 {
                     return Err(failure);
                 }
@@ -763,5 +850,129 @@ mod tests {
         assert_eq!(classify(&error(402)), FailureClass::Quota);
         assert_eq!(classify(&error(504)), FailureClass::TransportTransient);
         assert_eq!(classify(&error(418)), FailureClass::Unknown);
+    }
+
+    #[test]
+    fn a_retry_delay_is_jittered_within_the_documented_bound() {
+        let policy = RouterPolicy {
+            retry_backoff: Duration::from_millis(100),
+            ..RouterPolicy::default()
+        };
+        for attempt in 0..32 {
+            let delay = policy.retry_delay(attempt);
+            assert!(
+                delay >= Duration::from_millis(50),
+                "attempt {attempt} waited {delay:?}, below half the base"
+            );
+            assert!(
+                delay <= Duration::from_millis(150),
+                "attempt {attempt} waited {delay:?}, above one-and-a-half times the base"
+            );
+        }
+
+        let immediate = RouterPolicy {
+            retry_backoff: Duration::ZERO,
+            ..RouterPolicy::default()
+        };
+        assert_eq!(
+            immediate.retry_delay(7),
+            Duration::ZERO,
+            "a zero base disables waiting without breaking the bound"
+        );
+    }
+
+    #[test]
+    fn a_stalled_negotiation_is_timed_out_and_the_walk_moves_on() {
+        block_on_paused(async {
+            let slow = FlakyProvider::new("slow", ProviderError::Timeout, 0)
+                .with_negotiation_stall(Duration::from_secs(30));
+            let fast = FlakyProvider::new("fast", ProviderError::Timeout, 0);
+            let policy = RouterPolicy {
+                retry_backoff: Duration::ZERO,
+                call_timeout: Duration::from_secs(2),
+                ..RouterPolicy::default()
+            };
+            let invoker = Invoker::new(GatePolicy::default());
+            let router = Router::new(policy);
+            let order = [&entry_for(&slow), &entry_for(&fast)];
+
+            let (transcript, report) = router
+                .transcribe(
+                    &invoker,
+                    &order,
+                    &asr_intent(),
+                    &asr_request(),
+                    &asr_needed(),
+                )
+                .await
+                .expect("the second candidate answers");
+
+            assert_eq!(transcript.segments[0].text, "مرحبا");
+            assert_eq!(slow.calls(), 0, "the stalled candidate was never called");
+            assert_eq!(fast.calls(), 1);
+            assert_eq!(
+                report.attempts,
+                vec![
+                    RouteAttempt {
+                        provider: "slow".into(),
+                        failure: Some(FailureClass::Timeout),
+                    },
+                    RouteAttempt {
+                        provider: "fast".into(),
+                        failure: None,
+                    },
+                ],
+                "a stalled negotiation is recorded and skipped"
+            );
+        });
+    }
+
+    #[test]
+    fn a_stalled_call_is_timed_out_and_not_retried() {
+        block_on_paused(async {
+            let slow = FlakyProvider::new("slow", ProviderError::Timeout, 0)
+                .with_transcription_stall(Duration::from_secs(30));
+            let fast = FlakyProvider::new("fast", ProviderError::Timeout, 0);
+            let policy = RouterPolicy {
+                retry_backoff: Duration::ZERO,
+                call_timeout: Duration::from_secs(2),
+                ..RouterPolicy::default()
+            };
+            let invoker = Invoker::new(GatePolicy::default());
+            let router = Router::new(policy);
+            let order = [&entry_for(&slow), &entry_for(&fast)];
+
+            let (transcript, report) = router
+                .transcribe(
+                    &invoker,
+                    &order,
+                    &asr_intent(),
+                    &asr_request(),
+                    &asr_needed(),
+                )
+                .await
+                .expect("the second candidate answers");
+
+            assert_eq!(transcript.segments[0].text, "مرحبا");
+            assert_eq!(
+                slow.calls(),
+                1,
+                "a timeout is not retried on the same provider"
+            );
+            assert_eq!(fast.calls(), 1);
+            assert_eq!(
+                report.attempts,
+                vec![
+                    RouteAttempt {
+                        provider: "slow".into(),
+                        failure: Some(FailureClass::Timeout),
+                    },
+                    RouteAttempt {
+                        provider: "fast".into(),
+                        failure: None,
+                    },
+                ]
+            );
+        });
     }
 }

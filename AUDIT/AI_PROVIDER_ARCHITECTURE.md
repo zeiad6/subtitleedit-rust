@@ -1,6 +1,11 @@
 # AI Provider Architecture — Subtitle Edit Rust Reengineering
 
-**Status:** proposed design. This document defines the provider boundary and the privacy contract; it does not add Rust implementation code in this wave.
+**Status:** this is the provider boundary and privacy contract. The gate,
+invoker, router, model store, downloader and the OpenAI-compatible adapter are
+implemented; the desktop AI panel exercises the translation path through the
+invoker. Credential storage is the one deviation: the desktop panel currently
+reads the token from a named environment variable and stores only the name
+(D-058), not the OS keyring this design specifies.
 
 **Evidence labels:** **VERIFIED** means the item was counted or read in this repository or in a cited public document. **PROPOSED** is a design decision for the Rust port. **UNVERIFIED** means a runtime, quality, capacity, or policy claim still needs a reproducible test.
 
@@ -11,7 +16,7 @@
 1. **One request path, one privacy gate.** UI and task engines call `ProviderInvoker`; they do not call an HTTP client or a local process directly. The `PrivacyGate` runs before credentials are retrieved and before an adapter opens a subtitle, audio, or image file for a request.
 2. **Three modes are explicit.** `LOCAL ONLY`, `CLOUD ONLY`, and `HYBRID` are application modes, not labels inferred from an endpoint. `LOCAL ONLY` has no external network path on an AI task path.
 3. **Hybrid is local-first and opt-in per task.** Cloud use is off by default for each task category. A cloud fallback is possible only when that category has been enabled and the privacy gate approves the candidate.
-4. **Credentials live in the OS credential store.** Provider configuration contains a `credential_ref`, never a key. There is no plaintext or environment-variable fallback.
+4. **Credentials live in the OS credential store.** The design stores a `credential_ref`, never a key, and allows no plaintext fallback. Current desktop state: the AI panel accepts an environment variable *name*, reads its value at call time and persists only the name; the OS keyring source is not implemented yet (D-058), so this rule is not yet met by the panel.
 5. **A generic OpenAI-compatible client is not a universal client.** Anthropic, Gemini, OpenRouter, NVIDIA NIM, and local server protocols require dedicated request/response handling even when parts of their API resemble OpenAI.
 6. **Health checks are metadata-only.** They never inspect, hash, sample, or upload a user subtitle, audio file, image, or prior provider response.
 7. **Model downloads are a separate user-initiated action.** Selecting a local model does not silently contact a model host. `LOCAL ONLY` inference remains offline; a model download is a separate network action with its own disclosure, or the user can sideload a verified model.
@@ -174,6 +179,13 @@ asr-engine | translation-engine | ocr-engine | tts-engine | embedding/generation
       |                                      |
 local-providers <---- task traits ----> cloud-providers
 ```
+
+**Implemented desktop path (2026-12-13):** the iced AI panel builds the
+OpenAI-compatible registry entry, hands it to `ProviderInvoker::translate`, and
+passes an `EnvCredentials` source. A loopback endpoint is classified local and
+runs under `LocalOnly`; a remote one requires `Hybrid` plus the translation
+opt-in and the panel's consent flag. `CredentialStore (keyring)` is still a
+design box, not a wired source (D-058).
 
 **PROPOSED dependency rule:** task crates define request/response contracts. Provider crates implement those contracts. `ai-orchestrator` owns routing and policy. A provider adapter cannot read global settings, retrieve a key directly, or bypass `ProviderInvoker`.
 

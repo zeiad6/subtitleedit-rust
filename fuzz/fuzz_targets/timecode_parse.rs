@@ -1,9 +1,10 @@
 //! Smoke fuzz target for the core data model.
 //!
-//! Property under test: every `TimeCode` displays as `HH:MM:SS,mmm` and that
-//! display round-trips through a minimal parser back to the same truncated
-//! millisecond value. Arbitrary f64 bit patterns must not panic in Display or
-//! in the parse path.
+//! Property under test: inside the documented display range, a `TimeCode`
+//! displays as `HH:MM:SS,mmm` and that display round-trips through a minimal
+//! parser back to the same truncated millisecond value. Arbitrary finite f64
+//! bit patterns must not panic in Display; values outside the range are not
+//! required to preserve their value, because the hour field is bounded.
 
 #![no_main]
 
@@ -21,8 +22,13 @@ fuzz_target!(|data: &[u8]| {
 
     let tc = core::TimeCode::from_millis(millis);
     let rendered = format!("{tc}");
-    let reparsed = parse_display(&rendered).expect("displayed time code must re-parse");
-    assert_eq!(reparsed, tc.total_milliseconds().trunc());
+
+    // Display is only required to round-trip inside its documented range.
+    // Outside it the contract is narrower: formatting must not panic.
+    if (0.0..=core::TimeCode::MAX_TIME_CODE_TOTAL_MILLIS).contains(&millis) {
+        let reparsed = parse_display(&rendered).expect("displayed time code must re-parse");
+        assert_eq!(reparsed, tc.total_milliseconds().trunc());
+    }
 });
 
 fn parse_display(s: &str) -> Option<f64> {

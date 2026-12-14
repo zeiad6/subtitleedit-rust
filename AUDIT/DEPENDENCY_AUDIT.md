@@ -1,5 +1,9 @@
 # Dependency & Licence Audit
 
+> **Historical C# snapshot.** The managed packages below belong to the upstream
+> .NET tree. The Rust workspace's advisories and licences are checked by
+> `cargo audit` / `cargo deny`; see `CURRENT_STATE.md`.
+
 Measured from the audited snapshot (`772d63c`), 2026-12-07. Every version below was read from the
 `csproj` files; every licence was read from the package's `.nuspec` on nuget.org (or from the
 package's licence file when the nuspec had no `license` element). Nothing here is copied from

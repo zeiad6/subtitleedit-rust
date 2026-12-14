@@ -65,13 +65,19 @@ impl Default for FieldIndices {
     }
 }
 
-/// Split one event line into fields by commas, walking exactly `text_index`
+/// The event fields after the keyword's colon.
+///
+/// The keyword is not always nine bytes: `Dialogue:` is, but `Comment:` and
+/// `Picture:` are eight, and the payload may begin with a multibyte character.
+/// Slicing a fixed offset would therefore drop a byte or split a character.
+fn event_payload(line: &str) -> Option<&str> {
+    let (_, payload) = line.split_once(':')?;
+    Some(payload.trim_start())
+}
+
+/// Split one event payload into fields by commas, walking exactly `text_index`
 /// fields and leaving the rest (the text, commas included) as the final field.
-fn split_event_line(line: &str, text_index: usize) -> Option<Vec<String>> {
-    if line.len() < 9 {
-        return None;
-    }
-    let payload = line[9..].trim_start();
+fn split_event_line(payload: &str, text_index: usize) -> Option<Vec<String>> {
     let mut fields: Vec<String> = Vec::with_capacity(text_index + 1);
     let mut rest = payload;
     for i in 0..text_index {
@@ -163,7 +169,8 @@ impl SubtitleFormat for Ass {
                 continue;
             } else if lower.starts_with("format:") && events_started {
                 // Field order declaration inside [Events].
-                let names: Vec<String> = line[7..]
+                let names: Vec<String> = event_payload(line)
+                    .unwrap_or_default()
                     .split(',')
                     .map(|s| s.trim().to_lowercase())
                     .collect();
@@ -212,16 +219,13 @@ impl SubtitleFormat for Ass {
             // Event line: when the text field is trailing (every real ASSA/SSA file) the
             // commas walk keeps the text's own commas verbatim; otherwise every
             // field is split on commas, like the C# fallback.
+            let payload = event_payload(line).unwrap_or_default();
             let fields = if indices.text_is_last {
-                split_event_line(line, indices.text).ok_or_else(|| {
+                split_event_line(payload, indices.text).ok_or_else(|| {
                     FormatError::LoadFailed(format!("Line - event line has too few fields: {line}"))
                 })?
             } else {
-                line[9..]
-                    .trim_start()
-                    .split(',')
-                    .map(|s| s.trim().to_string())
-                    .collect()
+                payload.split(',').map(|s| s.trim().to_string()).collect()
             };
             if fields.len() <= indices.text.max(indices.start).max(indices.end) {
                 return Err(FormatError::LoadFailed(format!(
@@ -315,7 +319,9 @@ pub fn parse_ass_time(token: &str) -> Option<TimeCode> {
     let token = token.trim();
     let (hms, cs) = token.rsplit_once('.')?;
     let cs: f64 = if cs.len() > 2 {
-        cs[..2].parse().ok()?
+        // The first two bytes are used only when they form one character
+        // each; a multibyte character must fail the parse, not the slice.
+        cs.get(..2)?.parse().ok()?
     } else if cs.len() == 1 {
         cs.parse::<f64>().ok()? * 10.0
     } else {
@@ -424,6 +430,42 @@ mod tests {
             parse_ass_time("1:00:00.00").unwrap().total_milliseconds(),
             3_600_000.0
         );
+    }
+
+    #[test]
+    fn a_multibyte_fraction_is_rejected_without_panicking() {
+        // The fraction parser used to slice the first two bytes; on a
+        // character like '§' that byte index is inside the character.
+        assert_eq!(parse_ass_time("0:00:01.§x"), None);
+        assert_eq!(parse_ass_time("0:00:01.1§"), None);
+    }
+
+    #[test]
+    fn an_event_keyword_followed_by_a_multibyte_character_does_not_panic() {
+        // Hosted fuzz crash: the decoder turns these bytes into
+        // "picture:§}ù". Slicing at byte 9 would cut through '§'.
+        let (text, _) = crate::text::decode(b"picture:\xa7}\xf9");
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        let mut subtitle = Subtitle::empty();
+        let result = Ass.load_subtitle(&mut subtitle, &lines, "crash.ass");
+        assert!(
+            result.is_err(),
+            "a picture line without time codes is rejected, not parsed"
+        );
+    }
+
+    #[test]
+    fn an_eight_byte_event_keyword_keeps_its_first_field() {
+        // `Picture:` and `Comment:` are one byte shorter than `Dialogue:`.
+        // Without a space after the colon, a fixed nine-byte slice ate the
+        // first character of the payload.
+        let subtitle = load(
+            "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nPicture:0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Image text\n",
+        );
+        let paragraph = subtitle.get_paragraph(0).unwrap();
+        assert_eq!(paragraph.text, "Image text");
+        assert_eq!(paragraph.start_time.total_milliseconds(), 1_000.0);
+        assert!(paragraph.forced);
     }
 
     #[test]

@@ -1,5 +1,9 @@
 # Subtitle Formats — Implementation Progress
 
+> **Historical wave record.** The sections below start with the first three
+> formats. Twenty-five format families now ship; when this page disagrees with
+> `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
+
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
 were verified by running the tests cited; nothing is claimed that did not pass.
 
@@ -75,21 +79,96 @@ defect found by the integration tests).
 | `remove_ssa_tags` drops untagged drawings | C# fast-path returns them unchanged; test corrected, tagged-drawing drop ported |
 | frames→ms rounding "away from zero gives 501" | C# arithmetic gives 500; test corrected |
 
-## Deliberately deferred (wave 3+)
+## Deliberately deferred at the time (now partly landed)
 
-1. **Non-UTF-8 encodings** (windows-1250/1251/1254, Russian/Danish samples):
-   needs `src/src/libse/DetectEncoding` ported. Fixture test documents the gap.
-2. **WebVTT** (header block, cue identifiers, cue settings, `WEBVTT` magic,
-   timestamp `.` separator, notes/comments).
-3. **ASS/SSA** (Sections, `[Events]` `Format:`/`Dialogue:` field order, styles,
-   `\N`/`\h` in text, actor/extra fields on `Paragraph`).
-4. **JSON-family formats** (`JsonTypeOnlyLoad` in C#) and the remaining 426
-   formats per `AUDIT/FEATURE_PARITY.md` priority order.
+1. **Non-UTF-8 encodings** — landed in the wave-3 batch via `chardetng` and
+   `encoding_rs`; the original windows-1251 fixture and a windows-1256 Arabic
+   fixture are parity tests.
+2. **WebVTT** — landed in wave 2 (header, identifiers, cue settings, magic,
+   notes).
+3. **ASS/SSA** — landed in wave 2 (sections, `Format:`/`Dialogue:` order,
+   styles, `\N`/`\h`, actor/extra).
+4. **JSON-family formats** (`JsonTypeOnlyLoad` in C#) remain unimplemented.
+
+## Wave 3 (2026-12-13)
+
+| Format | Scope | Tests |
+|---|---|---|
+| SAMI (`.smi`) | Classic open and closed forms, STYLE header, next-sync or estimated end, entities, malformed tags | 6 |
+| TTML 1.0 (`.ttml`, `.dfxp`) | Clock/offset/frame times, frame-rate multiplier, `dur`, language/region/style, round trip; document and cue language preserved; no styling/region interpretation | 9 |
+| RealText (`.rt`) | Short timestamps, explicit/implicit ends, 8 s ceiling, static timed Window, round trip | 7 |
+| SubViewer 2.0 (`.sub`) | INFORMATION header, `[br]`, SSA style tags, digit-count fractions, hundredths carry | 6 |
+| Markup helpers | Bounded tag/attribute scanning; no entity expansion or DTD | 4 |
+| Entity decoder | Single pass, bounded reference, NUL-to-replacement, unknown references preserved | 1 |
+| Legacy encodings | windows-1251 Cyrillic and windows-1256 Arabic fixtures | 2 parity |
+
+At the end of wave 3 the crate had 93 unit tests and 9 fixture-parity tests. The
+detection/parser/writer fuzz target found an ASS byte-slice panic on multibyte
+input, fixed at `99fa9e2` with three parser tests and a registry-level
+hostile-input test. `fdf18bc` stopped the TTML writer replacing the document
+language with English; `286e0c3` makes untagged cues inherit the root `<tt>`
+language. Fuzz `49074302261` now passes both targets while probing detection
+under every registered extension.
+
+## Wave 4 (2026-12-13)
+
+| Format | Scope | Tests |
+|---|---|---|
+| EBU-TT-D (`.xml`) | Distribution-profile markers, prefixed or unprefixed TTML, clock/offset/`dur` times, nested spans, referential and inline italic/bold/colour, `xml:lang` inheritance, top/bottom regions, round trip; detection excludes EBU-TT Part 1 and Netflix IMSC 1.1 Japanese | 11 |
+| Avid STL (`.stl`) | Binary 1,024-byte header and 128-byte TTI blocks, Windows-1252 text, first-block detection, empty blocks skipped; the writer refuses overlong or non-CP1252 text instead of truncating it | 11 + 1 registry |
+| Scenarist Closed Captions (`.scc`) | Pop-on CEA-608 with the C# frame timing and redundancy handling, PAC row breaks, basic/special/extended character sets, C# centering PACs, transliteration; roll-up, 608 styling and drop-frame arithmetic are documented limits | 14 |
+| EBU STL (`.stl`) | Binary GSI header and 128-byte TTI blocks, ISO 6937 with combining accents, ISO 8859-5/-6/-7/-8 tables, open-subtitle italics/underline/box tags, teletext colour/style codes, header preservation, frame conversion and TTI splitting; refuses text the table cannot represent, and the Chinese 16-bit headers are not implemented (D-047) | 27 + 1 registry |
+
+The EbuTtD reader follows the C# `ReadParagraph`/`BuildText` semantics: whitespace-only
+text inside a span is a separator, layout indentation is not, and white is the
+default colour. Avid STL added the byte-oriented `BinarySubtitleFormat` path;
+EBU STL reuses it for the other `.stl` family, and SCC reused the text path.
+At the end of wave 4 the format crate had 157 unit tests and 10 fixture-parity
+tests; the workspace had 423 tests. Two EBU-TT-D implementation-review defects
+were fixed before the first hosted run: a multibyte colour value could split a
+UTF-8 boundary in `parse_color`, and a real space between two spans was dropped
+with the indentation. Both have regression tests.
+
+## Wave 5 (2026-12-13)
+
+| Format | Scope | Tests |
+|---|---|---|
+| Adobe Encore (`.txt`) | Six layouts: plain space-separated fields, `line#`/tabs/newline, line/tabs with `//`, tabs with carriage-return breaks, line-numbered, and NTSC semicolon time codes. Shared 23.976 fps frame clock with `ToHHMMSSFF` carry, detection exclusions for DVD/Pinnacle/SON/UnknownSubtitle66/RTF, `@Italic@` restoration, and a desktop `.txt` Save-As round trip. `LineTabNewLine` keeps author line breaks; limits in D-048 | 17 + 1 desktop |
+
+The format crate now has 174 unit tests and 10 fixture-parity tests; the
+workspace has 441 tests. The six Adobe Encore identifiers share one module, so
+the family count rises by one while the identifier count rises by six. There is
+no C# fixture corpus for the family; parity rests on the loader/writer shape,
+frame conversion and round-trip tests, and the documented settings-dependent
+line rebalancing is not performed.
+
+## Wave 6 (2026-12-13)
+
+| Format | Scope | Tests |
+|---|---|---|
+| Avid Caption (`.txt`) | Normal and drop-frame variants: marker block, `hh:mm:ss:ff` times at the C# default 23.976 rate, the writer's bad-end-frame repair (02/07/12/17/22/27), multi-line cues, `<br/>` normalization. The drop-frame identifier changes the frame label to `;` but uses the same arithmetic, as the C# pair does; D-051 | 12 |
+| Spruce (`.stl`, text) | `Spruce` and `SpruceWithSpace`: `$` header directives, frame times, `^I`/`^B`/`^U` style toggles, `\|` line breaks, `{\anX}` to `$VertAlign`/`$HorzAlign` and back; fixed 23.976 clock, D-051 | 13 |
+| SubViewer 1.0 (`.sub`) | `[INFORMATION]` header, `hh:mm:ss.ff,hh:mm:ss.ff` cues, blank-line separation, hundredths carry in the writer; registered before SubViewer 2.0's looser shapes | 10 |
+| JACOsub (`.jss`) | `#` comment/command lines, `hh:mm:ss.ff` frame times through the C# non-clamping conversion, style-tag stripping, round trip; fixed 23.976 clock, D-051 | 10 |
+| EBU-TT Part 1 (`.xml`, `.ttml`, `.dfxp`) | `documentEbuttVersion` marker, TTML clock/offset/frame times, spans to `<box>`/`<font>`/`<i>`/`<b>`/`<u>`, cell-grid regions, `margin_v`, `{\anX}` mapping, referential style writer, entity and malformed-document handling; documented subset in D-052 | 21 |
+
+The registry now asks the frame-based families before TMPlayer, because their
+`hh:mm:ss:ff` lines also parse as a loose TMPlayer cue. Generic TTML rejects a
+document carrying the EBU-TT marker, so the specific reader owns it. A review
+of the new `fsutil` tests found that `PathBuf::push` appends a path component
+rather than a suffix, so the temporary file landed one directory below the
+target; the suffix is now built on the `OsString` before commit, and the
+atomic-write tests pass. At the end of wave 6 the format crate has 202 unit
+tests and 10 fixture-parity tests; the workspace has 492 tests. The later
+validation, media/OCR and format waves raise those numbers to 223 crate unit
+tests and 572 workspace tests; the format crate's parity tests stay at 10. The
+batch CLI wave leaves the format crate unchanged and raises the workspace to
+588 tests over 59 result lines; the desktop OCR wave raises it to 601.
 
 ## Next batches (from FEATURE_PARITY.md)
 
-- Batch 2 (P0): WebVTT, SubStation Alpha, Timed Text / TTML, EBU STL (binary).
-- Batch 3 (P0/P1): the text formats with the widest test coverage in the C#
-  suites (Adobe, Advanced SubStation variants, Sami, MicroDVD, SubViewer, …).
-- Batch 4 (P1/P2): image formats (VobSub/BluRaySup/CDG) and container-embedded
-  subtitles (Matroska/MP4), which depend on `media-pipeline` landing first.
+- The text formats with the widest C# fixture coverage.
+- The remaining P0 broadcast formats.
+- Adobe After Effects, Premiere and the long-tail text formats.
+- Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles
+  (Matroska/MP4), which depend on `media-pipeline` landing first.

@@ -180,7 +180,7 @@ pub fn remove_ssa_tags(
 }
 
 /// The text encoding a byte slice was read with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Encoding {
     /// No BOM (or a UTF-8 BOM): UTF-8, invalid bytes replaced.
     Utf8,
@@ -188,6 +188,8 @@ pub enum Encoding {
     Utf16Le,
     /// UTF-16 big endian BOM.
     Utf16Be,
+    /// A single-byte code page chosen by the detector, named as .NET names it.
+    Other(String),
 }
 
 impl fmt::Display for Encoding {
@@ -197,6 +199,7 @@ impl fmt::Display for Encoding {
         let name = match self {
             Encoding::Utf8 => "utf-8",
             Encoding::Utf16Le | Encoding::Utf16Be => "utf-16",
+            Encoding::Other(name) => name,
         };
         f.write_str(name)
     }
@@ -204,11 +207,13 @@ impl fmt::Display for Encoding {
 
 /// Decode subtitle bytes into text and report the encoding used.
 ///
-/// The byte-order mark decides: UTF-8, UTF-16 LE and UTF-16 BE are honoured
-/// (the BOM itself is dropped), anything else is read as UTF-8 with invalid
-/// bytes replaced - the same result `File.ReadAllText(path, Encoding.UTF8)`
-/// gives. The windows-125x code pages are a documented follow-up: without a
-/// code page table they would decode as UTF-8 replacements.
+/// The byte-order mark decides first: UTF-8, UTF-16 LE and UTF-16 BE are
+/// honoured and the BOM itself is dropped. Valid UTF-8 without a BOM stays
+/// UTF-8. When the bytes are not valid UTF-8, `chardetng` chooses a legacy
+/// code page and `encoding_rs` decodes it, so windows-1251, windows-1250,
+/// windows-1252 and windows-1256 Arabic files keep their letters instead of
+/// becoming replacement characters. An input the detector still reads as
+/// UTF-8 falls back to lossy UTF-8, the old behaviour.
 pub fn decode(bytes: &[u8]) -> (String, Encoding) {
     if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         return (decode_utf8(&bytes[3..]), Encoding::Utf8);
@@ -219,7 +224,21 @@ pub fn decode(bytes: &[u8]) -> (String, Encoding) {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         return (decode_utf16(&bytes[2..], false), Encoding::Utf16Be);
     }
-    (decode_utf8(bytes), Encoding::Utf8)
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return (text.to_string(), Encoding::Utf8);
+    }
+
+    let mut detector = chardetng::EncodingDetector::new();
+    detector.feed(bytes, true);
+    let encoding = detector.guess(None, true);
+    if encoding == encoding_rs::UTF_8 {
+        return (decode_utf8(bytes), Encoding::Utf8);
+    }
+    let (text, _, _) = encoding.decode(bytes);
+    (
+        text.into_owned(),
+        Encoding::Other(encoding.name().to_string()),
+    )
 }
 
 /// Decode subtitle bytes into the lines a format reader takes.
@@ -257,10 +276,17 @@ pub fn frames_to_milliseconds_max_999(frames: f64) -> f64 {
 
 /// [`frames_to_milliseconds_max_999`] at an explicit frame rate.
 pub fn frames_to_milliseconds_max_999_at(frames: f64, frame_rate: f64) -> f64 {
+    frames_to_milliseconds_at(frames, frame_rate).min(999.0)
+}
+
+/// Convert frames to milliseconds - the C# `SubtitleFormat.FramesToMilliseconds`
+/// at an explicit frame rate.
+///
+/// Unlike the Max999 form this does not clamp, so an out-of-range frame field
+/// carries into the next second exactly as the C# `TimeCode` constructor does.
+pub fn frames_to_milliseconds_at(frames: f64, frame_rate: f64) -> f64 {
     let rate = frame_for_calculation(frame_rate);
-    (frames * (core::TimeCode::BASE_UNIT / rate))
-        .round()
-        .min(999.0)
+    (frames * (core::TimeCode::BASE_UNIT / rate)).round()
 }
 
 /// The exact NTSC rate the C# `GetFrameForCalculation` uses for 23.976,
@@ -281,6 +307,126 @@ fn frame_for_calculation(frame_rate: f64) -> f64 {
 /// commands - the C# `IsOnlyDrawingCharacters` allowance.
 fn is_only_drawing_characters(s: &str) -> bool {
     s.chars().all(|c| c.is_ascii_digit() || "-lm .".contains(c))
+}
+
+/// Decode the XML/HTML character references subtitle files carry.
+///
+/// The five XML entities, `&nbsp;` and numeric references (decimal and hex) are
+/// decoded; an unknown or unterminated reference is left byte-for-byte as it
+/// appeared, which is what `WebUtility.HtmlDecode` does. Decoding is a single
+/// left-to-right pass, so `&amp;lt;` becomes the text `&lt;`, not `<`.
+///
+/// A numeric reference to NUL becomes U+FFFD: XML forbids NUL and injecting it
+/// into an in-memory string would only hide the damage.
+pub fn decode_html_entities(input: &str) -> String {
+    /// Longest reference accepted: `#x10FFFF` plus the two delimiters.
+    const MAX_ENTITY_LENGTH: usize = 12;
+
+    let mut output = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(ampersand) = rest.find('&') {
+        output.push_str(&rest[..ampersand]);
+        let after = &rest[ampersand + 1..];
+        let semicolon = after
+            .char_indices()
+            .take(MAX_ENTITY_LENGTH)
+            .find(|(_, c)| *c == ';')
+            .map(|(index, _)| index);
+        if let Some(semicolon) = semicolon
+            && let Some(decoded) = decode_entity(&after[..semicolon])
+        {
+            output.push(decoded);
+            rest = &after[semicolon + 1..];
+            continue;
+        }
+        output.push('&');
+        rest = after;
+    }
+    output.push_str(rest);
+    output
+}
+
+/// The character an entity name stands for, if it is one this decoder knows.
+fn decode_entity(entity: &str) -> Option<char> {
+    let named = match entity.to_ascii_lowercase().as_str() {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "nbsp" => Some('\u{00A0}'),
+        _ => None,
+    };
+    if named.is_some() {
+        return named;
+    }
+
+    let value = entity.strip_prefix('#')?;
+    let code = match value.strip_prefix('x').or_else(|| value.strip_prefix('X')) {
+        Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+        None => value.parse::<u32>().ok()?,
+    };
+    if code == 0 {
+        Some('\u{FFFD}')
+    } else {
+        char::from_u32(code)
+    }
+}
+
+/// Remove the HTML-style tags the internal paragraph text uses.
+///
+/// A `<` without a following `>` is literal text, not a tag, so a cue that
+/// genuinely contains a comparison keeps it.
+pub fn strip_html_tags(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        output.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        match after.find('>') {
+            Some(close) => rest = &after[close + 1..],
+            None => {
+                output.push_str(&rest[open..]);
+                return output;
+            }
+        }
+    }
+    output.push_str(rest);
+    output
+}
+
+/// The number of characters a viewer reads, for a reading-speed estimate.
+///
+/// Tags and line breaks do not consume reading time; ordinary characters and
+/// spaces do. This is the C# `Utilities.CountCharacters(true)` shape with the
+/// default calculator.
+pub fn visible_character_count(text: &str) -> usize {
+    strip_html_tags(text)
+        .chars()
+        .filter(|c| !c.is_control() && *c != '\u{200B}' && *c != '\u{FEFF}')
+        .count()
+}
+
+/// How long a cue should stay on screen, from its reading speed.
+///
+/// Mirrors `Utilities.GetOptimalDisplayMilliseconds`: a short cue is given
+/// extra time, a long one is not stretched, and the result is clamped to the
+/// default display bounds.
+pub fn optimal_display_milliseconds(text: &str, characters_per_second: f64) -> f64 {
+    let cps = if (2.0..=100.0).contains(&characters_per_second) {
+        characters_per_second
+    } else {
+        14.7
+    };
+    let mut duration = visible_character_count(text) as f64 / cps * core::TimeCode::BASE_UNIT;
+    if duration < 1400.0 {
+        duration *= 1.2;
+    } else if duration < 1400.0 * 1.2 {
+        duration = 1400.0 * 1.2;
+    } else if duration > 2900.0 {
+        duration = (duration * 0.96).max(2900.0);
+    }
+    duration.clamp(1000.0, 8000.0)
 }
 
 #[cfg(test)]
@@ -350,6 +496,26 @@ mod tests {
     }
 
     #[test]
+    fn html_entities_decode_once_and_unknown_references_survive() {
+        assert_eq!(
+            decode_html_entities("&lt;b&gt;Tom &amp; Jerry&lt;/b&gt;"),
+            "<b>Tom & Jerry</b>"
+        );
+        assert_eq!(decode_html_entities("&amp;lt;"), "&lt;");
+        assert_eq!(
+            decode_html_entities("&quot;x&quot; &apos;y&apos;"),
+            "\"x\" 'y'"
+        );
+        assert_eq!(decode_html_entities("a&nbsp;b"), "a\u{00A0}b");
+        assert_eq!(decode_html_entities("&#65;&#x62;&#X63;"), "Abc");
+        assert_eq!(decode_html_entities("&#0;"), "\u{FFFD}");
+        assert_eq!(decode_html_entities("&#x110000;"), "&#x110000;");
+        assert_eq!(decode_html_entities("&unknown; &#; &;"), "&unknown; &#; &;");
+        assert_eq!(decode_html_entities("5 & 6"), "5 & 6");
+        assert_eq!(decode_html_entities("&"), "&");
+    }
+
+    #[test]
     fn a_bom_selects_the_encoding_and_is_dropped() {
         let (text, encoding) = decode(b"1\nHi");
         assert_eq!(text, "1\nHi");
@@ -369,9 +535,11 @@ mod tests {
     }
 
     #[test]
-    fn invalid_utf8_is_replaced_not_fatal() {
-        let (text, _) = decode(&[b'a', 0xFF, b'b']);
-        assert_eq!(text, "a\u{FFFD}b");
+    fn invalid_utf8_falls_back_to_a_legacy_code_page_without_replacement() {
+        let (text, encoding) = decode(&[b'a', 0xFF, b'b']);
+        assert_eq!(text, "aÿb");
+        assert_eq!(encoding.to_string(), "windows-1252");
+        assert!(!text.contains('\u{FFFD}'));
     }
 
     #[test]
