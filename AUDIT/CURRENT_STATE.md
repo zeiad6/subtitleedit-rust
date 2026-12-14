@@ -1,7 +1,10 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-13 UTC. Code head `26ffe79` on branch
-`engineering/completion-wave-2` (base `3fc0851`), PR #4. Hosted at the heads that carry this code: CI
+Snapshot: 2026-12-14 UTC. Wave 5 code head `ab626d5` on branch
+`engineering/wave5-ocr-timeline` (base `3748444`), docs head `c70f610`;
+nothing is pushed. No hosted run exists at this head.
+
+Hosted history for earlier heads of the integration branch: CI
 [49169605231](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49169605231)
 at `0b5f4d9`, CI
 [49175494916](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175494916)
@@ -20,10 +23,10 @@ and
 [49178394355](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49178394355)
 pass both targets. Security
 [49175656693](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49175656693)
-at `0552831` is **5/5 green** (gitleaks, CodeQL, audit, deny, SBOM); at the
-current head its gitleaks, audit, deny and SBOM jobs are green and CodeQL is
-still running, so that head is not called 5/5 until it finishes. The last head
-with the complete set, CI and Security and Fuzz together, is `e93e567`.
+at `0552831` is **5/5 green** (gitleaks, CodeQL, audit, deny, SBOM); at
+`26ffe79` its gitleaks, audit, deny and SBOM jobs are green and CodeQL was
+still running, so that head is not called 5/5. The last earlier head with the
+complete set, CI and Security and Fuzz together, is `e93e567`.
 
 This page is the short, evidence-backed answer to
 "what is actually true right now?"; the deeper per-area record is
@@ -43,8 +46,8 @@ green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 ## Wave 5 verification — 2026-12-14 (OCR timing)
 
 Branch `engineering/wave5-ocr-timeline`, based on `3748444`, committed at
-`ab626d5`. The working tree carries the wave; nothing is pushed yet. Local
-gates, run at this tree with toolchain `1.100.0`:
+`ab626d5` (docs head `c70f610`); nothing is pushed. Local gates, run at this
+tree with toolchain `1.100.0`:
 
 | Command | Result | Measured output |
 |---|---|---|
@@ -66,10 +69,11 @@ and every other field are preserved. The pass is bounded at 500 cues, 1,280
 sample pixels wide and 4,000 characters per cue, skips cues outside the
 declared duration, counts empty reads instead of guessing, writes the document
 all-or-nothing, and leaves it untouched when cancelled. The desktop applies a
-successful pass as one undo step and drops a stale generation. D-017 remains
-PARTIAL as a whole because local ASR and TTS runtimes are still absent.
+successful pass as one undo step, drops a stale generation and keeps a cue the
+user edited during the run. D-017 remains PARTIAL as a whole because local ASR
+and TTS runtimes are still absent.
 
-## Pending merge
+## The branch before this wave
 
 The desktop now opens files dropped on the window, exports a hard-subtitled
 copy through ffmpeg's real `subtitles` filter, persists the theme, autosave

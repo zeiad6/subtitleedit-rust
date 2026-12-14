@@ -147,11 +147,11 @@ nvidia/thinkingmachines/inkling-2-small
 nvidia/thinkingmachines/inkling-2-mini
 ```
 
-Execution evidence this wave:
+Use and availability evidence this wave:
 
 | Use | Model | Result |
 |---|---|---|
-| Coordinator / orchestration | `nvidia/stepfun-ai/step-5-preview` | ran the wave |
+| Coordinator / orchestration | `nvidia/stepfun-ai/step-5-preview` | verified active and free through this harness; the wave's implementation and integration were performed serially by MAIN, and the model was then asked for the independent final review recorded in `AUDIT/AGENT_REPORTS.md` |
 | Independent security re-review | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | genuine child session `ses_d899d8171ffeVvURlqFSSKiUpA` returned a CLEAN report over the named boundaries; recorded in `AUDIT/SECURITY_REVIEW.md` |
 | Wave-4 specialists | MiniMax, GLM, Nemotron Lightning | produced committed work; unchanged record above |
 
