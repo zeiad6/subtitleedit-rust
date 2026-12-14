@@ -146,3 +146,25 @@ A family is counted only when its fixture round-trips — the same rule
 | B5 | Upstream Google Lens credential | rotation is the credential owner's action | upstream owner rotates/revokes; finding not suppressed |
 | B6 | Windows/macOS desktop runtime | hosted runners cannot show a window; no interactive session | add a platform-specific smoke test where feasible |
 | B7 | Independent review | model quota unavailable in this environment | provide a reviewer with sufficient quota |
+
+## Wave 4 — opened 2026-12-13 at `4486299` (after the format batch)
+
+Five agents run in isolated git worktrees off `4486299`, each with its own
+`CARGO_TARGET_DIR`, and each owned a disjoint file set: the shared-target
+serialization and the declaration-without-file mistakes of wave 3 are the two
+lessons this wave is built to avoid. No agent merges or pushes; MAIN integrates.
+
+| # | Task | Owner (model actually used) | Worktree/branch | State |
+|---|---|---|---|---|
+| W4a | SonarCloud quality fixes: 11 cognitive-complexity findings and 13 style warnings, behavior-preserving | Agent S (`nvidia/minimaxai/minimax-m3.1-flash`) | `wave4-sonar` / `wave4/sonar-quality` | IN_PROGRESS |
+| W4b | OS-keyring credential storage behind the existing `CredentialSource` seam (D-058) | Agent K (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `wave4-keyring` / `wave4/keyring-credentials` | IN_PROGRESS |
+| W4c | FCP xmeml XML family: 4 identifiers off `FinalCutProXml.cs` | Agent F1 (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `wave4-fcp-xmeml` / `wave4/fcp-xmeml` | IN_PROGRESS |
+| W4d | FCPXML family: 14 identifiers off `FinalCutProXml15.cs` and its siblings | Agent F2 (`nvidia/minimaxai/minimax-m3.1-flash`) | `wave4-fcp-fcpxml` / `wave4/fcp-fcpxml` | IN_PROGRESS |
+| W4e | Independent security review of PR #4's critical boundaries | Agent R (`nvidia/z-ai/glm-5.3-flash`) | read-only, report to the coordinator | IN_PROGRESS |
+
+Acceptance per agent: `cargo fmt --all --check`, clippy `-D warnings`, the new
+module's tests, and the full workspace suite (756 tests at this head, plus each
+agent's additions) with 0 failed. Integration gates MAIN runs before any merge:
+the cross-registry round-trip test with the read-only allowlist updated, the
+registry duplicate-name test, the CLI detection path, and the desktop Save-As
+extension table.
