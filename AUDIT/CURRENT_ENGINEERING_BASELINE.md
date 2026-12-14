@@ -6,8 +6,9 @@ attributed to its own commit.
 
 ## Head and gates
 
-Branch `fix/privacy-offline-disclosure`, code head `514dffb`, based on
-`3a2f954` (PR #5). All seven local gates pass at this head: `cargo fmt --all
+Merged to `main` as `7f6ea64` (PR #6); the work was done on
+`fix/privacy-offline-disclosure` over thirteen commits based on `3a2f954`
+(PR #5). All seven local gates pass at this head: `cargo fmt --all
 --check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace
 --all-targets -- -D warnings`, `cargo test --workspace` (901 tests, 0 failed,
 0 ignored, 64 result lines), and `RUSTDOCFLAGS="-D warnings" cargo doc
@@ -64,7 +65,7 @@ the desktop blocks an async worker on an external process.
 | Child-process termination on cancellation | A dropped desktop task stops waiting for ffmpeg or Tesseract but does not kill it (D-067 partial) |
 | Disk-space preflight for a lengthless download | Bounded by the ceiling, not by free space (D-065 partial) |
 | Endpoint pinning and redirect re-gating | Named in the privacy module header as follow-ups; the transport still does not pin a resolved address |
-| Hosted CI at this head | Not yet run |
+| Hosted CI at this head | 13/13 green at the merge commit; `media-ocr` is now a required check on `main` |
 | Windows/macOS runtime behaviour | Compiled only (D-022) |
 | Paid-provider and GPU inference | Untested, blocked on credentials (D-024) |
 

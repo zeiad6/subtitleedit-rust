@@ -8,10 +8,10 @@ with the commands shown. Nothing is carried forward from an earlier report.
 | Item | Measured value |
 |---|---|
 | Repository | github.com/zeiad6/subtitleedit-rust |
-| Branch under work | `fix/privacy-offline-disclosure` at `514dffb` |
+| Branch under work | `fix/privacy-offline-disclosure`, merged to `main` as `7f6ea64` |
 | Base | `3a2f954` (PR #5 merged on `main`) |
-| Local `main` | fast-forwarded to `3a2f954`; no local commits on `main` |
-| Open pull requests | none |
+| Local `main` | fast-forwarded to `7f6ea64`; no local commits on `main` |
+| Open pull requests from this work | none (PR #6 merged); a pre-existing upstream draft remains |
 | Open issues | none |
 | Published releases | none |
 | Published tags | none |
