@@ -15,7 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use audio_engine::{Waveform, WaveformOptions};
-use core::TimeCode;
+use core::{Cancel, TimeCode};
 use subtitle_formats::Subtitle;
 use video_engine::{Frame, VideoInfo, tracks::StreamInfo};
 
@@ -91,16 +91,20 @@ impl MediaAsset {
 /// A missing video stream is a note, not a failure, as long as the audio
 /// decoded. Both halves failing is an error, so the panel never says "loaded"
 /// with nothing to show.
-pub fn load_media(path: &Path) -> Result<MediaAsset, String> {
+pub fn load_media(path: &Path, cancel: &Cancel) -> Result<MediaAsset, String> {
     let mut notes = Vec::new();
-    let video = match video_engine::probe_video(path) {
+    let video = match video_engine::probe_video_cancellable(path, cancel) {
         Ok(info) => Some(info),
         Err(error) => {
             notes.push(error.to_string());
             None
         }
     };
-    let waveform = match audio_engine::decode_waveform(path, &WaveformOptions::default()) {
+    let waveform = match audio_engine::decode_waveform_cancellable(
+        path,
+        &WaveformOptions::default(),
+        cancel,
+    ) {
         Ok(waveform) if !waveform.is_empty() => Some(waveform),
         Ok(_) => {
             notes.push("no audio samples were decoded".to_string());
@@ -137,8 +141,8 @@ pub fn load_media(path: &Path) -> Result<MediaAsset, String> {
 /// The listing is ffprobe's answer, not the analysis's: a file whose audio
 /// cannot still decode can carry a perfectly readable subtitle track, and the
 /// panel should still offer it.
-pub fn list_tracks(path: &Path) -> Result<Vec<StreamInfo>, String> {
-    video_engine::tracks::stream_info(path).map_err(|error| error.to_string())
+pub fn list_tracks(path: &Path, cancel: &Cancel) -> Result<Vec<StreamInfo>, String> {
+    video_engine::tracks::stream_info_cancellable(path, cancel).map_err(|error| error.to_string())
 }
 
 /// Extract one track next to the media file, or to `output` when given.
@@ -149,11 +153,12 @@ pub fn extract_track(
     path: &Path,
     stream_index: u32,
     output: Option<&Path>,
+    cancel: &Cancel,
 ) -> Result<PathBuf, String> {
     let derived = output
         .map(PathBuf::from)
         .unwrap_or_else(|| default_track_path(path, stream_index));
-    video_engine::tracks::extract_stream(path, stream_index, &derived)
+    video_engine::tracks::extract_stream_cancellable(path, stream_index, &derived, cancel)
         .map_err(|error| error.to_string())
         .map(|_| derived)
 }
@@ -170,19 +175,21 @@ fn default_track_path(media: &Path, stream_index: u32) -> PathBuf {
 }
 
 /// The video's keyframe positions in seconds, for the seek marks.
-pub fn keyframes(path: &Path) -> Result<Vec<f64>, String> {
-    video_engine::tracks::keyframe_times(path).map_err(|error| error.to_string())
+pub fn keyframes(path: &Path, cancel: &Cancel) -> Result<Vec<f64>, String> {
+    video_engine::tracks::keyframe_times_cancellable(path, cancel)
+        .map_err(|error| error.to_string())
 }
 
 /// Extract a still frame from `path` without borrowing the whole asset.
 ///
 /// The background preview task uses this so it clones only a path, not the
 /// waveform and metadata.
-pub fn load_preview_path(path: &Path, time_ms: f64) -> Result<Frame, String> {
-    video_engine::extract_frame(
+pub fn load_preview_path(path: &Path, time_ms: f64, cancel: &Cancel) -> Result<Frame, String> {
+    video_engine::extract_frame_cancellable(
         path,
         time_ms.max(0.0),
         video_engine::DEFAULT_MAX_FRAME_WIDTH,
+        cancel,
     )
     .map_err(|error| error.to_string())
 }
@@ -328,9 +335,65 @@ mod tests {
 
     #[test]
     fn a_missing_file_reports_what_failed_instead_of_loading_empty() {
-        let error = load_media(Path::new("subtitle-rust-definitely-missing.mp4"))
-            .expect_err("the file does not exist");
+        let error = load_media(
+            Path::new("subtitle-rust-definitely-missing.mp4"),
+            &Cancel::new(),
+        )
+        .expect_err("the file does not exist");
         assert!(error.contains("nothing in"));
+    }
+
+    #[test]
+    fn a_cancelled_listing_refuses_before_a_tool_runs() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = list_tracks(Path::new("anything.mp4"), &cancel)
+            .expect_err("the flag was set before the call");
+        assert!(error.contains("cancelled"), "{error}");
+    }
+
+    #[test]
+    fn a_cancelled_keyframe_listing_refuses_before_a_tool_runs() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error =
+            keyframes(Path::new("anything.mp4"), &cancel).expect_err("the flag was set first");
+        assert!(error.contains("cancelled"), "{error}");
+    }
+
+    #[test]
+    fn a_cancelled_preview_refuses_before_a_tool_runs() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = load_preview_path(Path::new("anything.mp4"), 0.0, &cancel)
+            .expect_err("the flag was set before the call");
+        assert!(error.contains("cancelled"), "{error}");
+    }
+
+    #[test]
+    fn a_cancelled_analysis_refuses_before_a_tool_runs() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = load_media(Path::new("anything.mp4"), &cancel)
+            .expect_err("the flag was set before the call");
+        assert!(error.contains("cancelled"), "{error}");
+    }
+
+    #[test]
+    fn a_cancelled_extraction_refuses_before_a_tool_runs() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let media = directory.path().join("media.mp4");
+        std::fs::write(&media, b"not really a video").expect("the placeholder writes");
+
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let error =
+            extract_track(&media, 0, None, &cancel).expect_err("the flag was set before the call");
+        assert!(error.contains("cancelled"), "{error}");
     }
 
     fn tool_available(binary: &str) -> bool {
@@ -389,7 +452,7 @@ mod tests {
             return;
         };
 
-        let asset = load_media(&path).expect("the panel analysis reads the clip");
+        let asset = load_media(&path, &Cancel::new()).expect("the panel analysis reads the clip");
         let video = asset.video.as_ref().expect("the clip has a video stream");
         assert_eq!((video.width, video.height), (320, 240));
         assert!(asset.duration_ms() >= 900.0 && asset.duration_ms() <= 1_100.0);
@@ -402,7 +465,7 @@ mod tests {
         );
         assert!(asset.position_fraction(asset.duration_ms() / 2.0) > 0.49);
 
-        let frame = load_preview_path(&path, 500.0).expect("a frame is extracted");
+        let frame = load_preview_path(&path, 500.0, &Cancel::new()).expect("a frame is extracted");
         assert!(frame.is_well_formed());
         assert_eq!((frame.width, frame.height), (320, 240));
         assert!(frame.pixels.iter().any(|byte| *byte > 0));
@@ -458,7 +521,7 @@ mod tests {
             return;
         };
 
-        let tracks = list_tracks(&clip).expect("the container is listed");
+        let tracks = list_tracks(&clip, &Cancel::new()).expect("the container is listed");
         assert_eq!(tracks.len(), 3, "{tracks:?}");
         let subtitle = tracks
             .iter()
@@ -469,8 +532,8 @@ mod tests {
         // The extraction lands beside the media, under a name that says which
         // track it was, and the media file itself is untouched.
         let before = std::fs::metadata(&clip).expect("the clip").len();
-        let extracted =
-            extract_track(&clip, subtitle.index, None).expect("the subtitle track extracts");
+        let extracted = extract_track(&clip, subtitle.index, None, &Cancel::new())
+            .expect("the subtitle track extracts");
         assert_eq!(extracted, directory.path().join("captioned.track2.srt"));
         let bytes = crate::fsutil::read_capped(&extracted, crate::fsutil::MAX_SIDECAR_BYTES)
             .expect("the extraction reads");
@@ -506,7 +569,7 @@ mod tests {
             return;
         };
 
-        let times = keyframes(&clip).expect("the keyframes are listed");
+        let times = keyframes(&clip, &Cancel::new()).expect("the keyframes are listed");
         assert!(!times.is_empty(), "a clip has at least one keyframe");
         assert!(times.windows(2).all(|pair| pair[0] <= pair[1]), "{times:?}");
     }

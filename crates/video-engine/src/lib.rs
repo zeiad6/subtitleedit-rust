@@ -13,6 +13,12 @@
 //! `ffprobe` are resolved on `PATH`. A missing tool is a typed error, not an
 //! empty result.
 //!
+//! Every entry point has a `_cancellable` form that takes a
+//! [`core::Cancel`]: the flag is polled while a tool runs, and a run whose
+//! owner set it is killed and reaped and answers
+//! [`video_error::Error::Cancelled`] instead of finishing work nobody will
+//! read. A flag that is already set refuses before a child is spawned.
+//!
 //! # Limits
 //!
 //! - No codec is bundled. The format must be one the installed ffmpeg decodes.
@@ -21,7 +27,7 @@
 //! - There is no playback engine here. The editor extracts a still at a time;
 //!   audio playback and A/V sync are separate workstreams.
 
-use core::Paragraph;
+use core::{Cancel, Paragraph};
 use std::ffi::OsString;
 pub mod tracks;
 
@@ -32,6 +38,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
+use std::time::Duration;
 
 /// The default maximum width of an extracted preview frame.
 pub const DEFAULT_MAX_FRAME_WIDTH: u32 = 640;
@@ -146,12 +153,34 @@ pub mod video_error {
         /// A frame exceeded the memory cap at every useful width.
         #[error("the requested frame would exceed the 32 MiB cap")]
         FrameTooLarge,
+        /// The run was cancelled: the caller's flag was set while the tool was
+        /// still working, and the child was killed and reaped.
+        #[error("the {tool} run was cancelled")]
+        Cancelled {
+            /// The tool name ("ffmpeg" or "ffprobe").
+            tool: &'static str,
+        },
     }
 }
 
 /// Probe the first video stream in `path`.
 pub fn probe_video(path: &Path) -> Result<VideoInfo, video_error::Error> {
-    probe_video_with(&tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"), path)
+    probe_video_with(&tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"), path, None)
+}
+
+/// Probe the first video stream in `path` under a cancellation flag.
+///
+/// The flag is polled while ffprobe runs, so a task the editor superseded stops
+/// the tool instead of leaving it to finish.
+pub fn probe_video_cancellable(
+    path: &Path,
+    cancel: &Cancel,
+) -> Result<VideoInfo, video_error::Error> {
+    probe_video_with(
+        &tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"),
+        path,
+        Some(cancel),
+    )
 }
 
 /// Burn the subtitles in `subtitles` into `input`, writing `output`.
@@ -170,6 +199,26 @@ pub fn burn_subtitles(
         input,
         subtitles,
         output,
+        None,
+    )
+}
+
+/// Burn subtitles into `input` under a cancellation flag.
+///
+/// The flag is polled for the whole ffmpeg pass, so a superseded burn stops the
+/// encode rather than finishing it in the background.
+pub fn burn_subtitles_cancellable(
+    input: &Path,
+    subtitles: &Path,
+    output: &Path,
+    cancel: &Cancel,
+) -> Result<(), video_error::Error> {
+    burn_subtitles_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        input,
+        subtitles,
+        output,
+        Some(cancel),
     )
 }
 
@@ -184,6 +233,7 @@ pub fn burn_subtitles_with(
     input: &Path,
     subtitles: &Path,
     output: &Path,
+    cancel: Option<&Cancel>,
 ) -> Result<(), video_error::Error> {
     if !input.is_file() {
         return Err(video_error::Error::Decode(format!(
@@ -240,6 +290,7 @@ pub fn burn_subtitles_with(
         &arguments,
         Some(&workspace.path),
         MAX_TOOL_OUTPUT_BYTES,
+        cancel,
     )?;
     if !result.success {
         let message = String::from_utf8_lossy(&result.stderr).trim().to_string();
@@ -290,7 +341,11 @@ impl Drop for BurnWorkspace {
 }
 
 /// Probe `path` with an explicit ffprobe binary.
-pub fn probe_video_with(ffprobe: &Path, path: &Path) -> Result<VideoInfo, video_error::Error> {
+pub fn probe_video_with(
+    ffprobe: &Path,
+    path: &Path,
+    cancel: Option<&Cancel>,
+) -> Result<VideoInfo, video_error::Error> {
     let output = run_tool(
         "ffprobe",
         ffprobe,
@@ -308,6 +363,7 @@ pub fn probe_video_with(ffprobe: &Path, path: &Path) -> Result<VideoInfo, video_
         ],
         Some(path),
         MAX_TOOL_OUTPUT_BYTES,
+        cancel,
     )?;
     if !output.success {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -337,6 +393,28 @@ pub fn extract_frame(
         &info,
         time_ms,
         max_width,
+        None,
+    )
+}
+
+/// Extract the frame at `time_ms` under a cancellation flag.
+///
+/// Both the probe and the extraction poll the flag, so a superseded preview
+/// task kills the ffmpeg it started.
+pub fn extract_frame_cancellable(
+    path: &Path,
+    time_ms: f64,
+    max_width: u32,
+    cancel: &Cancel,
+) -> Result<Frame, video_error::Error> {
+    let info = probe_video_cancellable(path, cancel)?;
+    extract_frame_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        path,
+        &info,
+        time_ms,
+        max_width,
+        Some(cancel),
     )
 }
 
@@ -347,6 +425,7 @@ pub fn extract_frame_with(
     info: &VideoInfo,
     time_ms: f64,
     max_width: u32,
+    cancel: Option<&Cancel>,
 ) -> Result<Frame, video_error::Error> {
     if info.width == 0 || info.height == 0 {
         return Err(video_error::Error::NoVideoStream);
@@ -379,6 +458,7 @@ pub fn extract_frame_with(
         ],
         Some(path),
         MAX_FRAME_BYTES,
+        cancel,
     )?;
     if !output.success {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -509,6 +589,7 @@ fn run_tool(
     arguments: &[&str],
     input: Option<&Path>,
     stdout_limit: u64,
+    cancel: Option<&Cancel>,
 ) -> Result<ToolOutput, video_error::Error> {
     let mut resolved = Vec::with_capacity(arguments.len());
     for argument in arguments {
@@ -521,7 +602,15 @@ fn run_tool(
             resolved.push(OsString::from(argument));
         }
     }
-    run_command(tool, binary, variable, &resolved, None, stdout_limit)
+    run_command(
+        tool,
+        binary,
+        variable,
+        &resolved,
+        None,
+        stdout_limit,
+        cancel,
+    )
 }
 
 /// Run a tool with already-resolved arguments and a capped capture of both
@@ -530,6 +619,11 @@ fn run_tool(
 /// The two readers run on their own threads, so neither pipe can fill and
 /// deadlock the child. `current_dir` is set only when a caller needs a
 /// directory it controls.
+///
+/// With a `cancel` flag the wait polls it: a run whose owner set the flag stops
+/// as a typed [`video_error::Error::Cancelled`] instead of blocking on a tool
+/// nobody is waiting for, and the child is killed and reaped on the way out. A
+/// task the editor dropped is therefore not a tool left running.
 pub(crate) fn run_command(
     tool: &'static str,
     binary: &Path,
@@ -537,7 +631,11 @@ pub(crate) fn run_command(
     arguments: &[OsString],
     current_dir: Option<&Path>,
     stdout_limit: u64,
+    cancel: Option<&Cancel>,
 ) -> Result<ToolOutput, video_error::Error> {
+    if cancel.is_some_and(Cancel::is_cancelled) {
+        return Err(video_error::Error::Cancelled { tool });
+    }
     let mut command = Command::new(binary);
     command
         .stdin(Stdio::null())
@@ -569,9 +667,7 @@ pub(crate) fn run_command(
         .stderr
         .take()
         .map(|pipe| thread::spawn(move || read_capped(pipe, MAX_TOOL_OUTPUT_BYTES)));
-    let status = child
-        .wait()
-        .map_err(|error| video_error::Error::Decode(format!("waiting for {tool}: {error}")))?;
+    let status = wait_cancellable(tool, &mut child, cancel)?;
     Ok(ToolOutput {
         success: status.success(),
         status: status.to_string(),
@@ -582,6 +678,35 @@ pub(crate) fn run_command(
             .and_then(|reader| reader.join().ok())
             .unwrap_or_default(),
     })
+}
+
+/// How often a cancellable wait looks at the flag while a tool still runs.
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(10);
+
+/// Wait for the child, polling the cancel flag.
+///
+/// Killing the child closes both output pipes, so the reader threads finish
+/// and are joined by the caller; the child itself is reaped here, so a
+/// cancelled run leaves no zombie behind.
+fn wait_cancellable(
+    tool: &'static str,
+    child: &mut std::process::Child,
+    cancel: Option<&Cancel>,
+) -> Result<std::process::ExitStatus, video_error::Error> {
+    loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|error| video_error::Error::Decode(format!("waiting for {tool}: {error}")))?
+        {
+            return Ok(status);
+        }
+        if cancel.is_some_and(Cancel::is_cancelled) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(video_error::Error::Cancelled { tool });
+        }
+        thread::sleep(CANCEL_POLL_INTERVAL);
+    }
 }
 
 fn read_capped(mut reader: impl Read, cap: u64) -> Vec<u8> {
@@ -653,6 +778,7 @@ fn parse_margin(margin: &str) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn a_resolution_parses_and_displays() {
@@ -772,6 +898,7 @@ mod tests {
         let error = probe_video_with(
             Path::new("subtitle-rust-definitely-not-ffprobe"),
             Path::new("anything.mp4"),
+            None,
         )
         .expect_err("the binary does not exist");
         assert!(matches!(
@@ -941,6 +1068,126 @@ mod tests {
         assert!(
             bright > 100,
             "the burn should render visible white text, found {bright} bright pixels"
+        );
+    }
+
+    /// Read the pid a slow tool recorded, bounded like every other read.
+    fn read_pid(path: &Path) -> String {
+        let file = std::fs::File::open(path).expect("the slow tool recorded its pid");
+        String::from_utf8_lossy(&read_capped(file, 64))
+            .trim()
+            .to_string()
+    }
+
+    /// A tool that sleeps until it is killed, recording its pid so the test
+    /// can prove the run stopped the process and not merely stopped waiting.
+    #[cfg(unix)]
+    fn slow_tool(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tool = directory.join(name);
+        let pid_file = directory.join(format!("{name}.pid"));
+        std::fs::write(
+            &tool,
+            format!(
+                "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
+                pid_file.display()
+            ),
+        )
+        .expect("the slow tool writes");
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755))
+            .expect("the slow tool is executable");
+        (tool, pid_file)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_probe_stops_the_tool_and_kills_it() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let (tool, pid_file) = slow_tool(directory.path(), "slowprobe");
+        let media = directory.path().join("media.mp4");
+        std::fs::write(&media, b"not really a video").expect("the placeholder writes");
+
+        let cancel = Cancel::new();
+        let worker = cancel.clone();
+        let probe = std::thread::spawn(move || probe_video_with(&tool, &media, Some(&worker)));
+
+        for _ in 0..500 {
+            if pid_file.is_file() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cancel.cancel();
+
+        let started = Instant::now();
+        let error = probe
+            .join()
+            .expect("the worker returns")
+            .expect_err("the cancelled probe answers");
+        assert!(
+            matches!(error, video_error::Error::Cancelled { tool: "ffprobe" }),
+            "{error:?}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(3));
+        let pid = read_pid(&pid_file);
+        let alive = Command::new("kill")
+            .arg("-0")
+            .arg(&pid)
+            .status()
+            .is_ok_and(|status| status.success());
+        assert!(!alive, "the tool {pid} is still running");
+    }
+
+    #[test]
+    fn a_cancelled_probe_refuses_before_spawning_a_child() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        // A binary that does not exist: had the flag not been checked first,
+        // the answer would be ToolNotFound rather than a refusal to run.
+        let error = probe_video_with(
+            Path::new("subtitle-rust-no-such-ffprobe"),
+            Path::new("a.mp4"),
+            Some(&cancel),
+        )
+        .expect_err("the flag was set before the call");
+        assert!(
+            matches!(error, video_error::Error::Cancelled { tool: "ffprobe" }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_frame_extraction_refuses_before_a_probe_is_spawned() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = extract_frame_cancellable(Path::new("a.mp4"), 0.0, 640, &cancel)
+            .expect_err("the flag was set before the call");
+        assert!(
+            matches!(error, video_error::Error::Cancelled { tool: "ffprobe" }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn a_cancelled_burn_refuses_after_its_checks() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let input = directory.path().join("in.mp4");
+        let subtitles = directory.path().join("in.srt");
+        let output = directory.path().join("out.mp4");
+        std::fs::write(&input, b"not really a video").expect("the placeholder writes");
+        std::fs::write(&subtitles, b"1\n00:00:00,000 --> 00:00:01,000\nx\n")
+            .expect("the fixture writes");
+
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let error = burn_subtitles_cancellable(&input, &subtitles, &output, &cancel)
+            .expect_err("the flag was set before the call");
+        assert!(
+            matches!(error, video_error::Error::Cancelled { tool: "ffmpeg" }),
+            "{error:?}"
         );
     }
 }

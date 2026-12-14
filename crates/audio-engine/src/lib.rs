@@ -23,11 +23,14 @@
 //! - `align_to_audio` still has no aligner. Waveform extraction does not make a
 //!   forced-alignment claim.
 
-use core::Subtitle;
+use core::{Cancel, Subtitle};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
+use std::time::Duration;
 
 /// Frame size `extract_energy` reports: 10 ms of audio per energy value.
 pub const ENERGY_FRAME_MS: f64 = 10.0;
@@ -43,6 +46,10 @@ const MAX_STDERR_BYTES: u64 = 64 * 1024;
 
 /// Waveform display resolution: one bucket per 10 ms of decoded audio.
 pub const WAVEFORM_BUCKET_MS: f64 = 10.0;
+
+/// How often a decode looks at the cancel flag and the child's exit while
+/// ffmpeg still works.
+const DECODE_POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 /// Options for [`decode_waveform`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -207,7 +214,22 @@ pub fn decode_waveform(
     let binary = std::env::var_os("SUBTITLE_RUST_FFMPEG")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("ffmpeg"));
-    decode_waveform_with(&binary, path, options)
+    decode_waveform_with(&binary, path, options, None)
+}
+
+/// Decode `path` under a cancellation flag.
+///
+/// The flag is polled while ffmpeg decodes, so a superseded task kills the
+/// child instead of draining a waveform nobody will look at.
+pub fn decode_waveform_cancellable(
+    path: &Path,
+    options: &WaveformOptions,
+    cancel: &Cancel,
+) -> Result<Waveform, audio_error::Error> {
+    let binary = std::env::var_os("SUBTITLE_RUST_FFMPEG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+    decode_waveform_with(&binary, path, options, Some(cancel))
 }
 
 /// Decode `path` with an explicit ffmpeg binary.
@@ -218,6 +240,7 @@ pub fn decode_waveform_with(
     ffmpeg: &Path,
     path: &Path,
     options: &WaveformOptions,
+    cancel: Option<&Cancel>,
 ) -> Result<Waveform, audio_error::Error> {
     if !options.max_duration_ms.is_finite() || options.max_duration_ms <= 0.0 {
         return Err(audio_error::Error::Decode(
@@ -243,7 +266,7 @@ pub fn decode_waveform_with(
         .spawn()
         .map_err(|error| spawn_error(ffmpeg, &error))?;
 
-    decode_stream(child, sample_rate, options.max_duration_ms)
+    decode_stream(child, sample_rate, options.max_duration_ms, cancel)
 }
 
 fn spawn_error(ffmpeg: &Path, error: &std::io::Error) -> audio_error::Error {
@@ -258,20 +281,100 @@ fn spawn_error(ffmpeg: &Path, error: &std::io::Error) -> audio_error::Error {
 ///
 /// The child's stderr is drained on its own thread: an unconsumed pipe would
 /// deadlock as soon as ffmpeg logged more than the pipe buffer.
+///
+/// The cancel flag is polled between reads: a decode the caller stopped waits
+/// for kills the child and answers [`audio_error::Error::Cancelled`] rather
+/// than holding a pipe open for a run nobody wants.
 fn decode_stream(
     mut child: Child,
     sample_rate: u32,
     max_duration_ms: f64,
+    cancel: Option<&Cancel>,
 ) -> Result<Waveform, audio_error::Error> {
-    let mut stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| audio_error::Error::Spawn("ffmpeg has no standard output".to_string()))?;
     let stderr = child.stderr.take().map(drain_stderr);
+    let Some(stdout) = child.stdout.take() else {
+        return Err(audio_error::Error::Spawn(
+            "ffmpeg has no standard output".to_string(),
+        ));
+    };
 
     let frames_per_bucket = ((sample_rate as f64 * WAVEFORM_BUCKET_MS) / 1000.0).round() as usize;
     let frames_per_bucket = frames_per_bucket.max(1);
     let max_buckets = (max_duration_ms / WAVEFORM_BUCKET_MS) as usize;
+    let capped = Arc::new(AtomicBool::new(false));
+
+    thread::scope(|scope| -> Result<Waveform, audio_error::Error> {
+        // Peak collection reads on a thread of its own: a quiet ffmpeg blocks
+        // that read, and the loop below has to poll the cancel flag and the
+        // child's exit without waiting behind it. Killing the child closes the
+        // pipe, so the reader thread finishes and the scope joins it on the
+        // way out.
+        let capped_reader = Arc::clone(&capped);
+        let reader = scope
+            .spawn(move || collect_peaks(stdout, frames_per_bucket, max_buckets, &capped_reader));
+
+        loop {
+            if capped.load(Ordering::Relaxed) {
+                // The duration cap ended the decode: stop the child that would
+                // otherwise block writing into a pipe nobody reads.
+                let _ = child.kill();
+                break;
+            }
+            match child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) => {}
+                Err(error) => {
+                    return Err(audio_error::Error::Decode(format!(
+                        "waiting for ffmpeg: {error}"
+                    )));
+                }
+            }
+            if cancel.is_some_and(Cancel::is_cancelled) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(audio_error::Error::Cancelled);
+            }
+            thread::sleep(DECODE_POLL_INTERVAL);
+        }
+
+        let (peaks, truncated) = reader
+            .join()
+            .map_err(|_| audio_error::Error::Decode("the peak reader panicked".to_string()))??;
+        let status = child
+            .wait()
+            .map_err(|error| audio_error::Error::Decode(format!("waiting for ffmpeg: {error}")))?;
+        let stderr = stderr
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+        if !status.success() && !truncated {
+            let message = String::from_utf8_lossy(&stderr).trim().to_string();
+            return Err(audio_error::Error::Decode(if message.is_empty() {
+                format!("ffmpeg exited with {status}")
+            } else {
+                message
+            }));
+        }
+
+        Ok(Waveform {
+            peaks,
+            bucket_ms: WAVEFORM_BUCKET_MS,
+            sample_rate,
+            truncated,
+        })
+    })
+}
+
+/// Read ffmpeg's f32le samples into ten-millisecond peak buckets, stopping at
+/// the duration cap.
+///
+/// The cap is reported rather than hidden: a decode cut short by the cap is a
+/// waveform of what was read, which the caller marks as truncated.
+fn collect_peaks(
+    mut stdout: impl Read,
+    frames_per_bucket: usize,
+    max_buckets: usize,
+    capped: &AtomicBool,
+) -> Result<(Vec<f32>, bool), audio_error::Error> {
     let mut peaks = Vec::with_capacity(max_buckets.min(4096));
     let mut pending = Vec::with_capacity(8192);
     let mut bucket_peak = 0.0_f32;
@@ -289,13 +392,12 @@ fn decode_stream(
         pending.extend_from_slice(&buffer[..read]);
         let mut offset = 0;
         while offset + 4 <= pending.len() {
-            let bytes = [
+            let sample = f32::from_le_bytes([
                 pending[offset],
                 pending[offset + 1],
                 pending[offset + 2],
                 pending[offset + 3],
-            ];
-            let sample = f32::from_le_bytes(bytes);
+            ]);
             offset += 4;
             if sample.is_finite() {
                 bucket_peak = bucket_peak.max(sample.abs().min(1.0));
@@ -307,13 +409,13 @@ fn decode_stream(
                 bucket_frames = 0;
                 if peaks.len() >= max_buckets {
                     truncated = true;
+                    capped.store(true, Ordering::Relaxed);
                     break;
                 }
             }
         }
         pending.drain(..offset);
         if truncated {
-            let _ = child.kill();
             break;
         }
     }
@@ -321,27 +423,7 @@ fn decode_stream(
     if bucket_frames > 0 && !truncated {
         peaks.push(bucket_peak);
     }
-    let status = child
-        .wait()
-        .map_err(|error| audio_error::Error::Decode(format!("waiting for ffmpeg: {error}")))?;
-    let stderr = stderr
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-    if !status.success() && !truncated {
-        let message = String::from_utf8_lossy(&stderr).trim().to_string();
-        return Err(audio_error::Error::Decode(if message.is_empty() {
-            format!("ffmpeg exited with {status}")
-        } else {
-            message
-        }));
-    }
-
-    Ok(Waveform {
-        peaks,
-        bucket_ms: WAVEFORM_BUCKET_MS,
-        sample_rate,
-        truncated,
-    })
+    Ok((peaks, truncated))
 }
 
 fn drain_stderr(mut stderr: std::process::ChildStderr) -> thread::JoinHandle<Vec<u8>> {
@@ -422,6 +504,10 @@ pub mod audio_error {
         /// The sample rate or channel layout is not supported.
         #[error("Unsupported audio layout: {0}")]
         Layout(String),
+        /// The decode was cancelled: the caller's flag was set while ffmpeg
+        /// was still decoding, and the child was killed and reaped.
+        #[error("the decode was cancelled")]
+        Cancelled,
     }
 }
 
@@ -509,6 +595,7 @@ mod tests {
             Path::new("subtitle-rust-definitely-not-ffmpeg"),
             Path::new("anything.wav"),
             &options,
+            None,
         )
         .expect_err("the binary does not exist");
         assert!(matches!(error, audio_error::Error::ToolNotFound(_)));
@@ -523,8 +610,13 @@ mod tests {
             max_duration_ms: f64::NAN,
             ..WaveformOptions::default()
         };
-        let error = decode_waveform_with(Path::new("ffmpeg"), Path::new("anything.wav"), &options)
-            .expect_err("a non-finite cap is invalid");
+        let error = decode_waveform_with(
+            Path::new("ffmpeg"),
+            Path::new("anything.wav"),
+            &options,
+            None,
+        )
+        .expect_err("a non-finite cap is invalid");
         assert!(matches!(error, audio_error::Error::Decode(_)));
     }
 
@@ -598,5 +690,74 @@ mod tests {
         assert!(waveform.truncated);
         assert!(waveform.duration_ms() <= 110.0);
         assert!(!waveform.is_empty());
+    }
+
+    /// Read the pid a slow tool recorded, bounded like every other read: a
+    /// pid is under 64 bytes, so one fill is the whole answer.
+    fn read_pid(path: &Path) -> String {
+        use std::io::Read as _;
+        let mut file = std::fs::File::open(path).expect("the slow tool recorded its pid");
+        let mut buffer = [0u8; 64];
+        let read = file.read(&mut buffer).expect("the pid file reads");
+        String::from_utf8_lossy(&buffer[..read]).trim().to_string()
+    }
+
+    /// A tool that sleeps until it is killed, recording its pid so the test
+    /// can prove the run stopped the process and not merely stopped reading.
+    #[cfg(unix)]
+    fn slow_tool(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tool = directory.join(name);
+        let pid_file = directory.join(format!("{name}.pid"));
+        std::fs::write(
+            &tool,
+            format!(
+                "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
+                pid_file.display()
+            ),
+        )
+        .expect("the slow tool writes");
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755))
+            .expect("the slow tool is executable");
+        (tool, pid_file)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_decode_stops_ffmpeg_and_kills_it() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let (tool, pid_file) = slow_tool(directory.path(), "slowffmpeg");
+        let audio = directory.path().join("tone.wav");
+        write_wav(&audio, 8_000, 1_000);
+
+        let cancel = Cancel::new();
+        let worker = cancel.clone();
+        let decode = std::thread::spawn(move || {
+            decode_waveform_with(&tool, &audio, &WaveformOptions::default(), Some(&worker))
+        });
+
+        for _ in 0..500 {
+            if pid_file.is_file() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        cancel.cancel();
+
+        let started = std::time::Instant::now();
+        let error = decode
+            .join()
+            .expect("the worker returns")
+            .expect_err("the cancelled decode answers");
+        assert!(matches!(error, audio_error::Error::Cancelled), "{error:?}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        let pid = read_pid(&pid_file);
+        let alive = Command::new("kill")
+            .arg("-0")
+            .arg(&pid)
+            .status()
+            .is_ok_and(|status| status.success());
+        assert!(!alive, "the tool {pid} is still running");
     }
 }
