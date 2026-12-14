@@ -254,39 +254,14 @@ fn extract_text(
         } else if name == "br" {
             output.push('\n');
         } else {
-            let mut close = String::new();
-            if name == "i" && literal_i_b {
-                output.push_str("<i>");
-                close.push_str("</i>");
-            } else if name == "b" && literal_i_b {
-                output.push_str("<b>");
-                close.push_str("</b>");
-            } else if name == "span" {
-                let tag = &raw[start..=end];
-                let referenced = attribute(tag, "style").and_then(|id| styles.get(id));
-                let italic = attribute(tag, "tts:fontStyle")
-                    .is_some_and(|value| value.eq_ignore_ascii_case("italic"))
-                    || referenced.is_some_and(|style| style.italic);
-                let color = if inline_color {
-                    attribute(tag, "tts:color")
-                        .and_then(valid_color)
-                        .or_else(|| referenced.and_then(|style| style.color.as_deref()))
-                } else {
-                    None
-                };
-                if italic {
-                    output.push_str("<i>");
-                    close.push_str("</i>");
-                }
-                if let Some(color) = color
-                    && !color.eq_ignore_ascii_case("white")
-                {
-                    output.push_str("<font color=\"");
-                    output.push_str(color);
-                    output.push_str("\">");
-                    close.push_str("</font>");
-                }
-            }
+            let close = opening_markup(
+                &name,
+                &raw[start..=end],
+                styles,
+                literal_i_b,
+                inline_color,
+                &mut output,
+            );
             if !self_closing {
                 stack.push((name, close));
             }
@@ -300,6 +275,50 @@ fn extract_text(
         output.push_str(&close);
     }
     normalize_text(&decode_html_entities(&output))
+}
+
+/// Write the markup for an opening tag and return its closing markup.
+fn opening_markup(
+    name: &str,
+    tag: &str,
+    styles: &HashMap<String, DraftStyle>,
+    literal_i_b: bool,
+    inline_color: bool,
+    output: &mut String,
+) -> String {
+    let mut close = String::new();
+    if name == "i" && literal_i_b {
+        output.push_str("<i>");
+        close.push_str("</i>");
+    } else if name == "b" && literal_i_b {
+        output.push_str("<b>");
+        close.push_str("</b>");
+    } else if name == "span" {
+        let referenced = attribute(tag, "style").and_then(|id| styles.get(id));
+        let italic = attribute(tag, "tts:fontStyle")
+            .is_some_and(|value| value.eq_ignore_ascii_case("italic"))
+            || referenced.is_some_and(|style| style.italic);
+        let color = if inline_color {
+            attribute(tag, "tts:color")
+                .and_then(valid_color)
+                .or_else(|| referenced.and_then(|style| style.color.as_deref()))
+        } else {
+            None
+        };
+        if italic {
+            output.push_str("<i>");
+            close.push_str("</i>");
+        }
+        if let Some(color) = color
+            && !color.eq_ignore_ascii_case("white")
+        {
+            output.push_str("<font color=\"");
+            output.push_str(color);
+            output.push_str("\">");
+            close.push_str("</font>");
+        }
+    }
+    close
 }
 
 /// The local element name from the inside of a tag.

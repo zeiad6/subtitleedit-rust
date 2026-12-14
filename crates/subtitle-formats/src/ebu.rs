@@ -83,7 +83,7 @@ pub struct EbuStl;
 impl EbuStl {
     /// The ISO 6937 overrides the C# reader applies. These are the teletext
     /// G2 assignments, which differ from the plain ISO/IEC 6937 table.
-    const SPECIAL_6937: &'static [(u8, char)] = &[
+    const SPECIAL_6937: &[(u8, char)] = &[
         (0xbe, '¾'),
         (0xd3, '©'),
         (0xd4, '™'),
@@ -136,7 +136,7 @@ impl EbuStl {
 
     /// The aligned accent tables from the C# reader: lead byte, the composed
     /// characters, and the ASCII base letters in the same order.
-    const ACCENTS: &'static [(u8, &'static str, &'static str)] = &[
+    const ACCENTS: &[(u8, &str, &str)] = &[
         (0xc1, "ÀÈÌÒÙàèìòù", "AEIOUaeiou"),
         (
             0xc2,
@@ -603,105 +603,7 @@ impl EbuStl {
                 cue + 1
             )));
         }
-        let mut bytes = Vec::new();
-        let mut normalized = text.to_string();
-        for (from, to) in [
-            ("…", "..."),
-            ("♫", "♪"),
-            ("„", "\""),
-            ("‚", "'"),
-            ("’", "'"),
-            (" </font>", "</font> "),
-        ] {
-            normalized = normalized.replace(from, to);
-        }
-        let lines = text::split_lines(&normalized);
-        let mut last_color: Option<u8> = None;
-        // The C# writer drops one source space after a teletext colour tag and
-        // puts it back when reading, so the surrounding words stay apart.
-        let mut last_was_end_color = false;
-        let mut last_was_start_color = false;
-
-        for (line_index, line) in lines.iter().enumerate() {
-            if line_index > 0 {
-                bytes.push(0x8a);
-                if teletext {
-                    bytes.push(0x8a);
-                    if let Some(color) = last_color {
-                        bytes.push(color);
-                    }
-                }
-            }
-            let mut index = 0;
-            while index < line.len() {
-                let rest = &line[index..];
-                if rest.starts_with('<')
-                    && let Some(end) = rest.find('>')
-                {
-                    let tag = &rest[..=end];
-                    let lower = tag.to_ascii_lowercase();
-                    if lower.starts_with("<font") {
-                        if teletext {
-                            if bytes.last() == Some(&0x20) {
-                                bytes.pop();
-                            }
-                            if let Some(color) = Self::font_color_from_tag(tag) {
-                                bytes.push(color);
-                                last_color = if color == 0x07 { None } else { Some(color) };
-                            }
-                            last_was_start_color = true;
-                        }
-                    } else if lower == "</font>" {
-                        last_color = None;
-                        if teletext {
-                            let after = index + end + 1;
-                            if after + 1 < line.len() && !Self::followed_by_font(line, after) {
-                                bytes.push(0x07);
-                            }
-                            last_was_end_color = true;
-                        }
-                    } else if lower == "<i>" && !teletext {
-                        bytes.push(0x80);
-                    } else if lower == "</i>" && !teletext {
-                        bytes.push(0x81);
-                    } else if lower == "<u>" && !teletext {
-                        bytes.push(0x82);
-                    } else if lower == "</u>" && !teletext {
-                        bytes.push(0x83);
-                    } else if lower == "<box>" && !teletext {
-                        bytes.push(0x84);
-                    } else if lower == "</box>" && !teletext {
-                        bytes.push(0x85);
-                    }
-                    index += end + 1;
-                    continue;
-                }
-                let character = rest.chars().next().expect("a character remains");
-                if teletext && character == ' ' && (last_was_end_color || last_was_start_color) {
-                    index += 1;
-                    continue;
-                }
-                last_was_end_color = false;
-                last_was_start_color = false;
-                if character == 'ı' && rest.starts_with("ı̂") {
-                    // The C# writer reduces the dotless i + circumflex pair to a
-                    // plain circumflex over an ASCII i, which reads back as î.
-                    bytes.extend_from_slice(&[0xc3, b'i']);
-                    index += 'ı'.len_utf8() + '̂'.len_utf8();
-                    continue;
-                }
-                let encoded = Self::encode_character(character, table).ok_or_else(|| {
-                    FormatError::SerializeFailed(format!(
-                        "cue {} contains {character:?}, which character table {table} cannot write",
-                        cue + 1
-                    ))
-                })?;
-                bytes.extend_from_slice(&encoded);
-                index += character.len_utf8();
-            }
-        }
-
-        Self::split_fields(&bytes)
+        EbuTextEncoder::new(text, table, teletext, cue).encode()
     }
 
     /// Split encoded text into 112-byte fields without splitting a combining
@@ -728,6 +630,183 @@ impl EbuStl {
             fields.push([PADDING; TEXT_LEN]);
         }
         Ok(fields)
+    }
+}
+
+/// The state used while one cue's editor markup becomes TTI bytes.
+///
+/// The colour state lives here because it crosses line boundaries: a colour
+/// opened on one line is repeated at the start of the next one.
+struct EbuTextEncoder<'text, 'table> {
+    text: &'text str,
+    table: &'table str,
+    cue: usize,
+    teletext: bool,
+    bytes: Vec<u8>,
+    last_color: Option<u8>,
+    last_was_end_color: bool,
+    last_was_start_color: bool,
+}
+
+impl<'text, 'table> EbuTextEncoder<'text, 'table> {
+    fn new(text: &'text str, table: &'table str, teletext: bool, cue: usize) -> Self {
+        Self {
+            text,
+            table,
+            cue,
+            teletext,
+            bytes: Vec::new(),
+            last_color: None,
+            last_was_end_color: false,
+            last_was_start_color: false,
+        }
+    }
+
+    /// Encode the cue and split the bytes into TTI fields.
+    fn encode(mut self) -> Result<Vec<[u8; TEXT_LEN]>, FormatError> {
+        let normalized = Self::normalize(self.text);
+        let lines = text::split_lines(&normalized);
+        for (index, line) in lines.iter().enumerate() {
+            self.encode_line(index, line)?;
+        }
+        EbuStl::split_fields(&self.bytes)
+    }
+
+    /// Apply the substitutions required by the character tables.
+    fn normalize(text: &str) -> String {
+        let mut normalized = text.to_string();
+        for (from, to) in [
+            ("…", "..."),
+            ("♫", "♪"),
+            ("„", "\""),
+            ("‚", "'"),
+            ("’", "'"),
+            (" </font>", "</font> "),
+        ] {
+            normalized = normalized.replace(from, to);
+        }
+        normalized
+    }
+
+    /// Encode one logical line of the cue.
+    fn encode_line(&mut self, line_index: usize, line: &str) -> Result<(), FormatError> {
+        if line_index > 0 {
+            self.start_line();
+        }
+        let mut index = 0;
+        while index < line.len() {
+            let rest = &line[index..];
+            if rest.starts_with('<')
+                && let Some(end) = rest.find('>')
+            {
+                self.encode_tag(line, index, end, &rest[..=end]);
+                index += end + 1;
+                continue;
+            }
+            let character = rest.chars().next().expect("a character remains");
+            if self.skip_color_space(character) {
+                index += 1;
+                continue;
+            }
+            self.last_was_end_color = false;
+            self.last_was_start_color = false;
+            if self.encode_combining_pair(rest, character, &mut index) {
+                continue;
+            }
+            let encoded = EbuStl::encode_character(character, self.table).ok_or_else(|| {
+                FormatError::SerializeFailed(format!(
+                    "cue {} contains {character:?}, which character table {} cannot write",
+                    self.cue + 1,
+                    self.table
+                ))
+            })?;
+            self.bytes.extend_from_slice(&encoded);
+            index += character.len_utf8();
+        }
+        Ok(())
+    }
+
+    /// Start another line, retaining the active teletext colour.
+    fn start_line(&mut self) {
+        self.bytes.push(0x8a);
+        if self.teletext {
+            self.bytes.push(0x8a);
+            if let Some(color) = self.last_color {
+                self.bytes.push(color);
+            }
+        }
+    }
+
+    /// Encode one markup tag or discard it when the target cannot carry it.
+    fn encode_tag(&mut self, line: &str, index: usize, end: usize, tag: &str) {
+        let lower = tag.to_ascii_lowercase();
+        if lower.starts_with("<font") {
+            self.encode_font_start(tag);
+        } else if lower == "</font>" {
+            self.encode_font_end(line, index, end);
+        } else {
+            self.encode_inline_tag(&lower);
+        }
+    }
+
+    /// Encode the start of a teletext colour span.
+    fn encode_font_start(&mut self, tag: &str) {
+        if !self.teletext {
+            return;
+        }
+        if self.bytes.last() == Some(&0x20) {
+            self.bytes.pop();
+        }
+        if let Some(color) = EbuStl::font_color_from_tag(tag) {
+            self.bytes.push(color);
+            self.last_color = if color == 0x07 { None } else { Some(color) };
+        }
+        self.last_was_start_color = true;
+    }
+
+    /// Encode the end of a teletext colour span.
+    fn encode_font_end(&mut self, line: &str, index: usize, end: usize) {
+        self.last_color = None;
+        if !self.teletext {
+            return;
+        }
+        let after = index + end + 1;
+        if after + 1 < line.len() && !EbuStl::followed_by_font(line, after) {
+            self.bytes.push(0x07);
+        }
+        self.last_was_end_color = true;
+    }
+
+    /// Encode the open-subtitling style controls.
+    fn encode_inline_tag(&mut self, lower: &str) {
+        if self.teletext {
+            return;
+        }
+        let code = match lower {
+            "<i>" => 0x80,
+            "</i>" => 0x81,
+            "<u>" => 0x82,
+            "</u>" => 0x83,
+            "<box>" => 0x84,
+            "</box>" => 0x85,
+            _ => return,
+        };
+        self.bytes.push(code);
+    }
+
+    /// Drop the source space that followed a teletext colour tag.
+    fn skip_color_space(&self, character: char) -> bool {
+        self.teletext && character == ' ' && (self.last_was_end_color || self.last_was_start_color)
+    }
+
+    /// Encode the dotless i and circumflex pair as the C# writer does.
+    fn encode_combining_pair(&mut self, rest: &str, character: char, index: &mut usize) -> bool {
+        if character != 'ı' || !rest.starts_with("ı̂") {
+            return false;
+        }
+        self.bytes.extend_from_slice(&[0xc3, b'i']);
+        *index += 'ı'.len_utf8() + '̂'.len_utf8();
+        true
     }
 }
 

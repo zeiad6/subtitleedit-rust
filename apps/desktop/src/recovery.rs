@@ -138,10 +138,7 @@ impl RecoveryStore {
         let mut recoveries = Vec::new();
         for entry in entries.flatten() {
             let meta_path = entry.path();
-            if meta_path
-                .extension()
-                .and_then(|extension| extension.to_str())
-                != Some("json")
+            if meta_path.extension().and_then(std::ffi::OsStr::to_str) != Some("json")
                 || !meta_path.is_file()
             {
                 continue;
@@ -280,7 +277,7 @@ fn key_for(source: Option<&Path>) -> String {
 fn sanitize_extension(extension: &str) -> String {
     let extension: String = extension
         .chars()
-        .filter(|character| character.is_ascii_alphanumeric())
+        .filter(char::is_ascii_alphanumeric)
         .take(10)
         .collect::<String>()
         .to_ascii_lowercase();

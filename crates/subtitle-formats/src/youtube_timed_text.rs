@@ -679,6 +679,123 @@ impl YttRun {
     }
 }
 
+/// The formatting state used while a cue's text becomes runs.
+struct YttTextParser {
+    runs: Vec<YttRun>,
+    assa_alignment: Option<i64>,
+    bold: usize,
+    italic: usize,
+    underline: usize,
+    colors: Vec<String>,
+    span: Option<YttRun>,
+    current: String,
+}
+
+impl YttTextParser {
+    fn new() -> Self {
+        Self {
+            runs: Vec::new(),
+            assa_alignment: None,
+            bold: 0,
+            italic: 0,
+            underline: 0,
+            colors: Vec::new(),
+            span: None,
+            current: String::new(),
+        }
+    }
+
+    /// Finish the current run and merge it with the previous one when their
+    /// formatting is identical.
+    fn flush(&mut self) {
+        if self.current.is_empty() {
+            return;
+        }
+        let mut run = YttRun {
+            text: std::mem::take(&mut self.current),
+            bold: self.bold > 0,
+            italic: self.italic > 0,
+            underline: self.underline > 0,
+            color: self.colors.last().cloned(),
+            ..YttRun::default()
+        };
+        if let Some(span) = &self.span {
+            run.pen_id = span.pen_id;
+            run.start_offset = span.start_offset;
+            run.other_attributes = span.other_attributes.clone();
+        }
+        match self.runs.last_mut() {
+            Some(last) if last.has_same_span(&run) => last.text.push_str(&run.text),
+            _ => self.runs.push(run),
+        }
+    }
+
+    /// Handle one recognised markup tag.
+    fn handle_tag(&mut self, tag: &str) -> bool {
+        let lower = tag.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "i" | "b" | "u" | "/i" | "/b" | "/u" | "/font" | "/s"
+        ) {
+            self.flush();
+            self.apply_simple_tag(&lower);
+            true
+        } else if lower.starts_with("font ") {
+            self.start_font(&tag[5..]);
+            true
+        } else if lower == "s" || lower.starts_with("s ") {
+            self.start_span(&tag[1..]);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Apply a formatting tag that has no attributes.
+    fn apply_simple_tag(&mut self, lower: &str) {
+        match lower {
+            "i" => self.italic += 1,
+            "/i" => self.italic = self.italic.saturating_sub(1),
+            "b" => self.bold += 1,
+            "/b" => self.bold = self.bold.saturating_sub(1),
+            "u" => self.underline += 1,
+            "/u" => self.underline = self.underline.saturating_sub(1),
+            "/font" => {
+                self.colors.pop();
+            }
+            _ => self.span = None,
+        }
+    }
+
+    /// Start a font span and retain the colour it inherits.
+    fn start_font(&mut self, attributes: &str) {
+        self.flush();
+        let mut color = self.colors.last().cloned();
+        for (name, value) in YttText::parse_attributes(attributes) {
+            if name.eq_ignore_ascii_case("color") {
+                color = YttText::normalize_color(&value).or(color);
+            }
+        }
+        self.colors.push(color.unwrap_or_default());
+    }
+
+    /// Start an `s` span with its pen, timing and other attributes.
+    fn start_span(&mut self, attributes: &str) {
+        self.flush();
+        let mut run = YttRun::default();
+        for (name, value) in YttText::parse_attributes(attributes) {
+            if name == "p" {
+                run.pen_id = YttHead::parse_int(&value);
+            } else if name == "t" {
+                run.start_offset = YttHead::parse_int(&value);
+            } else {
+                run.other_attributes.push((name, value));
+            }
+        }
+        self.span = Some(run);
+    }
+}
+
 /// The text of a cue as this format keeps it.
 struct YttText;
 
@@ -733,49 +850,12 @@ impl YttText {
     /// Split a cue's text into runs. ASSA override blocks are dropped, and an
     /// `\an` tag in them is returned as the ASSA alignment.
     fn parse(text: &str) -> (Vec<YttRun>, Option<i64>) {
-        let mut assa_alignment = None;
-        let mut runs: Vec<YttRun> = Vec::new();
         if text.is_empty() {
-            return (runs, assa_alignment);
+            return (Vec::new(), None);
         }
         let text = text.replace("\r\n", "\n").replace("\\N", "\n");
         let characters: Vec<char> = text.chars().collect();
-        let mut bold = 0usize;
-        let mut italic = 0usize;
-        let mut underline = 0usize;
-        let mut colors: Vec<String> = Vec::new();
-        let mut span: Option<YttRun> = None;
-        let mut current = String::new();
-
-        let flush = |current: &mut String,
-                     runs: &mut Vec<YttRun>,
-                     bold: usize,
-                     italic: usize,
-                     underline: usize,
-                     colors: &[String],
-                     span: &Option<YttRun>| {
-            if current.is_empty() {
-                return;
-            }
-            let mut run = YttRun {
-                text: std::mem::take(current),
-                bold: bold > 0,
-                italic: italic > 0,
-                underline: underline > 0,
-                color: colors.last().cloned(),
-                ..YttRun::default()
-            };
-            if let Some(span) = span {
-                run.pen_id = span.pen_id;
-                run.start_offset = span.start_offset;
-                run.other_attributes = span.other_attributes.clone();
-            }
-            match runs.last_mut() {
-                Some(last) if last.has_same_span(&run) => last.text.push_str(&run.text),
-                _ => runs.push(run),
-            }
-        };
-
+        let mut parser = YttTextParser::new();
         let mut index = 0;
         while index < characters.len() {
             let character = characters[index];
@@ -785,7 +865,7 @@ impl YttText {
             {
                 let block: String = characters[index..index + end].iter().collect();
                 if let Some(alignment) = assa_alignment_of(&block) {
-                    assa_alignment = Some(alignment);
+                    parser.assa_alignment = Some(alignment);
                 }
                 index += end + 1;
                 continue;
@@ -796,93 +876,16 @@ impl YttText {
             {
                 let tag: String = characters[index + 1..end].iter().collect();
                 let tag = tag.trim().to_string();
-                let lower = tag.to_ascii_lowercase();
-                let mut handled = true;
-                if matches!(
-                    lower.as_str(),
-                    "i" | "b" | "u" | "/i" | "/b" | "/u" | "/font" | "/s"
-                ) {
-                    flush(
-                        &mut current,
-                        &mut runs,
-                        bold,
-                        italic,
-                        underline,
-                        &colors,
-                        &span,
-                    );
-                    match lower.as_str() {
-                        "i" => italic += 1,
-                        "/i" => italic = italic.saturating_sub(1),
-                        "b" => bold += 1,
-                        "/b" => bold = bold.saturating_sub(1),
-                        "u" => underline += 1,
-                        "/u" => underline = underline.saturating_sub(1),
-                        "/font" => {
-                            colors.pop();
-                        }
-                        _ => span = None,
-                    }
-                } else if lower.starts_with("font ") {
-                    flush(
-                        &mut current,
-                        &mut runs,
-                        bold,
-                        italic,
-                        underline,
-                        &colors,
-                        &span,
-                    );
-                    let color = colors.last().cloned();
-                    let mut color = color;
-                    for (name, value) in Self::parse_attributes(&tag[5..]) {
-                        if name.eq_ignore_ascii_case("color") {
-                            color = Self::normalize_color(&value).or(color);
-                        }
-                    }
-                    colors.push(color.unwrap_or_default());
-                } else if lower == "s" || lower.starts_with("s ") {
-                    flush(
-                        &mut current,
-                        &mut runs,
-                        bold,
-                        italic,
-                        underline,
-                        &colors,
-                        &span,
-                    );
-                    let mut run = YttRun::default();
-                    for (name, value) in Self::parse_attributes(&tag[1..]) {
-                        if name == "p" {
-                            run.pen_id = YttHead::parse_int(&value);
-                        } else if name == "t" {
-                            run.start_offset = YttHead::parse_int(&value);
-                        } else {
-                            run.other_attributes.push((name, value));
-                        }
-                    }
-                    span = Some(run);
-                } else {
-                    handled = false;
-                }
-                if handled {
+                if parser.handle_tag(&tag) {
                     index = end + 1;
                     continue;
                 }
             }
-            current.push(character);
+            parser.current.push(character);
             index += 1;
         }
-        flush(
-            &mut current,
-            &mut runs,
-            bold,
-            italic,
-            underline,
-            &colors,
-            &span,
-        );
-        (runs, assa_alignment)
+        parser.flush();
+        (parser.runs, parser.assa_alignment)
     }
 
     /// The `name="value"` pairs of a tag body.
