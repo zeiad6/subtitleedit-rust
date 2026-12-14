@@ -183,7 +183,7 @@ the cross-registry round-trip test with the read-only allowlist updated, the
 registry duplicate-name test, the CLI detection path, and the desktop Save-As
 extension table.
 
-## Wave 5 — OCR timing, opened 2026-12-14 at `3748444`, head `ab626d5`
+## Wave 5 — OCR timing, opened 2026-12-14 at `3748444`, head `bfe260c`
 
 This wave was implemented by MAIN serially, not by parallel worktree agents:
 the host had about 1 GB of disk free and 3.7 GB of RAM, so a second target
@@ -197,7 +197,7 @@ session, not a restatement by MAIN.
 | W5c | Desktop OCR panel "Read cues from video": background task, separate generation/cancel state, stale-result drop, one-undo-step text replacement that keeps a cue the user edited during the run, and cancellation when the document or media changes | MAIN | COMPLETED — 2 `ocr` wrapper tests and 6 app wiring tests; desktop suite 160 |
 | W5d | Independent security re-review of the named boundaries, including D-017's new pass | Agent R2 (`nvidia/nvidia/nemotron-3-ultra-550b-a55b`), child session `ses_d899d8171ffeVvURlqFSSKiUpA` | COMPLETED — CLEAN, no Critical/High/Medium; recorded in `AUDIT/SECURITY_REVIEW.md`; MAIN spot-checked the two highest-blast-radius claims |
 | W5e | Reconcile status, defect, debt, roadmap, README and CHANGELOG; re-run every local gate | MAIN | COMPLETED — 956 passed, 0 failed, 0 ignored over 62 result lines; fmt, check and clippy `-D warnings` pass |
-| W5f | Final independent orchestration review of the committed wave, then fix what it found | Agent S5 (`nvidia/stepfun-ai/step-5-preview`), child session `ses_d8979a205ffeutaWJEC39n45Qr` | COMPLETED — CLEAN with one Medium and five Low observations; the document/media-switch invalidation, complete-PNG check, busy guard, zero-sample status, wrapper-test count and review wording are fixed on the branch; 956 tests |
+| W5f | Final independent orchestration review of the committed wave, then fix what it found | Agent S5 (`nvidia/stepfun-ai/step-5-preview`), child session `ses_d8979a205ffeutaWJEC39n45Qr` | COMPLETED — CLEAN with one Medium and five Low observations; the document/media-switch invalidation, complete-PNG check, busy guard, zero-sample status, wrapper-test count and review wording are fixed at `bfe260c`; 956 tests |
 
 The wave leaves D-017 PARTIAL as a whole: its OCR-timing gap is closed, but
 local ASR and TTS runtimes still execute nothing, and automatic sync or

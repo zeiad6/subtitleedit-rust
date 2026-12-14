@@ -1,8 +1,8 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-14 UTC. Wave 5 code head `ab626d5` on branch
-`engineering/wave5-ocr-timeline` (base `3748444`), docs head `c70f610`;
-nothing is pushed. No hosted run exists at this head.
+Snapshot: 2026-12-14 UTC. Wave 5 code head `bfe260c` on branch
+`engineering/wave5-ocr-timeline` (base `3748444`); nothing is pushed. No
+hosted run exists at this head.
 
 Hosted history for earlier heads of the integration branch: CI
 [49169605231](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49169605231)
@@ -46,8 +46,8 @@ green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 ## Wave 5 verification — 2026-12-14 (OCR timing)
 
 Branch `engineering/wave5-ocr-timeline`, based on `3748444`, wave commit
-`ab626d5` followed by the review fixes and documentation-only commits, none
-pushed. Local gates, run at this tree with toolchain `1.100.0`:
+`ab626d5` and review-fix commit `bfe260c`, followed by documentation-only
+commits; none pushed. Local gates, run at this tree with toolchain `1.100.0`:
 
 | Command | Result | Measured output |
 |---|---|---|

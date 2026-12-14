@@ -142,7 +142,7 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
   including a real ffmpeg 9.0.2 burn and Tesseract 5.5.4 read-back of two
   burned cues; the desktop adds 2 OCR wrapper tests, 6 app wiring tests and 160
   total desktop tests. Workspace gates and exact counts are recorded in
-  `CURRENT_STATE.md` at the code commit `ab626d5`.
+  `CURRENT_STATE.md` at the code commit `bfe260c`.
 - **Not delivered**: local ASR and TTS runtimes (licensed runtimes, W4/W7).
   D-017 therefore stays PARTIAL even though its OCR timing gap is closed.
 
@@ -150,7 +150,7 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
 
 - **Reviewer**: `nvidia/stepfun-ai/step-5-preview`, genuine child session
   `ses_d8979a205ffeutaWJEC39n45Qr`, read-only over the committed wave
-  (`ab626d5` plus the docs head at review time). No network, no build.
+  (reviewed at `ab626d5`; its fixes are in `bfe260c`). No network, no build.
 - **Self-report**: **CLEAN** with one Medium and five Low observations. It
   re-derived the 956 count from `#[test]` functions and the format
   generator, reproduced the ffmpeg burn and Tesseract read-back independently,
