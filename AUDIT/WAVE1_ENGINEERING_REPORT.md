@@ -1,6 +1,6 @@
 # Wave 1 Engineering Report — 2026-12-14
 
-Branch `fix/privacy-offline-disclosure` (PR #6), nine commits on `3a2f954`.
+Branch `fix/privacy-offline-disclosure`, merged to `main` as `7f6ea64` (PR #6).
 Every figure below was measured on the commit it names, on this machine.
 Commands and their output are in `AUDIT/LIVE_REPOSITORY_AUDIT.md`.
 
@@ -9,12 +9,12 @@ Commands and their output are in `AUDIT/LIVE_REPOSITORY_AUDIT.md`.
 | Item | Value |
 |---|---|
 | Base | `3a2f954` (PR #5 merged on `main`) |
-| Branch head | `08fcdca`, nine commits, PR #6 open against `main` |
-| Open pull requests on main | #6 (this work); a pre-existing draft from an upstream branch |
+| Merged | `7f6ea64` on `main`, PR #6, thirteen commits |
+| Open pull requests on main | none from this work; a pre-existing draft from an upstream branch remains |
 | Main status | protected; required checks listed in `AUDIT/LIVE_REPOSITORY_AUDIT.md` |
 | Tests at branch head | 901 passing, 0 failed, 0 ignored, 64 result lines |
 | Format coverage | 66 registrations, 55 families, 67 of 429 C# identifiers |
-| Hosted CI at branch head | 13/13 green, including the new `media-ocr` job |
+| Hosted CI at the merge commit | 13/13 green, including the new `media-ocr` job |
 
 ## B. Findings
 
@@ -92,7 +92,7 @@ artifact.
 
 ## H. Next engineering batch
 
-1. ~~Integrate the security review's findings~~ — done at `cccc456`; the two conditions left open are recorded as remaining work in `AUDIT/CURRENT_ENGINEERING_BASELINE.md`.
+1. The security review's findings are integrated at `cccc456`; the conditions that remain open are recorded as remaining work in `AUDIT/CURRENT_ENGINEERING_BASELINE.md`.
 2. Merge PR #6 and add `media-ocr` to main's required status checks.
 3. Wave 3: media playback architecture evaluation (libmpv versus FFmpeg) —
    the largest remaining product gap, and the one the desktop media panel
