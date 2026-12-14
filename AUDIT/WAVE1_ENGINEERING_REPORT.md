@@ -12,7 +12,7 @@ Commands and their output are in `AUDIT/LIVE_REPOSITORY_AUDIT.md`.
 | Branch head | `08fcdca`, nine commits, PR #6 open against `main` |
 | Open pull requests on main | #6 (this work); a pre-existing draft from an upstream branch |
 | Main status | protected; required checks listed in `AUDIT/LIVE_REPOSITORY_AUDIT.md` |
-| Tests at branch head | 893 passing, 0 failed, 0 ignored, 63 result lines |
+| Tests at branch head | 901 passing, 0 failed, 0 ignored, 64 result lines |
 | Format coverage | 66 registrations, 55 families, 67 of 429 C# identifiers |
 | Hosted CI at branch head | 13/13 green, including the new `media-ocr` job |
 
@@ -40,10 +40,10 @@ cancel; disk-space preflight for a lengthless download).
 
 | Role | Model | Task | Files | Result |
 |---|---|---|---|---|
-| MAIN | stepfun-ai/step-5-preview | privacy gate, disclosure, offline rule, keyring lifecycle, test-server extraction, off-executor media work, integration of the agent work | `privacy.rs`, `translate.rs`, `preferences.rs`, `app.rs`, `keyring_source.rs`, `openai_compatible.rs`, `crates/test-support/` | 8 defects fixed; 893 tests pass |
+| MAIN | stepfun-ai/step-5-preview | privacy gate, disclosure, offline rule, keyring lifecycle and its panel, test-server extraction, off-executor media work, integration of the agent work, and the independent review's findings | `privacy.rs`, `translate.rs`, `preferences.rs`, `app.rs`, `keyring_source.rs`, `openai_compatible.rs`, `crates/test-support/` | 14 defects fixed; 901 tests pass |
 | Agent A | nvidia/nemotron-3.5-lightning-30b-a3b | download transfer ceiling | `model-manager/{download,http_source,store}.rs` | 41 model-manager tests pass; additive API only |
 | Agent B | nvidia/nemotron-3.5-lightning-30b-a3b | Sptx bounded detection | `subtitle-formats/src/spt.rs` | 398 subtitle-format tests pass |
-| Agent R | running | independent security and architecture review of the diff | read-only | report pending at the time of writing |
+| Agent R | the same harness model as MAIN, on a fresh session with no access to this conversation | independent security and architecture review of the diff | read-only | COMPLETED — one latent High (a policy-wide loopback verification flag) and six smaller findings; all are fixed at `cccc456` and recorded as D-073–D-079. Verdict: approve with conditions, and no exploitable bypass in the shipped desktop |
 
 ## D. Code changes
 
@@ -65,7 +65,7 @@ automatic `.acknowledged()` call, and the synthetic alignment timing.
 cargo fmt --all --check                                          # clean
 cargo check --workspace --all-targets                            # exit 0
 cargo clippy --workspace --all-targets -- -D warnings           # exit 0
-cargo test --workspace                                           # 893 passed, 0 failed, 0 ignored
+cargo test --workspace                                           # 901 passed, 0 failed, 0 ignored
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps      # exit 0
 ```
 
@@ -92,7 +92,7 @@ artifact.
 
 ## H. Next engineering batch
 
-1. Integrate the security review's findings, if any (Agent R, pending).
+1. ~~Integrate the security review's findings~~ — done at `cccc456`; the two conditions left open are recorded as remaining work in `AUDIT/CURRENT_ENGINEERING_BASELINE.md`.
 2. Merge PR #6 and add `media-ocr` to main's required status checks.
 3. Wave 3: media playback architecture evaluation (libmpv versus FFmpeg) —
    the largest remaining product gap, and the one the desktop media panel

@@ -27,7 +27,7 @@ with the commands shown. Nothing is carried forward from an earlier report.
 | Format | `cargo fmt --all --check` | clean |
 | Compile | `cargo check --workspace --all-targets` | exit 0 |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
-| Tests | `cargo test --workspace` | **893 passed, 0 failed, 0 ignored** over 63 result lines |
+| Tests | `cargo test --workspace` | **901 passed, 0 failed, 0 ignored** over 64 result lines |
 | Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | exit 0 |
 
 Per-binary test counts at this head: desktop 134, subtitle-formats 398 plus its
@@ -36,10 +36,10 @@ Per-binary test counts at this head: desktop 134, subtitle-formats 398 plus its
 video-engine 13, translation-engine 12, application 8, cli 10 plus 6
 integration tests, and the remainder below 10 each.
 
-The previous documented measurement was 858 tests at `3a2f954` (PR #5). The 35
+The previous documented measurement was 858 tests at `3a2f954` (PR #5). The 43
 added tests are the disclosure and offline regression tests, the keyring
-lifecycle suite, the transfer-ceiling tests, the Sptx detector tests and the
-adversarial endpoint-shape tests.
+lifecycle suite, the transfer-ceiling tests, the Sptx detector tests, the
+adversarial endpoint-shape tests and the review fixes.
 
 ## Registry measurements at `514dffb`
 
