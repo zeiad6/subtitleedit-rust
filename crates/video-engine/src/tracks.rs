@@ -855,20 +855,15 @@ mod tests {
     /// can prove the run stopped the process and not merely stopped waiting.
     #[cfg(unix)]
     fn slow_tool(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
-
         let tool = directory.join(name);
         let pid_file = directory.join(format!("{name}.pid"));
-        std::fs::write(
+        write_script(
             &tool,
-            format!(
-                "#!/bin/sh\necho $$ > {}\nexec sleep 30\n",
+            &format!(
+                "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
                 pid_file.display()
             ),
-        )
-        .expect("the slow tool writes");
-        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755))
-            .expect("the slow tool is executable");
+        );
         (tool, pid_file)
     }
 
@@ -880,6 +875,25 @@ mod tests {
             .arg(pid)
             .status()
             .is_ok_and(|status| status.success())
+    }
+
+    /// Write an executable script and flush it to storage before it runs.
+    ///
+    /// A child execs this file moments later, and a just-written file on an
+    /// overlay filesystem can still answer `ETXTBSY`: the sync is what makes
+    /// the spawn deterministic.
+    #[cfg(unix)]
+    fn write_script(path: &Path, contents: &str) {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut file = std::fs::File::create(path).expect("the script creates");
+        file.write_all(contents.as_bytes())
+            .expect("the script writes");
+        file.sync_all().expect("the script reaches storage");
+        drop(file);
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+            .expect("the script is executable");
     }
 
     /// Read the pid a slow tool recorded, bounded like every other read.
@@ -939,16 +953,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temp dir");
         let (ffmpeg, ffmpeg_pid) = slow_tool(directory.path(), "slowffmpeg");
         let ffprobe = directory.path().join("fastffprobe");
-        std::fs::write(
+        write_script(
             &ffprobe,
             "#!/bin/sh\ncat <<'JSON'\n{\"streams\":[{\"index\":2,\"codec_type\":\"subtitle\",\"codec_name\":\"subrip\"}]}\nJSON\n",
-        )
-        .expect("the fast probe writes");
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&ffprobe, std::fs::Permissions::from_mode(0o755))
-                .expect("the fast probe is executable");
-        }
+        );
         let media = directory.path().join("media.mp4");
         std::fs::write(&media, b"not really a video").expect("the placeholder writes");
         let extracted = directory.path().join("track.srt");

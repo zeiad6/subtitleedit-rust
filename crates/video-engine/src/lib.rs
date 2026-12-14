@@ -1081,24 +1081,38 @@ mod tests {
             .to_string()
     }
 
+    /// Write an executable script and flush it to storage before it runs.
+    ///
+    /// A child execs this file moments later, and a just-written file on an
+    /// overlay filesystem can still answer `ETXTBSY`: the sync is what makes
+    /// the spawn deterministic.
+    #[cfg(unix)]
+    fn write_script(path: &Path, contents: &str) {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut file = std::fs::File::create(path).expect("the script creates");
+        file.write_all(contents.as_bytes())
+            .expect("the script writes");
+        file.sync_all().expect("the script reaches storage");
+        drop(file);
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+            .expect("the script is executable");
+    }
+
     /// A tool that sleeps until it is killed, recording its pid so the test
     /// can prove the run stopped the process and not merely stopped waiting.
     #[cfg(unix)]
     fn slow_tool(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
-
         let tool = directory.join(name);
         let pid_file = directory.join(format!("{name}.pid"));
-        std::fs::write(
+        write_script(
             &tool,
-            format!(
+            &format!(
                 "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
                 pid_file.display()
             ),
-        )
-        .expect("the slow tool writes");
-        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755))
-            .expect("the slow tool is executable");
+        );
         (tool, pid_file)
     }
 
