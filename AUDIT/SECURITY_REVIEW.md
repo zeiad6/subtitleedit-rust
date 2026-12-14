@@ -16,12 +16,14 @@ reconciled. No blocking findings.**
 
 | ID | Severity | Finding | Status |
 |---|---|---|---|
-| R-001 | Medium | `settings.offline_mode` (default on, with a documented "traits are never handed out" guarantee in cloud-providers) is never wired into the gate: the desktop translation path builds `GatePolicy` with the default `offline: false`, and no production caller sets it true. With consent on, cue text goes remote while the app claims to be offline. Defense-in-depth gap, not a bypass — mode, consent and category checks still hold | OPEN — wired into the gate by `wave4` follow-up work |
-| R-002 | Low | Downloader disk-fill ceiling is optional (a download can fill the disk) | OPEN — recorded in the defect register |
-| R-003 | Low | `FakeServer` is shipped in non-test code | OPEN — move behind `#[cfg(test)]` or a dev-dependency |
-| R-004 | Low | Blocking calls inside async tasks | OPEN — audit and move off the executor |
-| R-005 | Low | `Sptx` detection full-parses instead of a cheap marker scan | OPEN — bounded cheap pre-check |
-| R-006 | Low | The disclosure acknowledgement is collapsed into the consent checkbox | OPEN — separate the acknowledgement from consent in the AI panel |
+| R-001 | Medium | `settings.offline_mode` (default on) was never wired into the gate: the desktop translation path built `GatePolicy` with the default `offline: false`, and with consent on, cue text went remote while the app claimed to be offline | **FIXED** in `0384d1d` — the settings' switch drives the policy, the panel gained the offline control, and a test pins that consent no longer reaches a remote endpoint while offline |
+| R-002 | High | A second review pass rated the traversal gap High: `RegistryEntry::tasks()` was a public accessor over public adapter fields, so any crate holding an entry could call a provider with no gate, no policy and no record. Latent — no in-tree caller did it | **FIXED** in `0384d1d` — the accessor is gone and the adapters are private to the invoker; the public provider handle answers what an entry can do |
+| R-003 | Medium | No TLS enforcement for remote destinations: `http://api.…` passed validation and a consented run sent cue text and the bearer token in the clear | **FIXED** in `0384d1d` — `registry_entry` refuses a remote endpoint that is not https before an entry exists, with tests at the unit and desktop level |
+| R-004 | Low | Downloader disk-fill ceiling is optional (a download can fill the disk) | OPEN — D-065 |
+| R-005 | Low | `FakeServer` is shipped in non-test code | OPEN — D-066 |
+| R-006 | Low | Blocking calls inside async tasks | OPEN — D-067 |
+| R-007 | Low | `Sptx` detection full-parses instead of a cheap marker scan | OPEN — D-068 |
+| R-008 | Low | The disclosure acknowledgement is collapsed into the consent checkbox | OPEN — D-069 |
 
 ## Refuted (suspected, defended, with the defense named)
 

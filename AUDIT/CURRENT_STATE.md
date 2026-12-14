@@ -54,6 +54,20 @@ and the router now enforces its call timeout and jitters retries. Local gates
 pass at `3812463` with **756 tests** over 59 result lines, and the release-only
 subscription failure at `cd19f99` is fixed (D-057).
 
+## Wave 4 verification — 2026-12-13 (later the same day)
+
+The integration branch `wave4/format-fcp-xml` (heads `1e74397` and `0384d1d`,
+built on `4486299`) re-ran every local gate after the Final Cut Pro family,
+the keyring source, the SonarCloud refactors and the security follow-up
+landed: `cargo fmt --all --check`, `cargo check --workspace --all-targets
+--locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+and `cargo test --workspace --locked` — **857 tests over 60 result lines, 0
+failed**. The format crate carries 392 unit tests plus its 10 fixture-parity
+tests, the desktop suite 124, and the cross-registry round-trip test covers all
+66 registered writers, with Final Cut Pro Image named in the read-only
+allowlist. These results are local; the hosted runs that carry this code are
+the ones the pushed branch produces.
+
 Statuses: **PASS**, **FAIL**, **PARTIAL**, **BLOCKED**, **NOT IMPLEMENTED**,
 **NOT VERIFIED**, **IN PROGRESS**. A local pass is signal; GitHub Actions is
 the authority.
@@ -113,12 +127,12 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 33 families (45 identifiers), **NOT IMPLEMENTED** for 384 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts; 295 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 55 families (67 identifiers), **NOT IMPLEMENTED** for 362 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 392 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
 | Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. No subtitle editing, sync, or AI subcommands |
-| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 9,328 lines, 120 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
+| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 9,328 lines, 124 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, drag-and-drop routed by extension, a bounded recent list, configurable command shortcuts, and autosave recovery in the document's own format. A live timing/text checks panel opens findings, the preferences panel edits every validation threshold and character counter, and saving validates the whole set before writing |
 | Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. No playback, audio output or keyframe extraction (D-018) |
 | Timing and text checks | PASS | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags, and repairs those findings; 51 tests. All eleven C# character counters are ported and selected by stored C# class name, the preferences panel edits every threshold, and the panel's Fix all action applies the repairs as one undo step, reporting what stayed unfixed. Spacing is measured against the previous cue in start-time order, the short-gap repair walks the same order, and the minimum gap defaults to the C# profile's 24 ms; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
@@ -152,8 +166,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Known blockers
 
-1. **384 C# format identifiers** have no implementation; thirty-three Rust
-   families cover forty-five of the 429 identifiers. SCC is pop-on only
+1. **362 C# format identifiers** have no implementation; fifty-five Rust
+   families cover sixty-seven of the 429 identifiers. SCC is pop-on only
    (D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a

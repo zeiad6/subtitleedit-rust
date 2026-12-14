@@ -156,11 +156,13 @@ lessons this wave is built to avoid. No agent merges or pushes; MAIN integrates.
 
 | # | Task | Owner (model actually used) | Worktree/branch | State |
 |---|---|---|---|---|
-| W4a | SonarCloud quality fixes: 11 cognitive-complexity findings and 13 style warnings, behavior-preserving | Agent S (`nvidia/minimaxai/minimax-m3.1-flash`) | `wave4-sonar` / `wave4/sonar-quality` | IN_PROGRESS |
-| W4b | OS-keyring credential storage behind the existing `CredentialSource` seam (D-058) | Agent K (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `wave4-keyring` / `wave4/keyring-credentials` | IN_PROGRESS |
-| W4c | FCP xmeml XML family: 4 identifiers off `FinalCutProXml.cs` | Agent F1 (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `wave4-fcp-xmeml` / `wave4/fcp-xmeml` | IN_PROGRESS |
-| W4d | FCPXML family: 14 identifiers off `FinalCutProXml15.cs` and its siblings | Agent F2 (`nvidia/minimaxai/minimax-m3.1-flash`) | `wave4-fcp-fcpxml` / `wave4/fcp-fcpxml` | IN_PROGRESS |
-| W4e | Independent security review of PR #4's critical boundaries | Agent R (`nvidia/z-ai/glm-5.3-flash`) | read-only, report to the coordinator | IN_PROGRESS |
+| W4a | SonarCloud quality fixes: 11 cognitive-complexity findings and 13 style warnings, behavior-preserving | Agent S (`nvidia/minimaxai/minimax-m3.1-flash`) | `wave4-sonar` / `wave4/sonar-quality` | COMPLETED — `0bc2aee`; all 24 annotations answered at the source, 756 tests unchanged as the behavior proof; hosted check not re-run |
+| W4b | OS-keyring credential storage behind the existing `CredentialSource` seam (D-058) | Agent K (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `wave4-keyring` / `wave4/keyring-credentials` | COMPLETED — `4ed3b67`; 18 cloud-providers tests with a fake store; desktop wiring in `0384d1d` |
+| W4c | FCP xmeml XML family: 4 identifiers off `FinalCutProXml.cs` | Agent F1 (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `wave4-fcp-xmeml` / `wave4/fcp-xmeml` | COMPLETED with integration corrections — the agent's first draft read an attribute-shaped format no Final Cut Pro file has; the coordinator rewrote the core against the C# and the family is integrated at `1e74397` |
+| W4d | FCPXML family: 18 identifiers off `FinalCutProXml15.cs` and its siblings | Agent F2 (`nvidia/minimaxai/minimax-m3.1-flash`) | `wave4-fcp-fcpxml` / `wave4/fcp-fcpxml` | COMPLETED with integration corrections — the 2,451-line draft carried a close-tag search that ended elements at `</parameterid>`, a reverse-order traversal, definitions inside `<text>` and unfaithful caption expectations; fixed at `1e74397` |
+| W4e | Independent security review of PR #4's critical boundaries | Agent R (`nvidia/z-ai/glm-5.3-flash`) | read-only, report to the coordinator | COMPLETED — 9 confirmed findings (1 High, 2 Medium, 6 Low), 23 refuted with the defense named; the High and both Mediums are fixed in `0384d1d`, the Lows are D-065–D-069 |
+| W4f | Security follow-up: close the review's High and Medium findings | MAIN | — | COMPLETED — `0384d1d`; adapters private to the invoker, https enforced for remote endpoints, offline switch wired, keyring source selectable |
+| W4g | Desktop dialog extensions and documentation reconciliation | MAIN | — | COMPLETED — `0c070ac`, `5529535`; registry counts measured (66 registrations, 55 families, 67 of 429 identifiers, 362 remaining, 857 tests) |
 
 Acceptance per agent: `cargo fmt --all --check`, clippy `-D warnings`, the new
 module's tests, and the full workspace suite (756 tests at this head, plus each
