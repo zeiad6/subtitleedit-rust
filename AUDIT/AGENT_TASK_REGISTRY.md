@@ -164,6 +164,14 @@ lessons this wave is built to avoid. No agent merges or pushes; MAIN integrates.
 | W4f | Security follow-up: close the review's High and Medium findings | MAIN | — | COMPLETED — `0384d1d`; adapters private to the invoker, https enforced for remote endpoints, offline switch wired, keyring source selectable |
 | W4g | Desktop dialog extensions and documentation reconciliation | MAIN | — | COMPLETED — `0c070ac`, `5529535`; registry counts measured (66 registrations, 55 families, 67 of 429 identifiers, 362 remaining, 857 tests) |
 
+| W1a | Privacy gate: separate the disclosure from consent (D-069) | MAIN | — | COMPLETED — `514dffb`; the entry is registered unacknowledged, the acknowledgement persists with provider identity and policy version, and the run is refused before a credential is resolved |
+| W1b | Privacy gate: offline keeps local work (D-070) | MAIN | — | COMPLETED — `514dffb`; in-process and verified loopback destinations pass the switch, every remote shape is refused, and the required regression matrix is covered by one gate test and one desktop test |
+| W1c | Keyring credential lifecycle (D-071, D-067) | MAIN | — | COMPLETED — `514dffb`; `CredentialStore` trait with an in-memory fake, add/update/retrieve/delete/availability, missing vs unavailable distinguished, no env fallback, blocking read off the executor |
+| W1d | Model downloader transfer ceiling (D-065) | Agent A (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `fix/model-download-limits` | COMPLETED — integrated into `514dffb`; 8 GiB default ceiling enforced three ways plus a store pre-flight; 41 model-manager tests pass |
+| W1e | `FakeServer` out of the public API (D-066) | MAIN | — | COMPLETED — `514dffb`; moved to the dev-dependency crate `crates/test-support` |
+| W1f | Blocking media/OCR work off the async executor (D-067) | MAIN | — | COMPLETED — `514dffb`; four `Task::perform` bodies use `spawn_blocking`; child-process termination on cancel remains |
+| W1g | Sptx bounded detection (D-068) | Agent B (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `fix/sptx-detection` | COMPLETED — integrated into `514dffb`; a 17-byte structural pre-check replaces the full parse; 398 subtitle-format tests pass |
+
 Acceptance per agent: `cargo fmt --all --check`, clippy `-D warnings`, the new
 module's tests, and the full workspace suite (756 tests at this head, plus each
 agent's additions) with 0 failed. Integration gates MAIN runs before any merge:

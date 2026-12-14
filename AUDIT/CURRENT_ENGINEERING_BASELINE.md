@@ -1,0 +1,77 @@
+# Current Engineering Baseline — 2026-12-14
+
+The one authoritative current-state report. Where another document disagrees
+with this one, this file is the measurement; the other document is history
+attributed to its own commit.
+
+## Head and gates
+
+Branch `fix/privacy-offline-disclosure`, code head `514dffb`, based on
+`3a2f954` (PR #5). All seven local gates pass at this head: `cargo fmt --all
+--check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace
+--all-targets -- -D warnings`, `cargo test --workspace` (889 tests, 0 failed,
+0 ignored, 62 result lines), and `RUSTDOCFLAGS="-D warnings" cargo doc
+--workspace --no-deps`. `cargo audit --file Cargo.lock` and `cargo deny check`
+were not re-run in this wave; their last recorded state is in
+`AUDIT/DEPENDENCY_AUDIT.md`, and no dependency was added except a path
+dev-dependency on the new `crates/test-support` crate, which has no upstream
+dependencies at all.
+
+## What the wave-1 repairs changed
+
+Four rules now hold where they did not before, and each is enforced at the
+seam its documentation already described rather than by a new mechanism:
+
+1. **The disclosure is its own decision.** `RegistryEntry::acknowledged` is
+   no longer called automatically. The desktop marks an entry acknowledged
+   only from a decision the preferences file records — the provider identity
+   it named and the policy version it carried — and the invoker's gate refuses
+   a remote call without it, before a credential is resolved or a cue is sent.
+2. **Offline is a rule about destinations.** `Destination::stays_on_this_machine`
+   is the switch's rule: in-process and verified loopback pass, everything
+   else is refused. The default-on offline switch no longer breaks a local
+   model.
+3. **Credentials have a lifecycle.** `KeyringCredentials` delegates to a
+   `CredentialStore` that the OS keyring and an in-memory fake both
+   implement, with add, update, retrieve, delete and availability, a missing
+   entry distinguished from an unavailable store, and no fallback to an
+   environment variable.
+4. **A transfer is bounded and detection is cheap.** A download runs under a
+   ceiling whether or not its source declares a length, the store refuses an
+   over-ceiling model before a download starts, and `Sptx` detection reads
+   seventeen bytes instead of parsing the file.
+
+Two structural repairs landed alongside them: the loopback test server is a
+dev-dependency crate rather than public API, and no `Task::perform` body in
+the desktop blocks an async worker on an external process.
+
+## Counts at this head
+
+| Measure | Value |
+|---|---|
+| Tests | 889 passing, 0 failed, 0 ignored (62 result lines) |
+| Text format registrations | 62 |
+| Binary format registrations | 4 |
+| Total registrations | 66 |
+| Rust format families | 55 |
+| C# identifiers covered | 67 of 429 (362 remaining) |
+| Crates | 28 plus the CLI and desktop applications |
+
+## Remaining known gaps, in priority order
+
+| Gap | Where it stands |
+|---|---|
+| Child-process termination on cancellation | A dropped desktop task stops waiting for ffmpeg or Tesseract but does not kill it (D-067 partial) |
+| Disk-space preflight for a lengthless download | Bounded by the ceiling, not by free space (D-065 partial) |
+| Endpoint pinning and redirect re-gating | Named in the privacy module header as follow-ups; the transport still does not pin a resolved address |
+| Hosted CI at this head | Not yet run |
+| Windows/macOS runtime behaviour | Compiled only (D-022) |
+| Paid-provider and GPU inference | Untested, blocked on credentials (D-024) |
+
+## How a figure in this file was produced
+
+`cargo test --workspace` on this machine, summed over its result lines. The
+per-crate breakdown is in `AUDIT/LIVE_REPOSITORY_AUDIT.md`. The registry counts
+were counted from the two `all()` functions in `crates/subtitle-formats/src/lib.rs`
+and cross-checked against the registry test that asserts every registration is
+covered by the round-trip.
