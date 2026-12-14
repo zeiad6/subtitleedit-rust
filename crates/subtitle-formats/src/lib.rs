@@ -19,6 +19,8 @@ pub mod avidstl;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
+pub mod fcp_fcpxml;
+pub mod fcp_xmeml;
 pub mod jacosub;
 pub mod lrc;
 mod markup;
@@ -162,6 +164,14 @@ pub mod formats {
 
     /// Advanced SubStation Alpha (ASS) — the real implementation lives in [`crate::assa`].
     pub use crate::assa::Ass;
+
+    /// The Final Cut Pro XML family — the real implementations live in
+    /// [`crate::fcp_fcpxml`] (the `.fcpxml` identifiers) and
+    /// [`crate::fcp_xmeml`] (the `.xml` xmeml identifiers).
+    pub use crate::fcp_fcpxml::{FcpXml, FcpXmlVariant};
+    pub use crate::fcp_xmeml::{
+        FinalCutProImage, FinalCutProTest2Xml, FinalCutProTestXml, FinalCutProXml,
+    };
 
     /// The two Netflix TTML profiles — the real implementations live in [`crate::netflix_tt`].
     pub use crate::netflix_tt::{NetflixImsc11Japanese, NetflixTimedText};
@@ -347,6 +357,39 @@ impl FormatRegistry {
             // A Premiere Pro project is an XML document, so its two markers
             // must be asked before any generic XML or text reader claims it.
             Box::new(formats::AdobePremierePrProj),
+            // The Final Cut Pro family in the C# registry's order: the xmeml
+            // base first (it is the only one reading `<generatoritem>`), then
+            // the shape readers that claim by element and any version, then
+            // the versioned 1.2–1.14 readers that claim by exact root version,
+            // then the two xmeml test documents and the read-only image walk.
+            // The C# `FinalCutProXmlName` marker is a bare `<title`, which an
+            // EBU-TT-D document can carry too; EBU-TT-D is asked earlier in
+            // this list, so a distribution profile never reaches here as a
+            // title.
+            Box::new(formats::FinalCutProXml::new()),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::XmlXXml)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::XmlGap)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::XmlName)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::ChapterMarker)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml13)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml14)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml14Text)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::XmlCaptions)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml15)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml16)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml17)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml18)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml19)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml110)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml111)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml112)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml113)),
+            Box::new(formats::FcpXml::new(formats::FcpXmlVariant::Xml114)),
+            Box::new(formats::FinalCutProTestXml::new()),
+            Box::new(formats::FinalCutProTest2Xml::new()),
+            // The read-only image walk sits last: its C# writer is a stub, so
+            // it refuses to write, and nothing else may claim a clipitem list.
+            Box::new(formats::FinalCutProImage::new()),
             Box::new(formats::RealTime),
             Box::new(formats::ScenaristClosedCaptions),
             // Scenarist shares `.txt` with TMPlayer, whose loose
@@ -455,6 +498,38 @@ mod tests {
                 FormatId::new("Timed Text draft 2006-04".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text draft 2006-10".to_string(), "xml".to_string()),
                 FormatId::new("Adobe Premiere PrProj Xml".to_string(), "xml".to_string()),
+                // The Final Cut Pro family, in registration order.
+                FormatId::new("Final Cut Pro Xml".to_string(), "xml".to_string()),
+                FormatId::new("Final Cut Pro X Xml".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Xml Gap".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml Name".to_string(), "fcpxml".to_string()),
+                FormatId::new(
+                    "Final Cut Pro X Chapter Marker".to_string(),
+                    "fcpxml".to_string(),
+                ),
+                FormatId::new("Final Cut Pro Xml 1.3".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.4".to_string(), "fcpxml".to_string()),
+                FormatId::new(
+                    "Final Cut Pro Xml 1.4 Text".to_string(),
+                    "fcpxml".to_string()
+                ),
+                FormatId::new(
+                    "Final Cut Pro Xml Captions".to_string(),
+                    "fcpxml".to_string()
+                ),
+                FormatId::new("Final Cut Pro Xml 1.5".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.6".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.7".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.8".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.9".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.10".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.11".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.12".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.13".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Xml 1.14".to_string(), "fcpxml".to_string()),
+                FormatId::new("Final Cut Pro Test Xml".to_string(), "xml".to_string()),
+                FormatId::new("Final Cut Pro Test2 Xml".to_string(), "xml".to_string()),
+                FormatId::new("Final Cut Pro Image".to_string(), "xml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
                 FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
                 FormatId::new("Scenarist".to_string(), "txt".to_string()),
