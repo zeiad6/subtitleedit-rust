@@ -18,8 +18,8 @@ use iced::widget::image::Handle as ImageHandle;
 use iced::widget::scrollable::Viewport;
 use iced::widget::space;
 use iced::widget::{
-    Column, Space, button, checkbox, column, container, image as image_widget, row, scrollable,
-    slider, text, text_input,
+    Column, Space, button, checkbox, column, container, image as image_widget, pick_list, row,
+    scrollable, slider, text, text_input,
 };
 use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
 
@@ -27,7 +27,9 @@ use crate::burn::{self, BurnReport};
 use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
 use crate::ocr::{self, OcrAsset};
-use crate::preferences::{self, Preferences, ValidationFields, ValidationSettings};
+use crate::preferences::{
+    self, CredentialSourceKind, Preferences, ValidationFields, ValidationSettings,
+};
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use crate::translate::{self, TranslationConfig, TranslationReport};
@@ -161,6 +163,10 @@ pub struct DesktopApp {
     ai_target: String,
     /// Whether the user allows a remote endpoint.
     ai_cloud_consent: bool,
+    /// The offline gate's switch: on, no cue leaves the machine.
+    offline_mode: bool,
+    /// Where a bearer token is resolved from.
+    credential_source: CredentialSourceKind,
     /// Whether a translation run is in flight.
     ai_busy: bool,
     /// Why the last translation failed, or an empty string.
@@ -271,6 +277,10 @@ pub enum Message {
     AiTargetChanged(String),
     /// The user allowed or refused a remote endpoint.
     AiConsentToggled,
+    /// The offline gate's switch moved.
+    OfflineToggled,
+    /// The credential source changed.
+    CredentialSourcePicked(CredentialSourceKind),
     /// Translate every non-empty cue.
     TranslateDocument,
     /// Translate only the selected cue.
@@ -344,6 +354,8 @@ impl DesktopApp {
         let ai_source = preferences.ai_source.clone();
         let ai_target = preferences.ai_target.clone();
         let ai_cloud_consent = preferences.ai_cloud_consent;
+        let offline_mode = preferences.offline_mode;
+        let credential_source = preferences.credential_source;
         let validation_strategy = preferences.validation.strategy();
         let validation_cps = preferences.validation.max_characters_per_second.to_string();
         let validation_line_length = preferences.validation.max_line_length.to_string();
@@ -417,6 +429,8 @@ impl DesktopApp {
             ai_source,
             ai_target,
             ai_cloud_consent,
+            offline_mode,
+            credential_source,
             ai_busy: false,
             ai_error: String::new(),
             ai_selection: None,
@@ -687,6 +701,14 @@ impl DesktopApp {
             }
             Message::AiConsentToggled => {
                 self.ai_cloud_consent = !self.ai_cloud_consent;
+                Task::none()
+            }
+            Message::OfflineToggled => {
+                self.offline_mode = !self.offline_mode;
+                Task::none()
+            }
+            Message::CredentialSourcePicked(kind) => {
+                self.credential_source = kind;
                 Task::none()
             }
             Message::TranslateDocument => self.start_translation(None),
@@ -1252,6 +1274,8 @@ impl DesktopApp {
         built.ai_source = self.preferences.ai_source.clone();
         built.ai_target = self.preferences.ai_target.clone();
         built.ai_cloud_consent = self.preferences.ai_cloud_consent;
+        built.offline_mode = self.preferences.offline_mode;
+        built.credential_source = self.preferences.credential_source;
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error =
                 "the configuration directory is unknown, so preferences cannot be saved"
@@ -1287,6 +1311,8 @@ impl DesktopApp {
         self.ai_source = self.preferences.ai_source.clone();
         self.ai_target = self.preferences.ai_target.clone();
         self.ai_cloud_consent = self.preferences.ai_cloud_consent;
+        self.offline_mode = self.preferences.offline_mode;
+        self.credential_source = self.preferences.credential_source;
         self.reload_validation_fields();
         self.preferences_error.clear();
         match self.preferences_path.clone() {
@@ -1353,6 +1379,8 @@ impl DesktopApp {
             source: self.ai_source.clone(),
             target: self.ai_target.clone(),
             allow_cloud: self.ai_cloud_consent,
+            offline_mode: self.offline_mode,
+            credential_source: self.credential_source,
         };
         if let Err(error) = translate::validate(&subtitle, &config) {
             self.ai_error = error.to_string();
@@ -2486,6 +2514,26 @@ impl DesktopApp {
                 .on_toggle(|_| Message::AiConsentToggled)
                 .size(14)
                 .text_size(11),
+        );
+        body = body.push(
+            checkbox(self.offline_mode)
+                .label("Stay offline: no cue text leaves this machine")
+                .on_toggle(|_| Message::OfflineToggled)
+                .size(14)
+                .text_size(11),
+        );
+        body = body.push(
+            pick_list(
+                [
+                    CredentialSourceKind::Environment,
+                    CredentialSourceKind::Keyring,
+                ]
+                .as_slice(),
+                Some(self.credential_source),
+                Message::CredentialSourcePicked,
+            )
+            .width(Length::Fixed(220.0))
+            .text_size(11),
         );
 
         let selected = self

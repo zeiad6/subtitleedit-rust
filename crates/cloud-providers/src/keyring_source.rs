@@ -87,7 +87,9 @@ fn store_credential(
 ) -> Result<(), ProviderError> {
     let entry = keyring::Entry::new(&credentials.service, &account.into())
         .map_err(|_| ProviderError::CredentialUnavailable)?;
-    entry.set_password(secret).map_err(|_| ProviderError::CredentialUnavailable)?;
+    entry
+        .set_password(secret)
+        .map_err(|_| ProviderError::CredentialUnavailable)?;
     Ok(())
 }
 

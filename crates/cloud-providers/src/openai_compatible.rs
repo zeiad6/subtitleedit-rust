@@ -159,20 +159,18 @@ impl ProviderSpec {
 pub fn registry_entry(
     spec: ProviderSpec,
     credentials: Arc<dyn CredentialSource>,
-) -> ai_orchestrator::invoker::RegistryEntry {
-    let provider = match &spec.credential_ref {
-        Some(reference) => OpenAiCompatibleProvider::new(
-            spec.id.clone(),
-            spec.endpoint.clone(),
-            reference.clone(),
-            credentials,
-        ),
-        None => OpenAiCompatibleProvider::anonymous(spec.id.clone(), spec.endpoint.clone()),
-    };
-
-    // The endpoint decides the location, not the configuration: the gate
-    // re-derives the destination and refuses a mismatch, so declaring what the
-    // endpoint says keeps the two in agreement from the start.
+) -> Result<ai_orchestrator::invoker::RegistryEntry, ProviderError> {
+    // A remote endpoint is reached over TLS or not at all: a plaintext
+    // `http://` destination that is not loopback would carry cue text and the
+    // bearer token in the clear, and reqwest would send it. The endpoint's
+    // scheme is checked before an entry exists, so a misconfigured provider
+    // fails when it is built rather than when the first subtitle is sent.
+    let scheme = spec
+        .endpoint
+        .split("://")
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     let location = match ai_orchestrator::privacy::classify_destination(Some(&spec.endpoint), false)
     {
         ai_orchestrator::privacy::Destination::Loopback { .. } => {
@@ -183,6 +181,28 @@ pub fn registry_entry(
         }
         _ => ai_orchestrator::privacy::ProviderLocation::Remote,
     };
+    match (location, scheme.as_str()) {
+        (ProviderLocation::Remote, "https") => {}
+        (ProviderLocation::Loopback, "http" | "https") => {}
+        (ProviderLocation::LocalProcess, _) => {}
+        _ => {
+            return Err(ProviderError::ProviderNotReady(format!(
+                "provider {} needs an https endpoint ({} is {} on the open transport)",
+                spec.id, spec.endpoint, scheme
+            )));
+        }
+    }
+
+    let provider = match &spec.credential_ref {
+        Some(reference) => OpenAiCompatibleProvider::new(
+            spec.id.clone(),
+            spec.endpoint.clone(),
+            reference.clone(),
+            credentials,
+        ),
+        None => OpenAiCompatibleProvider::anonymous(spec.id.clone(), spec.endpoint.clone()),
+    };
+
     let mut profile = ai_orchestrator::privacy::ProviderProfile::local_process(spec.id.clone());
     profile.location = location;
     profile.endpoint = Some(spec.endpoint);
@@ -192,9 +212,11 @@ pub fn registry_entry(
         ai_orchestrator::privacy::DataClass::ProviderMetadata,
     ];
 
-    ai_orchestrator::invoker::RegistryEntry::new(profile, Box::new(provider.clone()))
-        .with_translation(Box::new(provider.clone()))
-        .with_generation(Box::new(provider))
+    Ok(
+        ai_orchestrator::invoker::RegistryEntry::new(profile, Box::new(provider.clone()))
+            .with_translation(Box::new(provider.clone()))
+            .with_generation(Box::new(provider)),
+    )
 }
 
 /// The owned pieces one call needs, cloned out of the provider so the future
@@ -1353,7 +1375,8 @@ mod tests {
         let remote = registry_entry(
             ProviderSpec::new("compat", "https://api.example.com/v1"),
             token_source("k"),
-        );
+        )
+        .expect("an https remote endpoint is usable");
         assert_eq!(remote.profile.location, ProviderLocation::Remote);
 
         // A loopback endpoint is declared loopback, because the endpoint - not
@@ -1361,7 +1384,8 @@ mod tests {
         let loopback = registry_entry(
             ProviderSpec::new("local", "http://127.0.0.1:8080/v1"),
             token_source("k"),
-        );
+        )
+        .expect("a loopback endpoint is usable");
         assert_eq!(loopback.profile.location, ProviderLocation::Loopback);
         assert_eq!(
             ai_orchestrator::privacy::classify_destination(
@@ -1373,13 +1397,35 @@ mod tests {
             }
         );
 
-        // And the entry carries the adapters it can run, so a caller holding it
-        // can hand it to the invoker and nothing else.
-        assert!(loopback.tasks().translation.is_some());
-        assert!(loopback.tasks().text_generation.is_some());
+        // And the entry says what it can run through the public provider
+        // handle, while the adapters that execute stay unreachable outside the
+        // invoker: a caller holding an entry can hand it over and nothing else.
+        let capabilities = &loopback.provider.descriptor().capabilities;
         assert!(
-            loopback.tasks().speech.is_none(),
+            capabilities.modalities.contains(&Modality::Text),
+            "this adapter translates and generates text"
+        );
+        assert!(
+            !capabilities.modalities.contains(&Modality::Audio),
             "this adapter does not do speech"
+        );
+    }
+
+    #[test]
+    fn a_plaintext_remote_endpoint_is_refused_when_the_entry_is_built() {
+        // https for a remote host, http for a loopback one; anything else
+        // would carry cue text and the bearer token in the clear.
+        let refused = registry_entry(
+            ProviderSpec::new("compat", "http://api.example.com/v1"),
+            token_source("k"),
+        );
+        let error = match refused {
+            Ok(_) => panic!("a plaintext remote endpoint is refused"),
+            Err(error) => error,
+        };
+        assert!(
+            matches!(error, ProviderError::ProviderNotReady(_)),
+            "{error:?}"
         );
     }
 
