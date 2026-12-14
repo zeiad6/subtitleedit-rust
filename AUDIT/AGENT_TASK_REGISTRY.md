@@ -83,7 +83,7 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 
 | # | Task | Owner | State | Blocking note |
 |---|---|---|---|---|
-| 2.1 | Format parity queue | Agent 03 → MAIN | IN PROGRESS | 33 families cover 45 of 429 identifiers; 384 remain. This wave added Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt, sptx, SubUrbia, YouTube chapters, YouTube timed text (srv3) and the two Netflix TTML profiles. Next batch: the Final Cut Pro XML family, which is a batch of its own (D-063) |
+| 2.1 | Format parity queue | Agent 03 → MAIN | IN PROGRESS | 55 families cover 67 of 429 identifiers; 362 remain, measured from the registry at `514dffb`. This wave added Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt, sptx, SubUrbia, YouTube chapters, YouTube timed text (srv3) and the two Netflix TTML profiles. Next batch: the Final Cut Pro XML family, which is a batch of its own (D-063) |
 | 11.1 | Test-data parity corpus | Agent 11 | BLOCKED | original fixture permission |
 | 13.4 | Independent repository review | delegated reviewer | BLOCKED | model quota exhausted; no report produced. **Update 2026-12-13:** `moonshotai/kimi-k3.1-pro` is present in the live NVIDIA catalogue (`AUDIT/MODEL_AVAILABILITY.md`); a third attempt needs an API key, which this environment does not hold |
 | 14.2 | SonarCloud external quality check | external | FAILED / UNVERIFIED | check run is `cancelled` with "last analysis has failed"; issues API shows 0 open issues on PR #4; no token to inspect the gate |
@@ -114,7 +114,7 @@ What the coordination got wrong, recorded so the next wave does not repeat it:
 
 | # | Task | Agent / branch | File scope | C# identifiers | State |
 |---|---|---|---|---|---|
-| 3.1 | Final Cut Pro XML family | Agent 03a, `feature/format-fcp-xml` (`/tmp/opencode/wt-fcp`) | `crates/subtitle-formats/src/finalcutpro.rs` (new) | 24: `FinalCutProXml` and its version, gap, name, captions, text, image, test2, XCM and X variants | **NOT DELIVERED** — the branch is empty at `1786c8a`; back in the queue (D-063) |
+| 3.1 | Final Cut Pro XML family | Agent F1 (xmeml) and Agent F2 (FCPXML), `wave4/fcp-xmeml` and `wave4/fcp-fcpxml` | `crates/subtitle-formats/src/fcp_xmeml.rs` and `fcp_fcpxml.rs` (new) | 22: `FinalCutProXml` and its version, gap, name, captions, text, image, test2, XCM and X variants | **COMPLETED** at `1e74397` and integrated in PR #4 (D-063). The earlier attempt on `feature/format-fcp-xml` was empty at `1786c8a`; the C# counts 22 classes, not the 24 an earlier count carried, so the parity matrix counts 22 |
 | 3.2 | NLE and web marker formats | Agent 03b, `feature/format-nle-text` (`/tmp/opencode/wt-nle`) | new modules in `crates/subtitle-formats/src/` | 9: `AvidDvd`, `AvidLocationMarkers`, `AdobePremiereMarkersCsv`, `AdobePremierePrProj`, `Spt`, `Sptx`, `SubUrbia`, `YouTubeChapters`, `YouTubeTimedText` | **COMPLETED** at `3812463`; 295 module tests. The integration briefly removed the `youtube_timed_text` declaration before the module arrived, which is D-064, and it is registered again |
 | 3.3 | Netflix TTML profiles | Agent 03c, `feature/format-netflix-tt` (`/tmp/opencode/wt-netflix`) | `crates/subtitle-formats/src/netflix_tt.rs` (new) | 2: `NetflixTimedText`, `NetflixImsc11Japanese` | **COMPLETED** at `4421189`; 19 module tests, three follow-up fixes |
 | 3.4 | Registry integration, order and identity | MAIN | `crates/subtitle-formats/src/lib.rs`, desktop Save-As tests | — | PENDING on 3.1–3.3 |
