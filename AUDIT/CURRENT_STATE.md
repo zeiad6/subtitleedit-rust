@@ -65,8 +65,15 @@ and `cargo test --workspace --locked` — **857 tests over 60 result lines, 0
 failed**. The format crate carries 392 unit tests plus its 10 fixture-parity
 tests, the desktop suite 124, and the cross-registry round-trip test covers all
 66 registered writers, with Final Cut Pro Image named in the read-only
-allowlist. These results are local; the hosted runs that carry this code are
-the ones the pushed branch produces.
+allowlist. These results are local. Hosted, on the pushed head `a6ae77d`: CI
+[49210867144](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49210867144)
+is **11/11 green** on Ubuntu, Windows and macOS, Security
+[49211218512](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49211218512)
+is **5/5 green** (gitleaks, CodeQL, audit, deny, SBOM), and Fuzz
+[49211223199](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49211223199)
+passes. The first push of the head (`eaf9f2e`) failed the Ubuntu
+documentation build on two intra-doc links the new modules carried; the
+fix is `a6ae77d`, which is the head the runs above belong to.
 
 Statuses: **PASS**, **FAIL**, **PARTIAL**, **BLOCKED**, **NOT IMPLEMENTED**,
 **NOT VERIFIED**, **IN PROGRESS**. A local pass is signal; GitHub Actions is
