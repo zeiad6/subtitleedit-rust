@@ -58,6 +58,25 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   and were never measured; the line-layout helper stays available for the
   segments a backend provides (D-072).
 
+#### Review follow-up
+
+- The gate's loopback verification was a policy-wide boolean, so one verified
+  host promoted every hostname a candidate offered. The pin now names the host
+  it was made against, and a hostname is promoted only when the pin names that
+  host (D-073).
+- An endpoint whose scheme was not http or https was classified as an
+  in-process adapter. It is now a destination nobody could follow, refused
+  rather than assumed local (D-074).
+- The AI panel offered the OS credential store while nothing in the
+  application could store, rotate or remove a token. The panel now has a
+  secure token field, Save and Remove, and a status line that names the
+  account and never the token (D-075).
+- `has_credential` contradicted `retrieve` for an empty secret; an
+  over-ceiling download left a partial file that failed every resume; the
+  disclosure could be carried by a flag no file recorded; and the disclosure
+  regression test pointed at an external hostname. All four are fixed with
+  tests (D-076, D-077, D-078, D-079).
+
 ### Wave 4 — integration, quality and the Final Cut Pro family — 2026-12-13
 
 #### Added

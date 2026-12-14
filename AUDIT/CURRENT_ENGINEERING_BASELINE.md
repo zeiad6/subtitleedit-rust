@@ -9,8 +9,8 @@ attributed to its own commit.
 Branch `fix/privacy-offline-disclosure`, code head `514dffb`, based on
 `3a2f954` (PR #5). All seven local gates pass at this head: `cargo fmt --all
 --check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace
---all-targets -- -D warnings`, `cargo test --workspace` (893 tests, 0 failed,
-0 ignored, 63 result lines), and `RUSTDOCFLAGS="-D warnings" cargo doc
+--all-targets -- -D warnings`, `cargo test --workspace` (901 tests, 0 failed,
+0 ignored, 64 result lines), and `RUSTDOCFLAGS="-D warnings" cargo doc
 --workspace --no-deps`. `cargo audit --file Cargo.lock` and `cargo deny check`
 were not re-run in this wave; their last recorded state is in
 `AUDIT/DEPENDENCY_AUDIT.md`, and no dependency was added except a path
@@ -49,7 +49,7 @@ the desktop blocks an async worker on an external process.
 
 | Measure | Value |
 |---|---|
-| Tests | 893 passing, 0 failed, 0 ignored (63 result lines) |
+| Tests | 901 passing, 0 failed, 0 ignored (64 result lines) |
 | Text format registrations | 62 |
 | Binary format registrations | 4 |
 | Total registrations | 66 |
