@@ -883,6 +883,7 @@ mod tests {
     }
 
     /// Read the pid a slow tool recorded, bounded like every other read.
+    #[cfg(unix)]
     fn read_pid(path: &Path) -> String {
         let bytes = read_capped(path, 64).expect("the slow tool recorded its pid");
         String::from_utf8_lossy(&bytes).trim().to_string()

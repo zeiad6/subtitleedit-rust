@@ -694,6 +694,7 @@ mod tests {
 
     /// Read the pid a slow tool recorded, bounded like every other read: a
     /// pid is under 64 bytes, so one fill is the whole answer.
+    #[cfg(unix)]
     fn read_pid(path: &Path) -> String {
         use std::io::Read as _;
         let mut file = std::fs::File::open(path).expect("the slow tool recorded its pid");

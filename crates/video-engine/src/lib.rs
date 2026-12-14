@@ -778,6 +778,7 @@ fn parse_margin(margin: &str) -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::time::Instant;
 
     #[test]
@@ -1072,6 +1073,7 @@ mod tests {
     }
 
     /// Read the pid a slow tool recorded, bounded like every other read.
+    #[cfg(unix)]
     fn read_pid(path: &Path) -> String {
         let file = std::fs::File::open(path).expect("the slow tool recorded its pid");
         String::from_utf8_lossy(&read_capped(file, 64))
