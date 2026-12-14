@@ -40,7 +40,7 @@ one test set covers the most identifiers.
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in | DONE | 120 desktop tests; hosted desktop job green at `e11e96b` |
+| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR and translation | DONE | 158 desktop tests; hosted desktop job green at `e11e96b`; the OCR timing pass is local-only until CI runs the new head |
 | 2.2 | Media playback and audio output (D-018) | NOT STARTED | a play path that does not block the render thread |
 | 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four |
 | 2.4 | Arabic RTL and localization | PARTIAL | the shell renders Arabic subtitles; no locale switch |
@@ -52,25 +52,26 @@ one test set covers the most identifiers.
 |---|---|---|---|
 | 3.1 | ffprobe metadata, ffmpeg waveform, RGBA still, timeline, burn-in | DONE | real ffmpeg tests; hosted media tests pass |
 | 3.2 | Playback and audio output | NOT STARTED | see 2.2 |
-| 3.3 | Embedded subtitle extraction and container handling | NOT STARTED | extract a track from an MKV and re-save it |
-| 3.4 | Keyframe extraction | NOT STARTED | a frame at an arbitrary time |
+| 3.3 | Embedded subtitle extraction and container handling | DONE | track listing, selection and text extraction landed in wave 3; a bitmap track is refused with the OCR reason; a real end-to-end test extracts and re-reads a track |
+| 3.4 | Keyframe extraction | DONE | `keyframe_times` lists every keyframe and `extract_frame_png` returns a validated frame at any timestamp; the OCR pass samples one frame per cue |
 
 ## Phase 4 — AI provider runtime — **PARTIAL**
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 4.1 | Traits, gate, invoker, router, model store, downloader, one adapter | DONE | 47 ai-orchestrator tests, 35 model-manager tests |
+| 4.1 | Traits, gate, invoker, router, model store, downloader, one adapter | DONE | 53 ai-orchestrator tests, 41 model-manager tests |
 | 4.2 | Hosted NVIDIA providers wired to the same traits | BLOCKED | needs an API key; `AUDIT/MODEL_AVAILABILITY.md` records the catalog and the 401 result |
-| 4.3 | OS keyring secret storage (D-058) | NOT STARTED | a token is stored and read without an env var |
+| 4.3 | OS keyring secret storage (D-058) | DONE | a token is stored, read and removed through the `CredentialSource` seam; 18 cloud-providers tests use a fake store and the desktop wiring is pinned |
 | 4.4 | Live provider validation | BLOCKED | needs a throwaway key in a protected job |
 
 ## Phase 5 — Advanced AI workflows — **BLOCKED on licensed runtimes**
 
 Arabic ASR with a reproducible benchmark, VAD, diarization, forced alignment,
-word-level timestamps, OCR of image subtitles, context-aware translation, TTS.
-Blocked until a runtime and model are available; `AUDIT/ASR_ENGINE_EVALUATION.md`
-carries the figures from the original repository's artifacts, which are not this
-build's results.
+word-level timestamps, OCR of already-timed video frames, context-aware
+translation, TTS. Image OCR and per-cue video OCR run now; the rest is blocked
+until a runtime and model are available; `AUDIT/ASR_ENGINE_EVALUATION.md`
+carries the figures from the original repository's artifacts, which are not
+this build's results.
 
 ## Phase 6 — Professional quality and release — **PARTIAL**
 

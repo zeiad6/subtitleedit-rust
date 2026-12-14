@@ -145,7 +145,7 @@ A family is counted only when its fixture round-trips — the same rule
 | B4 | Live-provider tests | paid API availability | keep out of PR validation; run in a protected job |
 | B5 | Upstream Google Lens credential | rotation is the credential owner's action | upstream owner rotates/revokes; finding not suppressed |
 | B6 | Windows/macOS desktop runtime | hosted runners cannot show a window; no interactive session | add a platform-specific smoke test where feasible |
-| B7 | Independent review | model quota unavailable in this environment | provide a reviewer with sufficient quota |
+| B7 | Independent review | the 2026-12-14 Nemotron review covers the named security boundaries only; no reviewer with quota has re-read the whole repository | keep the boundaries covered by the recorded review and schedule a whole-repository pass when a reviewer with quota is available |
 
 ## Wave 4 — opened 2026-12-13 at `4486299` (after the format batch)
 
@@ -182,3 +182,23 @@ agent's additions) with 0 failed. Integration gates MAIN runs before any merge:
 the cross-registry round-trip test with the read-only allowlist updated, the
 registry duplicate-name test, the CLI detection path, and the desktop Save-As
 extension table.
+
+## Wave 5 — OCR timing, opened 2026-12-14 at `3748444`
+
+This wave was implemented by MAIN serially, not by parallel worktree agents:
+the host had about 1 GB of disk free and 3.7 GB of RAM, so a second target
+directory would have failed. The independent review was a genuine child
+session, not a restatement by MAIN.
+
+| # | Task | Owner (model actually used) | State |
+|---|---|---|---|
+| W5a | `video-engine` PNG frame extraction with cancellation, a path seam and a 16 MiB cap | MAIN | COMPLETED — `extract_frame_png`, `_with`, `_cancellable`; real ffmpeg test in the video-engine suite |
+| W5b | `media-pipeline` embedded-subtitle OCR at each cue's midpoint, preserving timing, with caps, typed errors, all-or-nothing write and cancellation | MAIN | COMPLETED — 17 tests including a real ffmpeg 9.0.2 burn plus Tesseract 5.5.4 read-back of two cues |
+| W5c | Desktop OCR panel "Read cues from video": background task, separate generation/cancel state, stale-result drop, one-undo-step text replacement that keeps a cue the user edited during the run | MAIN | COMPLETED — 3 `ocr` wrapper tests and 4 app wiring tests; desktop suite 158 |
+| W5d | Independent security re-review of the named boundaries, including D-017's new pass | Agent R2 (`nvidia/nvidia/nemotron-3-ultra-550b-a55b`), child session `ses_d899d8171ffeVvURlqFSSKiUpA` | COMPLETED — CLEAN, no Critical/High/Medium; recorded in `AUDIT/SECURITY_REVIEW.md`; MAIN spot-checked the two highest-blast-radius claims |
+| W5e | Reconcile status, defect, debt, roadmap, README and CHANGELOG; re-run every local gate | MAIN | COMPLETED — 954 passed, 0 failed, 0 ignored over 62 result lines; fmt, check and clippy `-D warnings` pass |
+
+The wave leaves D-017 PARTIAL as a whole: its OCR-timing gap is closed, but
+local ASR and TTS runtimes still execute nothing, and automatic sync or
+keyframe-driven cue discovery is unbuilt. Hosted CI at the wave head has not
+run; the local record is in `AUDIT/CURRENT_STATE_REPORT.md`.

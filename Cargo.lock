@@ -1849,6 +1849,9 @@ version = "0.1.0"
 dependencies = [
  "audio-engine",
  "core",
+ "ocr-engine",
+ "tempfile",
+ "thiserror 2.0.21",
  "video-engine",
 ]
 
@@ -3225,6 +3228,7 @@ dependencies = [
  "cloud-providers",
  "core",
  "iced",
+ "media-pipeline",
  "ocr-engine",
  "rfd",
  "serde",

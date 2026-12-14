@@ -153,6 +153,19 @@ pub struct DesktopApp {
     ocr_generation: u64,
     /// The cancellation flag of the recognition running, if any.
     ocr_cancel: Option<Cancel>,
+    /// Whether the loaded-video caption pass is running.
+    ocr_video_busy: bool,
+    /// Why the last loaded-video pass failed, or an empty string.
+    ocr_video_error: String,
+    /// The summary of the last loaded-video pass, for the panel.
+    ocr_video_summary: String,
+    /// A generation counter that makes a stale loaded-video result harmless.
+    ocr_video_generation: u64,
+    /// The cancellation flag of the loaded-video pass, if any.
+    ocr_video_cancel: Option<Cancel>,
+    /// The text each cue held when the loaded-video pass started, so a cue
+    /// edited during the run keeps the user's text.
+    ocr_video_sources: Vec<(usize, String)>,
     /// Whether a hard-subtitle export is running.
     burn_busy: bool,
     /// Why the last export failed, or an empty string.
@@ -394,6 +407,10 @@ pub enum Message {
     OcrInsert,
     /// Replace the selected cue with the recognised text.
     OcrReplaceSelected,
+    /// Sample the loaded video at every cue's midpoint and replace its text.
+    RunVideoOcr,
+    /// The background loaded-video caption pass finished.
+    VideoOcrLoaded(u64, Result<ocr::TimelineOcr, String>),
     /// A file was dropped on the window.
     FileDropped(PathBuf),
     /// Export the document burned into the loaded video.
@@ -486,6 +503,12 @@ impl DesktopApp {
             show_ocr: false,
             ocr_generation: 0,
             ocr_cancel: None,
+            ocr_video_busy: false,
+            ocr_video_error: String::new(),
+            ocr_video_summary: String::new(),
+            ocr_video_generation: 0,
+            ocr_video_cancel: None,
+            ocr_video_sources: Vec::new(),
             burn_busy: false,
             burn_error: String::new(),
             burn_output: None,
@@ -973,6 +996,10 @@ impl DesktopApp {
             Message::OcrReplaceSelected => {
                 self.replace_selected_with_ocr();
                 Task::none()
+            }
+            Message::RunVideoOcr => self.run_video_ocr(),
+            Message::VideoOcrLoaded(generation, result) => {
+                self.video_ocr_loaded(generation, result)
             }
             Message::FileDropped(path) => self.open_dropped(path),
             Message::BurnSubtitles => self.start_burn(),
@@ -2367,6 +2394,129 @@ impl DesktopApp {
         self.status = format!("Replaced row {} with {lines} OCR line(s)", index + 1);
     }
 
+    /// Read the loaded video at every cue's midpoint and replace the cue texts.
+    ///
+    /// The document and the media path are cloned for the background task; the
+    /// result is applied only if it still belongs to the current generation.
+    /// A failed or cancelled pass leaves the editor's document untouched.
+    fn run_video_ocr(&mut self) -> Task<Message> {
+        let Some(media) = self.media.as_ref() else {
+            self.ocr_video_error =
+                "open a video in the media panel before reading its captions".to_string();
+            self.status = self.ocr_video_error.clone();
+            return Task::none();
+        };
+        if media.video.is_none() {
+            self.ocr_video_error =
+                "the loaded media has no video stream to read captions from".to_string();
+            self.status = self.ocr_video_error.clone();
+            return Task::none();
+        }
+        if self.document.paragraph_count() == 0 {
+            self.ocr_video_error =
+                "the document has no timed cues to sample from the video".to_string();
+            self.status = self.ocr_video_error.clone();
+            return Task::none();
+        }
+        let language = self.ocr_language.trim().to_string();
+        if language.is_empty() {
+            self.ocr_video_error = "enter a Tesseract language code such as eng or ara".to_string();
+            self.status = self.ocr_video_error.clone();
+            return Task::none();
+        }
+
+        let path = media.path.clone();
+        let subtitle = self.document.subtitle().clone();
+        self.ocr_video_sources = subtitle
+            .paragraphs
+            .iter()
+            .enumerate()
+            .map(|(index, paragraph)| (index, paragraph.text.clone()))
+            .collect();
+        self.ocr_video_busy = true;
+        self.ocr_video_error.clear();
+        self.ocr_video_summary.clear();
+        self.ocr_video_generation = self.ocr_video_generation.wrapping_add(1);
+        let generation = self.ocr_video_generation;
+        let cancel = Self::replace_cancel(&mut self.ocr_video_cancel);
+        self.status = format!("Reading captions from {}…", path.display());
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    ocr::recognize_timeline(&subtitle, &path, &language, &cancel)
+                })
+                .await
+                .unwrap_or_else(|error| Err(format!("the video OCR pass did not finish: {error}")))
+            },
+            move |result| Message::VideoOcrLoaded(generation, result),
+        )
+    }
+
+    fn video_ocr_loaded(
+        &mut self,
+        generation: u64,
+        result: Result<ocr::TimelineOcr, String>,
+    ) -> Task<Message> {
+        if generation != self.ocr_video_generation {
+            return Task::none();
+        }
+        self.ocr_video_busy = false;
+        match result {
+            Ok(pass) => {
+                let sources = std::mem::take(&mut self.ocr_video_sources);
+                let mut replacements = Vec::new();
+                let mut edited = 0usize;
+                for (index, paragraph) in pass.subtitle.paragraphs.iter().enumerate() {
+                    let unchanged = sources.iter().any(|(source_index, source_text)| {
+                        *source_index == index
+                            && self
+                                .document
+                                .paragraph(index)
+                                .is_some_and(|current| current.text == *source_text)
+                    });
+                    if unchanged {
+                        replacements.push((index, paragraph.text.clone()));
+                    } else {
+                        edited += 1;
+                    }
+                }
+                let changed = self.document.replace_texts(&replacements);
+                self.refresh_editor();
+                let summary = pass.summary;
+                let text = format!(
+                    "{} of {} cue(s) sampled: {} with text, {} empty, {} skipped",
+                    summary.sampled,
+                    summary.cues,
+                    summary.recognized,
+                    summary.empty,
+                    summary.skipped
+                );
+                self.ocr_video_summary = text.clone();
+                self.ocr_video_error.clear();
+                self.status = if changed == 0 && edited > 0 {
+                    format!(
+                        "Video OCR: {text}; {edited} cue(s) changed during the run, so nothing was applied"
+                    )
+                } else if edited > 0 {
+                    format!(
+                        "Video OCR: {text}; {changed} cue text(s) replaced, {edited} edited during the run kept its text"
+                    )
+                } else if changed == 0 {
+                    format!("Video OCR: {text}; the document already matched")
+                } else {
+                    format!("Video OCR: {text}; {changed} cue text(s) replaced as one undo step")
+                };
+            }
+            Err(error) => {
+                self.ocr_video_sources.clear();
+                self.ocr_video_error = error.clone();
+                self.ocr_video_summary.clear();
+                self.status = format!("Video OCR failed: {error}");
+            }
+        }
+        Task::none()
+    }
+
     /// Ask for an output file, then burn the document into a copy of the
     /// loaded video off the render thread.
     fn start_burn(&mut self) -> Task<Message> {
@@ -3253,6 +3403,40 @@ impl DesktopApp {
             );
         }
 
+        body = body.push(text("Loaded video").size(11));
+        if self.ocr_video_busy {
+            body = body.push(text("Sampling one frame per cue…").size(12));
+        } else if !self.ocr_video_error.is_empty() {
+            body = body.push(text(&self.ocr_video_error).size(11));
+        } else if !self.ocr_video_summary.is_empty() {
+            body = body.push(text(&self.ocr_video_summary).size(11));
+        }
+        if self
+            .media
+            .as_ref()
+            .is_some_and(|media| media.video.is_some())
+        {
+            body = body.push(button("Read cues from video").on_press(Message::RunVideoOcr));
+            body = body.push(
+                text(format!(
+                    "Samples the loaded video at each cue's midpoint and replaces that cue's \
+                     text, at most {} cues and {} characters per cue. One undo step; an empty \
+                     read clears that cue's text.",
+                    media_pipeline::MAX_EMBEDDED_OCR_CUES,
+                    media_pipeline::MAX_EMBEDDED_OCR_CHARS
+                ))
+                .size(10),
+            );
+        } else {
+            body = body.push(
+                text(
+                    "Open a video in the media panel to read its burned-in captions at the \
+                     document's cue times.",
+                )
+                .size(10),
+            );
+        }
+
         container(scrollable(body))
             .width(Length::Fixed(370.0))
             .height(Length::Fill)
@@ -4087,6 +4271,168 @@ mod tests {
         });
         let _ = app.update(Message::BurnSubtitles);
         assert!(app.burn_error.contains("no cues"));
+    }
+
+    #[test]
+    fn reading_captions_from_video_requires_a_video_and_a_document() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::RunVideoOcr);
+        assert!(app.ocr_video_error.contains("open a video"));
+        assert!(!app.ocr_video_busy);
+
+        app.media = Some(audio_asset("voice.wav", 5_000.0));
+        let _ = app.update(Message::RunVideoOcr);
+        assert!(app.ocr_video_error.contains("no video stream"));
+
+        app.media = Some(MediaAsset {
+            path: PathBuf::from("clip.mp4"),
+            video: Some(video_engine::VideoInfo {
+                width: 320,
+                height: 240,
+                duration_ms: Some(5_000.0),
+                frame_rate: Some(25.0),
+            }),
+            waveform: None,
+            duration_ms: 5_000.0,
+            notes: Vec::new(),
+        });
+        let _ = app.update(Message::RunVideoOcr);
+        assert!(app.ocr_video_error.contains("no timed cues"));
+
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("placeholder".to_string()));
+        let _ = app.update(Message::TimingStartChanged("00:00:00,000".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:01,000".to_string()));
+        let _ = app.update(Message::ApplyTiming);
+        let _ = app.update(Message::RunVideoOcr);
+
+        assert!(app.ocr_video_busy);
+        assert_eq!(app.ocr_video_generation, 1);
+        assert!(app.ocr_video_error.is_empty());
+        assert!(app.status.contains("Reading captions"));
+    }
+
+    #[test]
+    fn a_finished_video_ocr_pass_replaces_text_in_one_undo_step() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("first".to_string()));
+        let _ = app.update(Message::TimingStartChanged("00:00:00,000".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:01,000".to_string()));
+        let _ = app.update(Message::ApplyTiming);
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("second".to_string()));
+        let _ = app.update(Message::TimingStartChanged("00:00:02,000".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:03,000".to_string()));
+        let _ = app.update(Message::ApplyTiming);
+
+        let mut recognized = app.document.subtitle().clone();
+        recognized.paragraphs[0].text = "read first".to_string();
+        recognized.paragraphs[1].text = String::new();
+        let summary = media_pipeline::OcrTimelineSummary {
+            cues: 2,
+            sampled: 2,
+            recognized: 1,
+            empty: 1,
+            skipped: 0,
+        };
+        let pass = || ocr::TimelineOcr {
+            subtitle: recognized.clone(),
+            summary,
+        };
+
+        app.ocr_video_busy = true;
+        app.ocr_video_generation = 3;
+        app.ocr_video_sources = vec![(0, "first".to_string()), (1, "second".to_string())];
+        let history = app.document.history_len();
+        let _ = app.update(Message::VideoOcrLoaded(2, Ok(pass())));
+        assert!(app.ocr_video_busy, "a stale pass is ignored");
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "first");
+
+        let _ = app.update(Message::VideoOcrLoaded(3, Ok(pass())));
+        assert!(!app.ocr_video_busy);
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "read first");
+        assert_eq!(app.document.paragraph(1).expect("row 1").text, "");
+        assert_eq!(
+            app.document.history_len(),
+            history + 1,
+            "both cue texts are changed by one undo snapshot"
+        );
+        assert!(app.status.contains("one undo step"));
+        assert!(app.ocr_video_summary.contains("1 with text"));
+        assert!(app.ocr_video_summary.contains("1 empty"));
+
+        app.document.undo().expect("the pass is undoable");
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "first");
+        assert_eq!(app.document.paragraph(1).expect("row 1").text, "second");
+    }
+
+    #[test]
+    fn a_cue_edited_during_a_video_ocr_pass_keeps_the_users_text() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("first".to_string()));
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("second".to_string()));
+
+        let mut recognized = app.document.subtitle().clone();
+        recognized.paragraphs[0].text = "read first".to_string();
+        recognized.paragraphs[1].text = "read second".to_string();
+        let summary = media_pipeline::OcrTimelineSummary {
+            cues: 2,
+            sampled: 2,
+            recognized: 2,
+            empty: 0,
+            skipped: 0,
+        };
+
+        app.ocr_video_busy = true;
+        app.ocr_video_generation = 1;
+        app.ocr_video_sources = vec![(0, "first".to_string()), (1, "second".to_string())];
+        app.document.set_paragraph_text(0, "edited by the user");
+        let history = app.document.history_len();
+
+        let _ = app.update(Message::VideoOcrLoaded(
+            1,
+            Ok(ocr::TimelineOcr {
+                subtitle: recognized,
+                summary,
+            }),
+        ));
+
+        assert_eq!(
+            app.document.paragraph(0).expect("row 0").text,
+            "edited by the user"
+        );
+        assert_eq!(
+            app.document.paragraph(1).expect("row 1").text,
+            "read second"
+        );
+        assert_eq!(
+            app.document.history_len(),
+            history + 1,
+            "only the untouched cue is written, as one undo step"
+        );
+        assert!(app.status.contains("1 edited during the run"));
+    }
+
+    #[test]
+    fn a_failed_video_ocr_pass_reports_and_keeps_the_document() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("kept".to_string()));
+        app.ocr_video_busy = true;
+        app.ocr_video_generation = 1;
+
+        let _ = app.update(Message::VideoOcrLoaded(
+            1,
+            Err("tesseract is unavailable".to_string()),
+        ));
+
+        assert!(!app.ocr_video_busy);
+        assert_eq!(app.ocr_video_error, "tesseract is unavailable");
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "kept");
+        assert!(app.status.contains("Video OCR failed"));
     }
 
     #[test]

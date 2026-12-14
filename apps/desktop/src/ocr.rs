@@ -5,9 +5,15 @@
 //! timed cues without guessing above the media: the user supplies the first
 //! cue's start and the duration each line receives.
 //!
+//! [`recognize_timeline`] is the second surface: it hands an already-timed
+//! document to `media-pipeline`, which samples the loaded video at each cue's
+//! own midpoint and replaces that cue's text. The image flow invents times;
+//! this flow keeps the times the document already has.
+//!
 //! # Limits
 //!
-//! - One image at a time; there is no video frame sampling or keyframe loop.
+//! - One image at a time for [`recognize`]; the video pass samples at most
+//!   [`media_pipeline::MAX_EMBEDDED_OCR_CUES`] cues.
 //! - At most [`MAX_CUES`] lines become cues, each capped at
 //!   [`MAX_CUE_CHARS`] characters.
 //! - Text is ordered top to bottom and then left to right by the OCR crate.
@@ -16,7 +22,8 @@
 
 use std::path::{Path, PathBuf};
 
-use core::{Cancel, TimeCode};
+use core::{Cancel, Subtitle, TimeCode};
+use media_pipeline::OcrTimelineSummary;
 use ocr_engine::{OcrResult, regions_to_subtitle};
 
 /// The default duration given to one recognised line.
@@ -241,6 +248,46 @@ fn truncate_chars(text: &str, max: usize) -> (String, bool) {
     (output, false)
 }
 
+/// A completed pass over the loaded video: the document with the recognised
+/// text and what the pass did.
+#[derive(Clone, Debug)]
+pub struct TimelineOcr {
+    /// The document with each sampled cue's text replaced.
+    pub subtitle: Subtitle,
+    /// How many cues were sampled, recognised, left empty and skipped.
+    pub summary: OcrTimelineSummary,
+}
+
+/// Read the loaded video at each cue's midpoint and replace the cue texts.
+///
+/// The document is cloned so a failed or cancelled pass leaves the editor's
+/// copy untouched; the caller applies the returned subtitle only on success,
+/// as one undo step. An empty language or an empty document is refused before
+/// ffmpeg or Tesseract starts.
+pub fn recognize_timeline(
+    subtitle: &Subtitle,
+    video: &Path,
+    language: &str,
+    cancel: &Cancel,
+) -> Result<TimelineOcr, String> {
+    let language = language.trim();
+    if language.is_empty() {
+        return Err("enter a Tesseract language code such as eng or ara".to_string());
+    }
+    if subtitle.paragraphs.is_empty() {
+        return Err("the document has no cues to sample".to_string());
+    }
+    let mut subtitle = subtitle.clone();
+    let summary = media_pipeline::ocr_embedded_subtitles_cancellable(
+        &mut subtitle,
+        video,
+        Some(language),
+        cancel,
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(TimelineOcr { subtitle, summary })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,6 +418,46 @@ mod tests {
         let error = recognize(Path::new("captions.png"), "   ", &Cancel::new())
             .expect_err("empty language");
         assert!(error.contains("language"));
+    }
+
+    #[test]
+    fn a_timeline_pass_refuses_an_empty_language_and_an_empty_document() {
+        let subtitle = Subtitle::new(vec![core::Paragraph::new(
+            1,
+            "placeholder",
+            TimeCode::new(0.0),
+            TimeCode::new(1_000.0),
+        )]);
+
+        let error = recognize_timeline(&subtitle, Path::new("clip.mp4"), "  ", &Cancel::new())
+            .expect_err("empty language");
+        assert!(error.contains("language"));
+
+        let error = recognize_timeline(
+            &Subtitle::empty(),
+            Path::new("clip.mp4"),
+            "eng",
+            &Cancel::new(),
+        )
+        .expect_err("empty document");
+        assert!(error.contains("no cues"));
+    }
+
+    #[test]
+    fn a_cancelled_timeline_pass_changes_nothing_and_runs_no_tool() {
+        let subtitle = Subtitle::new(vec![core::Paragraph::new(
+            1,
+            "placeholder",
+            TimeCode::new(0.0),
+            TimeCode::new(1_000.0),
+        )]);
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = recognize_timeline(&subtitle, Path::new("missing.mp4"), "eng", &cancel)
+            .expect_err("the flag was set before the pass");
+        assert!(error.contains("cancelled"), "{error}");
+        assert_eq!(subtitle.paragraphs[0].text, "placeholder");
     }
 
     #[test]

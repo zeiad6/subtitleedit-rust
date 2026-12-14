@@ -5,6 +5,47 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 5 — OCR at each cue's own time — 2026-12-14
+
+#### Added
+
+- `media_pipeline::ocr_embedded_subtitles` and its cancellable sibling probe a
+  video once, sample a PNG at each cue's midpoint, recognise it with the local
+  Tesseract and replace only that cue's text. Cue numbers, times, styles and
+  every other field are preserved; no time is inferred from the picture. The
+  pass is capped at 500 cues, a 1,280-pixel sample width and 4,000 characters
+  per cue; cues whose midpoint is outside the declared duration are skipped,
+  empty reads clear the cue and are counted, cancellation leaves the document
+  unchanged, and the document is written only after every sample succeeds.
+  Typed `OcrTimelineError` values name an unreadable video, a Tesseract that
+  cannot be found or fails on a frame, and a cancellation; text beyond the
+  character cap is truncated at a character boundary.
+- `video_engine::extract_frame_png` (plus `_with` and `_cancellable`) turns a
+  timestamp into a validated PNG of at most 16 MiB, using the same
+  `SUBTITLE_RUST_FFMPEG` seam as the rest of the media code.
+- The desktop OCR panel gains "Read cues from video". It runs the pass off the
+  UI thread over the loaded media and a cloned document, drops a result whose
+  generation is stale, reports sampled/recognised/empty/skipped counts, and
+  applies every changed cue text through one `Document::replace_texts` undo
+  step. A cue whose text the user edits during the pass keeps the user's text.
+  A failure or cancel leaves the document as it was.
+
+#### Verification
+
+- 17 `media-pipeline` tests, including a real ffmpeg 9.0.2 burn of two cues
+  and a Tesseract 5.5.4 read-back; 3 desktop OCR wrapper tests and 4 app wiring
+  tests. The workspace measures **954 passed, 0 failed, 0 ignored** over 62
+  result lines, up from 934 at the `3748444` baseline; fmt, check and clippy
+  `-D warnings` pass.
+
+#### Limits
+
+- ffmpeg, ffprobe and Tesseract are still external and reported by name when
+  absent; no model or codec is bundled.
+- The pass reads text that is already timed. It does not discover new cues,
+  sync subtitles to speech, or sample keyframes, and local ASR/TTS runtimes
+  remain absent (D-017 stays PARTIAL).
+
 ### Wave 1 — disclosure, destination and credential repairs — 2026-12-14
 
 #### Security

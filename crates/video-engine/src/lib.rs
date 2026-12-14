@@ -46,6 +46,12 @@ pub const DEFAULT_MAX_FRAME_WIDTH: u32 = 640;
 /// The largest raw RGBA frame this engine will keep.
 pub const MAX_FRAME_BYTES: u64 = 32 * 1024 * 1024;
 
+/// The largest PNG frame this engine will keep.
+///
+/// Bounds the still PNG the editor and the OCR pass read; a 1280-wide frame is
+/// far below this, so it is a durability cap, not a resolution limit.
+pub const MAX_PNG_BYTES: u64 = 16 * 1024 * 1024;
+
 /// The most metadata or diagnostic text kept from a child process.
 const MAX_TOOL_OUTPUT_BYTES: u64 = 256 * 1024;
 
@@ -481,6 +487,129 @@ pub fn extract_frame_with(
         pixels: output.stdout,
         time_ms: time_ms.max(0.0),
     })
+}
+
+/// The ffmpeg binary the environment or `PATH` resolves.
+///
+/// The same resolution the other entry points use, exposed so a caller that
+/// samples many frames — the embedded-subtitle OCR pass — resolves the tool
+/// once instead of re-resolving it per cue.
+pub fn ffmpeg_path() -> PathBuf {
+    tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg")
+}
+
+/// Extract the frame at `time_ms`, encoded as PNG.
+///
+/// PNG is the interchange form: the editor's image widgets and the local OCR
+/// both read it, where [`extract_frame`]'s raw RGBA is only for the timeline.
+/// The returned bytes begin with the eight-byte PNG signature. Time is clamped
+/// to zero, and a time past the end is an error because ffmpeg produces no
+/// frame there.
+pub fn extract_frame_png(
+    path: &Path,
+    time_ms: f64,
+    max_width: u32,
+) -> Result<Vec<u8>, video_error::Error> {
+    let info = probe_video(path)?;
+    extract_frame_png_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        path,
+        &info,
+        time_ms,
+        max_width,
+        None,
+    )
+}
+
+/// Extract the PNG frame at `time_ms` under a cancellation flag.
+///
+/// Both the probe and the extraction poll the flag, so a superseded sample
+/// kills the ffmpeg it started.
+pub fn extract_frame_png_cancellable(
+    path: &Path,
+    time_ms: f64,
+    max_width: u32,
+    cancel: &Cancel,
+) -> Result<Vec<u8>, video_error::Error> {
+    let info = probe_video_cancellable(path, cancel)?;
+    extract_frame_png_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        path,
+        &info,
+        time_ms,
+        max_width,
+        Some(cancel),
+    )
+}
+
+/// Extract a PNG frame with an explicit ffmpeg binary and prompted metadata.
+///
+/// The frame is scaled to at most `max_width` and never larger than the source,
+/// bounded by [`MAX_PNG_BYTES`]. Unlike the raw-RGBA path the output length is
+/// not fixed by the dimensions, so the frame is validated by its PNG signature
+/// rather than by an expected byte count.
+pub fn extract_frame_png_with(
+    ffmpeg: &Path,
+    path: &Path,
+    info: &VideoInfo,
+    time_ms: f64,
+    max_width: u32,
+    cancel: Option<&Cancel>,
+) -> Result<Vec<u8>, video_error::Error> {
+    if info.width == 0 || info.height == 0 {
+        return Err(video_error::Error::NoVideoStream);
+    }
+    let requested_width = max_width.max(1).min(info.width);
+    let (width, height) = fit_frame(info.width, info.height, requested_width)?;
+    let scale = format!("scale={width}:{height}");
+    let seek = format!("{:.3}", time_ms.max(0.0) / 1000.0);
+    let output = run_tool(
+        "ffmpeg",
+        ffmpeg,
+        "SUBTITLE_RUST_FFMPEG",
+        &[
+            "-nostdin",
+            "-v",
+            "error",
+            "-ss",
+            &seek,
+            "-i",
+            "@input",
+            "-frames:v",
+            "1",
+            "-vf",
+            &scale,
+            "-f",
+            "image2",
+            "-c:v",
+            "png",
+            "-",
+        ],
+        Some(path),
+        MAX_PNG_BYTES,
+        cancel,
+    )?;
+    if !output.success {
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(video_error::Error::Decode(if message.is_empty() {
+            format!("ffmpeg exited with {}", output.status)
+        } else {
+            message
+        }));
+    }
+    if !is_png(&output.stdout) {
+        return Err(video_error::Error::Decode(format!(
+            "ffmpeg produced {} bytes but no PNG frame at {}s",
+            output.stdout.len(),
+            seek
+        )));
+    }
+    Ok(output.stdout)
+}
+
+/// Whether the bytes begin with the eight-byte PNG signature.
+fn is_png(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
 }
 
 /// The largest frame size under [`MAX_FRAME_BYTES`] for an aspect ratio.
@@ -991,6 +1120,30 @@ mod tests {
                         .lines()
                         .any(|line| line.split_whitespace().any(|word| word == "subtitles"))
             })
+    }
+
+    #[test]
+    fn a_png_frame_is_a_valid_image_when_ffmpeg_is_installed() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the png frame test: the tools are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(path) = make_test_video(directory.path()) else {
+            eprintln!("skipping the png frame test: this build cannot encode mpeg4");
+            return;
+        };
+
+        let info = probe_video(&path).expect("the test clip probes");
+        let png = extract_frame_png_with(&ffmpeg_path(), &path, &info, 400.0, 640, None)
+            .expect("a png frame is extracted");
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+        assert!(png.len() > 8 && (png.len() as u64) <= MAX_PNG_BYTES);
+
+        // A time past the end yields no frame, which is a typed error rather
+        // than an empty or truncated image.
+        let error = extract_frame_png(&path, 60_000.0, 640).expect_err("no frame past the end");
+        assert!(matches!(error, video_error::Error::Decode(_)), "{error:?}");
     }
 
     #[test]

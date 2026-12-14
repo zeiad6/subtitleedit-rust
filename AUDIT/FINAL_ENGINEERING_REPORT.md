@@ -508,3 +508,20 @@ Residual risks:
 
 The PR remains open. No force-push, history rewrite, remote change, secret,
 model weight or build output was committed. The C# `src/` tree was not modified.
+
+> **Wave 5 addendum (2026-12-14).** Branch
+> `engineering/wave5-ocr-timeline`, based on `3748444`. This supersedes the
+> earlier statement that OCR samples no video frames. The loaded video is now
+> probed once and sampled at each existing cue's midpoint; the recognised text
+> replaces only that cue's text, so timing is preserved rather than inferred.
+> The pass is bounded at 500 cues, 1,280 sample pixels and 4,000 characters per
+> cue, skips cues outside the declared duration, counts empty reads, writes the
+> document all-or-nothing and leaves it unchanged when cancelled. A real test
+> burns two cues with ffmpeg 9.0.2 and reads them back with Tesseract 5.5.4.
+> The desktop panel exposes it as "Read cues from video", applies the result as
+> one undo step and keeps a cue the user edited while the pass ran. The
+> workspace measures **954 tests, 0 failed, 0 ignored over 62 result lines**;
+> fmt, check, clippy `-D warnings` and the documentation build pass locally.
+> No hosted run exists at this head. D-017 remains PARTIAL because local ASR
+> and TTS runtimes still execute nothing and there is no automatic sync or
+> keyframe-driven cue discovery.

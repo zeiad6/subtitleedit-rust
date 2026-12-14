@@ -40,6 +40,37 @@ pushed before this wave, so the failure was never seen on the branch head. The
 green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 `e11e96b` and `ff7d84c`, and none of them is a green run at `fdf512c`.
 
+## Wave 5 verification — 2026-12-14 (OCR timing)
+
+Branch `engineering/wave5-ocr-timeline`, based on `3748444`. The working tree
+carries the wave; nothing is committed or pushed yet. Local gates, run at this
+tree with toolchain `1.100.0`:
+
+| Command | Result | Measured output |
+|---|---|---|
+| `cargo fmt --all -- --check` | PASS | exit 0, no findings |
+| `cargo check --workspace --all-targets --locked` | PASS | `Finished dev profile ... in 7.55s`, exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | `Finished dev profile ... in 4.89s`, exit 0 |
+| `cargo test --workspace --locked` | PASS | **954 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all ok |
+
+The baseline at `3748444` measured 934 passed, also 0 failed and 0 ignored.
+The delta is the new coverage: the frame-sampling pass and its real
+ffmpeg/Tesseract integration test in `media-pipeline`, the desktop wrapper and
+app-wiring tests, and `video-engine`'s PNG extraction test. Real tools on this
+host: ffmpeg 9.0.2, ffprobe 9.0.2, Tesseract 5.5.4.
+
+D-017's OCR-timing gap is closed: `media_pipeline::ocr_embedded_subtitles`
+samples one frame at each cue's midpoint, recognises it and replaces only that
+cue's text, and the OCR panel exposes it as "Read cues from video". Cue times
+and every other field are preserved. The pass is bounded at 500 cues, 1,280
+sample pixels wide and 4,000 characters per cue, skips cues outside the
+declared duration, counts empty reads instead of guessing, writes the document
+all-or-nothing, and leaves it untouched when cancelled. The desktop applies a
+successful pass as one undo step and drops a stale generation. D-017 remains
+PARTIAL as a whole because local ASR and TTS runtimes are still absent.
+
+## Pending merge
+
 The desktop now opens files dropped on the window, exports a hard-subtitled
 copy through ffmpeg's real `subtitles` filter, persists the theme, autosave
 interval, every command shortcut and the validation thresholds in a validated
@@ -189,7 +220,9 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    families cover their primary identifiers, not every C# variant.
 2. **Local ASR and TTS execution** still needs licensed runtimes and models;
    local OCR now runs Tesseract and is wired to a desktop panel for timed cue
-   insertion, but it assigns no times from video frames (D-017).
+   insertion, and Wave 5 reads the text of each existing cue from the video at
+   its own midpoint. Automatic sync and keyframe-driven cue discovery are
+   still unbuilt (D-017).
 3. **Media playback, audio output and keyframes** are unbuilt. The desktop has
    a still frame, waveform, timeline and hard-subtitle export (D-018).
 4. **Installers and signing** need per-platform toolchains and certificates.
@@ -203,7 +236,11 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 9. **SonarCloud's check** is red/cancelled for a reason its dashboard will not
    show without credentials; the two known complexity findings are fixed and
    its issue list is empty, but the gate is not called green.
-10. **Independent review** could not be obtained in this environment.
+10. **Independent review** was obtained for the security boundaries named in
+    `SECURITY_REVIEW.md`: a genuine child session of
+    `nvidia/nvidia/nemotron-3-ultra-550b-a55b` returned CLEAN on 2026-12-14,
+    and MAIN spot-checked the two highest-blast-radius claims. It does not
+    cover every file, and it changes no external-action status.
 11. **Validation depth** now has every C# character counter, editable
     thresholds, the repairs, spacing measured against the previous cue in
     start-time order and the C# profile's 24 ms default minimum gap; the render
@@ -221,5 +258,5 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 4. Take the text formats with the widest C# fixture coverage, then the
    remaining P0 broadcast rows.
 5. Produce installers and signing when certificates and platform packaging
-   toolchains are available.
-6. Obtain an independent review with a model/credential that can finish it.
+   toolchains are available. Merge this wave first; its gates pass locally but
+   no hosted run exists at the new head.

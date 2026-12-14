@@ -83,10 +83,15 @@ What exists today:
   Tesseract language, run inference as a background task, review the
   recognised text, then insert one cue per line at an entered start and
   duration, or replace the selected cue. Inserts are one undo step, and the
-  text is capped at 500 lines of 2,000 characters. The integration test OCRs a
-  committed PNG with Tesseract 5.5.4 and asserts the recognised word.
-  Languages must already be installed; no model is downloaded, no video frame
-  is sampled, and no image leaves the machine.
+  text is capped at 500 lines of 2,000 characters. With a video loaded, the
+  panel's "Read cues from video" action instead samples the picture at each
+  existing cue's own midpoint and replaces that cue's text, leaving its timing
+  untouched; the pass is one undo step, is capped at 500 cues of 4,000
+  characters, and a cue you edit while it runs keeps your text. The
+  integration tests OCR a committed PNG and burn two cues into a real video,
+  then read them back with Tesseract 5.5.4. Languages must already be
+  installed; no model is downloaded and no image leaves the machine. There is
+  no automatic sync, keyframe sweep or ASR/TTS runtime (D-017).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused

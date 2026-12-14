@@ -60,7 +60,7 @@ when an agent reports it. File scopes are non-overlapping.
 | W3 | Format parity batch | `crates/subtitle-formats/src/` | **PARTIAL (35/429)** | twenty-five families cover thirty-five identifiers; each has a round-trip and detection test, and a detection/parser/writer fuzz target runs hosted; 394 identifiers remain |
 | W4 | Local ASR adapter | `crates/local-providers/`, `crates/asr-engine/` | **BLOCKED** | needs a licensed runtime/model; no execution claimed |
 | W5 | Media engine | `crates/media-pipeline/`, `crates/audio-engine/`, `crates/video-engine/` | **PASS, limited** | `293b3b4`: ffmpeg display waveform, ffprobe metadata, RGBA still at a seek time, desktop cue timeline and slider; `ee4586d`: hard-subtitle export through libass in a private workspace; no playback, audio output or keyframe extraction (D-018) |
-| W6 | OCR pipeline | `crates/ocr-engine/`, `apps/desktop/src/ocr.rs` | **PASS, limited** | `bf56007` real Tesseract CLI, `b42db98` desktop panel. A committed PNG is recognised by Tesseract 5.5.4 in the integration test; the panel inserts one timed cue per line as one undo step or replaces the selected cue, bounded at 500 lines. No video-frame sampling or automatic sync (D-017) |
+| W6 | OCR pipeline | `crates/ocr-engine/`, `crates/media-pipeline/`, `apps/desktop/src/ocr.rs` | **PASS, limited** | `bf56007` real Tesseract CLI, `b42db98` desktop panel. A committed PNG is recognised by Tesseract 5.5.4 in the integration test; the panel inserts one timed cue per line as one undo step or replaces the selected cue, bounded at 500 lines. Wave 5 adds the missing timing path: `ocr_embedded_subtitles` samples the loaded video at each cue's midpoint, recognises the frame and replaces only the text, with a real two-cue burn-and-read-back test, 500-cue and 4,000-character caps, cancellation and an all-or-nothing write; the panel exposes it as "Read cues from video". ASR/TTS runtimes and automatic sync remain (D-017) |
 | W7 | Translation/TTS execution | `crates/translation-engine/`, `crates/tts-engine/`, `apps/desktop/src/translate.rs` | **PARTIAL** | `6dcf5de`: the desktop AI panel translates the document or selected cue through the gated invoker and the OpenAI-compatible adapter, with consent for remote endpoints, 200-cue/20,000-character caps, all-or-nothing application, one-undo batches and stale-generation protection; TTS has no runtime and no other translation provider is wired to the editor |
 | W8 | Brand identity | `assets/branding/` | **PASS** | SVG sources, PNG exports, raw RGBA icon, guide; window icon embedded |
 | W9 | Installers and packaging | `packaging/`, `.github/workflows/release.yml` | **PARTIAL** | portable CLI + desktop archives and 28 SBOMs proven on four hosted targets in `49141670561` at `0a9bfe2`; tag publication and installers remain |
@@ -104,9 +104,10 @@ retry are now implemented and tested.
 2. Continue W3 with the text formats that have the widest C# fixture coverage.
 3. Continue W2 with media playback, audio output, a combined AI workspace and
    validation auto-fix.
-4. Extend OCR with video-frame sampling and automatic timing later; start W4
+4. Video-frame OCR sampling landed in wave 5 (each existing cue's midpoint);
+   automatic sync and keyframe-driven cue discovery are still open. Start W4
    and W7 only when their runtimes and models are ready.
 5. Run a tagged release only when installers and signing are ready; until then
    the tagless dry run is the packaging proof.
-6. Obtain an independent review when a model or reviewer with sufficient quota
-   is available.
+6. Schedule a whole-repository independent review; the named security
+   boundaries were re-reviewed CLEAN on 2026-12-14 (`AUDIT/SECURITY_REVIEW.md`).

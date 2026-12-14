@@ -55,3 +55,54 @@ resolution, UI-thread freezing, and content leakage into logs and errors.
 - "Tests 757, not 756" is correct at the reviewed head and expected: the
   757th is the desktop dialog-extension pinning test added by the
   coordinator on `0c070ac`, after the 756 measurement at `4486299`.
+
+# Independent re-review — 2026-12-14
+
+Reviewer: `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (NVIDIA-hosted model,
+genuine child session `ses_d899d8171ffeVvURlqFSSKiUpA`, read-only pass over the
+checkout at the wave-4 head). Scope: the security boundaries touched by the
+disclosure, offline, keyring, downloader and cancellation work, plus parser
+safety and D-017's new OCR pass.
+
+## Verdict
+
+**CLEAN — no Critical, High or Medium findings.**
+
+## Areas traced and confirmed
+
+- **Privacy gate and disclosure (D-069, D-073):** the entry's
+  `disclosure_acknowledged` defaults to `false` and is set only from a stored
+  decision; the loopback pin is a named host (`Option<&str>`), not a
+  policy-wide boolean.
+- **Offline rule (D-070):** an in-process adapter and a verified loopback
+  destination pass; remote shapes are refused.
+- **No fabricated inference (D-072):** a transcript that needs timing reports
+  `BackendUnavailable`; no constant-filled cue times are returned.
+- **Unsupported schemes (D-074):** classified as unknown and refused, not
+  assumed local.
+- **Keyring lifecycle (D-058, D-071, D-075–D-079):** add, update, retrieve,
+  delete and availability are real operations; the secret never enters an
+  error, log or `Debug` string.
+- **Downloader ceiling (D-065):** the 8 GiB bound is enforced for stated,
+  lengthless and resumed transfers, and the partial file is discarded.
+- **Parsers:** the reviewed byte-slicing, time arithmetic and detection paths
+  fail closed without panicking.
+- **Cancellation (D-067):** a superseded tool is killed and reaped, and a
+  pre-set flag refuses before spawning.
+- **D-017:** the new frame-sampling pass validates each PNG, caps cues, text
+  and frame size, and writes the document only after every sample succeeds.
+
+## MAIN's spot checks
+
+- `crates/ai-orchestrator/src/invoker.rs:155`: the approval is registered with
+  `disclosure_acknowledged: false`; line 163 is the only place that sets it.
+- `crates/ai-orchestrator/src/privacy.rs:271`: the loopback verification is
+  `verified_loopback_host: Option<&'a str>` and line 303 promotes only the
+  host the pin names.
+
+## Scope limit
+
+This review re-checked the named boundaries, not every file in the repository.
+The earlier full-repository pass remains the broader record. Recording this
+review closes the independent-review gap (task 13.4 / blocker B7) for these
+areas; it does not convert any untested external action into a pass.

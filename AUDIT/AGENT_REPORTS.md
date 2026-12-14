@@ -97,3 +97,51 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
 - **MAIN verification** (independent recount): 4,556/3,029/1,527 C# files EXACT; 429 format files EXACT; 33 STT assets EXACT; 28 `: IAutoTranslator` files (27 impls + interface) CONSISTENT; 34 `: ITtsEngine` EXACT; 8 TTS catalogs EXACT; SeConv 0.72 s baseline traces to real BenchmarkDotNet artifacts in `AUDIT/results/seconv-ab-2b642c4eb5/` with SHA-256 input records. UNVERIFIED flags present.
 - **Discrepancy noted**: the report's environment statement ("10 GB RAM, aarch64 PRHost") matches the prior audit docs, not this coordination host (4 vCPU, 3.7 GB, x86_64). Environment claims must be attributed to their source in later benchmarks. Corrected here for the record.
 - **Decision**: all four deliverables ACCEPTED. FEATURE_PARITY.md becomes the tracked parity matrix (mission §01); RUST_ARCHITECTURE.md's 28-crate layout is the contract for Agent 02's skeleton (reconcile at skeleton verification); MIGRATION_PLAN.md phases gate waves 2–4.
+
+## Agent R2 — independent security re-review (wave 5) — VERIFIED by MAIN
+
+- **Reviewer**: `nvidia/nvidia/nemotron-3-ultra-550b-a55b`, genuine child session
+  `ses_d899d8171ffeVvURlqFSSKiUpA`, read-only over the local checkout on
+  2026-12-14. No network, no build of the tree.
+- **Self-report**: **CLEAN**, no Critical/High/Medium findings. Traced the
+  disclosure default and storage (D-069), the per-host loopback pin (D-073),
+  the offline rule (D-070), the forced-alignment refusal (D-072), unsupported
+  schemes (D-074), the keyring lifecycle, the 8 GiB downloader ceiling,
+  parser byte slicing and time arithmetic, child-process kill/reap
+  cancellation (D-067), and the new D-017 frame-sampling pass.
+- **MAIN verification**: re-read the two claims that carry the highest blast
+  radius — `invoker.rs:155` registers the entry with
+  `disclosure_acknowledged: false` and line 163 is the only setter;
+  `privacy.rs:271` carries `verified_loopback_host: Option<&str>` and line 303
+  promotes only the pinned host. Both confirmed. The full record is in
+  `AUDIT/SECURITY_REVIEW.md`.
+- **Decision**: ACCEPTED for the named boundaries. This closes task 13.4 /
+  blocker B7 for those areas. It is not a claim that every repository file was
+  re-reviewed, and it changes no external-action status (D-015, D-019, D-024,
+  D-025, D-033).
+
+## MAIN — wave 5 embedded-subtitle OCR timing (2026-12-14)
+
+- **Deliverable**: `media-pipeline::ocr_embedded_subtitles` /
+  `_cancellable`, the login the D-017 row was missing. Probes a video once,
+  samples one PNG at each cue's midpoint through `video-engine`, recognises it
+  with the installed Tesseract through `ocr-engine`, joins the regions top to
+  bottom, and replaces only the cue's text. Cue times, numbers, styles and all
+  other fields are preserved; the document is written only after every sampled
+  cue succeeds.
+- **Limits**: at most 500 cues per pass, 4,000 characters per cue, 1,280-pixel
+  sample width, cues whose midpoint is outside the declared duration skipped,
+  empty reads clear the cue and are counted rather than guessed. The tool
+  seams are the existing `SUBTITLE_RUST_FFMPEG`/`_FFPROBE`/`_TESSERACT`
+  overrides.
+- **Desktop**: the OCR panel's "Read cues from video" action clones the
+  document and media path to a background task, applies all changed cue texts
+  through `Document::replace_texts` as one undo step, drops a stale generation
+  and leaves the document untouched on failure or cancel.
+- **Verification**: the engine pass is covered by 17 media-pipeline tests
+  including a real ffmpeg 9.0.2 burn and Tesseract 5.5.4 read-back of two
+  burned cues; the desktop adds 3 OCR wrapper tests, 4 app wiring tests and 158
+  total desktop tests. Workspace gates and exact counts are recorded in
+  `CURRENT_STATE.md` at the code commit.
+- **Not delivered**: local ASR and TTS runtimes (licensed runtimes, W4/W7).
+  D-017 therefore stays PARTIAL even though its OCR timing gap is closed.

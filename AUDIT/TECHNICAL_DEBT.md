@@ -36,7 +36,7 @@ reproduce.
 |---|---|---|---|---|
 | D-018 no playback engine | HIGH | waveform, still frame, timeline and burn-in only | a user cannot watch the video inside the editor | a playback path that never blocks the render thread |
 | D-018 no audio output | HIGH | `audio-engine` decodes peaks only | no listening to the source or to TTS | an output sink per platform |
-| D-017 OCR assigns no times | MEDIUM | the panel inserts cues at an entered start | keyframe OCR still needs manual timing | sample frames at cue times and diff text |
+| D-017 no automatic sync or keyframe sweep | LOW | cue-midpoint sampling now reads each existing cue and replaces its text (`ocr_embedded_subtitles`, real burn/read-back test); the panel inserts image text at an entered start and never assigns times from a picture | keyframe OCR that discovers new cues still needs manual timing; ASR/TTS remain the larger part of D-017 | detect subtitle keyframes and propose times, then diff text |
 
 ## 4. AI runtime debt
 
@@ -57,7 +57,7 @@ reproduce.
 | No benchmarks | MEDIUM | W10 NOT STARTED | scroll latency and parse throughput are unmeasured | Criterion benches in `benches/` |
 | Windows/macOS runtime unmeasured | MEDIUM | hosted runners cannot show a window | the shell may be broken on those platforms without evidence | a platform smoke test |
 | SonarCloud external check red | LOW | cancelled check run; issues API reports 0 open | a gate nobody can read | a dashboard token, or removal of the check |
-| Independent review not obtained | MEDIUM | two delegated attempts returned no report | no second opinion on the architecture | a reviewer model with quota (`AUDIT/MODEL_AVAILABILITY.md` lists candidates) |
+| Whole-repository independent review not obtained | MEDIUM | the named security boundaries were re-reviewed CLEAN on 2026-12-14; two earlier full attempts returned no report | no second opinion on the whole architecture | a reviewer with quota re-reads the repository |
 
 ## 6. Dependency debt
 
