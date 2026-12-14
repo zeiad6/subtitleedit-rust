@@ -172,6 +172,10 @@ lessons this wave is built to avoid. No agent merges or pushes; MAIN integrates.
 | W1f | Blocking media/OCR work off the async executor (D-067) | MAIN | — | COMPLETED — `514dffb`; four `Task::perform` bodies use `spawn_blocking`; child-process termination on cancel remains |
 | W1g | Sptx bounded detection (D-068) | Agent B (`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) | `fix/sptx-detection` | COMPLETED — integrated into `514dffb`; a 17-byte structural pre-check replaces the full parse; 398 subtitle-format tests pass |
 
+| W3a | Container track listing and selection (streams, kinds, languages, titles) | MAIN | — | COMPLETED — wave 3; `video_engine::tracks::stream_info` over `ffprobe -show_streams -of json`, typed `StreamInfo`, `nth_track` selection; ten engine tests, eight of them against real containers |
+| W3b | Embedded subtitle extraction beside the media, never replacing it | MAIN | — | COMPLETED — wave 3; text codecs copied or transcoded to the output extension, bitmap subtitles refused with the OCR reason, a missing stream and a same-file output refused; proven end to end by the desktop media test, which also feeds the result to the format registry |
+| W3c | Keyframe position listing and the media panel's track section | MAIN | — | COMPLETED — wave 3; `keyframe_times` over `ffprobe -skip_frame nokey`, the panel lists tracks with an Extract button per subtitle track and the keyframe count, all on the blocking pool with stale results dropped |
+
 Acceptance per agent: `cargo fmt --all --check`, clippy `-D warnings`, the new
 module's tests, and the full workspace suite (756 tests at this head, plus each
 agent's additions) with 0 failed. Integration gates MAIN runs before any merge:

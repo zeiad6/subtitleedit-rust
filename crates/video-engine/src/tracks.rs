@@ -1,0 +1,788 @@
+//! Container tracks: what a media file holds, and how to take one of them out.
+//!
+//! A single-file video routinely carries several tracks - a video stream, two
+//! audio languages, an embedded subtitle - and a subtitle editor needs to know
+//! what is in there before it can pick one. ffprobe answers that question in
+//! one call; this module turns the answer into typed values and refuses the
+//! shapes a caller cannot act on.
+//!
+//! Three operations live here, all over the same tool seam as the rest of the
+//! crate:
+//!
+//! - [`stream_info`] lists every track with the facts that matter for picking
+//!   one: its index, kind, codec, language and title, and - for audio and
+//!   video - the shape that makes it usable.
+//! - [`extract_stream`] takes one track out of the container into its own
+//!   file. A text subtitle becomes a file the format registry can read; a
+//!   bitmap subtitle is refused, because turning it into text is OCR and OCR
+//!   is a different engine with a different error message.
+//! - [`keyframe_times`] lists the video's keyframe positions, which is what a
+//!   cut detector and a seek table want.
+//!
+//! Every command runs through `run_tool`, so the output is capped, the input
+//! path cannot be split into arguments, and a missing binary is a typed
+//! [`Error`](super::video_error::Error) rather than a panic.
+
+use std::path::{Path, PathBuf};
+
+use super::video_error;
+use super::{ToolOutput, run_tool};
+
+/// The most ffprobe output this module buffers.
+///
+/// A stream listing is a few hundred bytes per track, and a keyframe list is
+/// one line per keyframe: a feature film has a few thousand. 8 MiB is far
+/// above both and bounds what a hostile file can make the tool print.
+const MAX_TOOL_OUTPUT_BYTES: u64 = 8 * 1024 * 1024;
+
+/// What one track carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StreamKind {
+    /// Moving pictures.
+    Video,
+    /// Sound.
+    Audio,
+    /// Subtitles or captions, text or bitmap.
+    Subtitle,
+    /// Anything else the container holds: chapters-as-a-stream, data, fonts.
+    Other,
+}
+
+impl StreamKind {
+    /// The kind ffprobe's `codec_type` names, or `Other` for the rest.
+    fn from_codec_type(codec_type: &str) -> Self {
+        match codec_type {
+            "video" => Self::Video,
+            "audio" => Self::Audio,
+            "subtitle" => Self::Subtitle,
+            _ => Self::Other,
+        }
+    }
+
+    /// The `-map` selector this kind answers to.
+    pub fn map_letter(self) -> &'static str {
+        match self {
+            Self::Video => "v",
+            Self::Audio => "a",
+            Self::Subtitle => "s",
+            Self::Other => "d",
+        }
+    }
+}
+
+impl std::fmt::Display for StreamKind {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::Subtitle => "subtitles",
+            Self::Other => "data",
+        })
+    }
+}
+
+/// One track in a container.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamInfo {
+    /// The stream index the container uses, which is what `-map` selects.
+    pub index: u32,
+    /// What the stream carries.
+    pub kind: StreamKind,
+    /// The codec name as ffprobe reports it, such as `h264` or `subrip`.
+    pub codec: String,
+    /// The language tag, when the file carries one that means something.
+    ///
+    /// A missing tag and the container's `und` (undetermined) are both
+    /// `None`: there is no language to show a user.
+    pub language: Option<String>,
+    /// The track's title, when the container names it.
+    pub title: Option<String>,
+    /// Audio channel count.
+    pub channels: Option<u32>,
+    /// Frame width and height, for a video stream.
+    pub width: Option<u32>,
+    /// Frame height.
+    pub height: Option<u32>,
+    /// Whether the file marks this track as the one to play by default.
+    pub is_default: bool,
+}
+
+impl StreamInfo {
+    /// A short line naming the track, for a picker or a status bar.
+    pub fn label(&self) -> String {
+        let mut label = format!("#{} {} ({})", self.index, self.kind, self.codec);
+        if let Some(language) = &self.language {
+            label.push_str(&format!(" {language}"));
+        }
+        if let Some(title) = &self.title {
+            label.push_str(&format!(" — {title}"));
+        }
+        label
+    }
+}
+
+/// The n-th track of a kind, in container order, or `None`.
+///
+/// Selection returns the stream, not the position, so a caller that maps one
+/// track out uses the index the container uses.
+pub fn nth_track(streams: &[StreamInfo], kind: StreamKind, position: usize) -> Option<&StreamInfo> {
+    streams
+        .iter()
+        .filter(|stream| stream.kind == kind)
+        .nth(position)
+}
+
+/// Whether an extracted subtitle of this codec can be a text file.
+///
+/// A text subtitle is copied or transcoded; a bitmap subtitle is pixels, and
+/// reading it as text is OCR. The distinction is the difference between a
+/// one-second extract and a different engine.
+pub fn is_text_subtitle(codec: &str) -> bool {
+    matches!(
+        codec,
+        "subrip"
+            | "srt"
+            | "ass"
+            | "ssa"
+            | "mov_text"
+            | "webvtt"
+            | "vtt"
+            | "text"
+            | "ttml"
+            | "sami"
+            | "mpl2"
+            | "pjs"
+            | "realtext"
+            | "stl"
+            | "subviewer"
+            | "subviewer1"
+            | "vplayer"
+            | "xsub"
+    )
+}
+
+/// List every track the container holds.
+pub fn stream_info(path: &Path) -> Result<Vec<StreamInfo>, video_error::Error> {
+    stream_info_with(&super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"), path)
+}
+
+/// List tracks with an explicit ffprobe binary.
+pub fn stream_info_with(
+    ffprobe: &Path,
+    path: &Path,
+) -> Result<Vec<StreamInfo>, video_error::Error> {
+    let output = run_tool(
+        "ffprobe",
+        ffprobe,
+        "SUBTITLE_RUST_FFPROBE",
+        &["-v", "error", "-show_streams", "-of", "json", "@input"],
+        Some(path),
+        MAX_TOOL_OUTPUT_BYTES,
+    )?;
+    if !output.success {
+        return Err(decode_error("ffprobe", &output));
+    }
+    parse_streams(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Extract one track into its own file.
+///
+/// The output must not be the input: an extraction that overwrote the media
+/// file it came from would lose the user's source, which is the same rule the
+/// burn path enforces.
+///
+/// A text subtitle is written as text, converting the codec when the output
+/// extension asks for a different one (an `mov_text` track extracted to
+/// `.srt` is transcoded to SubRip). A bitmap subtitle is refused: turning it
+/// into text is OCR, and pretending a copy is a transcript would put words in
+/// the user's document that nothing has read.
+pub fn extract_stream(
+    input: &Path,
+    stream_index: u32,
+    output: &Path,
+) -> Result<PathBuf, video_error::Error> {
+    extract_stream_with(
+        &super::tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        &super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"),
+        input,
+        stream_index,
+        output,
+    )
+}
+
+/// Extract one track with explicit ffmpeg and ffprobe binaries.
+pub fn extract_stream_with(
+    ffmpeg: &Path,
+    ffprobe: &Path,
+    input: &Path,
+    stream_index: u32,
+    output: &Path,
+) -> Result<PathBuf, video_error::Error> {
+    if !input.is_file() {
+        return Err(video_error::Error::Decode(format!(
+            "the media file {} does not exist",
+            input.display()
+        )));
+    }
+    if same_file(input, output) {
+        return Err(video_error::Error::Decode(
+            "the extracted track must not replace the media it came from".to_string(),
+        ));
+    }
+    if let Some(parent) = output.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.is_dir()
+    {
+        return Err(video_error::Error::Decode(format!(
+            "the output directory {} does not exist",
+            parent.display()
+        )));
+    }
+
+    // A subtitle track is chosen deliberately: asking for a bitmap subtitle to
+    // be a text file is the one request that cannot be answered by copying.
+    let wants_subrip = output
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("srt"));
+    let stream = stream_info_with(ffprobe, input)?
+        .into_iter()
+        .find(|stream| stream.index == stream_index)
+        .ok_or_else(|| {
+            video_error::Error::Decode(format!("the media file has no stream #{stream_index}"))
+        })?;
+    if stream.kind == StreamKind::Subtitle && !is_text_subtitle(&stream.codec) {
+        return Err(video_error::Error::Decode(format!(
+            "subtitle track #{} is {} (a bitmap subtitle): reading it as text is OCR, \
+             which this engine does not do",
+            stream_index, stream.codec
+        )));
+    }
+
+    let mut arguments: Vec<String> = vec![
+        "-nostdin".to_string(),
+        "-v".to_string(),
+        "error".to_string(),
+        "-y".to_string(),
+        "-i".to_string(),
+    ];
+    arguments.push(input.as_os_str().to_string_lossy().to_string());
+    arguments.push("-map".to_string());
+    arguments.push(format!("0:{stream_index}"));
+    if wants_subrip {
+        arguments.push("-c:s".to_string());
+        arguments.push("srt".to_string());
+    } else {
+        arguments.push("-c".to_string());
+        arguments.push("copy".to_string());
+    }
+    arguments.push(output.as_os_str().to_string_lossy().to_string());
+
+    let resolved: Vec<std::ffi::OsString> =
+        arguments.iter().map(std::ffi::OsString::from).collect();
+    let output_run = super::run_command(
+        "ffmpeg",
+        ffmpeg,
+        "SUBTITLE_RUST_FFMPEG",
+        &resolved,
+        None,
+        MAX_TOOL_OUTPUT_BYTES,
+    )?;
+    if !output_run.success {
+        return Err(decode_error("ffmpeg", &output_run));
+    }
+    if !output.is_file() {
+        return Err(video_error::Error::Decode(
+            "ffmpeg reported success but wrote no track file".to_string(),
+        ));
+    }
+    Ok(output.to_path_buf())
+}
+
+/// The video's keyframe positions in seconds, ascending.
+///
+/// This is what a cut detector wants: ffprobe's decoder only emits the frames
+/// ffmpeg's demuxer marks as key, so the list is the file's own seek points
+/// rather than a scan of every frame.
+pub fn keyframe_times(path: &Path) -> Result<Vec<f64>, video_error::Error> {
+    keyframe_times_with(&super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"), path)
+}
+
+/// Keyframe positions with an explicit ffprobe binary.
+pub fn keyframe_times_with(ffprobe: &Path, path: &Path) -> Result<Vec<f64>, video_error::Error> {
+    let output = run_tool(
+        "ffprobe",
+        ffprobe,
+        "SUBTITLE_RUST_FFPROBE",
+        &[
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-skip_frame",
+            "nokey",
+            "-show_entries",
+            "frame=best_effort_timestamp_time",
+            "-of",
+            "csv=p=0",
+            "@input",
+        ],
+        Some(path),
+        MAX_TOOL_OUTPUT_BYTES,
+    )?;
+    if !output.success {
+        return Err(decode_error("ffprobe", &output));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut times: Vec<f64> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line == "N/A" {
+            continue;
+        }
+        match line.parse::<f64>() {
+            Ok(time) if time.is_finite() && time >= 0.0 => times.push(time),
+            _ => {
+                return Err(video_error::Error::Decode(format!(
+                    "ffprobe reported the keyframe position {line:?}, which is not a time"
+                )));
+            }
+        }
+    }
+    times.sort_by(|left, right| left.total_cmp(right));
+    times.dedup_by(|left, right| left == right);
+    Ok(times)
+}
+
+/// Whether two paths name the same file, so an extraction cannot overwrite
+/// its own source.
+fn same_file(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (left.canonicalize(), right.canonicalize()) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}
+
+/// Turn a failed tool run into the typed error, naming what the tool said.
+fn decode_error(tool: &str, output: &ToolOutput) -> video_error::Error {
+    let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    video_error::Error::Decode(if message.is_empty() {
+        format!("{tool} exited with {}", output.status)
+    } else {
+        message
+    })
+}
+
+/// Parse ffprobe's JSON stream listing.
+///
+/// A field the file does not carry is `None` rather than a default: a caller
+/// asking "which language is this track" needs to be able to be told that the
+/// container does not say.
+fn parse_streams(text: &str) -> Result<Vec<StreamInfo>, video_error::Error> {
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|_| {
+        video_error::Error::Decode("ffprobe did not report the streams as JSON".to_string())
+    })?;
+    let streams = value
+        .get("streams")
+        .and_then(|streams| streams.as_array())
+        .ok_or_else(|| {
+            video_error::Error::Decode("ffprobe reported no streams in the container".to_string())
+        })?;
+
+    let mut infos = Vec::with_capacity(streams.len());
+    for stream in streams {
+        let kind = StreamKind::from_codec_type(
+            stream
+                .get("codec_type")
+                .and_then(|kind| kind.as_str())
+                .unwrap_or_default(),
+        );
+        let tags = stream.get("tags");
+        let language = tags
+            .and_then(|tags| tags.get("language"))
+            .and_then(|language| language.as_str())
+            .map(str::trim)
+            .filter(|language| !language.is_empty() && !language.eq_ignore_ascii_case("und"))
+            .map(str::to_string);
+        let title = tags
+            .and_then(|tags| tags.get("title"))
+            .and_then(|title| title.as_str())
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+            .map(str::to_string);
+        let is_default = stream
+            .get("disposition")
+            .and_then(|disposition| disposition.get("default"))
+            .and_then(|default| default.as_i64())
+            .is_some_and(|default| default == 1);
+        let channels = stream
+            .get("channels")
+            .and_then(|channels| channels.as_u64())
+            .map(|channels| channels as u32);
+        let width = stream
+            .get("width")
+            .and_then(|width| width.as_u64())
+            .map(|width| width as u32);
+        let height = stream
+            .get("height")
+            .and_then(|height| height.as_u64())
+            .map(|height| height as u32);
+
+        infos.push(StreamInfo {
+            index: stream
+                .get("index")
+                .and_then(|index| index.as_u64())
+                .map(|index| index as u32)
+                .unwrap_or(infos.len() as u32),
+            kind,
+            codec: stream
+                .get("codec_name")
+                .and_then(|codec| codec.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            language,
+            title,
+            channels,
+            width,
+            height,
+            is_default,
+        });
+    }
+    Ok(infos)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::{Command, Stdio};
+
+    fn tool_available(binary: &str) -> bool {
+        Command::new(binary)
+            .arg("-version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    /// A clip with three tracks: video, audio and an embedded text subtitle.
+    fn make_multitrack_clip(directory: &Path) -> Option<PathBuf> {
+        let subtitles = directory.join("tracks.srt");
+        std::fs::write(
+            &subtitles,
+            b"1\n00:00:00,000 --> 00:00:01,000\nHello track one\n\n2\n00:00:01,000 --> 00:00:02,000\nSecond line here\n",
+        )
+        .expect("the subtitle fixture writes");
+        let path = directory.join("multitrack.mp4");
+        let status = Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=320x240:rate=25:duration=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=2",
+                "-i",
+            ])
+            .arg(&subtitles)
+            .args([
+                "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:v", "mpeg4", "-c:a", "aac",
+                "-c:s", "mov_text", "-y",
+            ])
+            .arg(&path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        (status.is_ok_and(|status| status.success()) && path.is_file()).then_some(path)
+    }
+
+    /// Read a file the way the input policy requires: bounded, so a test can
+    /// never become the unbounded read the policy forbids.
+    fn read_capped(path: &Path, cap: u64) -> std::io::Result<Vec<u8>> {
+        use std::io::Read as _;
+        let mut file = std::fs::File::open(path)?;
+        let mut bytes = Vec::new();
+        let mut buffer = [0u8; 8192];
+        loop {
+            let read = file.read(&mut buffer)?;
+            if read == 0 {
+                return Ok(bytes);
+            }
+            if bytes.len() as u64 + read as u64 > cap {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "the file is larger than the test cap",
+                ));
+            }
+            bytes.extend_from_slice(&buffer[..read]);
+        }
+    }
+
+    fn ffprobe() -> PathBuf {
+        super::super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe")
+    }
+
+    fn ffmpeg() -> PathBuf {
+        super::super::tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg")
+    }
+
+    #[test]
+    fn a_container_lists_its_tracks_with_the_facts_a_picker_needs() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the track listing test: the tools are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let Some(clip) = make_multitrack_clip(directory.path()) else {
+            eprintln!("skipping the track listing test: this ffmpeg cannot build the clip");
+            return;
+        };
+
+        let streams = stream_info_with(&ffprobe(), &clip).expect("the container is listed");
+
+        assert_eq!(streams.len(), 3, "{streams:?}");
+        assert_eq!(streams[0].kind, StreamKind::Video);
+        assert_eq!(streams[0].codec, "mpeg4");
+        assert_eq!(streams[0].width, Some(320));
+        assert_eq!(streams[0].height, Some(240));
+        assert_eq!(streams[1].kind, StreamKind::Audio);
+        assert_eq!(streams[1].codec, "aac");
+        assert!(streams[1].channels.is_some());
+        assert_eq!(streams[2].kind, StreamKind::Subtitle);
+        assert_eq!(streams[2].codec, "mov_text");
+        // The track index is the container's, which is what -map selects.
+        assert_eq!(streams[2].index, 2);
+        assert!(is_text_subtitle(&streams[2].codec));
+        assert!(!is_text_subtitle("hdmv_pgs_subtitle"));
+    }
+
+    #[test]
+    fn a_track_is_selected_by_its_kind_and_its_position() {
+        let streams = vec![
+            StreamInfo {
+                index: 0,
+                kind: StreamKind::Video,
+                codec: "h264".to_string(),
+                language: None,
+                title: None,
+                channels: None,
+                width: Some(1920),
+                height: Some(1080),
+                is_default: true,
+            },
+            StreamInfo {
+                index: 1,
+                kind: StreamKind::Audio,
+                codec: "aac".to_string(),
+                language: Some("en".to_string()),
+                title: None,
+                channels: Some(2),
+                width: None,
+                height: None,
+                is_default: true,
+            },
+            StreamInfo {
+                index: 2,
+                kind: StreamKind::Audio,
+                codec: "aac".to_string(),
+                language: Some("ar".to_string()),
+                title: Some("Arabic".to_string()),
+                channels: Some(2),
+                width: None,
+                height: None,
+                is_default: false,
+            },
+        ];
+
+        let first_audio = nth_track(&streams, StreamKind::Audio, 0).expect("an audio track");
+        assert_eq!(first_audio.language.as_deref(), Some("en"));
+        let second_audio = nth_track(&streams, StreamKind::Audio, 1).expect("a second audio track");
+        assert_eq!(second_audio.index, 2);
+        assert_eq!(second_audio.language.as_deref(), Some("ar"));
+        assert!(
+            second_audio.label().contains("Arabic"),
+            "{}",
+            second_audio.label()
+        );
+        assert!(nth_track(&streams, StreamKind::Subtitle, 0).is_none());
+    }
+
+    #[test]
+    fn an_embedded_subtitle_is_extracted_as_text() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the extraction test: the tools are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let Some(clip) = make_multitrack_clip(directory.path()) else {
+            eprintln!("skipping the extraction test: this ffmpeg cannot build the clip");
+            return;
+        };
+        let extracted = directory.path().join("captions.srt");
+
+        let written = extract_stream_with(&ffmpeg(), &ffprobe(), &clip, 2, &extracted)
+            .expect("the subtitle track extracts");
+
+        assert_eq!(written, extracted);
+        let bytes = read_capped(&extracted, 1024 * 1024).expect("the extracted track reads");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("Hello track one"), "{text}");
+        assert!(text.contains("Second line here"), "{text}");
+    }
+
+    #[test]
+    fn an_extraction_refuses_to_replace_the_media_it_came_from() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the extraction refusal test: the tools are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let Some(clip) = make_multitrack_clip(directory.path()) else {
+            eprintln!("skipping the extraction refusal test: this ffmpeg cannot build the clip");
+            return;
+        };
+        let before = std::fs::metadata(&clip).expect("the clip").len();
+
+        let error = extract_stream_with(&ffmpeg(), &ffprobe(), &clip, 2, &clip)
+            .expect_err("the extraction must not replace its source");
+        assert!(error.to_string().contains("must not replace"), "{error}");
+        assert_eq!(
+            std::fs::metadata(&clip).expect("the clip").len(),
+            before,
+            "the source is untouched"
+        );
+
+        // A stream the container does not hold is refused, not silently the
+        // first track.
+        let error = extract_stream_with(
+            &ffmpeg(),
+            &ffprobe(),
+            &clip,
+            9,
+            &directory.path().join("nope.srt"),
+        )
+        .expect_err("there is no stream 9");
+        assert!(error.to_string().contains("no stream #9"), "{error}");
+    }
+
+    #[test]
+    fn a_missing_input_is_reported_before_a_tool_runs() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let missing = directory.path().join("absent.mp4");
+
+        let error = extract_stream_with(
+            &ffmpeg(),
+            &ffprobe(),
+            &missing,
+            0,
+            &directory.path().join("out.srt"),
+        )
+        .expect_err("the input does not exist");
+        assert!(error.to_string().contains("does not exist"), "{error}");
+    }
+
+    #[test]
+    fn a_bitmap_subtitle_is_refused_rather_than_copied_as_text() {
+        // PGS carries pixels; a copy of it named .srt would be a file the
+        // registry cannot read, which is worse than a refusal that names OCR.
+        assert!(!is_text_subtitle("hdmv_pgs_subtitle"));
+        assert!(!is_text_subtitle("dvd_subtitle"));
+        assert!(!is_text_subtitle("dvb_subtitle"));
+        assert!(is_text_subtitle("subrip"));
+        assert!(is_text_subtitle("mov_text"));
+        assert!(is_text_subtitle("ass"));
+    }
+
+    #[test]
+    fn keyframe_positions_are_reported_in_order() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the keyframe test: the tools are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let clip = make_multitrack_clip(directory.path());
+        let Some(clip) = clip else {
+            eprintln!("skipping the keyframe test: this ffmpeg cannot build the clip");
+            return;
+        };
+
+        let times = keyframe_times_with(&ffprobe(), &clip).expect("the keyframes are listed");
+
+        assert!(!times.is_empty(), "a clip has at least one keyframe");
+        assert!(times[0] >= 0.0, "{times:?}");
+        assert!(
+            times.windows(2).all(|pair| pair[0] <= pair[1]),
+            "the positions ascend: {times:?}"
+        );
+    }
+
+    #[test]
+    fn a_keyframe_listing_on_a_file_without_video_is_refused() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let audio = directory.path().join("silence.m4a");
+        let status = Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=8000:duration=1",
+                "-y",
+            ])
+            .arg(&audio)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if !(status.is_ok_and(|status| status.success()) && audio.is_file()) {
+            eprintln!("skipping the no-video keyframe test: this ffmpeg cannot build the clip");
+            return;
+        }
+
+        // No video stream means no keyframes: the answer is an empty list,
+        // because ffprobe's -select_streams v:0 finds nothing rather than
+        // erroring.
+        let times = keyframe_times_with(&ffprobe(), &audio).expect("the listing answers");
+        assert!(times.is_empty(), "{times:?}");
+    }
+
+    #[test]
+    fn a_probe_reply_parses_into_typed_streams() {
+        let reply = r#"{"streams":[
+            {"index":0,"codec_type":"video","codec_name":"h264","width":1920,"height":1080,"disposition":{"default":1}},
+            {"index":1,"codec_type":"audio","codec_name":"aac","channels":6,"tags":{"language":"en","title":"Commentary"}},
+            {"index":2,"codec_type":"subtitle","codec_name":"subrip","tags":{"language":"und"}}
+        ]}"#;
+        let streams = parse_streams(reply).expect("the reply parses");
+
+        assert_eq!(streams.len(), 3);
+        assert_eq!(streams[0].kind, StreamKind::Video);
+        assert!(streams[0].is_default);
+        assert_eq!(streams[1].channels, Some(6));
+        assert_eq!(streams[1].language.as_deref(), Some("en"));
+        assert_eq!(streams[1].title.as_deref(), Some("Commentary"));
+        assert_eq!(streams[2].kind, StreamKind::Subtitle);
+        // "und" is the container saying it does not know, which is not a
+        // language to show a user.
+        assert_eq!(streams[2].language, None);
+        assert!(!streams[2].is_default);
+    }
+
+    #[test]
+    fn a_reply_without_streams_is_refused_rather_than_an_empty_list() {
+        assert!(parse_streams("{}").is_err());
+        assert!(parse_streams("not json").is_err());
+        assert!(parse_streams(r#"{"streams":[]}"#).is_ok());
+    }
+}

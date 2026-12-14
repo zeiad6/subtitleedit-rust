@@ -3781,6 +3781,7 @@ name = "video-engine"
 version = "0.1.0"
 dependencies = [
  "core",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
 ]

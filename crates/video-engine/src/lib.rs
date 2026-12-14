@@ -23,6 +23,8 @@
 
 use core::Paragraph;
 use std::ffi::OsString;
+pub mod tracks;
+
 use std::fmt;
 use std::fs;
 use std::io::Read;
@@ -528,7 +530,7 @@ fn run_tool(
 /// The two readers run on their own threads, so neither pipe can fill and
 /// deadlock the child. `current_dir` is set only when a caller needs a
 /// directory it controls.
-fn run_command(
+pub(crate) fn run_command(
     tool: &'static str,
     binary: &Path,
     variable: &'static str,
