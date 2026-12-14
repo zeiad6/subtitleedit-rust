@@ -23,6 +23,8 @@
 //! whole path - request schema, auth header, extraction, error classes,
 //! streaming - is exercised over a real socket with no network.
 
+use crate::keyring_source::KeyringCredentials;
+#[allow(unused_imports)]
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -73,8 +75,37 @@ impl CredentialSource for FixedToken {
     }
 }
 
-/// An OpenAI-compatible endpoint: chat completions for text, a metadata-only
-/// `GET /models` for health, and nothing else assumed.
+/// OS keyring credential source, implementing the `CredentialSource` seam.
+///
+/// Looks up a bearer token from the OS secure keystore identified by a service
+/// name and an account (credential reference). The configuration carries only
+/// the reference; the secret never appears in configuration, error messages,
+/// or logs.
+#[allow(unused_doc_comments)]
+impl CredentialSource for KeyringCredentials {
+    fn bearer_token(&self, credential_ref: &str) -> Result<String, ProviderError> {
+        // Delegate to the keyring source stored inside the provider spec.
+        // The provider spec carries a `credential_ref` (the account name)
+        // and the keyring source resolves it to a bearer token.
+        //
+        // The keyring source is opt-in: the desktop configuration remains
+        // env-var based, and the keyring source is activated by wiring it
+        // through this impl. When no OS keyring is available (headless CI,
+        // no secret-service dbus session, etc.) this returns
+        /// `ProviderError::CredentialUnavailable`.
+        //
+        // The token itself is NEVER included in any error message — only the
+        // reference name may appear (and the existing error variants do not
+        /// allow it, so messages are kept exactly as the variants define them).
+        crate::keyring_source::KeyringCredentials::new("subtitle-edit").bearer_token(credential_ref)
+    }
+}
+
+/// OS keyring credential source, implementing the `CredentialSource` seam.
+///
+/// Looks up a bearer token from the OS secure keystore identified by a service
+/// name and an account (credential reference). The configuration carries only
+/// the reference; the secret never appears in configuration, error messages,
 ///
 /// Cloning shares the endpoint's client and credential source: a registry
 /// entry and the caller's own handle are the same provider, not two.
