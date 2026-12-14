@@ -46,6 +46,18 @@ const ROW_HEIGHT: f32 = 26.0;
 /// An Arabic sample, so the editor's shaping and direction are visible.
 const ARABIC_SAMPLE: &str = "مرحبا بالعالم — هذا نص تجربة للترجمة العربية";
 
+/// The extensions both file dialogs offer, aliases included.
+///
+/// The registry is the source of truth for what can be opened and saved; a
+/// registered extension that is missing here is a file the dialogs cannot
+/// show, which is the defect this constant exists to prevent. Aliases the
+/// registry does not register (`.ssa` for the Substation Alpha family) are
+/// offered so a Save-As to them still resolves a writer.
+const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
+    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt", "lrc", "txt",
+    "scc", "stl", "csv", "json", "ytt", "jss", "fcpxml", "spt", "sptx",
+];
+
 /// The shell's state.
 pub struct DesktopApp {
     document: Document,
@@ -788,14 +800,7 @@ impl DesktopApp {
     /// a modal dialog does.
     fn open(&mut self) {
         let picked = rfd::FileDialog::new()
-            .add_filter(
-                "Subtitles",
-                &[
-                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt",
-                    "lrc", "txt", "scc", "stl", "csv", "json", "ytt", "jss", "fcpxml", "spt",
-                    "sptx",
-                ],
-            )
+            .add_filter("Subtitles", DIALOG_SUBTITLE_EXTENSIONS)
             .set_title("Open a subtitle file")
             .pick_file();
         self.apply_opened(picked);
@@ -817,14 +822,7 @@ impl DesktopApp {
 
     fn save_as(&mut self) {
         let picked = rfd::FileDialog::new()
-            .add_filter(
-                "Subtitles",
-                &[
-                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt",
-                    "lrc", "txt", "scc", "stl", "csv", "json", "ytt", "jss", "fcpxml", "spt",
-                    "sptx",
-                ],
-            )
+            .add_filter("Subtitles", DIALOG_SUBTITLE_EXTENSIONS)
             .set_title("Save as")
             .save_file();
         if let Some(path) = picked {
@@ -3232,6 +3230,30 @@ mod tests {
         assert_eq!(parse_time_code("1:99:00"), None);
         assert_eq!(parse_time_code("NaN"), None);
         assert_eq!(parse_time_code("inf"), None);
+    }
+
+    #[test]
+    fn the_dialogs_offer_every_extension_the_registry_answers_for() {
+        for id in subtitle_formats::FormatRegistry::format_ids() {
+            assert!(
+                DIALOG_SUBTITLE_EXTENSIONS
+                    .iter()
+                    .any(|extension| extension.eq_ignore_ascii_case(&id.extension)),
+                "no dialog filter offers {}, so a {} file cannot be picked",
+                id.extension,
+                id.name
+            );
+        }
+        for id in subtitle_formats::BinaryFormatRegistry::format_ids() {
+            assert!(
+                DIALOG_SUBTITLE_EXTENSIONS
+                    .iter()
+                    .any(|extension| extension.eq_ignore_ascii_case(&id.extension)),
+                "no dialog filter offers {}, so a {} file cannot be picked",
+                id.extension,
+                id.name
+            );
+        }
     }
 
     #[test]
