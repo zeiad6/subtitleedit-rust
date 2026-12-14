@@ -68,7 +68,7 @@ tests, the desktop suite 124, and the cross-registry round-trip test covers all
 allowlist. The wave-1 repair head `514dffb` re-measured the same gates:
 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked --
 -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
---locked` and `cargo test --workspace --locked` — **889 tests over 62 result
+--locked` and `cargo test --workspace --locked` — **893 tests over 63 result
 lines, 0 failed**. The disclosure acknowledgement, the offline loopback rule,
 the keyring lifecycle, the transfer ceiling, the Sptx detector and the
 off-executor media work each carry their regression tests; the count is summed
