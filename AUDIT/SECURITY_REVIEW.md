@@ -60,9 +60,9 @@ resolution, UI-thread freezing, and content leakage into logs and errors.
 
 Reviewer: `nvidia/nvidia/nemotron-3-ultra-550b-a55b` (NVIDIA-hosted model,
 genuine child session `ses_d899d8171ffeVvURlqFSSKiUpA`, read-only pass over the
-checkout at the wave-4 head). Scope: the security boundaries touched by the
-disclosure, offline, keyring, downloader and cancellation work, plus parser
-safety and D-017's new OCR pass.
+wave-5 checkout at code head `ab626d5`). Scope: the security boundaries touched
+by the disclosure, offline, keyring, downloader and cancellation work, plus
+parser safety and D-017's new OCR pass.
 
 ## Verdict
 

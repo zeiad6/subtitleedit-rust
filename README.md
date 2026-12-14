@@ -87,11 +87,12 @@ What exists today:
   panel's "Read cues from video" action instead samples the picture at each
   existing cue's own midpoint and replaces that cue's text, leaving its timing
   untouched; the pass is one undo step, is capped at 500 cues of 4,000
-  characters, and a cue you edit while it runs keeps your text. The
-  integration tests OCR a committed PNG and burn two cues into a real video,
-  then read them back with Tesseract 5.5.4. Languages must already be
-  installed; no model is downloaded and no image leaves the machine. There is
-  no automatic sync, keyframe sweep or ASR/TTS runtime (D-017).
+  characters, and a cue you edit while it runs keeps your text. Opening a new
+  document or media file cancels the pass. The integration tests OCR a
+  committed PNG and burn two cues into a real video, then read them back with
+  Tesseract 5.5.4. Languages must already be installed; no model is downloaded
+  and no image leaves the machine. There is no automatic sync, keyframe sweep
+  or ASR/TTS runtime (D-017).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused

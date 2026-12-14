@@ -40,7 +40,7 @@ one test set covers the most identifiers.
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR and translation | DONE | 158 desktop tests; hosted desktop job green at `e11e96b`; the OCR timing pass is local-only until CI runs the new head |
+| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR and translation | DONE | 160 desktop tests; hosted desktop job green at `e11e96b`; the OCR timing pass is local-only until CI runs the new head |
 | 2.2 | Media playback and audio output (D-018) | NOT STARTED | a play path that does not block the render thread |
 | 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four |
 | 2.4 | Arabic RTL and localization | PARTIAL | the shell renders Arabic subtitles; no locale switch |

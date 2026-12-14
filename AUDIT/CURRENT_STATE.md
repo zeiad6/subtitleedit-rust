@@ -45,16 +45,16 @@ green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 
 ## Wave 5 verification — 2026-12-14 (OCR timing)
 
-Branch `engineering/wave5-ocr-timeline`, based on `3748444`, committed at
-`ab626d5` (docs head `c70f610`); nothing is pushed. Local gates, run at this
-tree with toolchain `1.100.0`:
+Branch `engineering/wave5-ocr-timeline`, based on `3748444`, wave commit
+`ab626d5` followed by the review fixes and documentation-only commits, none
+pushed. Local gates, run at this tree with toolchain `1.100.0`:
 
 | Command | Result | Measured output |
 |---|---|---|
 | `cargo fmt --all -- --check` | PASS | exit 0, no findings |
 | `cargo check --workspace --all-targets --locked` | PASS | `Finished dev profile ... in 7.55s`, exit 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | `Finished dev profile ... in 4.89s`, exit 0 |
-| `cargo test --workspace --locked` | PASS | **954 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all ok |
+| `cargo test --workspace --locked` | PASS | **956 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all ok |
 
 The baseline at `3748444` measured 934 passed, also 0 failed and 0 ignored.
 The delta is the new coverage: the frame-sampling pass and its real
@@ -69,8 +69,9 @@ and every other field are preserved. The pass is bounded at 500 cues, 1,280
 sample pixels wide and 4,000 characters per cue, skips cues outside the
 declared duration, counts empty reads instead of guessing, writes the document
 all-or-nothing, and leaves it untouched when cancelled. The desktop applies a
-successful pass as one undo step, drops a stale generation and keeps a cue the
-user edited during the run. D-017 remains PARTIAL as a whole because local ASR
+successful pass as one undo step, drops a stale generation, keeps a cue the
+user edited during the run, and cancels the pass when the document, a restored
+draft or the media changes. D-017 remains PARTIAL as a whole because local ASR
 and TTS runtimes are still absent.
 
 ## The branch before this wave

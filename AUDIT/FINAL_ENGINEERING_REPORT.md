@@ -521,7 +521,7 @@ model weight or build output was committed. The C# `src/` tree was not modified.
 > burns two cues with ffmpeg 9.0.2 and reads them back with Tesseract 5.5.4.
 > The desktop panel exposes it as "Read cues from video", applies the result as
 > one undo step and keeps a cue the user edited while the pass ran. The
-> workspace measures **954 tests, 0 failed, 0 ignored over 62 result lines**;
+> workspace measures **956 tests, 0 failed, 0 ignored over 62 result lines**;
 > fmt, check, clippy `-D warnings` and the documentation build pass locally.
 > No hosted run exists at this head. D-017 remains PARTIAL because local ASR
 > and TTS runtimes still execute nothing and there is no automatic sync or

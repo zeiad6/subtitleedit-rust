@@ -21,20 +21,23 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   cannot be found or fails on a frame, and a cancellation; text beyond the
   character cap is truncated at a character boundary.
 - `video_engine::extract_frame_png` (plus `_with` and `_cancellable`) turns a
-  timestamp into a validated PNG of at most 16 MiB, using the same
-  `SUBTITLE_RUST_FFMPEG` seam as the rest of the media code.
+  timestamp into a complete PNG (signature and IEND) of at most 16 MiB, using
+  the same `SUBTITLE_RUST_FFMPEG` seam as the rest of the media code. A
+  truncated or non-PNG frame is a typed error.
 - The desktop OCR panel gains "Read cues from video". It runs the pass off the
   UI thread over the loaded media and a cloned document, drops a result whose
   generation is stale, reports sampled/recognised/empty/skipped counts, and
   applies every changed cue text through one `Document::replace_texts` undo
-  step. A cue whose text the user edits during the pass keeps the user's text.
-  A failure or cancel leaves the document as it was.
+  step. A cue whose text the user edits during the pass keeps the user's text;
+  opening a new document, restoring a draft or opening a media file cancels the
+  pass and invalidates its result. A failure or cancel leaves the document as
+  it was.
 
 #### Verification
 
 - 17 `media-pipeline` tests, including a real ffmpeg 9.0.2 burn of two cues
-  and a Tesseract 5.5.4 read-back; 3 desktop OCR wrapper tests and 4 app wiring
-  tests. The workspace measures **954 passed, 0 failed, 0 ignored** over 62
+  and a Tesseract 5.5.4 read-back; 2 desktop OCR wrapper tests and 6 app wiring
+  tests. The workspace measures **956 passed, 0 failed, 0 ignored** over 62
   result lines, up from 934 at the `3748444` baseline; fmt, check and clippy
   `-D warnings` pass.
 

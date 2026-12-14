@@ -1048,6 +1048,7 @@ impl DesktopApp {
         self.document = Document::new();
         self.selected = None;
         self.forget_ai_run();
+        self.forget_video_ocr_run();
         self.refresh_editor();
         self.autosave_status.clear();
         self.status = "New document".to_string();
@@ -1284,6 +1285,7 @@ impl DesktopApp {
                     self.document = document;
                     self.selected = None;
                     self.forget_ai_run();
+                    self.forget_video_ocr_run();
                     self.refresh_editor();
                     self.remember_recent(&path);
                     self.discard_recovery_for(Some(&path));
@@ -1542,6 +1544,23 @@ impl DesktopApp {
         self.ai_error.clear();
         if let Some(cancel) = self.ai_cancel.take() {
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// Forget a video-OCR pass that belongs to a document or media file that
+    /// is no longer open.
+    ///
+    /// The generation bump makes a result already in flight harmless even if it
+    /// arrives after the new document or media has loaded; the cancel stops the
+    /// ffmpeg or Tesseract child that would produce it.
+    fn forget_video_ocr_run(&mut self) {
+        self.ocr_video_generation = self.ocr_video_generation.wrapping_add(1);
+        self.ocr_video_busy = false;
+        self.ocr_video_error.clear();
+        self.ocr_video_summary.clear();
+        self.ocr_video_sources.clear();
+        if let Some(cancel) = self.ocr_video_cancel.take() {
+            cancel.cancel();
         }
     }
 
@@ -1908,6 +1927,7 @@ impl DesktopApp {
         self.document = document;
         self.selected = None;
         self.forget_ai_run();
+        self.forget_video_ocr_run();
         self.refresh_editor();
         let _ = store.remove(&entry);
         self.refresh_recoveries();
@@ -1971,6 +1991,7 @@ impl DesktopApp {
 
     /// Start background analysis of one media file.
     fn analyse_media(&mut self, path: PathBuf) -> Task<Message> {
+        self.forget_video_ocr_run();
         self.media_busy = true;
         self.media_error.clear();
         self.media_preview_error.clear();
@@ -2400,6 +2421,10 @@ impl DesktopApp {
     /// result is applied only if it still belongs to the current generation.
     /// A failed or cancelled pass leaves the editor's document untouched.
     fn run_video_ocr(&mut self) -> Task<Message> {
+        if self.ocr_video_busy {
+            self.status = "A video OCR pass is already in progress".to_string();
+            return Task::none();
+        }
         let Some(media) = self.media.as_ref() else {
             self.ocr_video_error =
                 "open a video in the media panel before reading its captions".to_string();
@@ -2493,7 +2518,9 @@ impl DesktopApp {
                 );
                 self.ocr_video_summary = text.clone();
                 self.ocr_video_error.clear();
-                self.status = if changed == 0 && edited > 0 {
+                self.status = if summary.sampled == 0 {
+                    format!("Video OCR: {text}; no cue fell inside the video")
+                } else if changed == 0 && edited > 0 {
                     format!(
                         "Video OCR: {text}; {edited} cue(s) changed during the run, so nothing was applied"
                     )
@@ -3416,7 +3443,10 @@ impl DesktopApp {
             .as_ref()
             .is_some_and(|media| media.video.is_some())
         {
-            body = body.push(button("Read cues from video").on_press(Message::RunVideoOcr));
+            body = body.push(
+                button("Read cues from video")
+                    .on_press_maybe((!self.ocr_video_busy).then_some(Message::RunVideoOcr)),
+            );
             body = body.push(
                 text(format!(
                     "Samples the loaded video at each cue's midpoint and replaces that cue's \
@@ -4310,6 +4340,11 @@ mod tests {
         assert_eq!(app.ocr_video_generation, 1);
         assert!(app.ocr_video_error.is_empty());
         assert!(app.status.contains("Reading captions"));
+
+        let generation = app.ocr_video_generation;
+        let _ = app.update(Message::RunVideoOcr);
+        assert_eq!(app.ocr_video_generation, generation);
+        assert!(app.status.contains("already in progress"));
     }
 
     #[test]
@@ -4414,6 +4449,75 @@ mod tests {
             "only the untouched cue is written, as one undo step"
         );
         assert!(app.status.contains("1 edited during the run"));
+    }
+
+    #[test]
+    fn a_new_document_cancels_an_in_flight_video_ocr_pass() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("first".to_string()));
+        app.ocr_video_busy = true;
+        app.ocr_video_generation = 7;
+        app.ocr_video_sources = vec![(0, "first".to_string())];
+        let cancel = Cancel::new();
+        app.ocr_video_cancel = Some(cancel.clone());
+
+        let mut recognized = app.document.subtitle().clone();
+        recognized.paragraphs[0].text = "from the old video".to_string();
+        let summary = media_pipeline::OcrTimelineSummary {
+            cues: 1,
+            sampled: 1,
+            recognized: 1,
+            empty: 0,
+            skipped: 0,
+        };
+
+        let _ = app.update(Message::New);
+
+        assert!(!app.ocr_video_busy);
+        assert_eq!(app.ocr_video_generation, 8);
+        assert!(cancel.is_cancelled());
+        assert!(app.ocr_video_sources.is_empty());
+        assert!(app.ocr_video_summary.is_empty());
+
+        let _ = app.update(Message::VideoOcrLoaded(
+            7,
+            Ok(ocr::TimelineOcr {
+                subtitle: recognized,
+                summary,
+            }),
+        ));
+        assert_eq!(app.document.paragraph_count(), 0);
+    }
+
+    #[test]
+    fn a_video_ocr_pass_that_samples_nothing_says_so() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("first".to_string()));
+        let recognized = app.document.subtitle().clone();
+        let summary = media_pipeline::OcrTimelineSummary {
+            cues: 1,
+            sampled: 0,
+            recognized: 0,
+            empty: 0,
+            skipped: 1,
+        };
+        app.ocr_video_busy = true;
+        app.ocr_video_generation = 1;
+        app.ocr_video_sources = vec![(0, "first".to_string())];
+
+        let _ = app.update(Message::VideoOcrLoaded(
+            1,
+            Ok(ocr::TimelineOcr {
+                subtitle: recognized,
+                summary,
+            }),
+        ));
+
+        assert!(app.status.contains("no cue fell inside the video"));
+        assert!(app.ocr_video_summary.contains("0 of 1"));
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "first");
     }
 
     #[test]

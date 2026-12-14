@@ -140,8 +140,35 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
   and leaves the document untouched on failure or cancel.
 - **Verification**: the engine pass is covered by 17 media-pipeline tests
   including a real ffmpeg 9.0.2 burn and Tesseract 5.5.4 read-back of two
-  burned cues; the desktop adds 3 OCR wrapper tests, 4 app wiring tests and 158
+  burned cues; the desktop adds 2 OCR wrapper tests, 6 app wiring tests and 160
   total desktop tests. Workspace gates and exact counts are recorded in
   `CURRENT_STATE.md` at the code commit `ab626d5`.
 - **Not delivered**: local ASR and TTS runtimes (licensed runtimes, W4/W7).
   D-017 therefore stays PARTIAL even though its OCR timing gap is closed.
+
+## Agent S5 — final orchestration review (wave 5) — VERIFIED by MAIN
+
+- **Reviewer**: `nvidia/stepfun-ai/step-5-preview`, genuine child session
+  `ses_d8979a205ffeutaWJEC39n45Qr`, read-only over the committed wave
+  (`ab626d5` plus the docs head at review time). No network, no build.
+- **Self-report**: **CLEAN** with one Medium and five Low observations. It
+  re-derived the 956 count from `#[test]` functions and the format
+  generator, reproduced the ffmpeg burn and Tesseract read-back independently,
+  and confirmed the midpoint, caps, all-or-nothing write, cancellation, PNG
+  bound and desktop source-text guard.
+- **Medium**: opening a new document or file did not invalidate an in-flight
+  video-OCR pass, so the previous video's text could be applied by index to the
+  new document when the cue text still matched. **Fixed**: `forget_video_ocr_run`
+  bumps the generation, cancels the child, clears the busy/error/summary state
+  and drops the sources from `new_document`, `apply_opened`, `restore_draft` and
+  `analyse_media`; two app tests cover the switch and the zero-sample status.
+- **Lows fixed**: the PNG check now requires a complete image (signature and
+  IEND), so silent truncation at the 16 MiB cap is an error; the button is
+  disabled while a pass runs and the handler refuses a second start; a pass
+  that sampled no cue says so instead of "the document already matched"; the
+  wrapper-test count is corrected to two; and the security review's wave-4
+  wording now names the wave-5 head it actually read.
+- **Decision**: ACCEPTED after the fixes. The workspace measures 956 passed,
+  0 failed, 0 ignored over 62 result lines. The review changes no external
+  action: hosted CI at the new head, live providers and Windows/macOS runtime
+  remain unverified.

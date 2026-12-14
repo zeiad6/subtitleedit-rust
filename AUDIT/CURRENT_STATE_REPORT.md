@@ -21,10 +21,10 @@ index into the detailed records named at the end.
 | `cargo fmt --all -- --check` | VERIFIED PASS | exit 0, no findings |
 | `cargo check --workspace --all-targets --locked` | VERIFIED PASS | `Finished dev profile ... in 7.55s`, exit 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | VERIFIED PASS | `Finished dev profile ... in 4.89s`, exit 0 |
-| `cargo test --workspace --locked` | VERIFIED PASS | **954 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all `ok` |
+| `cargo test --workspace --locked` | VERIFIED PASS | **956 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all `ok` |
 
 The baseline at `3748444` measured 934 passed, 0 failed, 0 ignored. The
-20-test increase is the new coverage listed under B. The tests that need real
+22-test increase is the new coverage listed under B. The tests that need real
 tools found them on this host: ffmpeg 9.0.2, ffprobe 9.0.2, Tesseract 5.5.4.
 
 Test distribution, summed by suite from the same run:
@@ -32,7 +32,7 @@ Test distribution, summed by suite from the same run:
 | Suite | Tests | | Suite | Tests |
 |---|---|---|---|---|
 | subtitle-formats (unit + fixtures) | 408 | | audio-engine | 12 |
-| subtitle-edit-desktop | 158 | | core | 12 |
+| subtitle-edit-desktop | 160 | | core | 12 |
 | ai-orchestrator | 53 | | translation-engine | 12 |
 | subtitle-engine | 51 | | settings | 10 |
 | model-manager | 41 | | application | 8 |
@@ -49,7 +49,7 @@ Test distribution, summed by suite from the same run:
 | | | | model-runtime | 2 |
 | | | | local-providers | 2 |
 
-Sum: 954. **No test is skipped or ignored** (0 ignored, 0 filtered out). The
+Sum: 956. **No test is skipped or ignored** (0 ignored, 0 filtered out). The
 `media-pipeline` figure includes the real ffmpeg burn plus Tesseract read-back
 of two cues.
 
@@ -59,8 +59,8 @@ of two cues.
 |---|---|---|
 | OCR at each cue's own time (D-017) | VERIFIED locally | `media_pipeline::ocr_embedded_subtitles` / `_cancellable` probes the video once, samples a PNG at each cue's midpoint, recognises it and replaces only that cue's text. Times, numbers and other fields are preserved; no time is inferred from the picture |
 | Limits and failure behaviour | VERIFIED | 500 sampled cues, 1,280-pixel sample width, 4,000 characters per cue; cues outside the declared duration and non-positive spans are skipped; empty reads clear the cue and are counted; text is truncated at a character boundary; cancellation returns `Cancelled` and leaves the document unchanged; the document is written only after every sample succeeds |
-| Frame extraction | VERIFIED | `video_engine::extract_frame_png` / `_with` / `_cancellable` produce a validated PNG capped at 16 MiB and use the existing `SUBTITLE_RUST_FFMPEG` seam |
-| Desktop surface | VERIFIED locally | The OCR panel's "Read cues from video" runs off the UI thread, drops a stale generation, reports sampled/recognised/empty/skipped counts and applies all changed texts as one undo step through `Document::replace_texts`; a cue the user edits during the pass keeps its text; failure or cancel leaves the document untouched. 3 OCR wrapper tests and 4 app wiring tests |
+| Frame extraction | VERIFIED | `video_engine::extract_frame_png` / `_with` / `_cancellable` produce a complete PNG (signature and IEND) capped at 16 MiB and use the existing `SUBTITLE_RUST_FFMPEG` seam |
+| Desktop surface | VERIFIED locally | The OCR panel's "Read cues from video" runs off the UI thread, drops a stale generation, reports sampled/recognised/empty/skipped counts and applies all changed texts as one undo step through `Document::replace_texts`; a cue the user edits during the pass keeps its text; a new document, opened file, restored draft or media file cancels the pass and invalidates its result; failure or cancel leaves the document untouched. 2 OCR wrapper tests and 6 app wiring tests |
 | Real end-to-end proof | VERIFIED locally | One test burns `HELLO WORLD` and `SECOND LINE` into a 320x240 video with ffmpeg, runs the timeline pass and reads both back with Tesseract; the suite skips when a tool or encoder is absent, and the CI integration job provisions them |
 
 ## C. Product surface, status by area
@@ -69,7 +69,7 @@ of two cues.
 |---|---|---|
 | Subtitle formats | **PARTIALLY VERIFIED** | 55 families cover 67 of 429 C# identifiers (`AUDIT/FEATURE_PARITY.md`); 362 identifiers have no Rust implementation. Every shipped family has detection and round-trip tests |
 | Batch CLI | VERIFIED | `subtitle-edit-cli formats/info/convert`; 16 tests; binary STL input and output |
-| Desktop editing | VERIFIED, limited | open/save, search/replace, timing, split/merge, undo/redo, preferences, autosave recovery, drag-and-drop, burn-in export; 158 tests. No playback or audio output |
+| Desktop editing | VERIFIED, limited | open/save, search/replace, timing, split/merge, undo/redo, preferences, autosave recovery, drag-and-drop, burn-in export; 160 tests. No playback or audio output |
 | Media panel | VERIFIED, limited | ffprobe metadata and tracks, ffmpeg waveform, still RGBA frame, cue timeline, hard-subtitle export and embedded-subtitle extraction; no playback (D-018) |
 | Local OCR | VERIFIED, limited | real Tesseract 5.5.4 over a committed PNG and over video frames burned for the test; the panel inserts timed cues from an image or re-reads each existing cue's text from the loaded video as one undo step. No automatic sync or keyframe discovery; no ASR/TTS runtime (D-017) |
 | AI plumbing | VERIFIED for the transport | eight provider traits, privacy gate, invoker, router with call timeout and jittered retry, durable model store, one OpenAI-compatible adapter with TLS, refused redirects, size caps and incremental UTF-8 |

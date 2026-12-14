@@ -502,7 +502,8 @@ pub fn ffmpeg_path() -> PathBuf {
 ///
 /// PNG is the interchange form: the editor's image widgets and the local OCR
 /// both read it, where [`extract_frame`]'s raw RGBA is only for the timeline.
-/// The returned bytes begin with the eight-byte PNG signature. Time is clamped
+/// The returned bytes are a complete PNG: the eight-byte signature at the
+/// start and the IEND chunk at the end. Time is clamped
 /// to zero, and a time past the end is an error because ffmpeg produces no
 /// frame there.
 pub fn extract_frame_png(
@@ -546,8 +547,8 @@ pub fn extract_frame_png_cancellable(
 ///
 /// The frame is scaled to at most `max_width` and never larger than the source,
 /// bounded by [`MAX_PNG_BYTES`]. Unlike the raw-RGBA path the output length is
-/// not fixed by the dimensions, so the frame is validated by its PNG signature
-/// rather than by an expected byte count.
+/// not fixed by the dimensions, so the frame is validated as a complete PNG
+/// (signature and IEND chunk) and a truncated or non-PNG frame is an error.
 pub fn extract_frame_png_with(
     ffmpeg: &Path,
     path: &Path,
@@ -599,7 +600,7 @@ pub fn extract_frame_png_with(
     }
     if !is_png(&output.stdout) {
         return Err(video_error::Error::Decode(format!(
-            "ffmpeg produced {} bytes but no PNG frame at {}s",
+            "ffmpeg produced {} bytes but no complete PNG frame at {}s",
             output.stdout.len(),
             seek
         )));
@@ -607,9 +608,15 @@ pub fn extract_frame_png_with(
     Ok(output.stdout)
 }
 
-/// Whether the bytes begin with the eight-byte PNG signature.
+/// Whether the bytes are a complete PNG: the eight-byte signature and the
+/// final IEND chunk. The IEND check also catches the silent truncation
+/// [`MAX_PNG_BYTES`] applies when a frame exceeds the cap.
 fn is_png(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    const IEND: [u8; 12] = [
+        0x00, 0x00, 0x00, 0x00, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
+    ];
+    bytes.starts_with(&SIGNATURE) && bytes.ends_with(&IEND)
 }
 
 /// The largest frame size under [`MAX_FRAME_BYTES`] for an aspect ratio.

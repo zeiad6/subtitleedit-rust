@@ -194,9 +194,10 @@ session, not a restatement by MAIN.
 |---|---|---|---|
 | W5a | `video-engine` PNG frame extraction with cancellation, a path seam and a 16 MiB cap | MAIN | COMPLETED — `extract_frame_png`, `_with`, `_cancellable`; real ffmpeg test in the video-engine suite |
 | W5b | `media-pipeline` embedded-subtitle OCR at each cue's midpoint, preserving timing, with caps, typed errors, all-or-nothing write and cancellation | MAIN | COMPLETED — 17 tests including a real ffmpeg 9.0.2 burn plus Tesseract 5.5.4 read-back of two cues |
-| W5c | Desktop OCR panel "Read cues from video": background task, separate generation/cancel state, stale-result drop, one-undo-step text replacement that keeps a cue the user edited during the run | MAIN | COMPLETED — 3 `ocr` wrapper tests and 4 app wiring tests; desktop suite 158 |
+| W5c | Desktop OCR panel "Read cues from video": background task, separate generation/cancel state, stale-result drop, one-undo-step text replacement that keeps a cue the user edited during the run, and cancellation when the document or media changes | MAIN | COMPLETED — 2 `ocr` wrapper tests and 6 app wiring tests; desktop suite 160 |
 | W5d | Independent security re-review of the named boundaries, including D-017's new pass | Agent R2 (`nvidia/nvidia/nemotron-3-ultra-550b-a55b`), child session `ses_d899d8171ffeVvURlqFSSKiUpA` | COMPLETED — CLEAN, no Critical/High/Medium; recorded in `AUDIT/SECURITY_REVIEW.md`; MAIN spot-checked the two highest-blast-radius claims |
-| W5e | Reconcile status, defect, debt, roadmap, README and CHANGELOG; re-run every local gate | MAIN | COMPLETED — 954 passed, 0 failed, 0 ignored over 62 result lines; fmt, check and clippy `-D warnings` pass |
+| W5e | Reconcile status, defect, debt, roadmap, README and CHANGELOG; re-run every local gate | MAIN | COMPLETED — 956 passed, 0 failed, 0 ignored over 62 result lines; fmt, check and clippy `-D warnings` pass |
+| W5f | Final independent orchestration review of the committed wave, then fix what it found | Agent S5 (`nvidia/stepfun-ai/step-5-preview`), child session `ses_d8979a205ffeutaWJEC39n45Qr` | COMPLETED — CLEAN with one Medium and five Low observations; the document/media-switch invalidation, complete-PNG check, busy guard, zero-sample status, wrapper-test count and review wording are fixed on the branch; 956 tests |
 
 The wave leaves D-017 PARTIAL as a whole: its OCR-timing gap is closed, but
 local ASR and TTS runtimes still execute nothing, and automatic sync or
