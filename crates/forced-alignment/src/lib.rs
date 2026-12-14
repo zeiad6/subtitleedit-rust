@@ -7,6 +7,17 @@
 //! - Align a known transcript against audio
 //! - Output `core::Paragraph` items with start/end times matching the audio
 //! - Support multiple languages and granularity levels (word, sentence, phrase)
+//!
+//! ## State of this module
+//!
+//! No aligner backend is registered in this build. [`align`] therefore reports
+//! [`Error::BackendUnavailable`] for any transcript it cannot trivially
+//! answer, because timing a transcript without reading the audio would return
+//! numbers that look like alignment and are not: a subtitle editor that
+//! accepted them would show the user cues timed by a constant rather than by
+//! their speech. [`paragraphs_from_segments`] is the layout half and is kept
+//! and tested, because the backend that arrives later feeds it segments
+//! measured from the audio.
 
 use asr_engine::WordSegment;
 use core::{Paragraph, Subtitle, TimeCode};
@@ -70,9 +81,6 @@ fn paragraph(number: i32, segments: &[&WordSegment]) -> Paragraph {
     )
 }
 
-/// Milliseconds each word of a transcript gets while no aligner is registered.
-const SYNTHETIC_WORD_MS: f64 = 300.0;
-
 /// Align a transcript against an audio file, returning a `core::Subtitle` with
 /// paragraphs timed to the audio.
 ///
@@ -81,9 +89,14 @@ const SYNTHETIC_WORD_MS: f64 = 300.0;
 /// - `transcript`: the reference text to align
 /// - `language`: BCP-47 language code (e.g. "en", "fr", "de")
 ///
-/// The transcript is laid out with a fixed span per word so downstream tooling
-/// can be exercised before an aligner backend is wired in; the returned times
-/// carry no claim about the audio contents.
+/// No aligner backend is registered in this build, so a transcript that has to
+/// be timed against the audio is refused rather than timed by a constant: the
+/// earlier behaviour laid out 300 ms per word and returned those numbers as
+/// though they came from the audio, which made an unmeasured guess look like a
+/// measurement. An empty transcript still answers with an empty subtitle,
+/// because that answer is true whatever the audio holds. The inputs are still
+/// checked first, so a missing file, an empty language or an empty transcript
+/// keep the errors they always had.
 pub fn align(
     audio_path: &Path,
     transcript: &str,
@@ -106,18 +119,9 @@ pub fn align(
         ));
     }
 
-    let words: Vec<&str> = transcript.split_whitespace().collect();
-    let segments: Vec<WordSegment> = words
-        .iter()
-        .enumerate()
-        .map(|(index, word)| WordSegment {
-            start_ms: index as f64 * SYNTHETIC_WORD_MS,
-            end_ms: (index as f64 + 1.0) * SYNTHETIC_WORD_MS,
-            word: (*word).to_string(),
-        })
-        .collect();
-
-    Ok(paragraphs_from_segments(&segments, 42))
+    Err(forced_alignment_error::Error::BackendUnavailable(
+        "no forced-alignment backend is registered in this build".to_string(),
+    ))
 }
 
 /// Error type for forced alignment operations.
@@ -134,6 +138,9 @@ pub mod forced_alignment_error {
         /// The language is not supported for forced alignment.
         #[error("Unsupported language: {0}")]
         UnsupportedLanguage(String),
+        /// No aligner backend is registered, so no alignment could be measured.
+        #[error("No forced-alignment backend is available: {0}")]
+        BackendUnavailable(String),
     }
 }
 #[cfg(test)]
@@ -188,13 +195,34 @@ mod tests {
     }
 
     #[test]
-    fn a_transcript_is_laid_out_word_by_word() {
+    fn a_transcript_is_refused_rather_than_timed_by_a_constant() {
         let dir = std::env::temp_dir();
-        let subtitle = align(&dir, "one two three", "en").expect("the transcript aligns");
+        let error = align(&dir, "one two three", "en")
+            .expect_err("no aligner is registered, so nothing was measured");
+
+        assert!(
+            matches!(
+                error,
+                forced_alignment_error::Error::BackendUnavailable(_)
+            ),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn the_layout_still_works_for_segments_a_backend_would_measure() {
+        // The refusal is about the backend, not about the layout: given
+        // segments, the line breaking is exercised and unchanged.
+        let segments = vec![
+            word("one", 0.0, 400.0),
+            word("two", 400.0, 800.0),
+            word("three", 800.0, 1_200.0),
+        ];
+        let subtitle = paragraphs_from_segments(&segments, 42);
 
         assert_eq!(subtitle.len(), 1);
         assert_eq!(subtitle.paragraphs[0].text, "one two three");
-        assert_eq!(subtitle.paragraphs[0].end_time.total_milliseconds, 900.0);
+        assert_eq!(subtitle.paragraphs[0].end_time.total_milliseconds, 1_200.0);
     }
 
     #[test]
