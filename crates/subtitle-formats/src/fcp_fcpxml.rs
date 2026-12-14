@@ -2,7 +2,7 @@
 //!
 //! This module ports the C# `FinalCutProXml*` identifiers that read and write
 //! Final Cut Pro XML (`.fcpxml`) documents. The identifiers share one parser,
-//! one rational-time reader and one writer engine; a private [`Spec`] selects
+//! one rational-time reader and one writer engine; a private Spec descriptor selects
 //! the document shape and writer for each public variant.
 //!
 //! | Rust variant | C# class | C# name |

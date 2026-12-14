@@ -9,7 +9,7 @@ use ai_orchestrator::providers::ProviderError;
 /// Credentials stored in the operating system's secure credential store.
 ///
 #[allow(clippy::doc_lazy_continuation)]
-/// Implements the [`CredentialSource`] trait behind the existing seam in
+/// Implements the [`CredentialSource`](super::openai_compatible::CredentialSource) trait behind the existing seam in
 /// `openai_compatible.rs`. The configuration carries a reference (service name
 /// + account), the store carries the secret. The secret never appears in
 /// configuration, error messages, or logs.
