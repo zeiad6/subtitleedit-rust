@@ -418,7 +418,7 @@ pub fn plan_jobs(
     let output_path = if output.is_dir() {
         output.join(batch_name(input, extension)?)
     } else {
-        match output.extension().and_then(|value| value.to_str()) {
+        match output.extension().and_then(std::ffi::OsStr::to_str) {
             Some(actual) if !actual.is_empty() => {
                 if canonical_extension(actual) != canonical_extension(extension) {
                     return Err(CliError::OutputExtension {

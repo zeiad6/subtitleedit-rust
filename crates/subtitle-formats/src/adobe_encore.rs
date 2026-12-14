@@ -39,6 +39,9 @@ use crate::{FormatError, SubtitleFormat};
 /// The C# `GeneralSettings.DefaultFrameRate`, used by every variant.
 const FRAME_RATE: f64 = 23.976;
 
+/// A cue parsed but not yet added to the subtitle.
+type PendingCue = (f64, f64, String);
+
 /// One of the six Adobe Encore line layouts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdobeEncoreVariant {
@@ -101,6 +104,99 @@ impl AdobeEncore {
             AdobeEncoreVariant::Tabs => parse_tab_cue(line),
             AdobeEncoreVariant::WithLineNumbers => parse_numbered_cue(line, ':'),
             AdobeEncoreVariant::WithLineNumbersNtsc => parse_numbered_cue(line, ';'),
+        }
+    }
+
+    /// Apply one non-cue line to the pending cue.
+    fn load_continuation_line(
+        &self,
+        line: &str,
+        current: &mut Option<PendingCue>,
+        errors: &mut usize,
+    ) {
+        match self.variant {
+            AdobeEncoreVariant::Standard
+            | AdobeEncoreVariant::WithLineNumbers
+            | AdobeEncoreVariant::WithLineNumbersNtsc => {
+                self.load_standard_continuation(line, current, errors);
+            }
+            AdobeEncoreVariant::Tabs => {
+                self.load_tab_continuation(line, current, errors);
+            }
+            AdobeEncoreVariant::LineTabs => {
+                self.load_line_tabs_continuation(line, current, errors);
+            }
+            AdobeEncoreVariant::LineTabNewLine => {
+                self.load_line_tab_new_line_continuation(line, current, errors);
+            }
+        }
+    }
+
+    /// Append a continuation to the standard and numbered layouts.
+    fn load_standard_continuation(
+        &self,
+        line: &str,
+        current: &mut Option<PendingCue>,
+        errors: &mut usize,
+    ) {
+        if line.trim().is_empty() {
+            return;
+        }
+        match current.as_mut() {
+            Some((_, _, text)) => append_continuation(text, line),
+            None => *errors += 1,
+        }
+    }
+
+    /// Append a continuation to the tab-separated layout, which permits at
+    /// most four lines of text.
+    fn load_tab_continuation(
+        &self,
+        line: &str,
+        current: &mut Option<PendingCue>,
+        errors: &mut usize,
+    ) {
+        if line.trim().is_empty() {
+            return;
+        }
+        match current.as_mut() {
+            Some((_, _, text)) if text.lines().count() < 5 => {
+                append_continuation(text, line);
+            }
+            _ => *errors += 1,
+        }
+    }
+
+    /// Reject text below a cue in the line-and-tabs layout.
+    fn load_line_tabs_continuation(
+        &self,
+        line: &str,
+        current: &mut Option<PendingCue>,
+        errors: &mut usize,
+    ) {
+        if !line.trim().is_empty() && current.is_some() {
+            *errors += 1;
+        }
+    }
+
+    /// Apply the indented continuation used by the line-and-newline layout.
+    fn load_line_tab_new_line_continuation(
+        &self,
+        line: &str,
+        current: &mut Option<PendingCue>,
+        errors: &mut usize,
+    ) {
+        if matches!(line, "\t\t\t" | "\t\t\t\t" | "\t\t\t\t\t") {
+            return;
+        }
+        if line.starts_with("\t\t\t\t") {
+            if let Some((_, _, text)) = current.as_mut()
+                && text.chars().count() < 200
+            {
+                append_continuation(text, line.trim());
+            }
+        } else if !line.trim().is_empty() && current.is_some() {
+            *errors += 1;
         }
     }
 
@@ -279,7 +375,7 @@ impl SubtitleFormat for AdobeEncore {
     ) -> Result<(), FormatError> {
         subtitle.paragraphs.clear();
         subtitle.header.clear();
-        let mut current: Option<(f64, f64, String)> = None;
+        let mut current: Option<PendingCue> = None;
         let mut errors = 0usize;
 
         for raw in lines {
@@ -289,61 +385,7 @@ impl SubtitleFormat for AdobeEncore {
                 current = Some((start, end, text));
                 continue;
             }
-            match self.variant {
-                AdobeEncoreVariant::Standard
-                | AdobeEncoreVariant::WithLineNumbers
-                | AdobeEncoreVariant::WithLineNumbersNtsc => {
-                    if line.trim().is_empty() {
-                        continue;
-                    }
-                    if let Some((_, _, text)) = current.as_mut() {
-                        if !text.is_empty() {
-                            text.push('\n');
-                        }
-                        text.push_str(line);
-                    } else {
-                        errors += 1;
-                    }
-                }
-                AdobeEncoreVariant::Tabs => {
-                    if line.trim().is_empty() {
-                        continue;
-                    }
-                    match current.as_mut() {
-                        Some((_, _, text)) if text.lines().count() < 5 => {
-                            if !text.is_empty() {
-                                text.push('\n');
-                            }
-                            text.push_str(line);
-                        }
-                        _ => errors += 1,
-                    }
-                }
-                AdobeEncoreVariant::LineTabs => {
-                    if !line.trim().is_empty() && current.is_some() {
-                        errors += 1;
-                    }
-                }
-                AdobeEncoreVariant::LineTabNewLine => {
-                    if matches!(line, "\t\t\t" | "\t\t\t\t" | "\t\t\t\t\t") {
-                        continue;
-                    }
-                    if line.starts_with("\t\t\t\t") {
-                        if let Some((_, _, text)) = current.as_mut()
-                            && text.chars().count() < 200
-                        {
-                            if !text.is_empty() {
-                                text.push('\n');
-                            }
-                            text.push_str(line.trim());
-                        }
-                    } else if line.trim().is_empty() {
-                        continue;
-                    } else if current.is_some() {
-                        errors += 1;
-                    }
-                }
-            }
+            self.load_continuation_line(line, &mut current, &mut errors);
         }
         flush(&mut current, subtitle);
 
@@ -367,8 +409,16 @@ impl SubtitleFormat for AdobeEncore {
     }
 }
 
+/// Append a continuation line to a pending cue.
+fn append_continuation(text: &mut String, continuation: &str) {
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    text.push_str(continuation);
+}
+
 /// Add the queued cue to the subtitle and clear the queue.
-fn flush(current: &mut Option<(f64, f64, String)>, subtitle: &mut Subtitle) {
+fn flush(current: &mut Option<PendingCue>, subtitle: &mut Subtitle) {
     if let Some((start, end, text)) = current.take() {
         subtitle.paragraphs.push(Paragraph::new(
             0,

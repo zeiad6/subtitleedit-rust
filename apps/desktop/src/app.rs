@@ -18,8 +18,8 @@ use iced::widget::image::Handle as ImageHandle;
 use iced::widget::scrollable::Viewport;
 use iced::widget::space;
 use iced::widget::{
-    Space, button, checkbox, column, container, image as image_widget, row, scrollable, slider,
-    text, text_input,
+    Column, Space, button, checkbox, column, container, image as image_widget, row, scrollable,
+    slider, text, text_input,
 };
 use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
 
@@ -2771,6 +2771,133 @@ impl DesktopApp {
             .into()
     }
 
+    /// Add the details of a loaded media asset to the panel.
+    fn add_loaded_media<'a>(
+        &'a self,
+        asset: &'a MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        body = body.push(text(asset.display_name()).size(13));
+        body = body.push(text(asset.summary()).size(11));
+        if self.burn_busy {
+            body = body.push(text("Burning subtitles into a new video…").size(12));
+        } else if !self.burn_error.is_empty() {
+            body = body.push(text(&self.burn_error).size(11));
+        } else if let Some(output) = &self.burn_output {
+            body = body.push(text(format!("Exported {}", output.display())).size(11));
+        }
+
+        body = self.add_media_preview(asset, body);
+        body = self.add_media_timeline(asset, body);
+        body = self.add_media_waveform(asset, body);
+
+        for note in asset.notes.iter().take(2) {
+            body = body.push(text(format!("Note: {note}")).size(10));
+        }
+        body
+    }
+
+    /// Add the still frame or the audio-only notice.
+    fn add_media_preview<'a>(
+        &'a self,
+        asset: &MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        if asset.video.is_none() {
+            body = body.push(text("Audio only — no video stream to preview").size(12));
+            return body;
+        }
+        match &self.media_preview {
+            Some(handle) => {
+                body = body.push(
+                    image_widget(handle.clone())
+                        .width(Length::Fill)
+                        .height(Length::Fixed(180.0))
+                        .content_fit(iced::ContentFit::Contain),
+                );
+            }
+            None => {
+                body = body.push(
+                    container(text("No still frame yet").size(12))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(180.0))
+                        .center(Length::Fill)
+                        .style(container::rounded_box),
+                );
+            }
+        }
+        if !self.media_preview_error.is_empty() {
+            body = body.push(text(&self.media_preview_error).size(11));
+        }
+        body
+    }
+
+    /// Add the seek slider and preview controls.
+    fn add_media_timeline<'a>(
+        &'a self,
+        asset: &MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        let duration = asset.duration_ms();
+        if duration.is_nan() || duration <= 0.0 {
+            return body;
+        }
+        body = body.push(
+            slider(
+                0.0..=duration,
+                self.media_position_ms.clamp(0.0, duration),
+                Message::MediaSeek,
+            )
+            .on_release(Message::PreviewAtPosition),
+        );
+        body = body.push(
+            row![
+                text(media::format_time(self.media_position_ms)).size(11),
+                space::horizontal(),
+                text(media::format_time(duration)).size(11),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        let mut controls = row![].spacing(6);
+        if asset.video.is_some() {
+            controls = controls.push(button("Frame here").on_press(Message::PreviewAtPosition));
+        }
+        controls = controls.push(
+            button(if asset.video.is_some() {
+                "Frame at selected cue"
+            } else {
+                "Seek to selected cue"
+            })
+            .on_press(Message::PreviewAtCue),
+        );
+        body.push(controls)
+    }
+
+    /// Add the waveform and its cue markers.
+    fn add_media_waveform<'a>(
+        &'a self,
+        asset: &'a MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        if let Some(waveform) = &asset.waveform {
+            let cues = media::cue_fractions(self.document.subtitle(), asset.duration_ms());
+            body = body.push(text("Waveform and cue starts").size(11));
+            body = body.push(
+                Canvas::new(WaveformCanvas {
+                    waveform: Some(waveform),
+                    position: asset.position_fraction(self.media_position_ms),
+                    cues,
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(90.0)),
+            );
+        } else {
+            body = body.push(text("No waveform was decoded").size(11));
+        }
+        body
+    }
+
     /// The right-hand media panel: a still frame, the seek timeline, the cue
     /// markers and the decoded waveform.
     fn media_panel(&self) -> Element<'_, Message> {
@@ -2791,97 +2918,7 @@ impl DesktopApp {
             body = body.push(text(&self.media_error).size(12));
             body = body.push(button("Choose another…").on_press(Message::OpenMedia));
         } else if let Some(asset) = &self.media {
-            body = body.push(text(asset.display_name()).size(13));
-            body = body.push(text(asset.summary()).size(11));
-            if self.burn_busy {
-                body = body.push(text("Burning subtitles into a new video…").size(12));
-            } else if !self.burn_error.is_empty() {
-                body = body.push(text(&self.burn_error).size(11));
-            } else if let Some(output) = &self.burn_output {
-                body = body.push(text(format!("Exported {}", output.display())).size(11));
-            }
-
-            if asset.video.is_some() {
-                match &self.media_preview {
-                    Some(handle) => {
-                        body = body.push(
-                            image_widget(handle.clone())
-                                .width(Length::Fill)
-                                .height(Length::Fixed(180.0))
-                                .content_fit(iced::ContentFit::Contain),
-                        );
-                    }
-                    None => {
-                        body = body.push(
-                            container(text("No still frame yet").size(12))
-                                .width(Length::Fill)
-                                .height(Length::Fixed(180.0))
-                                .center(Length::Fill)
-                                .style(container::rounded_box),
-                        );
-                    }
-                }
-                if !self.media_preview_error.is_empty() {
-                    body = body.push(text(&self.media_preview_error).size(11));
-                }
-            } else {
-                body = body.push(text("Audio only — no video stream to preview").size(12));
-            }
-
-            let duration = asset.duration_ms();
-            if duration > 0.0 {
-                body = body.push(
-                    slider(
-                        0.0..=duration,
-                        self.media_position_ms.clamp(0.0, duration),
-                        Message::MediaSeek,
-                    )
-                    .on_release(Message::PreviewAtPosition),
-                );
-                body = body.push(
-                    row![
-                        text(media::format_time(self.media_position_ms)).size(11),
-                        space::horizontal(),
-                        text(media::format_time(duration)).size(11),
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
-                );
-                let mut controls = row![].spacing(6);
-                if asset.video.is_some() {
-                    controls =
-                        controls.push(button("Frame here").on_press(Message::PreviewAtPosition));
-                }
-                controls = controls.push(
-                    button(if asset.video.is_some() {
-                        "Frame at selected cue"
-                    } else {
-                        "Seek to selected cue"
-                    })
-                    .on_press(Message::PreviewAtCue),
-                );
-                body = body.push(controls);
-            }
-
-            if let Some(waveform) = &asset.waveform {
-                let cues = media::cue_fractions(self.document.subtitle(), asset.duration_ms());
-                body = body.push(text("Waveform and cue starts").size(11));
-                body = body.push(
-                    Canvas::new(WaveformCanvas {
-                        waveform: Some(waveform),
-                        position: asset.position_fraction(self.media_position_ms),
-                        cues,
-                    })
-                    .width(Length::Fill)
-                    .height(Length::Fixed(90.0)),
-                );
-            } else {
-                body = body.push(text("No waveform was decoded").size(11));
-            }
-
-            for note in asset.notes.iter().take(2) {
-                body = body.push(text(format!("Note: {note}")).size(10));
-            }
+            body = self.add_loaded_media(asset, body);
         } else {
             body = body.push(
                 text(

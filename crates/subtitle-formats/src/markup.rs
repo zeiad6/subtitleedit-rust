@@ -35,8 +35,34 @@ pub(crate) fn find_tag_end(text: &str, start: usize) -> Option<usize> {
 /// slash are skipped. The returned slice borrows from `tag`.
 pub(crate) fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let bytes = tag.as_bytes();
-    let mut index = 1;
-    // Skip the element name.
+    let mut index = skip_element_name(bytes, 1);
+    while index < bytes.len() {
+        index = skip_whitespace(bytes, index);
+        if index >= bytes.len() || bytes[index] == b'>' || bytes[index] == b'/' {
+            return None;
+        }
+        let name_start = index;
+        index = skip_attribute_name(bytes, index);
+        let attribute_name = &tag[name_start..index];
+        index = skip_whitespace(bytes, index);
+        if index >= bytes.len() || bytes[index] != b'=' {
+            if attribute_name.is_empty() {
+                index += 1;
+            }
+            continue;
+        }
+        index = skip_whitespace(bytes, index + 1);
+        let (value, next) = parse_attribute_value(tag, bytes, index)?;
+        index = next;
+        if attribute_name.eq_ignore_ascii_case(name) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// Skip the element name at the start of a tag.
+fn skip_element_name(bytes: &[u8], mut index: usize) -> usize {
     while index < bytes.len()
         && !bytes[index].is_ascii_whitespace()
         && bytes[index] != b'>'
@@ -44,64 +70,58 @@ pub(crate) fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     {
         index += 1;
     }
-    while index < bytes.len() {
-        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-            index += 1;
-        }
-        if index >= bytes.len() || bytes[index] == b'>' || bytes[index] == b'/' {
-            return None;
-        }
-        let name_start = index;
-        while index < bytes.len()
-            && !bytes[index].is_ascii_whitespace()
-            && bytes[index] != b'='
-            && bytes[index] != b'>'
-        {
-            index += 1;
-        }
-        let attribute_name = &tag[name_start..index];
-        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-            index += 1;
-        }
-        if index >= bytes.len() || bytes[index] != b'=' {
-            if attribute_name.is_empty() {
-                index += 1;
-            }
-            continue;
-        }
+    index
+}
+
+/// Skip ASCII whitespace between tag fields.
+fn skip_whitespace(bytes: &[u8], mut index: usize) -> usize {
+    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
         index += 1;
-        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-            index += 1;
-        }
-        let value = match bytes.get(index) {
-            Some(b'"') | Some(b'\'') => {
-                let quote = bytes[index];
-                index += 1;
-                let value_start = index;
-                while index < bytes.len() && bytes[index] != quote {
-                    index += 1;
-                }
-                let value = &tag[value_start..index];
-                index += usize::from(index < bytes.len());
-                value
-            }
-            Some(_) => {
-                let value_start = index;
-                while index < bytes.len()
-                    && !bytes[index].is_ascii_whitespace()
-                    && bytes[index] != b'>'
-                {
-                    index += 1;
-                }
-                &tag[value_start..index]
-            }
-            None => return None,
-        };
-        if attribute_name.eq_ignore_ascii_case(name) {
-            return Some(value);
-        }
     }
-    None
+    index
+}
+
+/// Skip one attribute name.
+fn skip_attribute_name(bytes: &[u8], mut index: usize) -> usize {
+    while index < bytes.len()
+        && !bytes[index].is_ascii_whitespace()
+        && bytes[index] != b'='
+        && bytes[index] != b'>'
+    {
+        index += 1;
+    }
+    index
+}
+
+/// Parse an attribute value and return the index after it.
+fn parse_attribute_value<'a>(tag: &'a str, bytes: &[u8], index: usize) -> Option<(&'a str, usize)> {
+    match bytes.get(index) {
+        Some(b'"') | Some(b'\'') => Some(parse_quoted_value(tag, bytes, index)),
+        Some(_) => Some(parse_unquoted_value(tag, bytes, index)),
+        None => None,
+    }
+}
+
+/// Parse a quoted attribute value and return the index after it.
+fn parse_quoted_value<'a>(tag: &'a str, bytes: &[u8], mut index: usize) -> (&'a str, usize) {
+    let quote = bytes[index];
+    index += 1;
+    let value_start = index;
+    while index < bytes.len() && bytes[index] != quote {
+        index += 1;
+    }
+    let value = &tag[value_start..index];
+    index += usize::from(index < bytes.len());
+    (value, index)
+}
+
+/// Parse an unquoted attribute value and return the index after it.
+fn parse_unquoted_value<'a>(tag: &'a str, bytes: &[u8], mut index: usize) -> (&'a str, usize) {
+    let value_start = index;
+    while index < bytes.len() && !bytes[index].is_ascii_whitespace() && bytes[index] != b'>' {
+        index += 1;
+    }
+    (&tag[value_start..index], index)
 }
 
 /// Find `needle` in `haystack` from `from`, ignoring ASCII case.

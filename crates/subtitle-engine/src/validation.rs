@@ -398,104 +398,109 @@ pub fn validate_with(subtitle: &Subtitle, rules: &ValidationRules) -> Vec<Valida
         let end = paragraph.end_time.total_milliseconds();
         let duration = end - start;
 
-        if duration < 0.0 {
-            issues.push(issue(
-                index,
-                number,
-                ValidationIssueKind::NegativeDuration {
-                    milliseconds: -duration,
-                },
-            ));
-        } else {
-            if duration < rules.min_duration_ms {
-                issues.push(issue(
-                    index,
-                    number,
-                    ValidationIssueKind::TooShort {
-                        milliseconds: duration,
-                        minimum: rules.min_duration_ms,
-                    },
-                ));
-            }
-            if duration > rules.max_duration_ms {
-                issues.push(issue(
-                    index,
-                    number,
-                    ValidationIssueKind::TooLong {
-                        milliseconds: duration,
-                        maximum: rules.max_duration_ms,
-                    },
-                ));
-            }
-        }
-
+        issues.extend(
+            duration_findings(duration, rules)
+                .into_iter()
+                .map(|kind| issue(index, number, kind)),
+        );
         for kind in &spacing[index] {
             issues.push(issue(index, number, kind.clone()));
         }
 
         let text = visible_text(&paragraph.text, rules.ignore_assa_comment_blocks);
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
-            issues.push(issue(index, number, ValidationIssueKind::EmptyText));
-            continue;
-        }
-
-        let lines: Vec<&str> = text.lines().collect();
-        if lines.len() > rules.max_lines {
-            issues.push(issue(
-                index,
-                number,
-                ValidationIssueKind::TooManyLines {
-                    lines: lines.len(),
-                    maximum: rules.max_lines,
-                },
-            ));
-        }
-        for (line_index, line) in lines.iter().enumerate() {
-            let length = rules.character_count.count_visible(line, false);
-            if length > rules.max_line_length {
-                issues.push(issue(
-                    index,
-                    number,
-                    ValidationIssueKind::LineTooLong {
-                        line: line_index + 1,
-                        length,
-                        maximum: rules.max_line_length,
-                    },
-                ));
-            }
-        }
-
-        if duration > 0.0 {
-            let characters = rules.character_count.count_visible(trimmed, true);
-            let characters_per_second = characters / (duration / 1_000.0);
-            if characters_per_second > rules.max_characters_per_second {
-                issues.push(issue(
-                    index,
-                    number,
-                    ValidationIssueKind::ReadingSpeed {
-                        characters_per_second,
-                        maximum: rules.max_characters_per_second,
-                    },
-                ));
-            }
-        }
-
-        let key = trimmed.to_string();
-        if let Some(earlier_number) = first_text.get(&key) {
-            issues.push(issue(
-                index,
-                number,
-                ValidationIssueKind::DuplicateText {
-                    earlier_number: *earlier_number,
-                },
-            ));
-        } else {
-            first_text.insert(key, number);
-        }
+        issues.extend(
+            content_findings(text, duration, rules, number, &mut first_text)
+                .into_iter()
+                .map(|kind| issue(index, number, kind)),
+        );
     }
 
     issues
+}
+
+/// The duration findings for one cue.
+fn duration_findings(duration: f64, rules: &ValidationRules) -> Vec<ValidationIssueKind> {
+    let mut findings = Vec::new();
+    if duration < 0.0 {
+        findings.push(ValidationIssueKind::NegativeDuration {
+            milliseconds: -duration,
+        });
+    } else {
+        if duration < rules.min_duration_ms {
+            findings.push(ValidationIssueKind::TooShort {
+                milliseconds: duration,
+                minimum: rules.min_duration_ms,
+            });
+        }
+        if duration > rules.max_duration_ms {
+            findings.push(ValidationIssueKind::TooLong {
+                milliseconds: duration,
+                maximum: rules.max_duration_ms,
+            });
+        }
+    }
+    findings
+}
+
+/// The line-shape findings for one cue.
+fn line_findings(text: &str, rules: &ValidationRules) -> Vec<ValidationIssueKind> {
+    let mut findings = Vec::new();
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.len() > rules.max_lines {
+        findings.push(ValidationIssueKind::TooManyLines {
+            lines: lines.len(),
+            maximum: rules.max_lines,
+        });
+    }
+    for (line_index, line) in lines.iter().enumerate() {
+        let length = rules.character_count.count_visible(line, false);
+        if length > rules.max_line_length {
+            findings.push(ValidationIssueKind::LineTooLong {
+                line: line_index + 1,
+                length,
+                maximum: rules.max_line_length,
+            });
+        }
+    }
+    findings
+}
+
+/// The text, reading-speed and duplication findings for one cue.
+fn content_findings(
+    text: String,
+    duration: f64,
+    rules: &ValidationRules,
+    number: i32,
+    first_text: &mut HashMap<String, i32>,
+) -> Vec<ValidationIssueKind> {
+    let mut findings = Vec::new();
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        findings.push(ValidationIssueKind::EmptyText);
+        return findings;
+    }
+
+    findings.extend(line_findings(&text, rules));
+    if duration > 0.0 {
+        let characters = rules.character_count.count_visible(trimmed, true);
+        let characters_per_second = characters / (duration / 1_000.0);
+        if characters_per_second > rules.max_characters_per_second {
+            findings.push(ValidationIssueKind::ReadingSpeed {
+                characters_per_second,
+                maximum: rules.max_characters_per_second,
+            });
+        }
+    }
+
+    let key = trimmed.to_string();
+    if let Some(earlier_number) = first_text.get(&key) {
+        findings.push(ValidationIssueKind::DuplicateText {
+            earlier_number: *earlier_number,
+        });
+    } else {
+        first_text.insert(key, number);
+    }
+    findings
 }
 
 fn issue(index: usize, number: i32, kind: ValidationIssueKind) -> ValidationIssue {
