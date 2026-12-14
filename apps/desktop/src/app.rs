@@ -110,8 +110,17 @@ pub struct DesktopApp {
     /// The cancellation flag of the media task currently running, if any.
     ///
     /// A new media task cancels this one first: a superseded ffprobe or ffmpeg
-    /// run is killed rather than left to finish on its own.
+    /// run is killed rather than left to finish on its own. This slot holds the
+    /// analysis and the extraction, which never need to run together; the two
+    /// listings that do run side by side carry their own flags.
     media_cancel: Option<Cancel>,
+    /// The cancellation flag of the track listing running, if any.
+    ///
+    /// A listing and a keyframe listing start together when a file opens, so
+    /// each needs its own flag: one shared slot would cancel the other's probe.
+    tracks_cancel: Option<Cancel>,
+    /// The cancellation flag of the keyframe listing running, if any.
+    keyframes_cancel: Option<Cancel>,
     /// A generation counter that makes a stale still-frame extraction harmless.
     preview_generation: u64,
     /// The cancellation flag of the still-frame extraction running, if any.
@@ -459,6 +468,8 @@ impl DesktopApp {
             show_media: true,
             media_generation: 0,
             media_cancel: None,
+            tracks_cancel: None,
+            keyframes_cancel: None,
             preview_generation: 0,
             preview_cancel: None,
             media_tracks: Vec::new(),
@@ -2028,7 +2039,7 @@ impl DesktopApp {
     fn list_media_tracks(&mut self, path: &std::path::Path) -> Task<Message> {
         let path = path.to_path_buf();
         let generation = self.media_generation;
-        let cancel = Self::replace_cancel(&mut self.media_cancel);
+        let cancel = Self::replace_cancel(&mut self.tracks_cancel);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || media::list_tracks(&path, &cancel))
@@ -2049,7 +2060,7 @@ impl DesktopApp {
     fn list_media_keyframes(&mut self, path: &std::path::Path) -> Task<Message> {
         let path = path.to_path_buf();
         let generation = self.media_generation;
-        let cancel = Self::replace_cancel(&mut self.media_cancel);
+        let cancel = Self::replace_cancel(&mut self.keyframes_cancel);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || media::keyframes(&path, &cancel))
@@ -5058,5 +5069,40 @@ mod tests {
         let _ = app.update(Message::ToggleMedia);
         assert!(app.show_media);
         assert!(!app.show_ocr);
+    }
+
+    #[test]
+    fn a_track_listing_and_a_keyframe_listing_do_not_cancel_each_other() {
+        let mut app = DesktopApp::new();
+        let _tracks = app.list_media_tracks(Path::new("media.mp4"));
+        let _keyframes = app.list_media_keyframes(Path::new("media.mp4"));
+
+        // The two listings start together when a file opens. One shared flag
+        // would cancel the listing that started first, so each carries its own.
+        assert!(
+            app.tracks_cancel
+                .as_ref()
+                .is_some_and(|cancel| !cancel.is_cancelled()),
+            "the keyframe listing cancelled the track listing's probe"
+        );
+        assert!(
+            app.keyframes_cancel
+                .as_ref()
+                .is_some_and(|cancel| !cancel.is_cancelled()),
+            "the keyframe listing is not live"
+        );
+    }
+
+    #[test]
+    fn a_new_analysis_cancels_the_analysis_before_it() {
+        let mut app = DesktopApp::new();
+        let _first = app.analyse_media(PathBuf::from("one.mp4"));
+        let first = app.media_cancel.clone().expect("the analysis arms a flag");
+        let _second = app.analyse_media(PathBuf::from("two.mp4"));
+
+        assert!(
+            first.is_cancelled(),
+            "the superseded analysis is still running"
+        );
     }
 }
