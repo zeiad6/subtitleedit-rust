@@ -869,6 +869,87 @@ mod tests {
     }
 
     #[test]
+    fn an_unrecognised_or_malformed_endpoint_is_never_assumed_local() {
+        // Every shape below is a destination the gate could not verify on
+        // this machine, so it is refused rather than assumed local: the
+        // classifier answers Unknown or the promotion is refused, and a
+        // remote location with any of them fails location_agrees.
+        for endpoint in [
+            // A scheme spelled in mixed case still names a transport.
+            "HtTp://api.example.com/v1",
+            "HTTPS://api.example.com/v1",
+            // A malformed port is not a port, so the authority is not one
+            // either.
+            "http://api.example.com:notaport/v1",
+            "http://api.example.com:/v1",
+            // User information in front of a remote host does not make the
+            // host local.
+            "http://user:password@api.example.com/v1",
+            // A trailing dot is still the same remote host, not a local one.
+            "http://api.example.com./v1",
+            // A percent-encoded authority is still an authority.
+            "http://api%2Eexample%2Ecom/v1",
+            // A hostname that merely mentions loopback is not loopback.
+            "http://notlocalhost.example.com/v1",
+            "http://127.0.0.1.example.com/v1",
+            "http://local.example.com/v1",
+        ] {
+            let destination = classify_destination(Some(endpoint), false);
+            assert!(
+                destination.is_remote(),
+                "{endpoint} classified as {destination}, which is not a verified local destination"
+            );
+        }
+    }
+
+    #[test]
+    fn user_information_does_not_move_a_destination() {
+        // Credentials in the authority are not the authority: they are
+        // dropped before the host is read, so a remote host stays remote and
+        // a literal loopback stays loopback. The destination is where the
+        // bytes go, and nothing about the spelling of who is asking changes
+        // that.
+        assert_eq!(
+            classify_destination(Some("http://user:password@api.example.com/v1"), false),
+            Destination::Remote {
+                host: "api.example.com".to_string()
+            }
+        );
+        assert_eq!(
+            classify_destination(Some("http://user@127.0.0.1:8080/v1"), false),
+            Destination::Loopback {
+                host: "127.0.0.1".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_bracketed_ipv6_authority_keeps_its_address() {
+        assert_eq!(
+            classify_destination(Some("http://[::1]:8080/v1"), false),
+            Destination::Loopback {
+                host: "::1".to_string()
+            }
+        );
+        // A bracketed remote address is remote, and the port outside the
+        // bracket is not read as part of the host.
+        assert_eq!(
+            classify_destination(Some("https://[2001:db8::1]:443/v1"), false),
+            Destination::Remote {
+                host: "2001:db8::1".to_string()
+            }
+        );
+        // An unbracketed IPv6 literal keeps its own colons: rsplit on the
+        // last colon is not read as a port.
+        assert_eq!(
+            classify_destination(Some("https://2001:db8::1/v1"), false),
+            Destination::Remote {
+                host: "2001:db8::1".to_string()
+            }
+        );
+    }
+
+    #[test]
     fn endpoints_are_classified_by_their_host() {
         assert_eq!(
             classify_destination(None, false),
