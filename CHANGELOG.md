@@ -49,6 +49,15 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   and a shape-passing file that fails to parse is reported as a load failure
   rather than as a format the reader declines (D-068).
 
+#### Honesty
+
+- Forced alignment reports `BackendUnavailable` instead of returning cue
+  timings derived from a 300 ms-per-word constant. No aligner backend is
+  registered in this build, so a transcript that has to be timed against the
+  audio is refused rather than filled with numbers that look like alignment
+  and were never measured; the line-layout helper stays available for the
+  segments a backend provides (D-072).
+
 ### Wave 4 — integration, quality and the Final Cut Pro family — 2026-12-13
 
 #### Added
