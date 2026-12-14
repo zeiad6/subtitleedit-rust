@@ -108,6 +108,14 @@ pub struct DesktopApp {
     media_generation: u64,
     /// A generation counter that makes a stale still-frame extraction harmless.
     preview_generation: u64,
+    /// The container's tracks, once the loaded media has been listed.
+    media_tracks: Vec<video_engine::tracks::StreamInfo>,
+    /// The video's keyframe positions in seconds, once they have been listed.
+    media_keyframes: Vec<f64>,
+    /// Why the track listing failed, or an empty string.
+    media_tracks_error: String,
+    /// What the last track extraction answered.
+    media_extract_status: String,
     /// The image chosen for OCR, before or after a recognition run.
     ocr_image: Option<PathBuf>,
     /// The last completed recognition run.
@@ -279,6 +287,16 @@ pub enum Message {
     PreviewAtCue,
     /// The background frame extraction finished.
     PreviewLoaded(u64, Result<video_engine::Frame, String>),
+    /// The loaded media's track listing finished. The value is the media
+    /// generation the listing was started for, so a listing that arrives for a
+    /// file no longer open is dropped rather than shown.
+    MediaTracksLoaded(u64, Result<Vec<video_engine::tracks::StreamInfo>, String>),
+    /// Extract one track out of the loaded media; the value is the stream index.
+    ExtractSubtitleTrack(u32),
+    /// A track extraction finished.
+    SubtitleTrackExtracted(Result<std::path::PathBuf, String>),
+    /// The media's keyframe listing finished, with its media generation.
+    MediaKeyframesLoaded(u64, Result<Vec<f64>, String>),
     /// Show or hide the media panel.
     ToggleMedia,
     /// Show or hide the OCR panel.
@@ -429,6 +447,10 @@ impl DesktopApp {
             show_media: true,
             media_generation: 0,
             preview_generation: 0,
+            media_tracks: Vec::new(),
+            media_keyframes: Vec::new(),
+            media_tracks_error: String::new(),
+            media_extract_status: String::new(),
             ocr_image: None,
             ocr: None,
             ocr_language: "eng".to_string(),
@@ -673,6 +695,54 @@ impl DesktopApp {
             Message::PreviewAtCue => self.seek_to_selected_cue(),
             Message::PreviewLoaded(generation, result) => {
                 self.preview_loaded(generation, result);
+                Task::none()
+            }
+            Message::MediaTracksLoaded(generation, result) => {
+                // A listing that arrives for a file no longer open is dropped:
+                // the panel shows the tracks of the media it holds, not of
+                // whatever was being listed a moment ago.
+                if generation != self.media_generation {
+                    return Task::none();
+                }
+                match result {
+                    Ok(tracks) => {
+                        self.media_tracks = tracks;
+                        self.media_tracks_error.clear();
+                    }
+                    Err(error) => {
+                        // A file whose ffprobe listing failed still plays and
+                        // still previews; the panel says what it could not
+                        // learn instead of offering an empty list.
+                        self.media_tracks.clear();
+                        self.media_tracks_error = error;
+                    }
+                }
+                Task::none()
+            }
+            Message::MediaKeyframesLoaded(generation, result) => {
+                if generation != self.media_generation {
+                    return Task::none();
+                }
+                match result {
+                    Ok(times) => self.media_keyframes = times,
+                    Err(_) => self.media_keyframes.clear(),
+                }
+                Task::none()
+            }
+            Message::ExtractSubtitleTrack(stream_index) => {
+                self.extract_subtitle_track(stream_index)
+            }
+            Message::SubtitleTrackExtracted(result) => {
+                match result {
+                    Ok(path) => {
+                        self.media_extract_status = format!("Extracted to {}", path.display());
+                        self.status = self.media_extract_status.clone();
+                    }
+                    Err(error) => {
+                        self.media_extract_status = error.clone();
+                        self.status = format!("Extraction failed: {error}");
+                    }
+                }
                 Task::none()
             }
             Message::ToggleMedia => {
@@ -1872,6 +1942,15 @@ impl DesktopApp {
                 let duration = asset.duration_ms();
                 let has_video = asset.video.is_some();
                 let note = asset.notes.first().cloned();
+                self.media_tracks_error.clear();
+                self.media_extract_status.clear();
+                // The previous file's tracks and keyframes are dropped before
+                // the new file's listings land, so a panel never shows what
+                // another media file held.
+                self.media_tracks.clear();
+                self.media_keyframes.clear();
+                let track_listing = self.list_media_tracks(&asset.path);
+                let keyframe_listing = self.list_media_keyframes(&asset.path);
                 self.media = Some(asset);
                 self.media_error.clear();
                 self.media_preview = None;
@@ -1885,20 +1964,84 @@ impl DesktopApp {
                     Some(note) => format!("Media: {name} — {summary} ({note})"),
                     None => format!("Media: {name} — {summary}"),
                 };
+                let mut tasks = vec![track_listing];
                 if has_video {
-                    self.preview_at(self.media_position_ms)
-                } else {
-                    Task::none()
+                    tasks.insert(0, self.preview_at(self.media_position_ms));
+                    tasks.push(keyframe_listing);
                 }
+                Task::batch(tasks)
             }
             Err(error) => {
+                // A failed load leaves no panel state behind: the tracks and
+                // keyframes of the file that failed are not the file's.
                 self.media = None;
+                self.media_tracks.clear();
+                self.media_keyframes.clear();
+                self.media_tracks_error.clear();
+                self.media_extract_status.clear();
                 self.media_preview = None;
                 self.media_error = error.clone();
                 self.status = format!("Could not open media: {error}");
                 Task::none()
             }
         }
+    }
+
+    /// Ask ffprobe what the loaded media holds.
+    ///
+    /// The listing runs on the blocking pool like every other external process
+    /// this shell starts, and it is a task rather than a synchronous call in
+    /// `media_loaded` so opening a file stays responsive.
+    fn list_media_tracks(&mut self, path: &std::path::Path) -> Task<Message> {
+        let path = path.to_path_buf();
+        let generation = self.media_generation;
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || media::list_tracks(&path))
+                    .await
+                    .unwrap_or_else(|error| {
+                        Err(format!("the track listing did not finish: {error}"))
+                    })
+            },
+            move |result| Message::MediaTracksLoaded(generation, result),
+        )
+    }
+
+    /// List the video's keyframe positions.
+    ///
+    /// A keyframe list is what makes a seek instant - the demuxer starts
+    /// decoding from the nearest one - and the panel shows the count so a user
+    /// can see the file's seek granularity without running ffprobe themselves.
+    fn list_media_keyframes(&mut self, path: &std::path::Path) -> Task<Message> {
+        let path = path.to_path_buf();
+        let generation = self.media_generation;
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || media::keyframes(&path))
+                    .await
+                    .unwrap_or_else(|error| {
+                        Err(format!("the keyframe listing did not finish: {error}"))
+                    })
+            },
+            move |result| Message::MediaKeyframesLoaded(generation, result),
+        )
+    }
+
+    /// Extract an embedded subtitle track to a file beside the media.
+    fn extract_subtitle_track(&mut self, stream_index: u32) -> Task<Message> {
+        let Some(asset) = self.media.as_ref() else {
+            return Task::none();
+        };
+        let path = asset.path.clone();
+        self.media_extract_status = format!("Extracting track #{stream_index}…");
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || media::extract_track(&path, stream_index, None))
+                    .await
+                    .unwrap_or_else(|error| Err(format!("the extraction did not finish: {error}")))
+            },
+            Message::SubtitleTrackExtracted,
+        )
     }
 
     /// Move the timeline to the selected cue and preview its still frame.
@@ -3083,9 +3226,58 @@ impl DesktopApp {
         body = self.add_media_preview(asset, body);
         body = self.add_media_timeline(asset, body);
         body = self.add_media_waveform(asset, body);
+        body = self.add_media_tracks(body);
 
         for note in asset.notes.iter().take(2) {
             body = body.push(text(format!("Note: {note}")).size(10));
+        }
+        body
+    }
+
+    /// List the container's tracks, with an extract button for the subtitle
+    /// ones.
+    ///
+    /// A single-file video routinely carries several languages of embedded
+    /// subtitles and more than one audio track; without this the editor's only
+    /// view of them is ffprobe in another window. The extraction writes beside
+    /// the media file and never replaces it.
+    fn add_media_tracks<'a>(&'a self, mut body: Column<'a, Message>) -> Column<'a, Message> {
+        if !self.media_tracks_error.is_empty() {
+            body = body.push(text(format!("Tracks: {}", self.media_tracks_error)).size(10));
+            return body;
+        }
+        if self.media_tracks.is_empty() {
+            return body;
+        }
+        body = body.push(text("Tracks").size(12));
+        if !self.media_keyframes.is_empty() {
+            body = body.push(
+                text(format!(
+                    "{} keyframe(s) — seeking lands on these",
+                    self.media_keyframes.len()
+                ))
+                .size(10),
+            );
+        }
+        for track in &self.media_tracks {
+            let label = text(track.label()).size(10);
+            if track.kind == video_engine::tracks::StreamKind::Subtitle {
+                let index = track.index;
+                body = body.push(
+                    row![
+                        label,
+                        space::horizontal(),
+                        button("Extract").on_press(Message::ExtractSubtitleTrack(index))
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                );
+            } else {
+                body = body.push(label);
+            }
+        }
+        if !self.media_extract_status.is_empty() {
+            body = body.push(text(&self.media_extract_status).size(10));
         }
         body
     }
@@ -4424,6 +4616,56 @@ mod tests {
             !withdrawn.disclosure_acknowledged_for("https://api.example.com/v1"),
             "a withdrawn acknowledgement is not a remembered one"
         );
+    }
+
+    #[test]
+    fn a_track_listing_for_a_file_no_longer_open_is_dropped() {
+        let mut app = DesktopApp::new();
+        app.media = Some(media::MediaAsset {
+            path: std::env::temp_dir().join("one.mp4"),
+            video: None,
+            waveform: None,
+            duration_ms: 0.0,
+            notes: Vec::new(),
+        });
+        // The user opens a second file while the first file's listing is still
+        // running: the generation moves, so the first listing's answer belongs
+        // to a file the panel no longer holds.
+        app.media_generation = 1;
+        let stale = video_engine::tracks::StreamInfo {
+            index: 2,
+            kind: video_engine::tracks::StreamKind::Subtitle,
+            codec: "subrip".to_string(),
+            language: None,
+            title: None,
+            channels: None,
+            width: None,
+            height: None,
+            is_default: false,
+        };
+
+        // A listing for the current file is applied.
+        let _ = app.update(Message::MediaTracksLoaded(1, Ok(vec![stale.clone()])));
+        assert_eq!(app.media_tracks.len(), 1);
+
+        app.media_generation = 2;
+        let _ = app.update(Message::MediaTracksLoaded(1, Ok(vec![])));
+        assert_eq!(
+            app.media_tracks.len(),
+            1,
+            "the stale listing did not replace the panel's tracks"
+        );
+
+        // A current listing still lands.
+        let _ = app.update(Message::MediaTracksLoaded(2, Ok(Vec::new())));
+        assert!(app.media_tracks.is_empty());
+
+        // And so does a stale keyframe listing's refusal to be applied.
+        app.media_generation = 3;
+        let _ = app.update(Message::MediaKeyframesLoaded(2, Ok(vec![0.0, 1.0])));
+        assert!(app.media_keyframes.is_empty());
+        let _ = app.update(Message::MediaKeyframesLoaded(3, Ok(vec![0.0])));
+        assert_eq!(app.media_keyframes, vec![0.0]);
     }
 
     #[test]

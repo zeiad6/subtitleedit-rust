@@ -77,6 +77,29 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   regression test pointed at an external hostname. All four are fixed with
   tests (D-076, D-077, D-078, D-079).
 
+### Wave 3 — container tracks, embedded subtitles, keyframes — 2026-12-14
+
+#### Added
+
+- The media file's tracks are visible and usable. `video_engine::tracks` lists
+  every stream in a container with its index, kind, codec, language, title and
+  shape, so a file carrying two audio languages and an Arabic subtitle track
+  says so instead of exposing only its first video stream. A track is selected
+  by kind and position, which is the index `-map` takes.
+- An embedded subtitle track can be extracted beside the media file as text,
+  with the codec converted when the output extension asks for a different one
+  (an `mov_text` track extracted to `.srt` is transcoded to SubRip). The
+  extraction never replaces the media it came from. A bitmap subtitle is
+  refused rather than copied: reading it as text is OCR, and a copy of pixels
+  named `.srt` would be a file the registry cannot read.
+- The video's keyframe positions are listed, which is the file's own seek
+  granularity; the media panel shows the count.
+- The media panel shows the tracks with an Extract button for each subtitle
+  track and the keyframe count beside the preview and timeline. The listing
+  runs on the blocking pool like every other external process this shell
+  starts, and a listing or extraction that arrives for a file no longer open
+  is dropped.
+
 ### Wave 4 — integration, quality and the Final Cut Pro family — 2026-12-13
 
 #### Added

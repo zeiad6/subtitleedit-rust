@@ -27,7 +27,7 @@ with the commands shown. Nothing is carried forward from an earlier report.
 | Format | `cargo fmt --all --check` | clean |
 | Compile | `cargo check --workspace --all-targets` | exit 0 |
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 |
-| Tests | `cargo test --workspace` | **901 passed, 0 failed, 0 ignored** over 64 result lines |
+| Tests | `cargo test --workspace` | **913 passed, 0 failed, 0 ignored** over 65 result lines |
 | Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` | exit 0 |
 
 Per-binary test counts at this head: desktop 134, subtitle-formats 398 plus its

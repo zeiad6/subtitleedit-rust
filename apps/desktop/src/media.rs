@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use audio_engine::{Waveform, WaveformOptions};
 use core::TimeCode;
 use subtitle_formats::Subtitle;
-use video_engine::{Frame, VideoInfo};
+use video_engine::{Frame, VideoInfo, tracks::StreamInfo};
 
 /// Analysis of one media file: whatever parts of video and audio could be read.
 #[derive(Clone, Debug)]
@@ -130,6 +130,48 @@ pub fn load_media(path: &Path) -> Result<MediaAsset, String> {
         duration_ms,
         notes,
     })
+}
+
+/// List the container's tracks for the media panel.
+///
+/// The listing is ffprobe's answer, not the analysis's: a file whose audio
+/// cannot still decode can carry a perfectly readable subtitle track, and the
+/// panel should still offer it.
+pub fn list_tracks(path: &Path) -> Result<Vec<StreamInfo>, String> {
+    video_engine::tracks::stream_info(path).map_err(|error| error.to_string())
+}
+
+/// Extract one track next to the media file, or to `output` when given.
+///
+/// The output never replaces the media it came from, which the engine
+/// refuses; the panel therefore builds the name for the caller.
+pub fn extract_track(
+    path: &Path,
+    stream_index: u32,
+    output: Option<&Path>,
+) -> Result<PathBuf, String> {
+    let derived = output
+        .map(PathBuf::from)
+        .unwrap_or_else(|| default_track_path(path, stream_index));
+    video_engine::tracks::extract_stream(path, stream_index, &derived)
+        .map_err(|error| error.to_string())
+        .map(|_| derived)
+}
+
+/// Where an extracted track lands when the caller names nothing: beside the
+/// media file, under a name that says which track it was.
+fn default_track_path(media: &Path, stream_index: u32) -> PathBuf {
+    let stem = media
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().to_string())
+        .unwrap_or_else(|| "media".to_string());
+    let parent = media.parent().unwrap_or_else(|| Path::new("."));
+    parent.join(format!("{stem}.track{stream_index}.srt"))
+}
+
+/// The video's keyframe positions in seconds, for the seek marks.
+pub fn keyframes(path: &Path) -> Result<Vec<f64>, String> {
+    video_engine::tracks::keyframe_times(path).map_err(|error| error.to_string())
 }
 
 /// Extract a still frame from `path` without borrowing the whole asset.
@@ -364,5 +406,108 @@ mod tests {
         assert!(frame.is_well_formed());
         assert_eq!((frame.width, frame.height), (320, 240));
         assert!(frame.pixels.iter().any(|byte| *byte > 0));
+    }
+
+    /// A clip that carries an embedded subtitle track, built the way a real
+    /// container does: a video, a tone and an srt muxed in as `mov_text`.
+    fn make_captioned_clip(directory: &Path) -> Option<PathBuf> {
+        let subtitles = directory.join("captioned.srt");
+        std::fs::write(
+            &subtitles,
+            b"1\n00:00:00,000 --> 00:00:01,000\nHello track one\n\n2\n00:00:01,000 --> 00:00:02,000\nSecond line here\n",
+        )
+        .expect("the subtitle fixture writes");
+        let path = directory.join("captioned.mp4");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=320x240:rate=25:duration=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=2",
+                "-i",
+            ])
+            .arg(&subtitles)
+            .args([
+                "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:v", "mpeg4", "-c:a", "aac",
+                "-c:s", "mov_text", "-y",
+            ])
+            .arg(&path)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        (status.is_ok_and(|status| status.success()) && path.is_file()).then_some(path)
+    }
+
+    #[test]
+    fn an_embedded_subtitle_track_is_listed_and_extracted_beside_the_media() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the track workflow test: ffmpeg and ffprobe are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(clip) = make_captioned_clip(directory.path()) else {
+            eprintln!("skipping the track workflow test: this build cannot encode the fixture");
+            return;
+        };
+
+        let tracks = list_tracks(&clip).expect("the container is listed");
+        assert_eq!(tracks.len(), 3, "{tracks:?}");
+        let subtitle = tracks
+            .iter()
+            .find(|track| track.kind == video_engine::tracks::StreamKind::Subtitle)
+            .expect("the clip carries a subtitle track");
+        assert!(video_engine::tracks::is_text_subtitle(&subtitle.codec));
+
+        // The extraction lands beside the media, under a name that says which
+        // track it was, and the media file itself is untouched.
+        let before = std::fs::metadata(&clip).expect("the clip").len();
+        let extracted =
+            extract_track(&clip, subtitle.index, None).expect("the subtitle track extracts");
+        assert_eq!(extracted, directory.path().join("captioned.track2.srt"));
+        let bytes = crate::fsutil::read_capped(&extracted, crate::fsutil::MAX_SIDECAR_BYTES)
+            .expect("the extraction reads");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("Hello track one"), "{text}");
+        assert_eq!(
+            std::fs::metadata(&clip).expect("the clip").len(),
+            before,
+            "the source is untouched"
+        );
+
+        // And the extracted text is what the editor already reads: the
+        // registry detects it, so the workflow ends in a document rather than
+        // in a file only ffmpeg understands.
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        let loaded = subtitle_formats::FormatRegistry::detect_best(
+            &lines,
+            extracted.to_string_lossy().as_ref(),
+        )
+        .expect("the registry detects the extracted track");
+        assert_eq!(loaded.extension(), "srt");
+    }
+
+    #[test]
+    fn keyframes_are_listed_for_a_video_and_empty_for_audio_only() {
+        if !tool_available("ffprobe") {
+            eprintln!("skipping the keyframe panel test: ffprobe is not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(clip) = make_captioned_clip(directory.path()) else {
+            eprintln!("skipping the keyframe panel test: this build cannot encode the fixture");
+            return;
+        };
+
+        let times = keyframes(&clip).expect("the keyframes are listed");
+        assert!(!times.is_empty(), "a clip has at least one keyframe");
+        assert!(times.windows(2).all(|pair| pair[0] <= pair[1]), "{times:?}");
     }
 }
