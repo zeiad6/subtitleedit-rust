@@ -510,7 +510,8 @@ The PR remains open. No force-push, history rewrite, remote change, secret,
 model weight or build output was committed. The C# `src/` tree was not modified.
 
 > **Wave 5 addendum (2026-12-14).** Branch
-> `engineering/wave5-ocr-timeline`, based on `3748444`. This supersedes the
+> `engineering/wave5-ocr-timeline`, based on `3748444`, head `ab626d5`. This
+> supersedes the
 > earlier statement that OCR samples no video frames. The loaded video is now
 > probed once and sampled at each existing cue's midpoint; the recognised text
 > replaces only that cue's text, so timing is preserved rather than inferred.

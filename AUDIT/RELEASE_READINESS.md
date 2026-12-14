@@ -1,4 +1,4 @@
-# Release Readiness — 2026-12-14 at `engineering/wave5-ocr-timeline`
+# Release Readiness — 2026-12-14 at `engineering/wave5-ocr-timeline` (`ab626d5`)
 
 Statuses: **READY**, **PARTIAL**, **NOT READY**, **NOT VERIFIED**. A release
 requires every row to be READY or an explicitly accepted limitation; today none

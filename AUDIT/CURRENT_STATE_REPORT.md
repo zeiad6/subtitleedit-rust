@@ -1,8 +1,9 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
 Snapshot: **2026-12-14**, host Linux x86_64, branch
-`engineering/wave5-ocr-timeline` based on `3748444`, toolchain `1.100.0` from
-`rust-toolchain.toml`. The wave's files are on the branch; nothing is pushed.
+`engineering/wave5-ocr-timeline` based on `3748444`, code head `ab626d5`,
+toolchain `1.100.0` from `rust-toolchain.toml`. The wave is committed on the
+branch; nothing is pushed.
 Every status below was produced by running the command named in the Evidence
 column on this host, or by reading the file it names. Nothing is carried over
 from a previous report without re-measuring it.

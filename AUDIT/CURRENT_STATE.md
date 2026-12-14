@@ -42,9 +42,9 @@ green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 
 ## Wave 5 verification — 2026-12-14 (OCR timing)
 
-Branch `engineering/wave5-ocr-timeline`, based on `3748444`. The working tree
-carries the wave; nothing is committed or pushed yet. Local gates, run at this
-tree with toolchain `1.100.0`:
+Branch `engineering/wave5-ocr-timeline`, based on `3748444`, committed at
+`ab626d5`. The working tree carries the wave; nothing is pushed yet. Local
+gates, run at this tree with toolchain `1.100.0`:
 
 | Command | Result | Measured output |
 |---|---|---|

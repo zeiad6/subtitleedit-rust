@@ -142,6 +142,6 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
   including a real ffmpeg 9.0.2 burn and Tesseract 5.5.4 read-back of two
   burned cues; the desktop adds 3 OCR wrapper tests, 4 app wiring tests and 158
   total desktop tests. Workspace gates and exact counts are recorded in
-  `CURRENT_STATE.md` at the code commit.
+  `CURRENT_STATE.md` at the code commit `ab626d5`.
 - **Not delivered**: local ASR and TTS runtimes (licensed runtimes, W4/W7).
   D-017 therefore stays PARTIAL even though its OCR timing gap is closed.

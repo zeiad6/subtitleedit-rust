@@ -183,7 +183,7 @@ the cross-registry round-trip test with the read-only allowlist updated, the
 registry duplicate-name test, the CLI detection path, and the desktop Save-As
 extension table.
 
-## Wave 5 — OCR timing, opened 2026-12-14 at `3748444`
+## Wave 5 — OCR timing, opened 2026-12-14 at `3748444`, head `ab626d5`
 
 This wave was implemented by MAIN serially, not by parallel worktree agents:
 the host had about 1 GB of disk free and 3.7 GB of RAM, so a second target
