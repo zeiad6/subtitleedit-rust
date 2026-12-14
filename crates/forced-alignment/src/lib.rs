@@ -201,10 +201,7 @@ mod tests {
             .expect_err("no aligner is registered, so nothing was measured");
 
         assert!(
-            matches!(
-                error,
-                forced_alignment_error::Error::BackendUnavailable(_)
-            ),
+            matches!(error, forced_alignment_error::Error::BackendUnavailable(_)),
             "{error:?}"
         );
     }
