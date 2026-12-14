@@ -20,6 +20,13 @@
 //! onward - with a `Range: bytes={offset}-` request, and states the length
 //! from the response's `Content-Range` total, which is the only value that
 //! accounts for a resumed transfer.
+//!
+//! **How much may be written is the downloader's decision, not this source's.**
+//! The source reports the publisher's length, or `None` when the response states
+//! none; the downloader's ceiling decides what happens next, refusing a stated
+//! length above it before the body is requested and stopping a lengthless body
+//! mid-stream. A source that could not be bounded by that ceiling would leave a
+//! chunked response as the one path with no size limit at all.
 
 use crate::download::{ByteChunks, ByteSource, ChunkStep, DownloadError, SourceFuture};
 
@@ -30,6 +37,11 @@ pub struct HttpRangeSource {
 }
 
 impl HttpRangeSource {
+    /// A source for `url`. It reports the publisher's length and serves the
+    /// bytes from any offset; how many bytes may be written is the
+    /// [`crate::download::Downloader`]'s ceiling, which applies
+    /// [`crate::download::DEFAULT_MAX_DOWNLOAD_BYTES`] unless the caller states
+    /// another one.
     pub fn new(url: impl Into<String>) -> Self {
         Self {
             client: reqwest::Client::builder()
@@ -253,6 +265,37 @@ mod tests {
             assert_eq!(progress.received_bytes, body.len() as u64);
             assert_eq!(progress.total_bytes, Some(body.len() as u64));
             assert_eq!(control.state(), crate::store::DownloadState::Finished);
+        });
+    }
+
+    #[test]
+    fn a_body_over_the_ceiling_is_refused_before_the_body_is_requested() {
+        block_on(async {
+            let body: Vec<u8> = (0..200_000u32).map(|index| index as u8).collect();
+            let server = RangeServer::start(body.clone());
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("model.partial");
+
+            let mut downloader = Downloader::new(
+                Arc::new(HttpRangeSource::new(&server.base_url)) as Arc<dyn ByteSource>,
+                DownloadControl::new(),
+                &partial,
+            )
+            .with_max_bytes(100_000);
+
+            let error = downloader.run().await.unwrap_err();
+
+            assert_eq!(
+                error,
+                crate::download::DownloadError::TooLarge {
+                    limit: 100_000,
+                    found: body.len() as u64,
+                }
+            );
+            assert!(
+                !partial.exists(),
+                "the length is refused before the body is asked for"
+            );
         });
     }
 

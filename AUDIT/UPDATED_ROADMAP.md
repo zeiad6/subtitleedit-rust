@@ -13,7 +13,7 @@ passes on GitHub Actions, not when an agent reports it.
 | Item | State | Evidence |
 |---|---|---|
 | Repository state verified | DONE | `1786c8a`, clean tree, branch `engineering/completion-wave-2` |
-| Build and tests verified | DONE | 756 tests, 0 failed; fmt/check/clippy/test/doc all exit 0 (`AUDIT/CURRENT_STATE_REPORT.md` §A) |
+| Build and tests verified | DONE | 901 tests, 0 failed at `cccc456`; fmt/check/clippy/test/doc all exit 0 (`AUDIT/CURRENT_STATE.md`) |
 | Documentation drift reconciled | DONE | `CURRENT_STATE_REPORT.md`, `TECHNICAL_DEBT.md`, `IMPLEMENTATION_STATUS.md`, `AGENT_TASK_REGISTRY.md` rewritten at this head |
 | Toolchain documented | DONE | `AUDIT/DEVELOPMENT_TOOLCHAIN.md` |
 | Model availability measured | DONE | `AUDIT/MODEL_AVAILABILITY.md`; 33 catalog models read, inference needs a key |

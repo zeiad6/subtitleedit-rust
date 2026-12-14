@@ -1046,7 +1046,7 @@ mod tests {
                 offline: false,
                 category_allows_cloud: false,
                 policy_acknowledged: false,
-                loopback_verified: false,
+                verified_loopback_host: None,
                 intent: &intent,
             };
             let denial = PrivacyGate::authorize(&profile, &denied).unwrap_err();
@@ -1063,7 +1063,7 @@ mod tests {
                 offline: false,
                 category_allows_cloud: true,
                 policy_acknowledged: true,
-                loopback_verified: false,
+                verified_loopback_host: None,
                 intent: &intent,
             };
             let destination = PrivacyGate::authorize(&profile, &allowed).expect("approved");

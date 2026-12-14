@@ -5,6 +5,78 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 1 — disclosure, destination and credential repairs — 2026-12-14
+
+#### Security
+
+- Cloud consent and the provider's data-handling disclosure are two separate
+  decisions. The desktop translation path registered its entry as
+  acknowledged on every run, which let a remote call through the privacy gate
+  on the consent checkbox alone; the entry is now registered unacknowledged
+  and marked acknowledged only from a decision the preferences store records
+  with its provider identity and a policy version. A remote run without it is
+  refused before a credential is resolved or a cue is sent, a changed endpoint
+  or policy version asks again, and a local endpoint needs no disclosure
+  (D-069).
+- The offline switch applies the rule the settings and the original
+  `OfflineMode.cs` document: it refuses a destination that leaves the machine
+  and allows an in-process adapter or a verified loopback one. It previously
+  refused every destination except in-process, so a local server was blocked
+  with the default settings (D-070).
+- The OS-keyring credential source is testable and complete: the store is a
+  trait the OS keyring and an in-memory fake both implement, with add,
+  update, retrieve, delete and availability as real operations, a missing
+  entry distinguished from an unavailable store, no fallback to an
+  environment variable, and the blocking read moved off the async executor.
+  The duplicate `CredentialSource` impl that ignored the configured service
+  name is gone. The AI panel names which source answers (D-071, D-067).
+
+#### Fixed
+
+- A model download whose source declares no length had no transfer ceiling.
+  A stated length over the 8 GiB default is refused before a byte moves, a
+  lengthless source is stopped mid-stream, a partial file past the ceiling is
+  refused on resume, and the store refuses an over-ceiling model before a
+  download starts (D-065).
+- `FakeServer` and its request recorder shipped in the public API of
+  `cloud-providers`. They move to a dev-dependency crate, `crates/test-support`,
+  and the production API no longer carries them (D-066).
+- ffprobe, ffmpeg and Tesseract work ran inside `Task::perform` futures,
+  holding an async worker for the length of an external process. All four
+  call sites now run on `spawn_blocking` (D-067).
+- `Sptx` detection full-parsed every record to decide whether to claim a
+  file. It reads the record head the reader scans for — at most 17 bytes —
+  and a shape-passing file that fails to parse is reported as a load failure
+  rather than as a format the reader declines (D-068).
+
+#### Honesty
+
+- Forced alignment reports `BackendUnavailable` instead of returning cue
+  timings derived from a 300 ms-per-word constant. No aligner backend is
+  registered in this build, so a transcript that has to be timed against the
+  audio is refused rather than filled with numbers that look like alignment
+  and were never measured; the line-layout helper stays available for the
+  segments a backend provides (D-072).
+
+#### Review follow-up
+
+- The gate's loopback verification was a policy-wide boolean, so one verified
+  host promoted every hostname a candidate offered. The pin now names the host
+  it was made against, and a hostname is promoted only when the pin names that
+  host (D-073).
+- An endpoint whose scheme was not http or https was classified as an
+  in-process adapter. It is now a destination nobody could follow, refused
+  rather than assumed local (D-074).
+- The AI panel offered the OS credential store while nothing in the
+  application could store, rotate or remove a token. The panel now has a
+  secure token field, Save and Remove, and a status line that names the
+  account and never the token (D-075).
+- `has_credential` contradicted `retrieve` for an empty secret; an
+  over-ceiling download left a partial file that failed every resume; the
+  disclosure could be carried by a flag no file recorded; and the disclosure
+  regression test pointed at an external hostname. All four are fixed with
+  tests (D-076, D-077, D-078, D-079).
+
 ### Wave 4 — integration, quality and the Final Cut Pro family — 2026-12-13
 
 #### Added

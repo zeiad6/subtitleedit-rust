@@ -23,7 +23,6 @@
 //! whole path - request schema, auth header, extraction, error classes,
 //! streaming - is exercised over a real socket with no network.
 
-use crate::keyring_source::KeyringCredentials;
 #[allow(unused_imports)]
 use std::sync::Arc;
 use std::time::Duration;
@@ -75,31 +74,11 @@ impl CredentialSource for FixedToken {
     }
 }
 
-/// OS keyring credential source, implementing the `CredentialSource` seam.
-///
-/// Looks up a bearer token from the OS secure keystore identified by a service
-/// name and an account (credential reference). The configuration carries only
-/// the reference; the secret never appears in configuration, error messages,
-/// or logs.
-#[allow(unused_doc_comments)]
-impl CredentialSource for KeyringCredentials {
-    fn bearer_token(&self, credential_ref: &str) -> Result<String, ProviderError> {
-        // Delegate to the keyring source stored inside the provider spec.
-        // The provider spec carries a `credential_ref` (the account name)
-        // and the keyring source resolves it to a bearer token.
-        //
-        // The keyring source is opt-in: the desktop configuration remains
-        // env-var based, and the keyring source is activated by wiring it
-        // through this impl. When no OS keyring is available (headless CI,
-        // no secret-service dbus session, etc.) this returns
-        /// `ProviderError::CredentialUnavailable`.
-        //
-        // The token itself is NEVER included in any error message — only the
-        // reference name may appear (and the existing error variants do not
-        /// allow it, so messages are kept exactly as the variants define them).
-        crate::keyring_source::KeyringCredentials::new("subtitle-edit").bearer_token(credential_ref)
-    }
-}
+// The OS keyring credential source implements the `CredentialSource` seam in
+// its own module (`crate::keyring_source`), over an injected store. The impl
+// lives there so the service name the caller configured is the one the store
+// is asked for, and so a test can prove the lifecycle without a keyring
+// daemon.
 
 /// OS keyring credential source, implementing the `CredentialSource` seam.
 ///
@@ -171,7 +150,7 @@ pub fn registry_entry(
         .next()
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let location = match ai_orchestrator::privacy::classify_destination(Some(&spec.endpoint), false)
+    let location = match ai_orchestrator::privacy::classify_destination(Some(&spec.endpoint), None)
     {
         ai_orchestrator::privacy::Destination::Loopback { .. } => {
             ai_orchestrator::privacy::ProviderLocation::Loopback
@@ -915,150 +894,13 @@ fn map_status(status: u16) -> ProviderError {
     }
 }
 
-/// The headers and body one request arrived with, as the fake server records
-/// them. A test asserts on this instead of on a mock's call log.
-#[derive(Clone, Debug)]
-pub struct RecordedRequest {
-    pub method: String,
-    pub path: String,
-    pub authorization: Option<String>,
-    pub body: String,
-}
-
-/// A loopback server that answers a fixed number of requests.
-///
-/// It binds `127.0.0.1` on an ephemeral port, so the destination the gate sees
-/// is a real loopback literal, and it records every request it was given so a
-/// test can prove what was sent - and what was not.
-pub struct FakeServer {
-    base_url: String,
-    requests: std::sync::mpsc::Receiver<RecordedRequest>,
-    handle: Option<std::thread::JoinHandle<()>>,
-}
-
-impl FakeServer {
-    /// Start a server that answers every request with `respond`.
-    pub fn start<F>(respond: F) -> Self
-    where
-        F: Fn(&RecordedRequest) -> String + Send + 'static,
-    {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-        let port = listener.local_addr().expect("an address").port();
-        let (sender, receiver) = std::sync::mpsc::channel();
-        let handle = std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { continue };
-                let request = read_request(&mut stream);
-                let _ = sender.send(request.clone());
-                let body = respond(&request);
-                let response = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    body.len(),
-                    body
-                );
-                let _ = std::io::Write::write_all(&mut stream, response.as_bytes());
-                let _ = std::io::Write::flush(&mut stream);
-            }
-        });
-        Self {
-            base_url: format!("http://127.0.0.1:{port}"),
-            requests: receiver,
-            handle: Some(handle),
-        }
-    }
-
-    /// A server that answers one request with `body` and then goes quiet.
-    pub fn answering(body: &'static str) -> Self {
-        Self::start(move |_request| body.to_string())
-    }
-
-    pub fn base_url(&self) -> &str {
-        &self.base_url
-    }
-
-    /// The requests received so far.
-    pub fn requests(&self) -> Vec<RecordedRequest> {
-        self.requests.try_iter().collect()
-    }
-}
-
-impl Drop for FakeServer {
-    fn drop(&mut self) {
-        // The listener closes with the process; the thread exits on its next
-        // accept. Nothing here can fail the test.
-        if let Some(handle) = self.handle.take() {
-            drop(handle);
-        }
-    }
-}
-
-/// Read one HTTP request off a stream, headers and body.
-fn read_request(stream: &mut std::net::TcpStream) -> RecordedRequest {
-    use std::io::Read as _;
-
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .expect("a read timeout sets");
-    let mut buffer = Vec::new();
-    let mut chunk = [0u8; 1024];
-    let head_end = loop {
-        let read = stream.read(&mut chunk).unwrap_or(0);
-        if read == 0 {
-            break buffer.len();
-        }
-        buffer.extend_from_slice(&chunk[..read]);
-        if let Some(position) = find_subsequence(&buffer, b"\r\n\r\n") {
-            break position + 4;
-        }
-    };
-    let head = String::from_utf8_lossy(&buffer[..head_end.min(buffer.len())]).to_string();
-    let mut lines = head.lines();
-    let request_line = lines.next().unwrap_or_default().to_string();
-    let mut parts = request_line.split_whitespace();
-    let method = parts.next().unwrap_or_default().to_string();
-    let path = parts.next().unwrap_or_default().to_string();
-    let mut authorization = None;
-    let mut content_length = 0usize;
-    for line in lines {
-        if let Some((name, value)) = line.split_once(':') {
-            let name = name.trim().to_ascii_lowercase();
-            let value = value.trim();
-            if name == "authorization" {
-                authorization = Some(value.to_string());
-            }
-            if name == "content-length" {
-                content_length = value.parse().unwrap_or(0);
-            }
-        }
-    }
-    let mut body = buffer[head_end.min(buffer.len())..].to_vec();
-    while body.len() < content_length {
-        let read = stream.read(&mut chunk).unwrap_or(0);
-        if read == 0 {
-            break;
-        }
-        body.extend_from_slice(&chunk[..read]);
-    }
-    RecordedRequest {
-        method,
-        path,
-        authorization,
-        body: String::from_utf8_lossy(&body).to_string(),
-    }
-}
-
-fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use ai_orchestrator::invoker::{GatePolicy, Invoker, RegistryEntry};
     use ai_orchestrator::privacy::{DataClass, ExecutionMode, RequestIntent, TaskCategory};
     use std::collections::HashMap;
+    use test_support::fake_server::FakeServer;
 
     fn block_on<F: std::future::Future>(future: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
@@ -1390,7 +1232,7 @@ mod tests {
         assert_eq!(
             ai_orchestrator::privacy::classify_destination(
                 loopback.profile.endpoint.as_deref(),
-                false
+                None
             ),
             Destination::Loopback {
                 host: "127.0.0.1".to_string()

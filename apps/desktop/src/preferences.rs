@@ -332,6 +332,14 @@ fn parse_bounded(value: &str, label: &str, minimum: u64, maximum: u64) -> Result
     Ok(parsed)
 }
 
+/// The disclosure policy version the current acknowledgement carries.
+///
+/// Bump it when the disclosure text or the data-handling rules change: an
+/// acknowledgement recorded under an older version no longer counts, so the
+/// user is asked again rather than sending cue text on a decision they made
+/// about a different policy.
+pub const DISCLOSURE_POLICY_VERSION: u32 = 1;
+
 /// The editor preferences stored in `preferences.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
@@ -355,6 +363,21 @@ pub struct Preferences {
     pub ai_target: String,
     /// Whether the user allows a remote endpoint.
     pub ai_cloud_consent: bool,
+    /// Whether the user acknowledged the remote provider's data-handling
+    /// disclosure. Separate from the consent above and persisted separately:
+    /// the consent says the translation category may use a remote provider,
+    /// and the acknowledgement says the user read what that provider does
+    /// with cue text.
+    pub ai_disclosure_acknowledged: bool,
+    /// The provider identity the acknowledgement named.
+    ///
+    /// An acknowledgement belongs to one provider: pointing the panel at a
+    /// different endpoint needs a new one, because the disclosure that was
+    /// read described a different recipient.
+    pub ai_disclosure_provider: String,
+    /// The policy version the acknowledgement carried. A version older than
+    /// [`DISCLOSURE_POLICY_VERSION`] no longer counts.
+    pub ai_disclosure_policy_version: u32,
     /// Whether the offline gate refuses every outbound request.
     ///
     /// Defaults on and is stronger than the consent above: with it on nothing
@@ -403,6 +426,9 @@ impl Default for Preferences {
             ai_source: "auto".to_string(),
             ai_target: "ar".to_string(),
             ai_cloud_consent: false,
+            ai_disclosure_acknowledged: false,
+            ai_disclosure_provider: String::new(),
+            ai_disclosure_policy_version: 0,
             offline_mode: true,
             credential_source: CredentialSourceKind::Environment,
             validation: ValidationSettings::default(),
@@ -467,8 +493,34 @@ impl Preferences {
         if self.ai_target.is_empty() {
             self.ai_target = "ar".to_string();
         }
+        self.ai_disclosure_provider = self.ai_disclosure_provider.trim().to_string();
         self.validation = self.validation.sanitized();
         self
+    }
+
+    /// Whether the stored disclosure acknowledgement counts for `endpoint`.
+    ///
+    /// Three things have to hold: the user acknowledged it, the
+    /// acknowledgement named this provider, and it carried the current
+    /// policy version. A change in any one of them asks the user again,
+    /// which is the point: an acknowledgement is a record of a decision,
+    /// not a boolean that survives its subject.
+    pub fn disclosure_acknowledged_for(&self, endpoint: &str) -> bool {
+        let endpoint = endpoint.trim();
+        self.ai_disclosure_acknowledged
+            && self.ai_disclosure_provider == endpoint
+            && self.ai_disclosure_policy_version == DISCLOSURE_POLICY_VERSION
+    }
+
+    /// Record the acknowledgement of the provider's data-handling disclosure.
+    ///
+    /// The acknowledgement names the provider it was made about and the
+    /// policy version it was made under, so either a different endpoint or a
+    /// newer policy invalidates it.
+    pub fn acknowledge_disclosure(&mut self, endpoint: &str) {
+        self.ai_disclosure_acknowledged = true;
+        self.ai_disclosure_provider = endpoint.trim().to_string();
+        self.ai_disclosure_policy_version = DISCLOSURE_POLICY_VERSION;
     }
 
     /// Build a complete preference set from panel fields, using the default
@@ -527,6 +579,9 @@ impl Preferences {
             ai_source: "auto".to_string(),
             ai_target: "ar".to_string(),
             ai_cloud_consent: false,
+            ai_disclosure_acknowledged: false,
+            ai_disclosure_provider: String::new(),
+            ai_disclosure_policy_version: 0,
             offline_mode: true,
             credential_source: CredentialSourceKind::Environment,
             validation: validation.sanitized(),
@@ -844,6 +899,68 @@ mod tests {
         assert_eq!(preferences.ai_source, "auto");
         assert_eq!(preferences.ai_target, "ar");
         assert!(!preferences.ai_cloud_consent);
+    }
+
+    #[test]
+    fn the_disclosure_acknowledgement_is_not_implied_by_anything() {
+        let mut preferences = Preferences::default();
+        assert!(!preferences.ai_disclosure_acknowledged);
+        // Cloud consent alone is not an acknowledgement of the disclosure.
+        preferences.ai_cloud_consent = true;
+        assert!(!preferences.disclosure_acknowledged_for("https://api.example.com/v1"));
+    }
+
+    #[test]
+    fn an_acknowledgement_names_its_provider_and_its_policy_version() {
+        let mut preferences = Preferences::default();
+        preferences.acknowledge_disclosure("https://api.example.com/v1");
+
+        assert!(preferences.disclosure_acknowledged_for("https://api.example.com/v1"));
+        assert_eq!(
+            preferences.ai_disclosure_policy_version,
+            DISCLOSURE_POLICY_VERSION
+        );
+        // A different recipient is a different disclosure.
+        assert!(!preferences.disclosure_acknowledged_for("https://other.example.com/v1"));
+        // A newer policy version needs a new acknowledgement.
+        preferences.ai_disclosure_policy_version = DISCLOSURE_POLICY_VERSION - 1;
+        assert!(!preferences.disclosure_acknowledged_for("https://api.example.com/v1"));
+    }
+
+    #[test]
+    fn the_acknowledgement_survives_a_save_and_a_load() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut preferences = Preferences {
+            ai_endpoint: "https://api.example.com/v1".to_string(),
+            ..Preferences::default()
+        };
+        preferences.acknowledge_disclosure(&preferences.ai_endpoint.clone());
+        preferences.save(&path).expect("the preferences save");
+
+        let loaded = Preferences::load(&path);
+        assert!(
+            loaded.disclosure_acknowledged_for("https://api.example.com/v1"),
+            "the acknowledgement is persisted with its provider and version"
+        );
+    }
+
+    #[test]
+    fn a_file_from_before_the_disclosure_existed_loads_without_one() {
+        // An older preferences file has no disclosure fields at all: serde
+        // fills the defaults, and none of them is an acknowledgement.
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        std::fs::write(
+            &path,
+            br#"{"dark":false,"autosave_secs":60,"ai_cloud_consent":true}"#,
+        )
+        .expect("the old file writes");
+
+        let loaded = Preferences::load(&path);
+        assert!(loaded.ai_cloud_consent);
+        assert!(!loaded.ai_disclosure_acknowledged);
+        assert!(!loaded.disclosure_acknowledged_for("https://api.example.com/v1"));
     }
 
     #[test]

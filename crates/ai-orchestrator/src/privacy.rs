@@ -19,6 +19,11 @@
 //! What is *not* here yet: the transport that pins a resolved address to
 //! loopback for the connection, and the redirect re-gating that follows from
 //! it. Both need the network layer, and both are named as follow-ups.
+//!
+//! One more rule is stated here so it cannot drift: **offline is a rule about
+//! destinations, not about modes.** It refuses a destination that leaves the
+//! machine and allows an in-process adapter or a verified loopback one, so a
+//! local model keeps working with the switch on.
 
 use std::fmt;
 
@@ -152,8 +157,12 @@ pub enum PrivacyDenial {
         data_class: DataClass,
     },
 
-    /// The offline switch denies the destination.
-    #[error("offline: the destination {destination} is not reachable")]
+    /// The offline switch denies a destination that leaves the machine.
+    ///
+    /// In-process inference and a verified loopback destination answer on
+    /// this machine, so offline allows them: the switch refuses outbound
+    /// requests, not local work.
+    #[error("offline: the destination {destination} leaves this machine")]
     Offline { destination: String },
 
     /// The provider's declared location cannot hold its endpoint.
@@ -251,9 +260,15 @@ pub struct GateInputs<'a> {
     /// Whether the provider's data-handling disclosure was acknowledged for
     /// the current account and policy version.
     pub policy_acknowledged: bool,
-    /// True once a hostname destination has been resolved and pinned to
-    /// loopback for this connection.
-    pub loopback_verified: bool,
+    /// The host the transport resolved and pinned to loopback for this
+    /// connection, or `None` when no host was verified.
+    ///
+    /// The field names a host rather than a mode: a verification pin holds
+    /// for the host it was made against, so one provider's verification can
+    /// never promote another provider's hostname, and a single policy-wide
+    /// boolean cannot turn a remote endpoint local for every candidate at
+    /// once.
+    pub verified_loopback_host: Option<&'a str>,
     pub intent: &'a RequestIntent,
 }
 
@@ -273,7 +288,7 @@ impl PrivacyGate {
         inputs: &GateInputs<'_>,
     ) -> Result<Destination, PrivacyDenial> {
         let destination =
-            classify_destination(profile.endpoint.as_deref(), inputs.loopback_verified);
+            classify_destination(profile.endpoint.as_deref(), inputs.verified_loopback_host);
 
         // A provider declared loopback whose endpoint is a remote hostname is
         // loopback only once the transport has resolved and pinned it there.
@@ -282,7 +297,10 @@ impl PrivacyGate {
         // not loopback because the configuration says so.
         let destination = match (profile.location, &destination) {
             (ProviderLocation::Loopback, Destination::Remote { host }) => {
-                if inputs.loopback_verified {
+                // The pin names one host and nothing else: a verification for
+                // this request's own host promotes this request's destination,
+                // and any other hostname is still remote.
+                if inputs.verified_loopback_host == Some(host.as_str()) {
                     Destination::Loopback { host: host.clone() }
                 } else {
                     return Err(PrivacyDenial::UnverifiedHostname { host: host.clone() });
@@ -296,7 +314,12 @@ impl PrivacyGate {
         // routing decision.
         location_agrees(profile, &destination)?;
 
-        if inputs.offline && destination != Destination::InProcess {
+        // Offline refuses what leaves the machine. In-process inference and a
+        // verified loopback server answer on this machine, so offline allows
+        // them: the switch's job is to stop outbound requests, not to disable
+        // a local model. A wildcard never reaches this line, because it is
+        // already a location mismatch above.
+        if inputs.offline && !destination.stays_on_this_machine() {
             return Err(PrivacyDenial::Offline {
                 destination: destination.to_string(),
             });
@@ -387,20 +410,44 @@ impl Destination {
             Destination::InProcess | Destination::Loopback { .. } | Destination::Wildcard { .. }
         )
     }
+
+    /// True when the destination answers on this machine: an in-process or
+    /// FFI adapter, or a destination verified to be loopback.
+    ///
+    /// This is the offline switch's rule. A remote hostname answers elsewhere,
+    /// and an endpoint nobody could classify is refused rather than assumed
+    /// local, so neither of them keeps the switch satisfied.
+    pub fn stays_on_this_machine(&self) -> bool {
+        matches!(self, Destination::InProcess | Destination::Loopback { .. })
+    }
 }
 
 /// Classify the endpoint of a provider before any socket exists.
 ///
-/// Classification reads the endpoint alone. A hostname is remote: whether it
-/// may stand in for loopback is decided against the provider's declared
-/// location, and only with the transport's verification behind it.
-pub fn classify_destination(endpoint: Option<&str>, loopback_verified: bool) -> Destination {
+/// Classification reads the endpoint and the one host the transport pinned.
+/// A hostname is remote: whether it may stand in for loopback is decided
+/// against the transport's verification of *that host* for *this
+/// connection*, and against the provider's declared location in
+/// [`PrivacyGate::authorize`].
+///
+/// An endpoint whose scheme is not http or https is never assumed to be an
+/// in-process adapter: it is a destination this gate could not follow, and a
+/// destination nobody could follow is refused rather than assumed local.
+pub fn classify_destination(endpoint: Option<&str>, verified_host: Option<&str>) -> Destination {
     let Some(endpoint) = endpoint else {
         return Destination::InProcess;
     };
+    if let Some((scheme, _)) = endpoint.split_once("://") {
+        let scheme = scheme.to_ascii_lowercase();
+        if scheme != "http" && scheme != "https" {
+            return Destination::Unknown {
+                endpoint: endpoint.to_string(),
+            };
+        }
+    }
     let Some(host) = endpoint_host(endpoint) else {
-        // A path, a unix socket, or anything without a host: the adapter runs
-        // on this machine.
+        // A path, a unix socket, or an authority with no host in it: the
+        // adapter runs on this machine.
         return Destination::InProcess;
     };
 
@@ -410,15 +457,11 @@ pub fn classify_destination(endpoint: Option<&str>, loopback_verified: bool) -> 
     if is_wildcard(&host) {
         return Destination::Wildcard { host };
     }
-    // `localhost` is a name, not a literal address: it is loopback only once
-    // the transport has resolved and pinned it, because a name that resolves
-    // somewhere else is not loopback.
-    if loopback_verified && host == "localhost" {
-        return Destination::Loopback { host };
-    }
-    if loopback_verified {
-        // The transport verified this hostname resolves to loopback for this
-        // connection. The gate takes that verification and nothing else.
+    // A name - `localhost`, `whisper.local`, anything else - is loopback only
+    // once the transport has resolved and pinned *this* host for this
+    // connection. The gate takes that verification and nothing else, and it
+    // does not travel to another host.
+    if verified_host == Some(host.as_str()) {
         return Destination::Loopback { host };
     }
     Destination::Remote { host }
@@ -532,7 +575,7 @@ mod tests {
             offline: false,
             category_allows_cloud: true,
             policy_acknowledged: true,
-            loopback_verified: false,
+            verified_loopback_host: None,
             intent,
         }
     }
@@ -672,7 +715,7 @@ mod tests {
         );
 
         let verified = GateInputs {
-            loopback_verified: true,
+            verified_loopback_host: Some("whisper.local"),
             ..inputs
         };
         assert_eq!(
@@ -721,12 +764,81 @@ mod tests {
             intent: &intent,
             category_allows_cloud: false,
             policy_acknowledged: false,
-            loopback_verified: false,
+            verified_loopback_host: None,
         };
         assert_eq!(
             PrivacyGate::authorize(&ProviderProfile::local_process("llama-cpp"), &local).unwrap(),
             Destination::InProcess
         );
+    }
+
+    #[test]
+    fn offline_keeps_local_work_and_refuses_every_remote_shape() {
+        let intent = translation_intent();
+        let offline = GateInputs {
+            offline: true,
+            mode: ExecutionMode::LocalOnly,
+            intent: &intent,
+            category_allows_cloud: false,
+            policy_acknowledged: false,
+            verified_loopback_host: None,
+        };
+
+        // An in-process model, an IPv4 loopback literal and a bracketed IPv6
+        // loopback literal all answer on this machine, so offline allows them.
+        for endpoint in [
+            None,
+            Some("http://127.0.0.1:8080/v1"),
+            Some("http://[::1]:8080/v1"),
+        ] {
+            let profile = match endpoint {
+                None => ProviderProfile::local_process("llama-cpp"),
+                Some(endpoint) => ProviderProfile::loopback("local", endpoint),
+            };
+            assert!(
+                PrivacyGate::authorize(&profile, &offline).is_ok(),
+                "{endpoint:?} answers on this machine"
+            );
+        }
+
+        // `localhost` is a name: offline refuses it until the transport has
+        // resolved and pinned it, because a name that resolves elsewhere is
+        // not the machine.
+        let localhost = ProviderProfile::loopback("local", "http://localhost:11434");
+        assert_eq!(
+            PrivacyGate::authorize(&localhost, &offline).unwrap_err(),
+            PrivacyDenial::UnverifiedHostname {
+                host: "localhost".to_string()
+            }
+        );
+        let verified = GateInputs {
+            verified_loopback_host: Some("localhost"),
+            ..offline
+        };
+        assert_eq!(
+            PrivacyGate::authorize(&localhost, &verified).unwrap(),
+            Destination::Loopback {
+                host: "localhost".to_string()
+            }
+        );
+
+        // A wildcard, an unsupported scheme, a malformed authority and a
+        // remote hostname all leave the machine or cannot be placed on it, so
+        // offline refuses every one of them. Two of them are refused earlier
+        // still - a wildcard and a location mismatch fail `location_agrees` -
+        // which is the same refusal by a nearer rule.
+        for endpoint in [
+            "http://0.0.0.0:8080/v1",
+            "http://api.example.invalid/v1",
+            "ftp://127.0.0.1/v1",
+            "http://user@api.example.invalid:8080/v1",
+        ] {
+            let profile = ProviderProfile::loopback("local", endpoint);
+            assert!(
+                PrivacyGate::authorize(&profile, &offline).is_err(),
+                "offline must refuse {endpoint}"
+            );
+        }
     }
 
     #[test]
@@ -778,26 +890,180 @@ mod tests {
     }
 
     #[test]
+    fn an_unrecognised_or_malformed_endpoint_is_never_assumed_local() {
+        // Every shape below is a destination the gate could not verify on
+        // this machine, so it is refused rather than assumed local: the
+        // classifier answers Unknown or the promotion is refused, and a
+        // remote location with any of them fails location_agrees.
+        for endpoint in [
+            // A scheme spelled in mixed case still names a transport.
+            "HtTp://api.example.com/v1",
+            "HTTPS://api.example.com/v1",
+            // A malformed port is not a port, so the authority is not one
+            // either.
+            "http://api.example.com:notaport/v1",
+            "http://api.example.com:/v1",
+            // User information in front of a remote host does not make the
+            // host local.
+            "http://user:password@api.example.com/v1",
+            // A trailing dot is still the same remote host, not a local one.
+            "http://api.example.com./v1",
+            // A percent-encoded authority is still an authority.
+            "http://api%2Eexample%2Ecom/v1",
+            // A hostname that merely mentions loopback is not loopback.
+            "http://notlocalhost.example.com/v1",
+            "http://127.0.0.1.example.com/v1",
+            "http://local.example.com/v1",
+        ] {
+            let destination = classify_destination(Some(endpoint), None);
+            assert!(
+                destination.is_remote(),
+                "{endpoint} classified as {destination}, which is not a verified local destination"
+            );
+        }
+    }
+
+    #[test]
+    fn user_information_does_not_move_a_destination() {
+        // Credentials in the authority are not the authority: they are
+        // dropped before the host is read, so a remote host stays remote and
+        // a literal loopback stays loopback. The destination is where the
+        // bytes go, and nothing about the spelling of who is asking changes
+        // that.
+        assert_eq!(
+            classify_destination(Some("http://user:password@api.example.com/v1"), None),
+            Destination::Remote {
+                host: "api.example.com".to_string()
+            }
+        );
+        assert_eq!(
+            classify_destination(Some("http://user@127.0.0.1:8080/v1"), None),
+            Destination::Loopback {
+                host: "127.0.0.1".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_bracketed_ipv6_authority_keeps_its_address() {
+        assert_eq!(
+            classify_destination(Some("http://[::1]:8080/v1"), None),
+            Destination::Loopback {
+                host: "::1".to_string()
+            }
+        );
+        // A bracketed remote address is remote, and the port outside the
+        // bracket is not read as part of the host.
+        assert_eq!(
+            classify_destination(Some("https://[2001:db8::1]:443/v1"), None),
+            Destination::Remote {
+                host: "2001:db8::1".to_string()
+            }
+        );
+        // An unbracketed IPv6 literal keeps its own colons: rsplit on the
+        // last colon is not read as a port.
+        assert_eq!(
+            classify_destination(Some("https://2001:db8::1/v1"), None),
+            Destination::Remote {
+                host: "2001:db8::1".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn a_verification_pin_names_one_host_and_cannot_move_another() {
+        // The hazard this closes: the gate once carried a single
+        // `loopback_verified` switch, so a policy that pinned any host would
+        // promote *every* hostname a candidate offered - a remote endpoint
+        // registered as loopback would have passed the gate, the consent and
+        // the disclosure. The pin now names the host it was made against.
+        let profile = ProviderProfile::loopback("local", "http://whisper.local:8080");
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            verified_loopback_host: Some("whisper.local"),
+            ..remote_inputs(&intent)
+        };
+        assert_eq!(
+            PrivacyGate::authorize(&profile, &inputs).unwrap(),
+            Destination::Loopback {
+                host: "whisper.local".to_string()
+            }
+        );
+
+        // A pin for one host does not promote another provider's hostname,
+        // even when the configuration claims that hostname is loopback.
+        let other = ProviderProfile::loopback("other", "http://sneaky.example.com:8080");
+        assert_eq!(
+            PrivacyGate::authorize(&other, &inputs).unwrap_err(),
+            PrivacyDenial::UnverifiedHostname {
+                host: "sneaky.example.com".to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn an_unsupported_scheme_is_never_assumed_to_be_an_in_process_adapter() {
+        // The classifier once answered "in-process" for any endpoint without
+        // an http scheme, which is the assumption-local the module documents
+        // against. An unsupported scheme is now a destination nobody could
+        // follow, and the location agreement refuses it.
+        for endpoint in [
+            "ftp://127.0.0.1/v1",
+            "file:///etc/passwd",
+            "unix:///run/model.sock",
+        ] {
+            let destination = classify_destination(Some(endpoint), None);
+            assert!(
+                matches!(destination, Destination::Unknown { .. }),
+                "{endpoint} classified as {destination}"
+            );
+            assert!(
+                destination.is_remote(),
+                "{endpoint} must be refused, not assumed local"
+            );
+
+            let mut profile = ProviderProfile::local_process("local");
+            profile.endpoint = Some(endpoint.to_string());
+            let intent = translation_intent();
+            let inputs = GateInputs {
+                mode: ExecutionMode::LocalOnly,
+                verified_loopback_host: None,
+                ..remote_inputs(&intent)
+            };
+            assert!(
+                PrivacyGate::authorize(&profile, &inputs).is_err(),
+                "{endpoint} must not pass the gate as a local process"
+            );
+        }
+        // A path or a unix socket with no scheme at all is still an
+        // in-process adapter: there is no destination to follow.
+        assert_eq!(
+            classify_destination(Some("/opt/models"), None),
+            Destination::InProcess
+        );
+    }
+
+    #[test]
     fn endpoints_are_classified_by_their_host() {
         assert_eq!(
-            classify_destination(None, false),
+            classify_destination(None, None),
             Destination::InProcess,
             "an adapter with no endpoint runs in this process"
         );
         assert_eq!(
-            classify_destination(Some("/opt/models"), false),
+            classify_destination(Some("/opt/models"), None),
             Destination::InProcess,
             "a path is not a destination"
         );
         assert_eq!(
-            classify_destination(Some("http://127.8.0.1:8080/v1"), false),
+            classify_destination(Some("http://127.8.0.1:8080/v1"), None),
             Destination::Loopback {
                 host: "127.8.0.1".to_string()
             },
             "any 127.x is a literal loopback address"
         );
         assert_eq!(
-            classify_destination(Some("http://[::1]:8080/v1"), false),
+            classify_destination(Some("http://[::1]:8080/v1"), None),
             Destination::Loopback {
                 host: "::1".to_string()
             },
@@ -806,26 +1072,26 @@ mod tests {
         // `localhost` is a name, not a literal address: it is loopback only
         // once the transport has resolved and pinned it.
         assert_eq!(
-            classify_destination(Some("http://localhost:11434"), false),
+            classify_destination(Some("http://localhost:11434"), None),
             Destination::Remote {
                 host: "localhost".to_string()
             }
         );
         assert_eq!(
-            classify_destination(Some("http://localhost:11434"), true),
+            classify_destination(Some("http://localhost:11434"), Some("localhost")),
             Destination::Loopback {
                 host: "localhost".to_string()
             },
-            "with the transport's verification, localhost is loopback"
+            "with the transport's verification of that host, localhost is loopback"
         );
         assert_eq!(
-            classify_destination(Some("http://0.0.0.0:8080"), false),
+            classify_destination(Some("http://0.0.0.0:8080"), None),
             Destination::Wildcard {
                 host: "0.0.0.0".to_string()
             }
         );
         assert_eq!(
-            classify_destination(Some("https://api.openai.com/v1"), false),
+            classify_destination(Some("https://api.openai.com/v1"), None),
             Destination::Remote {
                 host: "api.openai.com".to_string()
             }

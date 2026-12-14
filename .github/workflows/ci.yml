@@ -135,3 +135,57 @@ jobs:
             exit 1
           fi
           cat shell.log
+
+  # CI-04: the media and OCR integration tests run the real external tools.
+  # Each of them skips itself when ffmpeg, ffprobe or Tesseract is absent,
+  # which is right on a developer machine and wrong on the one job whose
+  # purpose is to prove the tools work. This job installs them, records their
+  # versions, and fails if any test reports a skip: a green job here means an
+  # external process really executed, not that a test politely stood down.
+  media-ocr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, pinned 2026-12-11
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Install ffmpeg and Tesseract
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ffmpeg tesseract-ocr tesseract-ocr-eng
+      - name: Record the tool versions and prove each one answers
+        run: |
+          {
+            echo "### External tools this job proved"
+            echo '```'
+            ffmpeg -version | head -1
+            ffprobe -version | head -1
+            tesseract --version | head -1
+            tesseract --list-langs
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for tool in ffmpeg ffprobe tesseract; do
+            command -v "$tool" >/dev/null || { echo "$tool is not installed"; exit 1; }
+          done
+          # The hard-subtitle export runs ffmpeg's subtitles filter; a build
+          # without it would make the export test skip, which this job refuses.
+          ffmpeg -hide_banner -filters 2>/dev/null | grep -qw subtitles \
+            || { echo "this ffmpeg has no subtitles filter"; exit 1; }
+      - name: Run the suites and refuse a skipped integration test
+        run: |
+          set -o pipefail
+          cargo test --workspace --locked -- --nocapture 2>&1 | tee test-output.log
+          if grep -q "skipping the" test-output.log; then
+            echo "### A required media or OCR integration test skipped" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep "skipping the" test-output.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep "skipping the" test-output.log
+            echo "a required integration test must run, not skip"
+            exit 1
+          fi
+          {
+            echo "### Executed test results"
+            grep -E "^(test result:|     Running)" test-output.log | tail -40
+          } >> "$GITHUB_STEP_SUMMARY"

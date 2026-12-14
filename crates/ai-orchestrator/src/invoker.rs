@@ -73,9 +73,12 @@ pub struct GatePolicy {
     /// Which categories may use cloud providers. Every category defaults to
     /// `false`: a category is cloud-enabled only by saying so.
     pub category_allows_cloud: HashMap<TaskCategory, bool>,
-    /// True once a hostname destination has been resolved and pinned to
-    /// loopback for this connection.
-    pub loopback_verified: bool,
+    /// The host the transport resolved and pinned to loopback for this
+    /// connection, or `None` when no host was verified.
+    ///
+    /// A pin names one host, so it cannot promote another provider's endpoint
+    /// and a policy change cannot move it to a different machine.
+    pub verified_loopback_host: Option<String>,
     /// How long one provider call gets.
     pub call_timeout: Duration,
 }
@@ -86,7 +89,7 @@ impl Default for GatePolicy {
             mode: ExecutionMode::LocalOnly,
             offline: false,
             category_allows_cloud: HashMap::new(),
-            loopback_verified: false,
+            verified_loopback_host: None,
             call_timeout: PROVIDER_CALL_TIMEOUT,
         }
     }
@@ -371,7 +374,7 @@ impl Invoker {
             offline: self.policy.offline,
             category_allows_cloud: self.policy.allows_cloud(intent.category),
             policy_acknowledged: entry.disclosure_acknowledged,
-            loopback_verified: self.policy.loopback_verified,
+            verified_loopback_host: self.policy.verified_loopback_host.as_deref(),
             intent,
         };
 

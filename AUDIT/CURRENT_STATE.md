@@ -65,7 +65,14 @@ and `cargo test --workspace --locked` — **858 tests over 60 result lines, 0
 failed**. The format crate carries 392 unit tests plus its 10 fixture-parity
 tests, the desktop suite 124, and the cross-registry round-trip test covers all
 66 registered writers, with Final Cut Pro Image named in the read-only
-allowlist. These results are local. Hosted, on the pushed head `a6ae77d`: CI
+allowlist. The wave-1 repair head `514dffb` re-measured the same gates:
+`cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked --
+-D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+--locked` and `cargo test --workspace --locked` — **901 tests over 64 result
+lines, 0 failed**. The disclosure acknowledgement, the offline loopback rule,
+the keyring lifecycle, the transfer ceiling, the Sptx detector and the
+off-executor media work each carry their regression tests; the count is summed
+from the same workspace run rather than carried forward. These results are local. Hosted, on the pushed head `a6ae77d`: CI
 [49210867144](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49210867144)
 is **11/11 green** on Ubuntu, Windows and macOS, Security
 [49211218512](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49211218512)
