@@ -61,7 +61,7 @@ built on `4486299`) re-ran every local gate after the Final Cut Pro family,
 the keyring source, the SonarCloud refactors and the security follow-up
 landed: `cargo fmt --all --check`, `cargo check --workspace --all-targets
 --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
-and `cargo test --workspace --locked` — **857 tests over 60 result lines, 0
+and `cargo test --workspace --locked` — **858 tests over 60 result lines, 0
 failed**. The format crate carries 392 unit tests plus its 10 fixture-parity
 tests, the desktop suite 124, and the cross-registry round-trip test covers all
 66 registered writers, with Final Cut Pro Image named in the read-only
