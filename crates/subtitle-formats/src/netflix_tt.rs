@@ -895,7 +895,7 @@ fn strip_leading_alignment(text: &str) -> &str {
     let bytes = text.as_bytes();
     let is_tag = bytes.starts_with(b"{\\an")
         && matches!(bytes.get(5), Some(b'}'))
-        && bytes.get(4).is_some_and(|code| code.is_ascii_digit());
+        && bytes.get(4).is_some_and(u8::is_ascii_digit);
     if is_tag { &text[6..] } else { text }
 }
 

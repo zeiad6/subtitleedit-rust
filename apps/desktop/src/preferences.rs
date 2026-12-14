@@ -355,8 +355,34 @@ pub struct Preferences {
     pub ai_target: String,
     /// Whether the user allows a remote endpoint.
     pub ai_cloud_consent: bool,
+    /// Whether the offline gate refuses every outbound request.
+    ///
+    /// Defaults on and is stronger than the consent above: with it on nothing
+    /// leaves the machine, whatever the consent checkbox says.
+    pub offline_mode: bool,
+    /// Where a bearer token is resolved from.
+    pub credential_source: CredentialSourceKind,
     /// Timing and text thresholds and the character-count strategy.
     pub validation: ValidationSettings,
+}
+
+/// Where the AI panel resolves a bearer token from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialSourceKind {
+    /// The named environment variable, read per call.
+    Environment,
+    /// The OS credential store, under the reference name.
+    Keyring,
+}
+
+impl std::fmt::Display for CredentialSourceKind {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Environment => write!(formatter, "Environment variable"),
+            Self::Keyring => write!(formatter, "OS credential store"),
+        }
+    }
 }
 
 impl Default for Preferences {
@@ -377,6 +403,8 @@ impl Default for Preferences {
             ai_source: "auto".to_string(),
             ai_target: "ar".to_string(),
             ai_cloud_consent: false,
+            offline_mode: true,
+            credential_source: CredentialSourceKind::Environment,
             validation: ValidationSettings::default(),
         }
     }
@@ -499,6 +527,8 @@ impl Preferences {
             ai_source: "auto".to_string(),
             ai_target: "ar".to_string(),
             ai_cloud_consent: false,
+            offline_mode: true,
+            credential_source: CredentialSourceKind::Environment,
             validation: validation.sanitized(),
         })
     }

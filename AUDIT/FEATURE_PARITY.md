@@ -15,8 +15,8 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Twenty-nine Rust format families cover forty-five of the 429 C# identifiers. The
-matrix below still describes the C# source; this table is the Rust status.
+Fifty-five Rust format families cover sixty-seven of the 429 C# identifiers.
+The matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|
@@ -56,8 +56,16 @@ matrix below still describes the C# source; this table is the Rust status.
 | `YouTubeTimedText` | `youtube_timed_text` | Done for the `timedtext format="3"` document, its head pens, window positions and styles and its timed `<s>` runs; the `.srv3` and `.xml` alternate extensions are not representable in the `SubtitleFormat` trait and the named-colour table is hex plus a short name list | unit + round trip |
 | `NetflixTimedText` | `netflix_tt` | Done for the TTML 1.0 document carrying the `>Netflix Subtitle` title and a parseable `begin`; the C# loader's text cleanups and image/font fallbacks are not ported (D-060) | unit + detection |
 | `NetflixImsc11Japanese` | `netflix_tt` | Done for the `.xml` document carrying the Japanese profile styling marker; region definitions and ruby are read but the C# line-fallback rules are not reproduced (D-060) | unit + detection |
+| `FinalCutProXml` | `fcp_xmeml` | Done for the xmeml v5 `generatoritem` document: frame counts in child elements, the `str`/`str1`/`str2`/`sourcetext`/`text` parameter fallbacks, the style value list, and the C# writer's frame clock. The clock is the C# default 23.976 because the Rust workspace has no process-wide frame-rate setting (D-051), and the writer's uuid is derived rather than a `Guid` | unit + round trip |
+| `FinalCutProTestXml`, `FinalCutProTest2Xml` | `fcp_xmeml` | Done; both are the base shape with their own identifier, detection and round trip | unit + round trip |
+| `FinalCutProImage` | `fcp_xmeml` | Done as a reader; the writer refuses, because the C# `ToText` throws `NotImplementedException` and writing a file that looks right and holds no cues would lose data | unit + read-only assertion |
+| `FinalCutProXXml`, `FinalCutProXmlGap`, `FinalCutProXmlName`, `FinalCutProXCM` | `fcp_fcpxml` | Done for the four shape walks (`<clip`, gap title, title `name`, chapter marker); they accept any root version, as the C# markers do | unit + round trip |
+| `FinalCutProXml13`, `FinalCutProXml14`, `FinalCutProXml14Text` | `fcp_fcpxml` | Done for the 1.2/1.3 and 1.4/1.5 root versions and the 1.4 title-text shape; the C# default clock and the version gate the C# loaders apply | unit + round trip |
+| `FinalCutProXmlCaptions` | `fcp_fcpxml` | Done for the caption lane walk, the parent-clip offset arithmetic and the sequence `tcStart`; the C# image and font fallbacks are not ported | unit + round trip |
+| `FinalCutProXml15`, `…16`, `…17`, `…18`, `…19`, `…110`, `…111`, `…112`, `…113` | `fcp_fcpxml` | Done: one engine per root version, the rational media-time walk, per-run styling with the definitions beside `<text>`, and the duplicate-cue suppression the C# applies | unit + round trip |
+| `FinalCutProXml114` | `fcp_fcpxml` | Done, including the future-version rule its `VersionRegex` carries | unit + round trip |
 
-The remaining 384 identifiers have no Rust implementation. A family count and
+The remaining 362 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 

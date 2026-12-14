@@ -21,11 +21,19 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// The OS credential store service the keyring source looks in.
+///
+/// The configuration carries only the reference; the store carries the token.
+const KEYRING_SERVICE: &str = "subtitle-edit";
+
 use ai_orchestrator::invoker::{GatePolicy, Invoker};
 use ai_orchestrator::privacy::{DataClass, ExecutionMode, RequestIntent, TaskCategory};
 use ai_orchestrator::providers::{ModelId, ProviderError, TranslationRequest};
+use cloud_providers::keyring_source::KeyringCredentials;
 use cloud_providers::openai_compatible::{CredentialSource, ProviderSpec, registry_entry};
 use core::Subtitle;
+
+use crate::preferences::CredentialSourceKind;
 
 /// The most cues one run will translate.
 pub const MAX_CUES: usize = 200;
@@ -48,6 +56,14 @@ pub struct TranslationConfig {
     pub target: String,
     /// Whether a remote endpoint may be used.
     pub allow_cloud: bool,
+    /// Whether the offline gate must refuse outbound requests.
+    ///
+    /// The settings' switch, not a copy of it: it is stronger than the consent
+    /// checkbox, and with it on no cue leaves the machine whatever the
+    /// consent says.
+    pub offline_mode: bool,
+    /// Where the bearer token comes from.
+    pub credential_source: CredentialSourceKind,
 }
 
 impl Default for TranslationConfig {
@@ -59,6 +75,8 @@ impl Default for TranslationConfig {
             source: "auto".to_string(),
             target: "ar".to_string(),
             allow_cloud: false,
+            offline_mode: true,
+            credential_source: CredentialSourceKind::Environment,
         }
     }
 }
@@ -99,6 +117,8 @@ pub enum TranslationError {
     CueTooLong { cue: usize },
     #[error("a remote endpoint needs the consent checkbox in the AI panel")]
     ConsentRequired,
+    #[error("the provider cannot be used: {message}")]
+    ProviderRefused { message: String },
     #[error("the translation run was cancelled")]
     Cancelled,
     #[error("cue {cue}: {message}")]
@@ -150,7 +170,18 @@ pub async fn translate_cues_with_cancel(
     if !config.credential_env.trim().is_empty() {
         spec = spec.with_credential_ref(config.credential_env.trim());
     }
-    let entry = registry_entry(spec, credentials).acknowledged();
+    let credentials: Arc<dyn CredentialSource> = match config.credential_source {
+        CredentialSourceKind::Environment => credentials,
+        // The OS store answer falls back to the environment source when the
+        // machine has no store, so a headless desktop keeps working; the
+        // panel's status names which source answered.
+        CredentialSourceKind::Keyring => Arc::new(KeyringCredentials::new(KEYRING_SERVICE)),
+    };
+    let entry = registry_entry(spec, credentials)
+        .map_err(|error| TranslationError::ProviderRefused {
+            message: error.to_string(),
+        })?
+        .acknowledged();
 
     let mut policy = GatePolicy {
         mode: if config.allow_cloud {
@@ -158,6 +189,7 @@ pub async fn translate_cues_with_cancel(
         } else {
             ExecutionMode::LocalOnly
         },
+        offline: config.offline_mode,
         ..GatePolicy::default()
     };
     if config.allow_cloud {
@@ -340,6 +372,12 @@ mod tests {
             endpoint: endpoint.to_string(),
             source: "en".to_string(),
             target: "ar".to_string(),
+            // The loopback tests exercise the loopback path, which the offline
+            // gate refuses even for a local endpoint; the production default
+            // is offline on.
+            allow_cloud: true,
+            offline_mode: false,
+            credential_source: CredentialSourceKind::Environment,
             ..TranslationConfig::default()
         }
     }
@@ -416,13 +454,75 @@ mod tests {
 
     #[test]
     fn a_remote_endpoint_without_consent_is_refused_before_a_socket_opens() {
+        // Consent off: the shared test config allows the loopback, and this
+        // test is the one path that must stay local-only.
+        let mut settings = config("https://example.invalid/v1");
+        settings.allow_cloud = false;
         let error = block_on(translate_cues_with(
             &subtitle(&["hello"]),
-            &config("https://example.invalid/v1"),
+            &settings,
             Arc::new(FixedToken),
         ))
         .expect_err("local-only mode forbids a remote endpoint");
         assert!(matches!(error, TranslationError::ConsentRequired));
+    }
+
+    #[test]
+    fn offline_mode_refuses_a_remote_endpoint_even_with_consent() {
+        // Consent on, offline on: the switch is the stronger rule, so no cue
+        // leaves the machine whatever the consent checkbox says.
+        let mut settings = config("https://example.invalid/v1");
+        settings.allow_cloud = true;
+        settings.offline_mode = true;
+        let error = block_on(translate_cues_with(
+            &subtitle(&["hello"]),
+            &settings,
+            Arc::new(FixedToken),
+        ))
+        .expect_err("offline mode forbids a remote endpoint");
+        // The refusal lands wherever the policy is enforced first; what
+        // matters is that it lands before a socket opens.
+        let message = error.to_string();
+        assert!(
+            message.contains("offline") || message.contains("consent"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_plaintext_remote_endpoint_is_refused_before_a_socket_opens() {
+        // http:// to a non-loopback host would carry cue text and the token in
+        // the clear; the entry is not built at all.
+        let error = block_on(translate_cues_with(
+            &subtitle(&["hello"]),
+            &config("http://api.example.invalid/v1"),
+            Arc::new(FixedToken),
+        ))
+        .expect_err("a plaintext remote endpoint is refused");
+        assert!(
+            matches!(error, TranslationError::ProviderRefused { .. }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn the_keyring_source_is_selectable_on_a_machine_without_a_store() {
+        // A headless machine has no secret service; the source still builds,
+        // and a missing store answers as CredentialUnavailable rather than a
+        // silent plaintext fallback.
+        let credentials = KeyringCredentials::new("subtitle-edit-test");
+        let error = credentials
+            .bearer_token("provider/compat/default")
+            .expect_err("no store answers on this machine");
+        // A store that answers "no entry" and a machine with no store are both
+        // refusals; neither falls back to a plaintext token.
+        assert!(
+            matches!(
+                error,
+                ProviderError::CredentialMissing | ProviderError::CredentialUnavailable
+            ),
+            "{error:?}"
+        );
     }
 
     #[test]

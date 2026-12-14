@@ -122,6 +122,11 @@ pub struct RegistryEntry {
     /// entry* is what makes the approval mean something: the profile the gate
     /// checks, the destination it approves and the code that executes are one
     /// object, so a caller cannot describe one provider and run another.
+    ///
+    /// Private, with no accessor: a caller in another crate holding an entry
+    /// reaches a provider only through the invoker, which re-runs the gate
+    /// for the entry it was handed, and the public `provider` handle answers
+    /// what the entry can do without handing over the code that executes.
     tasks: TaskAdapters,
 }
 
@@ -187,11 +192,6 @@ impl RegistryEntry {
     pub fn with_embedding(mut self, adapter: Box<dyn EmbeddingProvider>) -> Self {
         self.tasks.embedding = Some(adapter);
         self
-    }
-
-    /// The task adapters, for the router's capability check.
-    pub fn tasks(&self) -> &TaskAdapters {
-        &self.tasks
     }
 }
 

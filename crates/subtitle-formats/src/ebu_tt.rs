@@ -627,73 +627,6 @@ fn apply_inline_style(style: &mut RunStyle, tag: &str) {
 fn build_text(runs: &[Run]) -> String {
     let mut output = String::new();
     let mut line: Vec<(String, RunStyle)> = Vec::new();
-
-    fn flush_line(line: &mut Vec<(String, RunStyle)>, output: &mut String) {
-        // Trim the line's edges across runs, then drop what became empty.
-        while let Some((text, _)) = line.first_mut() {
-            *text = text.trim_start().to_string();
-            if text.is_empty() {
-                line.remove(0);
-            } else {
-                break;
-            }
-        }
-        while let Some((text, _)) = line.last_mut() {
-            *text = text.trim_end().to_string();
-            if text.is_empty() {
-                line.pop();
-            } else {
-                break;
-            }
-        }
-        let mut merged: Vec<(String, RunStyle)> = Vec::new();
-        for (text, style) in line.drain(..) {
-            if let Some((last_text, last_style)) = merged.last_mut()
-                && *last_style == style
-            {
-                last_text.push_str(&text);
-                continue;
-            }
-            merged.push((text, style));
-        }
-        if !merged.is_empty() && !output.is_empty() {
-            output.push('\n');
-        }
-        for (text, style) in merged {
-            if style.boxed {
-                output.push_str("<box>");
-            }
-            if let Some(color) = style.color.as_deref() {
-                output.push_str(&format!("<font color=\"{color}\">"));
-            }
-            if style.italic {
-                output.push_str("<i>");
-            }
-            if style.bold {
-                output.push_str("<b>");
-            }
-            if style.underline {
-                output.push_str("<u>");
-            }
-            output.push_str(&text);
-            if style.underline {
-                output.push_str("</u>");
-            }
-            if style.bold {
-                output.push_str("</b>");
-            }
-            if style.italic {
-                output.push_str("</i>");
-            }
-            if style.color.is_some() {
-                output.push_str("</font>");
-            }
-            if style.boxed {
-                output.push_str("</box>");
-            }
-        }
-    }
-
     for run in runs {
         match run {
             Run::Text(text, style) => line.push((text.clone(), style.clone())),
@@ -702,6 +635,88 @@ fn build_text(runs: &[Run]) -> String {
     }
     flush_line(&mut line, &mut output);
     output
+}
+
+/// Finish one line and append it to the rebuilt cue text.
+fn flush_line(line: &mut Vec<(String, RunStyle)>, output: &mut String) {
+    trim_line(line);
+    let merged = merge_line(line);
+    if !merged.is_empty() && !output.is_empty() {
+        output.push('\n');
+    }
+    for (text, style) in merged {
+        write_styled_run(output, &text, &style);
+    }
+}
+
+/// Trim the line's edges across runs, then drop what became empty.
+fn trim_line(line: &mut Vec<(String, RunStyle)>) {
+    while let Some((text, _)) = line.first_mut() {
+        *text = text.trim_start().to_string();
+        if text.is_empty() {
+            line.remove(0);
+        } else {
+            break;
+        }
+    }
+    while let Some((text, _)) = line.last_mut() {
+        *text = text.trim_end().to_string();
+        if text.is_empty() {
+            line.pop();
+        } else {
+            break;
+        }
+    }
+}
+
+/// Merge neighbouring runs that carry the same style.
+fn merge_line(line: &mut Vec<(String, RunStyle)>) -> Vec<(String, RunStyle)> {
+    let mut merged: Vec<(String, RunStyle)> = Vec::new();
+    for (text, style) in line.drain(..) {
+        if let Some((last_text, last_style)) = merged.last_mut()
+            && *last_style == style
+        {
+            last_text.push_str(&text);
+            continue;
+        }
+        merged.push((text, style));
+    }
+    merged
+}
+
+/// Write one run with its editable style tags.
+fn write_styled_run(output: &mut String, text: &str, style: &RunStyle) {
+    if style.boxed {
+        output.push_str("<box>");
+    }
+    if let Some(color) = style.color.as_deref() {
+        output.push_str(&format!("<font color=\"{color}\">"));
+    }
+    if style.italic {
+        output.push_str("<i>");
+    }
+    if style.bold {
+        output.push_str("<b>");
+    }
+    if style.underline {
+        output.push_str("<u>");
+    }
+    output.push_str(text);
+    if style.underline {
+        output.push_str("</u>");
+    }
+    if style.bold {
+        output.push_str("</b>");
+    }
+    if style.italic {
+        output.push_str("</i>");
+    }
+    if style.color.is_some() {
+        output.push_str("</font>");
+    }
+    if style.boxed {
+        output.push_str("</box>");
+    }
 }
 
 /// The lowercased element name from the inside of a tag.

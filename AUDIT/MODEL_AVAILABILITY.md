@@ -98,6 +98,29 @@ honest limit that no route has been *executed* from this environment:
 | Lightweight tasks | `nvidia/nemotron-3.5-bolt-e4b` | verified identifier |
 | PaliGemma OCR experiment | — | **NOT PURSUED**: absent from the catalogue; local Tesseract already runs (W5b) |
 
+## Wave 4 measurement — 2026-12-13 (later the same day)
+
+The OpenCode runtime's own catalogue was read directly (`tools.opencode.models`):
+**94 models** under several providers, and the NVIDIA provider carries every
+identifier above with status `active`. Inference is proven reachable *through
+this harness*: the coordinator runs on `nvidia/stepfun-ai/step-5-preview`, and
+the five wave-4 agents run on `nvidia/minimaxai/minimax-m3.1-flash`,
+`nvidia/z-ai/glm-5.3-flash` and `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`
+with their outputs returning. That is execution evidence for the models used,
+delivered by the harness's own routing — it is **not** an operator-supplied
+`NVIDIA_API_KEY`, and the direct `integrate.api.nvidia.com` 401 result above
+still stands for any code path that talks to that endpoint itself. Two separate
+facts, recorded separately:
+
+| Claim | Status |
+|---|---|
+| Catalog identifiers exist | VERIFIED (twice: curl listing + runtime catalogue) |
+| Inference works through the OpenCode harness | VERIFIED — the wave-4 agents produced committed work on these models |
+| Direct NVIDIA API inference with a key | UNVERIFIED — no operator key in this environment |
+| Free vs paid endpoint terms | UNVERIFIED — not probed; no paid usage was authorized or made |
+
+No key was requested, generated or stored.
+
 ## Consequence for this repository
 
 The AI provider surface stays exactly where it was: the traits, gate, invoker,

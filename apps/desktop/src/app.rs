@@ -18,8 +18,8 @@ use iced::widget::image::Handle as ImageHandle;
 use iced::widget::scrollable::Viewport;
 use iced::widget::space;
 use iced::widget::{
-    Space, button, checkbox, column, container, image as image_widget, row, scrollable, slider,
-    text, text_input,
+    Column, Space, button, checkbox, column, container, image as image_widget, pick_list, row,
+    scrollable, slider, text, text_input,
 };
 use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
 
@@ -27,7 +27,9 @@ use crate::burn::{self, BurnReport};
 use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
 use crate::ocr::{self, OcrAsset};
-use crate::preferences::{self, Preferences, ValidationFields, ValidationSettings};
+use crate::preferences::{
+    self, CredentialSourceKind, Preferences, ValidationFields, ValidationSettings,
+};
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use crate::translate::{self, TranslationConfig, TranslationReport};
@@ -45,6 +47,18 @@ const ROW_HEIGHT: f32 = 26.0;
 
 /// An Arabic sample, so the editor's shaping and direction are visible.
 const ARABIC_SAMPLE: &str = "مرحبا بالعالم — هذا نص تجربة للترجمة العربية";
+
+/// The extensions both file dialogs offer, aliases included.
+///
+/// The registry is the source of truth for what can be opened and saved; a
+/// registered extension that is missing here is a file the dialogs cannot
+/// show, which is the defect this constant exists to prevent. Aliases the
+/// registry does not register (`.ssa` for the Substation Alpha family) are
+/// offered so a Save-As to them still resolves a writer.
+const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
+    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt", "lrc", "txt",
+    "scc", "stl", "csv", "json", "ytt", "jss", "fcpxml", "spt", "sptx",
+];
 
 /// The shell's state.
 pub struct DesktopApp {
@@ -149,6 +163,10 @@ pub struct DesktopApp {
     ai_target: String,
     /// Whether the user allows a remote endpoint.
     ai_cloud_consent: bool,
+    /// The offline gate's switch: on, no cue leaves the machine.
+    offline_mode: bool,
+    /// Where a bearer token is resolved from.
+    credential_source: CredentialSourceKind,
     /// Whether a translation run is in flight.
     ai_busy: bool,
     /// Why the last translation failed, or an empty string.
@@ -259,6 +277,10 @@ pub enum Message {
     AiTargetChanged(String),
     /// The user allowed or refused a remote endpoint.
     AiConsentToggled,
+    /// The offline gate's switch moved.
+    OfflineToggled,
+    /// The credential source changed.
+    CredentialSourcePicked(CredentialSourceKind),
     /// Translate every non-empty cue.
     TranslateDocument,
     /// Translate only the selected cue.
@@ -332,6 +354,8 @@ impl DesktopApp {
         let ai_source = preferences.ai_source.clone();
         let ai_target = preferences.ai_target.clone();
         let ai_cloud_consent = preferences.ai_cloud_consent;
+        let offline_mode = preferences.offline_mode;
+        let credential_source = preferences.credential_source;
         let validation_strategy = preferences.validation.strategy();
         let validation_cps = preferences.validation.max_characters_per_second.to_string();
         let validation_line_length = preferences.validation.max_line_length.to_string();
@@ -405,6 +429,8 @@ impl DesktopApp {
             ai_source,
             ai_target,
             ai_cloud_consent,
+            offline_mode,
+            credential_source,
             ai_busy: false,
             ai_error: String::new(),
             ai_selection: None,
@@ -677,6 +703,14 @@ impl DesktopApp {
                 self.ai_cloud_consent = !self.ai_cloud_consent;
                 Task::none()
             }
+            Message::OfflineToggled => {
+                self.offline_mode = !self.offline_mode;
+                Task::none()
+            }
+            Message::CredentialSourcePicked(kind) => {
+                self.credential_source = kind;
+                Task::none()
+            }
             Message::TranslateDocument => self.start_translation(None),
             Message::TranslateSelected => match self.selected {
                 Some(index) => self.start_translation(Some(index)),
@@ -788,13 +822,7 @@ impl DesktopApp {
     /// a modal dialog does.
     fn open(&mut self) {
         let picked = rfd::FileDialog::new()
-            .add_filter(
-                "Subtitles",
-                &[
-                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt",
-                    "lrc", "txt", "scc", "stl",
-                ],
-            )
+            .add_filter("Subtitles", DIALOG_SUBTITLE_EXTENSIONS)
             .set_title("Open a subtitle file")
             .pick_file();
         self.apply_opened(picked);
@@ -816,13 +844,7 @@ impl DesktopApp {
 
     fn save_as(&mut self) {
         let picked = rfd::FileDialog::new()
-            .add_filter(
-                "Subtitles",
-                &[
-                    "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt",
-                    "lrc", "txt", "scc", "stl",
-                ],
-            )
+            .add_filter("Subtitles", DIALOG_SUBTITLE_EXTENSIONS)
             .set_title("Save as")
             .save_file();
         if let Some(path) = picked {
@@ -1252,6 +1274,8 @@ impl DesktopApp {
         built.ai_source = self.preferences.ai_source.clone();
         built.ai_target = self.preferences.ai_target.clone();
         built.ai_cloud_consent = self.preferences.ai_cloud_consent;
+        built.offline_mode = self.preferences.offline_mode;
+        built.credential_source = self.preferences.credential_source;
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error =
                 "the configuration directory is unknown, so preferences cannot be saved"
@@ -1287,6 +1311,8 @@ impl DesktopApp {
         self.ai_source = self.preferences.ai_source.clone();
         self.ai_target = self.preferences.ai_target.clone();
         self.ai_cloud_consent = self.preferences.ai_cloud_consent;
+        self.offline_mode = self.preferences.offline_mode;
+        self.credential_source = self.preferences.credential_source;
         self.reload_validation_fields();
         self.preferences_error.clear();
         match self.preferences_path.clone() {
@@ -1353,6 +1379,8 @@ impl DesktopApp {
             source: self.ai_source.clone(),
             target: self.ai_target.clone(),
             allow_cloud: self.ai_cloud_consent,
+            offline_mode: self.offline_mode,
+            credential_source: self.credential_source,
         };
         if let Err(error) = translate::validate(&subtitle, &config) {
             self.ai_error = error.to_string();
@@ -2487,6 +2515,26 @@ impl DesktopApp {
                 .size(14)
                 .text_size(11),
         );
+        body = body.push(
+            checkbox(self.offline_mode)
+                .label("Stay offline: no cue text leaves this machine")
+                .on_toggle(|_| Message::OfflineToggled)
+                .size(14)
+                .text_size(11),
+        );
+        body = body.push(
+            pick_list(
+                [
+                    CredentialSourceKind::Environment,
+                    CredentialSourceKind::Keyring,
+                ]
+                .as_slice(),
+                Some(self.credential_source),
+                Message::CredentialSourcePicked,
+            )
+            .width(Length::Fixed(220.0))
+            .text_size(11),
+        );
 
         let selected = self
             .selected
@@ -2771,6 +2819,133 @@ impl DesktopApp {
             .into()
     }
 
+    /// Add the details of a loaded media asset to the panel.
+    fn add_loaded_media<'a>(
+        &'a self,
+        asset: &'a MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        body = body.push(text(asset.display_name()).size(13));
+        body = body.push(text(asset.summary()).size(11));
+        if self.burn_busy {
+            body = body.push(text("Burning subtitles into a new video…").size(12));
+        } else if !self.burn_error.is_empty() {
+            body = body.push(text(&self.burn_error).size(11));
+        } else if let Some(output) = &self.burn_output {
+            body = body.push(text(format!("Exported {}", output.display())).size(11));
+        }
+
+        body = self.add_media_preview(asset, body);
+        body = self.add_media_timeline(asset, body);
+        body = self.add_media_waveform(asset, body);
+
+        for note in asset.notes.iter().take(2) {
+            body = body.push(text(format!("Note: {note}")).size(10));
+        }
+        body
+    }
+
+    /// Add the still frame or the audio-only notice.
+    fn add_media_preview<'a>(
+        &'a self,
+        asset: &MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        if asset.video.is_none() {
+            body = body.push(text("Audio only — no video stream to preview").size(12));
+            return body;
+        }
+        match &self.media_preview {
+            Some(handle) => {
+                body = body.push(
+                    image_widget(handle.clone())
+                        .width(Length::Fill)
+                        .height(Length::Fixed(180.0))
+                        .content_fit(iced::ContentFit::Contain),
+                );
+            }
+            None => {
+                body = body.push(
+                    container(text("No still frame yet").size(12))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(180.0))
+                        .center(Length::Fill)
+                        .style(container::rounded_box),
+                );
+            }
+        }
+        if !self.media_preview_error.is_empty() {
+            body = body.push(text(&self.media_preview_error).size(11));
+        }
+        body
+    }
+
+    /// Add the seek slider and preview controls.
+    fn add_media_timeline<'a>(
+        &'a self,
+        asset: &MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        let duration = asset.duration_ms();
+        if duration.is_nan() || duration <= 0.0 {
+            return body;
+        }
+        body = body.push(
+            slider(
+                0.0..=duration,
+                self.media_position_ms.clamp(0.0, duration),
+                Message::MediaSeek,
+            )
+            .on_release(Message::PreviewAtPosition),
+        );
+        body = body.push(
+            row![
+                text(media::format_time(self.media_position_ms)).size(11),
+                space::horizontal(),
+                text(media::format_time(duration)).size(11),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        let mut controls = row![].spacing(6);
+        if asset.video.is_some() {
+            controls = controls.push(button("Frame here").on_press(Message::PreviewAtPosition));
+        }
+        controls = controls.push(
+            button(if asset.video.is_some() {
+                "Frame at selected cue"
+            } else {
+                "Seek to selected cue"
+            })
+            .on_press(Message::PreviewAtCue),
+        );
+        body.push(controls)
+    }
+
+    /// Add the waveform and its cue markers.
+    fn add_media_waveform<'a>(
+        &'a self,
+        asset: &'a MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        if let Some(waveform) = &asset.waveform {
+            let cues = media::cue_fractions(self.document.subtitle(), asset.duration_ms());
+            body = body.push(text("Waveform and cue starts").size(11));
+            body = body.push(
+                Canvas::new(WaveformCanvas {
+                    waveform: Some(waveform),
+                    position: asset.position_fraction(self.media_position_ms),
+                    cues,
+                })
+                .width(Length::Fill)
+                .height(Length::Fixed(90.0)),
+            );
+        } else {
+            body = body.push(text("No waveform was decoded").size(11));
+        }
+        body
+    }
+
     /// The right-hand media panel: a still frame, the seek timeline, the cue
     /// markers and the decoded waveform.
     fn media_panel(&self) -> Element<'_, Message> {
@@ -2791,97 +2966,7 @@ impl DesktopApp {
             body = body.push(text(&self.media_error).size(12));
             body = body.push(button("Choose another…").on_press(Message::OpenMedia));
         } else if let Some(asset) = &self.media {
-            body = body.push(text(asset.display_name()).size(13));
-            body = body.push(text(asset.summary()).size(11));
-            if self.burn_busy {
-                body = body.push(text("Burning subtitles into a new video…").size(12));
-            } else if !self.burn_error.is_empty() {
-                body = body.push(text(&self.burn_error).size(11));
-            } else if let Some(output) = &self.burn_output {
-                body = body.push(text(format!("Exported {}", output.display())).size(11));
-            }
-
-            if asset.video.is_some() {
-                match &self.media_preview {
-                    Some(handle) => {
-                        body = body.push(
-                            image_widget(handle.clone())
-                                .width(Length::Fill)
-                                .height(Length::Fixed(180.0))
-                                .content_fit(iced::ContentFit::Contain),
-                        );
-                    }
-                    None => {
-                        body = body.push(
-                            container(text("No still frame yet").size(12))
-                                .width(Length::Fill)
-                                .height(Length::Fixed(180.0))
-                                .center(Length::Fill)
-                                .style(container::rounded_box),
-                        );
-                    }
-                }
-                if !self.media_preview_error.is_empty() {
-                    body = body.push(text(&self.media_preview_error).size(11));
-                }
-            } else {
-                body = body.push(text("Audio only — no video stream to preview").size(12));
-            }
-
-            let duration = asset.duration_ms();
-            if duration > 0.0 {
-                body = body.push(
-                    slider(
-                        0.0..=duration,
-                        self.media_position_ms.clamp(0.0, duration),
-                        Message::MediaSeek,
-                    )
-                    .on_release(Message::PreviewAtPosition),
-                );
-                body = body.push(
-                    row![
-                        text(media::format_time(self.media_position_ms)).size(11),
-                        space::horizontal(),
-                        text(media::format_time(duration)).size(11),
-                    ]
-                    .spacing(6)
-                    .align_y(Alignment::Center),
-                );
-                let mut controls = row![].spacing(6);
-                if asset.video.is_some() {
-                    controls =
-                        controls.push(button("Frame here").on_press(Message::PreviewAtPosition));
-                }
-                controls = controls.push(
-                    button(if asset.video.is_some() {
-                        "Frame at selected cue"
-                    } else {
-                        "Seek to selected cue"
-                    })
-                    .on_press(Message::PreviewAtCue),
-                );
-                body = body.push(controls);
-            }
-
-            if let Some(waveform) = &asset.waveform {
-                let cues = media::cue_fractions(self.document.subtitle(), asset.duration_ms());
-                body = body.push(text("Waveform and cue starts").size(11));
-                body = body.push(
-                    Canvas::new(WaveformCanvas {
-                        waveform: Some(waveform),
-                        position: asset.position_fraction(self.media_position_ms),
-                        cues,
-                    })
-                    .width(Length::Fill)
-                    .height(Length::Fixed(90.0)),
-                );
-            } else {
-                body = body.push(text("No waveform was decoded").size(11));
-            }
-
-            for note in asset.notes.iter().take(2) {
-                body = body.push(text(format!("Note: {note}")).size(10));
-            }
+            body = self.add_loaded_media(asset, body);
         } else {
             body = body.push(
                 text(
@@ -3230,6 +3315,30 @@ mod tests {
         assert_eq!(parse_time_code("1:99:00"), None);
         assert_eq!(parse_time_code("NaN"), None);
         assert_eq!(parse_time_code("inf"), None);
+    }
+
+    #[test]
+    fn the_dialogs_offer_every_extension_the_registry_answers_for() {
+        for id in subtitle_formats::FormatRegistry::format_ids() {
+            assert!(
+                DIALOG_SUBTITLE_EXTENSIONS
+                    .iter()
+                    .any(|extension| extension.eq_ignore_ascii_case(&id.extension)),
+                "no dialog filter offers {}, so a {} file cannot be picked",
+                id.extension,
+                id.name
+            );
+        }
+        for id in subtitle_formats::BinaryFormatRegistry::format_ids() {
+            assert!(
+                DIALOG_SUBTITLE_EXTENSIONS
+                    .iter()
+                    .any(|extension| extension.eq_ignore_ascii_case(&id.extension)),
+                "no dialog filter offers {}, so a {} file cannot be picked",
+                id.extension,
+                id.name
+            );
+        }
     }
 
     #[test]

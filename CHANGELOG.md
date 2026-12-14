@@ -5,6 +5,40 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 4 — integration, quality and the Final Cut Pro family — 2026-12-13
+
+#### Added
+
+- Final Cut Pro XML family (22 identifiers). `fcp_xmeml` reads and writes the
+  xmeml v5 `generatoritem` document — frame counts in child elements, the
+  `str`/`str1`/`str2`/`sourcetext`/`text` parameter fallbacks, the style value
+  list — with the Test and Test2 variants; `fcp_fcpxml` carries the FCPXML
+  1.2–1.14 family with the X, Name, Gap, Captions and chapter-marker shapes,
+  rational media times, per-run styling and the future-version rule of 1.14.
+  Final Cut Pro Image stays read-only, as its C# writer is a stub (D-063).
+- OS-keyring credential storage (`KeyringCredentials`) behind the existing
+  `CredentialSource` seam: a missing entry answers `CredentialMissing` and an
+  unavailable store `CredentialUnavailable`, and the secret never reaches an
+  error, a log or a `Debug` string (D-058). The desktop AI panel gained the
+  source choice beside the consent.
+- An independent security review of PR #4 with its findings integrated:
+  the task adapters are no longer reachable from another crate, a remote
+  endpoint that is not https is refused when its registry entry is built, and
+  the settings' offline switch drives the translation gate (D-065–D-069 carry
+  the remaining Low findings).
+
+#### Fixed
+
+- The desktop file dialogs offered fifteen extensions while the registry
+  answered for twenty-two; a Premiere markers CSV, a SubUrbia JSON document,
+  a YouTube timed text file, a JACOsub script, the two `spt` binaries and the
+  new `.fcpxml` family could not be picked at all. One constant now feeds
+  both lists, and a test walks the registry so an extension that ships
+  without a filter entry fails here.
+- PR #4's description cited a stale head, a stale test count and a stale
+  remaining-work figure; it now records the measured ones, including the
+  SonarCloud failure's diagnosis rather than a claim it was green.
+
 ### Format parity batch — 2026-12-13
 
 #### Added

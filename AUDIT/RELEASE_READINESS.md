@@ -64,3 +64,23 @@ and this page says why in numbers rather than adjectives.
 3. Add the platform installers one target at a time, each verified by a clean
    install on the target OS.
 4. Add the user guide and the release notes, then cut a version.
+## Branch protection applied 2026-12-13 (wave 4)
+
+`main` was unprotected when this wave opened, which the mission brief had
+already flagged. It now requires the eleven CI status checks
+(`check`, `clippy` and `test` on ubuntu, windows and macOS, plus `desktop`
+and `fmt`), a linear history, and blocks force pushes and deletions. Two
+deliberate choices:
+
+- **No required approving review.** No human reviewer is available to this
+  project, and the mission provides an alternative that is now in use: an
+  independent agent review (`wave4` Agent R) whose findings are integrated
+  by the coordinator. When a human reviewer joins, this becomes the first
+  setting to change.
+- **`enforce_admins` off.** The coordinator's integration merge stays
+  possible; every required check still gates it.
+
+The external SonarCloud check is not in the required set: it is cancelled
+with "last analysis has failed" (D-032), its findings are being fixed in
+`wave4/sonar-quality`, and a check that cannot pass must not silently block
+integration. It becomes a required check only after the analysis succeeds.

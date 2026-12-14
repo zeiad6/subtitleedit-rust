@@ -93,6 +93,76 @@ enum Cell {
     Pair(u8, u8),
 }
 
+/// The caption memory and visible caption tracked while loading an SCC file.
+struct SccLoadState<'a> {
+    subtitle: &'a mut Subtitle,
+    loaded_text: Option<String>,
+    current: Option<usize>,
+}
+
+impl<'a> SccLoadState<'a> {
+    fn new(subtitle: &'a mut Subtitle) -> Self {
+        Self {
+            subtitle,
+            loaded_text: None,
+            current: None,
+        }
+    }
+
+    /// Apply one timing control from the current SCC line.
+    fn apply_control(&mut self, control: u8, time: f64, displayed: &mut bool, has_text: bool) {
+        match control {
+            0x2f => {
+                // End of Caption: the hidden pop-on caption is shown.
+                *displayed = true;
+                self.display(time);
+            }
+            0x2c => {
+                // Erase Displayed Memory: the visible caption ends.
+                self.erase_displayed(time);
+            }
+            0x2e => {
+                // Erase Non-displayed Memory: a load that never reached the
+                // screen is discarded.
+                if !*displayed && !has_text {
+                    self.loaded_text = None;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Show the caption in non-displayed memory.
+    fn display(&mut self, time: f64) {
+        self.finish_current(time);
+        if let Some(text) = self.loaded_text.take() {
+            let start = TimeCode::new(time);
+            self.subtitle
+                .paragraphs
+                .push(Paragraph::new(0, text, start, start));
+            self.current = Some(self.subtitle.paragraphs.len() - 1);
+        }
+    }
+
+    /// End the visible caption at `time`.
+    fn finish_current(&mut self, time: f64) {
+        if let Some(current) = self.current {
+            let paragraph = &mut self.subtitle.paragraphs[current];
+            if paragraph.end_time.total_milliseconds() <= paragraph.start_time.total_milliseconds()
+            {
+                paragraph.end_time = TimeCode::new(time);
+            }
+        }
+    }
+
+    /// Clear the visible caption at `time`.
+    fn erase_displayed(&mut self, time: f64) {
+        if let Some(current) = self.current.take() {
+            self.subtitle.paragraphs[current].end_time = TimeCode::new(time);
+        }
+    }
+}
+
 impl ScenaristClosedCaptions {
     /// Parse `hh:mm:ss:ff`; `;` and `,` are accepted before the frame field.
     fn parse_timecode(text: &str) -> Option<f64> {
@@ -215,7 +285,6 @@ impl ScenaristClosedCaptions {
     fn decode_text(parts: &[&str]) -> String {
         let mut output = String::new();
         let mut last_row = 0;
-
         for word in parts {
             let Some([raw_first, raw_second]) = Self::word_bytes(word) else {
                 continue;
@@ -225,52 +294,59 @@ impl ScenaristClosedCaptions {
             if first == 0 && second == 0 {
                 continue;
             }
-
             if (0x10..=0x17).contains(&first) {
-                if (0x40..=0x7f).contains(&second) {
-                    let row = Self::pac_row(first, second);
-                    if !output.is_empty() && row > last_row && !output.ends_with('\n') {
-                        output.push('\n');
-                    }
-                    last_row = row;
-                    continue;
-                }
-                if first == 0x14 && second == 0x2d {
-                    // Carriage return: a line break in a roll-up caption. The
-                    // writer does not produce it, but older files use it.
-                    if !output.is_empty() && !output.ends_with('\n') {
-                        output.push('\n');
-                    }
-                    continue;
-                }
-                if first == 0x11 && (0x30..=0x3f).contains(&second) {
-                    if let Some(text) = Self::special_char(second) {
-                        output.push_str(text);
-                    }
-                    continue;
-                }
-                if (first == 0x12 || first == 0x13)
-                    && let Some(character) = Self::extended_char(first, second)
-                {
-                    Self::push_extended(&mut output, character);
-                }
+                Self::decode_control(&mut output, &mut last_row, first, second);
                 continue;
             }
-
-            if (0x20..=0x7f).contains(&first)
-                && let Some(character) = Self::basic_char(first)
-            {
-                output.push(character);
-            }
-            if second != 0
-                && (0x20..=0x7f).contains(&second)
-                && let Some(character) = Self::basic_char(second)
-            {
-                output.push(character);
-            }
+            Self::push_basic_characters(&mut output, first, second);
         }
-
         Self::clean_text(&output)
+    }
+
+    /// Apply one CEA-608 control pair to the decoded text.
+    fn decode_control(output: &mut String, last_row: &mut u8, first: u8, second: u8) {
+        if (0x40..=0x7f).contains(&second) {
+            let row = Self::pac_row(first, second);
+            if !output.is_empty() && row > *last_row && !output.ends_with('\n') {
+                output.push('\n');
+            }
+            *last_row = row;
+            return;
+        }
+        if first == 0x14 && second == 0x2d {
+            // Carriage return: a line break in a roll-up caption. The writer
+            // does not produce it, but older files use it.
+            if !output.is_empty() && !output.ends_with('\n') {
+                output.push('\n');
+            }
+            return;
+        }
+        if first == 0x11 && (0x30..=0x3f).contains(&second) {
+            if let Some(text) = Self::special_char(second) {
+                output.push_str(text);
+            }
+            return;
+        }
+        if (first == 0x12 || first == 0x13)
+            && let Some(character) = Self::extended_char(first, second)
+        {
+            Self::push_extended(output, character);
+        }
+    }
+
+    /// Push the printable bytes from one CEA-608 word.
+    fn push_basic_characters(output: &mut String, first: u8, second: u8) {
+        if (0x20..=0x7f).contains(&first)
+            && let Some(character) = Self::basic_char(first)
+        {
+            output.push(character);
+        }
+        if second != 0
+            && (0x20..=0x7f).contains(&second)
+            && let Some(character) = Self::basic_char(second)
+        {
+            output.push(character);
+        }
     }
 
     /// Drop the empty lines a row change can leave and normalize spacing the
@@ -418,16 +494,18 @@ impl ScenaristClosedCaptions {
     /// character; CEA-608 erases it when the extended code arrives.
     fn extended_fallback(character: char) -> Option<char> {
         Some(match character {
-            'Á' | 'À' | 'Â' | 'Ã' | 'Ä' | 'Å' => 'A',
-            'É' | 'È' | 'Ê' | 'Ë' => 'E',
-            'Í' | 'Ì' | 'Î' | 'Ï' => 'I',
-            'Ó' | 'Ò' | 'Ô' | 'Õ' | 'Ö' | 'Ø' => 'O',
-            'Ú' | 'Ù' | 'Û' | 'Ü' => 'U',
-            'ã' | 'ä' | 'å' => 'a',
-            'è' | 'ê' | 'ë' => 'e',
-            'ì' | 'î' | 'ï' => 'i',
-            'ò' | 'ô' | 'ö' | 'ø' => 'o',
-            'ù' | 'û' | 'ü' => 'u',
+            'À'..='Å' => 'A',
+            'È'..='Ë' => 'E',
+            'Ì'..='Ï' => 'I',
+            'Ò'..='Ö' => 'O',
+            'Ø' => 'O',
+            'Ù'..='Ü' => 'U',
+            'à'..='å' if character != 'á' && character != 'â' => 'a',
+            'è'..='ë' if character != 'é' => 'e',
+            'ì'..='ï' if character != 'í' => 'i',
+            'ò'..='ö' if character != 'ó' && character != 'õ' => 'o',
+            'ø' => 'o',
+            'ù'..='ü' if character != 'ú' => 'u',
             'Ç' => 'C',
             'ß' => 's',
             '‘' | '’' => '\'',
@@ -847,8 +925,7 @@ impl SubtitleFormat for ScenaristClosedCaptions {
         _file_name: &str,
     ) -> Result<(), FormatError> {
         subtitle.paragraphs.clear();
-        let mut loaded_text: Option<String> = None;
-        let mut current: Option<usize> = None;
+        let mut state = SccLoadState::new(subtitle);
         let mut timed_lines = 0usize;
         let mut had_header = false;
 
@@ -868,7 +945,7 @@ impl SubtitleFormat for ScenaristClosedCaptions {
             let text = Self::decode_text(&parts);
             let has_text = !text.is_empty();
             if has_text {
-                loaded_text = Some(text);
+                state.loaded_text = Some(text);
             }
 
             let mut displayed = false;
@@ -880,45 +957,11 @@ impl SubtitleFormat for ScenaristClosedCaptions {
                     continue;
                 };
                 let time = Self::clamp_time(line_time + index as f64 * FRAME_MILLISECONDS);
-                match control {
-                    0x2f => {
-                        // End of Caption: the hidden pop-on caption is shown.
-                        displayed = true;
-                        if let Some(current) = current {
-                            let paragraph = &mut subtitle.paragraphs[current];
-                            if paragraph.end_time.total_milliseconds()
-                                <= paragraph.start_time.total_milliseconds()
-                            {
-                                paragraph.end_time = TimeCode::new(time);
-                            }
-                        }
-                        if let Some(text) = loaded_text.take() {
-                            let start = TimeCode::new(time);
-                            subtitle
-                                .paragraphs
-                                .push(Paragraph::new(0, text, start, start));
-                            current = Some(subtitle.paragraphs.len() - 1);
-                        }
-                    }
-                    0x2c => {
-                        // Erase Displayed Memory: the visible caption ends.
-                        if let Some(current) = current.take() {
-                            subtitle.paragraphs[current].end_time = TimeCode::new(time);
-                        }
-                    }
-                    0x2e => {
-                        // Erase Non-displayed Memory: a load that never
-                        // reached the screen is discarded.
-                        if !displayed && !has_text {
-                            loaded_text = None;
-                        }
-                    }
-                    _ => {}
-                }
+                state.apply_control(control, time, &mut displayed, has_text);
             }
         }
 
-        Self::finish_timing(&mut subtitle.paragraphs);
+        Self::finish_timing(&mut state.subtitle.paragraphs);
         for (index, paragraph) in subtitle.paragraphs.iter_mut().enumerate() {
             paragraph.number = index as i32 + 1;
         }

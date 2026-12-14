@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **756 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **857 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — thirty-three real readers/writers covering forty-five
   C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -38,11 +38,14 @@ What exists today:
   Adobe Premiere PrProj (`.xml`, read-only), Softiture/DVD Studio Pro `spt`
   and `sptx` (`.spt`/`.sptx`, read-only), Spruce and Spruce With Space
   (`.stl`, text), JACOsub (`.jss`), SubUrbia (`.json`), YouTube chapters
-  (`.txt`), YouTube timed text srv3 (`.ytt`) and the six Adobe Encore `.txt`
-  line layouts.
+  (`.txt`), YouTube timed text srv3 (`.ytt`), the six Adobe Encore `.txt`
+  line layouts, and the Final Cut Pro XML family — the xmeml v5 base with
+  its Test, Test2 and Image variants (`.xml`) and the FCPXML 1.2–1.14
+  readers and writers with the X, Name, Gap, Captions and chapter-marker
+  shapes (`.fcpxml`).
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **384 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **362 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
@@ -165,7 +168,7 @@ real paths.
 
 ## Verification
 
-`3812463` passed the seven required local gates with **756 tests**. The hosted
+`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The hosted
 runs attributed to heads in this section are recorded at the head that produced
 them, not at the head reading about them: the last full green set is at
 `78794eb` — CI

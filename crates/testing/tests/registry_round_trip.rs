@@ -44,7 +44,7 @@ fn report(format: &str, error: &FormatError) -> String {
 
 /// Text writers whose C# `ToText` is a stub, so the port refuses rather than
 /// writing a file that loses every cue. Each is documented in its module.
-const READ_ONLY_TEXT_FORMATS: &[&str] = &["Adobe Premiere PrProj Xml"];
+const READ_ONLY_TEXT_FORMATS: &[&str] = &["Adobe Premiere PrProj Xml", "Final Cut Pro Image"];
 
 /// Binary writers whose C# writer never writes record content.
 const READ_ONLY_BINARY_FORMATS: &[&str] = &["spt", "sptx"];

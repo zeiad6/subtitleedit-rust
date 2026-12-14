@@ -164,11 +164,7 @@ impl Sptx {
     fn parse_record(bytes: &[u8], index: &mut usize) -> Option<Paragraph> {
         while index.saturating_add(50) <= bytes.len() {
             let start = *index;
-            if !(0..16).all(|offset| {
-                bytes
-                    .get(start + offset)
-                    .is_some_and(|byte| byte.is_ascii_digit())
-            }) {
+            if !(0..16).all(|offset| bytes.get(start + offset).is_some_and(u8::is_ascii_digit)) {
                 *index += 1;
                 continue;
             }
