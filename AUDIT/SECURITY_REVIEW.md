@@ -100,6 +100,64 @@ parser safety and D-017's new OCR pass.
   `verified_loopback_host: Option<&'a str>` and line 303 promotes only the
   host the pin names.
 
+## Wave 6 addendum — audio sync security (2026-12-14)
+
+Reviewer: Agent A, model `nvidia/nemotron-3-ultra-550b-a55b`, genuine child
+session `ses_d892cd6e9ffeKmLPd26J5BDlq2`, read-only over the uncommitted Wave 6
+tree. No network, no build, no file changes.
+
+- **Fixed, Critical/High:** the public `analyze_sync_waveform` / `_cancellable`
+  accepted a caller-built `Waveform` without bounds. A 1 µs bucket turned the
+  ±30 s search into roughly 30 million lags and a gigabyte of scores; an
+  unbounded peak count allocated hundreds of megabytes for the mask and prefix
+  sum. The analysis now refuses a bucket below 1 ms, more than 5,000,000
+  buckets, or a non-finite duration with `UnsupportedWaveform`, before any
+  large allocation. The decoder's twelve-hour cap is unchanged, so decoded
+  media stays inside the accepted range.
+- **Documented, Medium:** `SUBTITLE_RUST_FFMPEG` is a trusted deployment and
+  test seam; the named binary runs with the application's privileges. The
+  `decode_waveform` rustdoc and the README state this.
+- **Clean:** the ffmpeg command uses explicit arguments and no shell; paths are
+  passed as arguments; a cancelled decode kills and reaps the child; a
+  cancelled or stale analysis cannot return an offset; the desktop checks the
+  generation and the exact timing fingerprint on arrival and on apply; a
+  refused range change leaves the document untouched; the sync path makes no
+  network call and writes no secret to a log or error.
+- **Remaining:** the heuristic has not been measured against a corpus of real
+  films, and the desktop test harness does not drive the async decode branch.
+  Both are stated limits, not security findings.
+
+The earlier full-repository and wave-5 sections remain the broader record. This
+addendum closes the independent security review of the Wave 6 sync surface; it
+does not turn hosted CI or any external action into a pass.
+
+### Second-pass security review (2026-12-14)
+
+Reviewer: `nvidia/nvidia/nemotron-3-ultra-550b-a55b`, genuine child session
+`ses_d88f5a853ffeee05k7OrfitebP`, read-only over the Wave 6 tree. No network,
+no build, no file changes.
+
+**Verdict: no Critical or High finding; 3 Medium and 5 Low.** All are fixed or
+documented in the working tree:
+
+- The trusted `SUBTITLE_RUST_FFMPEG` seam is documented at the crate root as
+  well as beside the decoder, so a reader of any entry point sees that the
+  named binary runs with the application's privileges.
+- A failed child kill is retained and a failed wait is returned as `Decode`
+  instead of a silent success.
+- The platform decode API's contract comment now matches the code.
+- The percentile sort uses `f32::total_cmp`, so the sample order cannot depend
+  on a comparison fallback; `clean()` still maps every non-finite peak to zero
+  before sorting.
+- The denominator for a cue that starts before the audio is documented: the
+  full cue span is in the denominator while only its in-audio part can score.
+- `Document::shift_all_timing` documents its strict boundary checks, matching
+  `TimeCode::new`'s inclusive zero and supported ceiling.
+- The worst-case score allocation is documented: at the 1 ms bucket floor the
+  lag vector holds 60,001 entries, about 960 KiB.
+- `frames_per_bucket.max(1)` was reviewed and accepted as harmless; the
+  existing bucket bounds prevent a zero-width traversal.
+
 ## Scope limit
 
 This review re-checked the named boundaries, not every file in the repository.

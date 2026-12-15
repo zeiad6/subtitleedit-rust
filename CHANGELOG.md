@@ -5,12 +5,85 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 6 — Audio-driven global sync — 2026-12-14
+
+#### Added
+
+- `audio_engine::detect_sync_offset` and `_cancellable` decode a media file's
+  audio through the existing bounded ffmpeg waveform path and return one
+  constant shift, from -30 s to +30 s in waveform-bucket steps, that puts the
+  most cue time on detected speech. The ffmpeg decoder supplies 10 ms buckets;
+  a caller-built waveform uses its own width, floored at 1 ms and capped at
+  5,000,000 buckets. `analyze_sync_waveform` and `_cancellable` run the
+  same analysis on a waveform the caller already holds, so the desktop panel
+  does not decode the file twice. Nothing is written to the subtitle: the
+  result carries the offset plus coverage, baseline, margin, compared/ignored
+  cue counts, detected speech duration, analysed audio duration and the
+  decoder's truncation flag.
+- The speech mask adapts to the file: the quiet fifth percentile is the floor,
+  the loud ninety-ninth is the signal level, buckets above a threshold between
+  them are active, gaps of 150 ms or less are closed and then runs shorter than
+  50 ms are dropped. Scoring uses a prefix sum over active buckets and counts
+  out-of-audio cue time as silence, so a shift cannot win by pushing cues past
+  the end. At most 5,000 cues are compared. The analysis refuses with typed
+  errors when there is no audio, no speech/silence contrast, fewer than two
+  timed cues, less than five seconds of cue time or no clearly unique peak; it
+  reports a document whose cues all lie outside the decoded audio separately,
+  and it reports cancellation instead of returning a partial suggestion. The
+  ten-percent uniqueness margin is required over the best shift more than
+  500 ms away and is capped at the sum of each cue's attainable loss, so a long
+  document with one short cue is not refused for a margin it cannot produce. The
+  pure analysis also refuses a caller-built waveform whose bucket is finer than
+  1 ms, which holds more than 5,000,000 buckets or which is too coarse to leave
+  a lag outside the 500 ms guard, so the ±30 s search cannot be turned into an
+  unbounded allocation.
+- The desktop media panel gains "Sync from audio": it starts the analysis on
+  the blocking pool over a cloned document and the media's already decoded
+  waveform (or decodes it in the task when absent), disables the button while
+  it runs, offers Cancel, drops a stale generation, and shows the suggested
+  shift with coverage, baseline and margin. "Shift all cues" applies the
+  offset through `Document::shift_all_timing`, which is one undo snapshot and
+  all-or-nothing; a zero offset takes no snapshot. Every cue's start and end are
+  fingerprinted
+  when the analysis starts and compared both when the result arrives and when
+  it is applied, so a timing edit made during the run is never overwritten.
+  Opening a new document, opening a file, restoring a draft or opening another
+  media file cancels the run and invalidates its result.
+
+#### Verification
+
+- 22 `audio-engine` sync tests, including positive, negative and zero offsets,
+  uniform and silent signals, sparse periodic ambiguity, cues past the decoded
+  audio, cues entirely before it, a cue straddling the end, truncation
+  reporting, non-finite peaks, bucket sizes other than 10 ms, caller-built
+  waveforms outside the analysis bounds, a coarse bucket with no lag outside
+  the guard, a long-cue document and a 99-long-cue plus one-short-cue document
+  whose fractional margin could never reach ten percent, the 5,000-cue cap with
+  the strided percentile sample, pre-cancelled and mid-scoring cancellation,
+  and a generated WAV decoded by ffmpeg that recovers a 1,500 ms shift. The
+  desktop adds 15 app wiring tests and one offset-formatting test.
+
+#### Limits
+
+- This is a global-offset heuristic, not forced alignment: it does not correct
+  drift, split or retime individual cues, or infer word timings. Its threshold
+  can be dominated by loud music or effects, in which case it refuses rather
+  than guesses only when the peak is not clear. A short loud block whose length
+  matches the cue spans can outscore the real dialogue, and no coverage or
+  margin guard can tell the content apart. Accuracy on real films has not been
+  measured; the tests use synthetic bursts, one generated WAV and hand-checked
+  long-cue and straddling fixtures.
+- ffmpeg remains external and is reported by name when absent. Local ASR and
+  TTS runtimes remain absent, and keyframe-driven cue discovery is unbuilt, so
+  D-017 stays PARTIAL.
+
 ### Wave 5 — OCR at each cue's own time — 2026-12-14
 
 #### Added
 
 - `media_pipeline::ocr_embedded_subtitles` and its cancellable sibling probe a
-  video once, sample a PNG at each cue's midpoint, recognise it with the local
+  video once, sample a PNG at the midpoint of up to 500 eligible cues in
+  document order, recognise it with the local
   Tesseract and replace only that cue's text. Cue numbers, times, styles and
   every other field are preserved; no time is inferred from the picture. The
   pass is capped at 500 cues, a 1,280-pixel sample width and 4,000 characters

@@ -1,9 +1,11 @@
 # Updated Roadmap — ZeidexSoft Subtitle Edit (Rust)
 
-Snapshot 2026-12-13 at `1786c8a`. This supersedes `MASTER_COMPLETION_PLAN.md`
-as the live ordering of work; that page remains as the wave-2 record. The state
-of every row is measured, not asserted: the evidence column names the command
-or file.
+Snapshot 2026-12-14 at the Wave 6 code `3878499`, based on `cfae46c` on branch
+`engineering/wave5-ocr-timeline`; the cancellation-test fix is `7c769d8` and the
+documentation is in the commit that contains this page. This supersedes `MASTER_COMPLETION_PLAN.md` as the
+live ordering of work; that page remains as the wave-2 record. The state of
+every row is measured, not asserted: the evidence column names the command or
+file.
 
 Phases are the mission's phases. A phase is closed when its acceptance command
 passes on GitHub Actions, not when an agent reports it.
@@ -12,8 +14,8 @@ passes on GitHub Actions, not when an agent reports it.
 
 | Item | State | Evidence |
 |---|---|---|
-| Repository state verified | DONE | `1786c8a`, clean tree, branch `engineering/completion-wave-2` |
-| Build and tests verified | DONE | 913 tests, 0 failed at the wave-3 head; fmt/check/clippy/test/doc all exit 0 (`AUDIT/CURRENT_STATE.md`) |
+| Repository state verified | DONE | branch `engineering/wave5-ocr-timeline`, based on `3748444`; the Wave 5 head is `bfe260c`, the Wave 6 code is `3878499` with `7c769d8` |
+| Build and tests verified | DONE | **994 tests, 0 failed, 0 ignored** at `3878499`; fmt/check/clippy/doc all exit 0 (`AUDIT/CURRENT_STATE.md`) |
 | Documentation drift reconciled | DONE | `CURRENT_STATE_REPORT.md`, `TECHNICAL_DEBT.md`, `IMPLEMENTATION_STATUS.md`, `AGENT_TASK_REGISTRY.md` rewritten at this head |
 | Toolchain documented | DONE | `AUDIT/DEVELOPMENT_TOOLCHAIN.md` |
 | Model availability measured | DONE | `AUDIT/MODEL_AVAILABILITY.md`; 33 catalog models read, inference needs a key |
@@ -23,13 +25,13 @@ passes on GitHub Actions, not when an agent reports it.
 
 | # | Work | State at this head | Acceptance |
 |---|---|---|---|
-| 1.1 | Final Cut Pro XML family (24 C# identifiers) | IN PROGRESS (`feature/format-fcp-xml`); the agent produced no module, so the branch is empty and the identifiers remain in the backlog | every variant detected and round-tripped |
+| 1.1 | Final Cut Pro XML family (22 C# identifiers) | **DONE** — `fcp_xmeml` and `fcp_fcpxml` cover the xmeml v5 base with Test, Test2 and read-only Image, and FCPXML 1.2–1.14 with the X, Name, Gap, Captions and chapter-marker shapes; D-063 | every variant detected and round-tripped |
 | 1.2 | NLE and web marker formats: AvidDvd, AvidLocationMarkers, AdobePremiereMarkersCsv, AdobePremierePrProj, Spt, Sptx, SubUrbia, YouTubeChapters, YouTubeTimedText (9) | **DONE** at `3812463` | each has a detection test, a parse test, a round trip and a negative test; 295 module tests. The coordinator removed the module declaration while integrating, before the module arrived; it is registered again and the CLI opens and converts a `.ytt` file |
 | 1.3 | Netflix TTML profiles: NetflixTimedText, NetflixImsc11Japanese (2) | **DONE** at `4421189` | same, and no theft from the generic TTML family; the two registrations sit behind the EBU-TT readers so `.xml` still writes EBU-TT-D |
-| 1.4 | Registry integration, ordering and shared-extension identity | PENDING, owned by MAIN | `FormatRegistry::all()` order asserted by its unit test; desktop Save-As by extension still passes |
-| 1.5 | Remaining P1 broadcast rows (38 identifiers, minus 1.2/1.3) | NOT STARTED | per-family tests |
-| 1.6 | Remaining 20 P0 identifiers | NOT STARTED | per-family tests |
-| 1.7 | Long tail: 358 P2 identifiers | NOT STARTED | per-family tests |
+| 1.4 | Registry integration, ordering and shared-extension identity | **DONE** | `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011 |
+| 1.5 | Remaining P0 core rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
+| 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
+| 1.7 | P2 long tail (362 identifiers remain in total) | NOT STARTED | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -40,7 +42,7 @@ one test set covers the most identifiers.
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR and translation | DONE | 160 desktop tests; hosted desktop job green at `e11e96b`; the OCR timing pass is local-only until CI runs the new head |
+| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 176 desktop tests; hosted desktop job green at `e11e96b`; the Wave 5 and Wave 6 media passes are local-only until CI runs the new head |
 | 2.2 | Media playback and audio output (D-018) | NOT STARTED | a play path that does not block the render thread |
 | 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four |
 | 2.4 | Arabic RTL and localization | PARTIAL | the shell renders Arabic subtitles; no locale switch |
@@ -53,7 +55,8 @@ one test set covers the most identifiers.
 | 3.1 | ffprobe metadata, ffmpeg waveform, RGBA still, timeline, burn-in | DONE | real ffmpeg tests; hosted media tests pass |
 | 3.2 | Playback and audio output | NOT STARTED | see 2.2 |
 | 3.3 | Embedded subtitle extraction and container handling | DONE | track listing, selection and text extraction landed in wave 3; a bitmap track is refused with the OCR reason; a real end-to-end test extracts and re-reads a track |
-| 3.4 | Keyframe extraction | DONE | `keyframe_times` lists every keyframe and `extract_frame_png` returns a validated frame at any timestamp; the OCR pass samples one frame per cue |
+| 3.4 | Keyframe extraction | DONE | `keyframe_times` lists every keyframe and `extract_frame_png` returns a validated frame at any timestamp; the embedded OCR pass samples one frame at the midpoint of up to 500 eligible cues in document order |
+| 3.5 | Constant-offset audio sync | DONE, limited | `detect_sync_offset` and `analyze_sync_waveform` score ±30 s at waveform-bucket steps against an adaptive speech mask, refuse an unclear peak with typed errors, and are wired to the media panel as one undoable "Shift all cues"; 22 engine sync tests, 15 desktop app-wiring tests and one offset-format test. No drift correction, forced alignment or word timings |
 
 ## Phase 4 — AI provider runtime — **PARTIAL**
 
@@ -68,10 +71,11 @@ one test set covers the most identifiers.
 
 Arabic ASR with a reproducible benchmark, VAD, diarization, forced alignment,
 word-level timestamps, OCR of already-timed video frames, context-aware
-translation, TTS. Image OCR and per-cue video OCR run now; the rest is blocked
-until a runtime and model are available; `AUDIT/ASR_ENGINE_EVALUATION.md`
-carries the figures from the original repository's artifacts, which are not
-this build's results.
+translation, TTS. Image OCR, per-cue video OCR and a global constant-offset
+audio sync run now; ASR, VAD, diarization, forced alignment, word-level
+timestamps and TTS remain blocked until a licensed runtime and model are
+available; `AUDIT/ASR_ENGINE_EVALUATION.md` carries the figures from the
+original repository's artifacts, which are not this build's results.
 
 ## Phase 6 — Professional quality and release — **PARTIAL**
 
@@ -84,14 +88,56 @@ this build's results.
 | 6.5 | Tag-gated publication | NOT STARTED | SHA256SUMS and an attestation exist |
 | 6.6 | User and developer documentation | PARTIAL | README and AUDIT/ reconcile at this head; no user guide |
 
+## Prioritized remaining work — P0 to P3
+
+This is the live queue after Wave 6. Every item names the evidence that keeps
+it open; an item moves only when its acceptance check passes at a named head.
+
+### P0 — release blockers
+
+| # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
+|---|---|---|---|---|---|---|---|
+| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head | No hosted run exists at the Wave 6 head; the last green set belongs to `78794eb` | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
+| P0.2 | Rotate the exposed Google Lens credential (D-015) | documented in `DEFECT_REGISTER.md`; the secret is not in this tree | an exposed credential remains valid until rotated | account owner | Low | old credential revoked, new one stored only in the approved secret store | owner |
+| P0.3 | Produce a signed installer with provenance (D-019) | no installer, signature or attestation exists; the `release` job is tag-gated | users cannot verify what they install | signing identity, packaging work, P0.1 | High | a clean machine installs the signed artifact and verifies its provenance | release engineer |
+
+### P1 — core product and stability
+
+| # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
+|---|---|---|---|---|---|---|---|
+| P1.1 | Remaining P0/P1 format families (362 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 55 families covered | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
+| P1.2 | Video playback and audio output (D-018) | the media panel has a still, waveform and timeline but no play path | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
+| P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; ASR/TTS report no backend | the AI workspace is translation and OCR only | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
+| P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
+
+### P2 — compatibility, UX and performance
+
+| # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
+|---|---|---|---|---|---|---|---|
+| P2.1 | Drift correction and word-level timing | the sync aid is one constant offset; no drift or word timing | long films whose subtitle drift changes over time stay misaligned | P1.3 for word timing | High | a two-point drift correction is undoable and a measured fixture improves | algorithm engineer |
+| P2.2 | Large-file and conversion benchmarks | `BENCHMARK_RESULTS.md` has no measured run | no regression threshold for large subtitles | a benchmark fixture set | Medium | repeatable numbers for open, edit, save and convert, with a threshold | performance engineer |
+| P2.3 | Arabic RTL UI, localization and accessibility | the shell renders Arabic text; no locale switch or keyboard-only audit | non-English and keyboard users are underserved | translation review | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
+| P2.4 | Batch converter and settings screens | the CLI has batch conversion; the desktop has no batch or settings screen | desktop users fall back to the CLI | none | Medium | a batch run reports per-file outcomes and settings persist | desktop engineer |
+| P2.5 | Keyframe sweep and keyframe-driven cue discovery | keyframes are listed, but no sweep proposes times and no keyframe pass creates cues | manual timing work remains | none | Medium | a bounded sweep proposes times and a user accepts them as one undo step | media engineer |
+
+### P3 — optional and future
+
+| # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
+|---|---|---|---|---|---|---|---|
+| P3.1 | Format long tail beyond the P0/P1 rows | 362 identifiers remain; the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
+| P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
+| P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |
+
 ## Sequencing for the next execution batch
 
-1. Integrate 1.1–1.3 into `main`'s branch, with registry order, the
-   shared-extension identity tests, and desktop Save-As tests for each new
-   extension.
-2. Re-run the seven gates, push, and record the hosted CI, Security, Fuzz and
-   Release run IDs.
+1. Merge the Wave 5 and Wave 6 branch after its independent review, push, and
+   record the hosted CI, Security, Fuzz and Release run IDs at the new head.
+2. Then take the remaining P1 format rows (1.5) with the same agent pattern,
+   starting with the families that cover the most C# identifiers.
 3. Update `FEATURE_PARITY.md`, `IMPLEMENTATION_STATUS.md`, `README.md`,
    `CHANGELOG.md` and this page to the new identifier count.
-4. Then take 1.5 (remaining P1) with the same agent pattern.
-5. Phase 2 and Phase 4 items that need no new credentials: 1.8, 2.3, 4.3.
+4. Phase 2 and Phase 4 items that need no new credentials: 2.3, 4.4's local
+   harness work, and the media playback design.
+5. When a licensed runtime and model arrive, replace the `align_to_audio` stub
+   with a real forced aligner and add the Arabic ASR benchmark.

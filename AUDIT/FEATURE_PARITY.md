@@ -72,8 +72,8 @@ class names, and several C# classes are variants of one on-disk shape.
 ## Rust quality-check status
 
 The C# editor's `FixCommonErrors` family both detects and repairs timing and
-text problems. The Rust engine currently detects only; each finding names its
-rule and threshold.
+text problems. The Rust engine detects and repairs every finding except a
+sorted-order retime; each finding names its rule and threshold.
 
 | C# source | Rust module | Status | Tests |
 |---|---|---|---|
@@ -191,7 +191,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 93 | FilmEditXml | FilmEditXml.cs | Film Edit xml | Text | Yes | Yes | P2 |  |
 | 94 | FinalCutProImage | FinalCutProImage.cs | Final Cut Pro Image | Image | Yes | Yes | P1 |  |
 | 95 | FinalCutProTest2Xml | FinalCutProTest2Xml.cs | Final Cut Pro Test2 Xml | Text | Yes | Yes | P1 |  |
-| 96 | FinalCutProTextXml | FinalCutProTextXml.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 96 | FinalCutProTestXml | FinalCutProTestXml.cs | <see Name property> | Text | Yes | Yes | P1 |  |
 | 97 | FinalCutProXCM | FinalCutProXCM.cs | Final Cut Pro X Chapter Marker | Text | Yes | Yes | P1 |  |
 | 98 | FinalCutProXml110 | FinalCutProXml110.cs | <see Name property> | Text | Yes | Yes | P1 |  |
 | 99 | FinalCutProXml111 | FinalCutProXml111.cs | <see Name property> | Text | Yes | Yes | P1 |  |

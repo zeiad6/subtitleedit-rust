@@ -7,11 +7,13 @@ Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by
 reading the code or running a command, not by reading a report.
 
-Snapshot 2026-12-13 UTC: branch `engineering/completion-wave-2`, base
-`3fc0851`, PR #4, code head `455615e`; **756 tests** passing locally, re-measured
-at this head with 0 failed and 0 ignored. This head is not yet pushed.
-CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
-`49153295890` are green at `78794eb`. The previous green set is CI
+Snapshot 2026-12-14 UTC: branch `engineering/wave5-ocr-timeline` (base
+`3748444`), Wave 5 head `bfe260c` with docs at `cfae46c`. The Wave 6 code is
+`3878499` (sync) plus `7c769d8` (cancellation-test helpers), with docs in the
+commit that contains this page; **994 tests** passing locally, re-measured with
+0 failed and 0 ignored over 62 result lines. Nothing is pushed. The hosted runs
+named below belong to `78794eb` and earlier heads; no run exists at this head.
+The previous green set is CI
 `49146658591`, Security `49146697196`, Fuzz `49146706987` and Release
 `49146713304` at `6dcf5de`. The
 `cd19f99` set failed in the desktop release build (D-057), fixed at `6dcf5de`.
@@ -20,9 +22,9 @@ CI `49153219352`, Security `49153293097`, Fuzz `49153295310` and Release
 
 | Earlier claim | Corrected state |
 |---|---|
-| Tests | **756 tests** registered and passing; summed from 59 result lines |
-| Formats | **25 format families** covering 35 C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, RealText, SubViewer 1.0, SubViewer 2.0, Avid STL, EBU STL, SCC, Scenarist, Sony DVD Architect, Avid Caption, Spruce, JACOsub and the six Adobe Encore layouts |
-| `apps/desktop` is a 43-line stub | **9,328 lines** across eleven files; a working editor shell with 120 tests, drag-and-drop, media, OCR, AI translation and preferences panels, recent files, autosave recovery, configurable shortcuts, hard-subtitle export and a timing/text checks panel with editable validation rules and a one-step repair action |
+| Tests | **994 tests** registered and passing; summed from 62 result lines |
+| Formats | **55 format families** covering 67 of the 429 C# identifiers; 66 CLI registrations (62 text, 4 binary) |
+| `apps/desktop` is a 43-line stub | **11,962 lines** across eleven files; a working editor shell with drag-and-drop, media, OCR, AI translation and preferences panels, recent files, autosave recovery, configurable shortcuts, hard-subtitle export and a timing/text checks panel with editable validation rules and a one-step repair action; 176 tests |
 | W1b invoker fix NOT_STARTED | **COMPLETED** in `20ddc0b` and `3fc0851`; the adapter is bound to the approval and cannot be constructed directly |
 | W8 branding NOT_STARTED | **COMPLETED**; `assets/branding/` has sources, exports, raw icon and guide |
 | Remote CI green implies current branch green | The `ff7d84c` run is history; CI for `a5a0694` is recorded once complete, and `0a9bfe2` is green |
@@ -203,3 +205,23 @@ The wave leaves D-017 PARTIAL as a whole: its OCR-timing gap is closed, but
 local ASR and TTS runtimes still execute nothing, and automatic sync or
 keyframe-driven cue discovery is unbuilt. Hosted CI at the wave head has not
 run; the local record is in `AUDIT/CURRENT_STATE_REPORT.md`.
+
+## Wave 6 — Audio-driven global sync, opened 2026-12-14 at `cfae46c`
+
+Like Wave 5, this wave was implemented by MAIN serially because the host has
+about 1 GB of free disk and 3.7 GB of RAM; a second target directory does not
+fit. The independent review is a genuine child session.
+
+| # | Task | Owner (model actually used) | State |
+|---|---|---|---|
+| W6a | `audio-engine` constant-offset analysis: `detect_sync_offset` / `_cancellable`, `analyze_sync_waveform` / `_cancellable`, adaptive speech mask, ±30 s bucket search, coverage/baseline/margin, typed refusal, waveform bounds and cancellation errors | MAIN | COMPLETED — 22 sync tests, including positive/negative/zero offsets, silence, uniform tone, periodic ambiguity, truncation, a straddling cue, a non-10 ms bucket, a coarse bucket with no lag outside the guard, non-finite peaks, out-of-bounds waveforms, long-cue and long-document/short-cue margins, cues before the audio, the 5,000-cue cap with the strided percentile sample, mid-scoring cancellation and a real ffmpeg-decoded WAV; audio-engine suite 34 |
+| W6b | Desktop media-panel sync flow: background task over the already decoded waveform or a fresh decode, generation and timing fingerprint, busy/error state, suggestion with coverage figures, one-undo-step "Shift all cues", zero-offset no-op, cancellation on document/media switch, and a refused shift that keeps its suggestion | MAIN | COMPLETED — 15 app wiring tests and one `format_offset` test; desktop suite 176. The second review added Cancel, moved the sync section last so applying a shift cannot put another control under a double-click, and pinned open, restore and text-only-edit cancellation behaviour |
+| W6c | Repair the cancellation test helpers, then re-run every local gate | MAIN | COMPLETED — four helpers wrote `echo $` instead of `echo $$`, so the PID assertion passed on an invalid argument; all four write the real PID and the audio, OCR and video suites re-ran green. The second-pass review fixes raise the final tree to **994 passed, 0 failed, 0 ignored over 62 result lines**; fmt, check, clippy `-D warnings`, rustdoc `-D warnings`, audit and deny exit 0, and the release build is older-head evidence at `78794eb` |
+| W6d | Independent review of the Wave 6 tree, then fix what it found | Agent S6 (`nvidia/stepfun-ai/step-5-preview`) for orchestration; second-pass security (`nvidia/nvidia/nemotron-3-ultra-550b-a55b`), algorithm (`nvidia/stepfun-ai/step-5-preview`), UX (`nvidia/z-ai/glm-5.3-flash`) and documentation (`nvidia/minimaxai/minimax-m3.1-flash`) reviewers | COMPLETED — S6 returned CLEAN with 2 Medium and 7 Low findings, all fixed. The second pass returned 6 Medium and 15 Low findings: the three algorithm findings (margin cap, cues before the audio, percentile sample bound), the five UX findings and the five documentation findings are fixed, with regression tests for the changed behaviour; the three security Mediums and five Lows are dispositioned in `AGENT_REPORTS.md` and `SECURITY_REVIEW.md`. The fix is in `3878499`; fmt, check, clippy `-D warnings`, rustdoc `-D warnings`, 994 tests, audit, deny and gitleaks all pass at that tree |
+| W6e | Reconcile README, CHANGELOG, defect, debt, status and roadmap pages with the measured wave | MAIN | COMPLETED — user-facing and audit pages updated with the 994-test measurement, the five-second cue-time floor, the waveform bounds, the two new refusal errors, the 55/67/362 format count, the corrected keyframe and AI-panel status, and the OCR 500-cue cap |
+
+The wave leaves D-017 PARTIAL as a whole: OCR timing was already closed, a
+constant-offset audio sync is now wired, but local ASR and TTS runtimes still
+execute nothing, keyframe-driven cue discovery is unbuilt, and
+`align_to_audio` remains an honest stub rather than a forced aligner. Hosted CI
+at the wave head has not run.

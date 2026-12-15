@@ -1,6 +1,9 @@
 # Technical Debt Register — ZeidexSoft Subtitle Edit (Rust)
 
-Snapshot 2026-12-13 at `1786c8a`. Every row names the defect number in
+Snapshot 2026-12-14 on branch `engineering/wave5-ocr-timeline`, Wave 5 head
+`bfe260c` with docs at `cfae46c`; the Wave 6 code is `3878499` with the
+cancellation-test fix at `7c769d8`, and its docs are in the commit that contains
+this page. Every row names the defect number in
 `AUDIT/DEFECT_REGISTER.md` where one exists, the measured evidence, and the
 cost of leaving it. Debt is ranked by what it blocks, not by line count.
 
@@ -8,11 +11,11 @@ Severity: **BLOCKER** (stops a roadmap phase), **HIGH** (a documented feature
 that does not work), **MEDIUM** (a limit a user can hit), **LOW** (quality
 cost).
 
-## 1. Format coverage debt — 394 of 429 identifiers
+## 1. Format coverage debt — 362 of 429 identifiers
 
 | Item | Severity | Measured state | Cost | Exit |
 |---|---|---|---|---|
-| Unported C# handlers | BLOCKER | 25 Rust families cover 35 identifiers; 394 have no reader. P0 remainder 20, P1 38, P2 358 | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
+| Unported C# handlers | BLOCKER | 55 Rust families cover 67 identifiers; 362 have no reader. The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
 | One module per family, one identifier each | LOW | `timed_text_drafts.rs` covers 2, `adobe_encore.rs` covers 6 | None; it is the intended shape | — |
 
 The ported families and their documented limits are listed in
@@ -36,7 +39,7 @@ reproduce.
 |---|---|---|---|---|
 | D-018 no playback engine | HIGH | waveform, still frame, timeline and burn-in only | a user cannot watch the video inside the editor | a playback path that never blocks the render thread |
 | D-018 no audio output | HIGH | `audio-engine` decodes peaks only | no listening to the source or to TTS | an output sink per platform |
-| D-017 no automatic sync or keyframe sweep | LOW | cue-midpoint sampling now reads each existing cue and replaces its text (`ocr_embedded_subtitles`, real burn/read-back test); the panel inserts image text at an entered start and never assigns times from a picture | keyframe OCR that discovers new cues still needs manual timing; ASR/TTS remain the larger part of D-017 | detect subtitle keyframes and propose times, then diff text |
+| D-017 no word-level alignment or keyframe sweep | LOW | cue-midpoint sampling now reads up to 500 eligible cues in document order and replaces their text (`ocr_embedded_subtitles`, real burn/read-back test); constant-offset audio sync now suggests one shift with coverage and a uniqueness margin and applies it in one undo step (`detect_sync_offset`, real WAV test); the panel inserts image text at an entered start and never assigns times from a picture | keyframe OCR that discovers new cues still needs manual timing; per-cue drift and word timings need a real aligner; ASR/TTS remain the larger part of D-017; the sync scores cue time on any speech, so a short loud block that matches the cue spans can outscore the real dialogue and no guard can tell the content apart | detect subtitle keyframes and propose times, then diff text; add a licensed forced aligner |
 
 ## 4. AI runtime debt
 
@@ -45,7 +48,6 @@ reproduce.
 | No local ASR runtime adapter | BLOCKER for Phase 5 | profiles are configuration | Arabic ASR cannot run | a licensed runtime and model (W4) |
 | No local TTS runtime adapter | BLOCKER for Phase 5 | same | no speech synthesis | a licensed engine (W7) |
 | One translation provider | MEDIUM | the OpenAI-compatible adapter only | no Riva/Argos/local translation | a second adapter through the same gate |
-| OS keyring storage not wired | MEDIUM | D-058 | the token lives in an environment variable | a keyring-backed secret store per platform |
 | No live-provider test | MEDIUM | loopback tests only | TLS and redirect behaviour on real endpoints untested | a protected hosted job with a throwaway key |
 
 ## 5. Platform, packaging and CI debt

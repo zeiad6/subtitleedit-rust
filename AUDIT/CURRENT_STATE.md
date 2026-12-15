@@ -1,7 +1,9 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-14 UTC. Wave 5 code head `bfe260c` on branch
-`engineering/wave5-ocr-timeline` (base `3748444`); nothing is pushed. No
+Snapshot: 2026-12-14 UTC. Branch `engineering/wave5-ocr-timeline` (base
+`3748444`); the Wave 5 head is `bfe260c` with documentation at `cfae46c`. The
+Wave 6 code is `3878499`, with the cancellation-test fix at `7c769d8` and the
+documentation in the commit that contains this page. Nothing is pushed. No
 hosted run exists at this head.
 
 Hosted history for earlier heads of the integration branch: CI
@@ -42,6 +44,75 @@ Release runs at `fdf512c` at all. `5ef17de` indents that line; it was never
 pushed before this wave, so the failure was never seen on the branch head. The
 green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 `e11e96b` and `ff7d84c`, and none of them is a green run at `fdf512c`.
+
+## Wave 6 verification — 2026-12-14 (audio-driven global sync)
+
+Branch `engineering/wave5-ocr-timeline`, previous head `cfae46c`; the Wave 6
+code is `3878499` (sync) plus `7c769d8` (cancellation-test helpers). Local
+gates, run at that tree with toolchain `1.100.0`:
+
+| Command | Result | Measured output |
+|---|---|---|
+| `cargo fmt --all -- --check` | PASS | exit 0, no findings |
+| `cargo check --workspace --all-targets --locked` | PASS | `Finished dev profile ... in 2.37s`, exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | `Finished dev profile ... in 5.67s`, exit 0, zero warnings |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | `Finished dev profile ... in 8.34s`, exit 0, 29 documentation files generated |
+| `cargo test --workspace --locked` | PASS | **994 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all ok |
+| `cargo audit --file Cargo.lock` | PASS | exit 0 at `3878499`; 2 allowed warnings (D-030 and D-055) |
+| `cargo deny check` | PASS | exit 0 at `3878499`: `advisories ok, bans ok, licenses ok, sources ok` |
+| `gitleaks git --log-opts=HEAD` | PASS | 198 commits and 5.10 MB scanned at `3878499`, no leaks |
+
+The Wave 5 head measured 956 passed. The 38-test increase is the new coverage:
+22 `audio-engine` sync tests, 15 desktop app wiring tests and one offset-format
+test. The suite run also exposed a pre-existing test defect: four cancellation
+helpers wrote `echo $` instead of `echo $$`, so the PID file held a literal
+`$` and `kill -0` failed for the wrong reason, making the "child was killed"
+assertion pass vacuously. All four now write the real PID; the
+`audio-engine`, `ocr-engine` and `video-engine` suites stand at **34, 22 and
+31 tests** respectively, 0 failed, with no `kill: failed to parse argument`
+line. The tree at `3878499` measures **994 passed, 0 failed, 0 ignored over 62
+result lines**, with no `skipping the` line.
+
+`audio_engine::detect_sync_offset` / `_cancellable` and
+`analyze_sync_waveform` / `_cancellable` return one constant shift, from
+-30 s to +30 s in waveform-bucket steps, that puts the most cue time on speech
+detected in the decoded waveform. The speech mask adapts to the file (P5 floor,
+P99 signal level, 150 ms gap closing, 50 ms minimum run); scoring uses a prefix
+sum, counts out-of-audio cue time as silence, and caps the comparison at 5,000
+cues. The result is refused with a typed error when the audio is missing or
+undecodable, the signal has no speech/silence contrast, fewer than two timed
+cues or less than five seconds of cue time exist, the best shift does not beat
+the best shift more than 500 ms away by 0.10 of the compared cue time (capped
+at the largest difference that guard can make, so a long-cue document is not
+refused for an unreachable fraction), or the lift over the range-average
+baseline is below 0.03. A caller-built waveform outside the analysis bounds (a
+bucket finer than 1 ms or more than 5,000,000 buckets) is refused with
+`UnsupportedWaveform` before any mask or prefix sum is allocated, and a bucket
+too coarse to leave a lag outside the 500 ms guard is refused the same way.
+Cues that all lie outside the decoded audio — entirely before it, or starting
+past its end — are reported as `CuesOutsideAudio` rather than as an empty
+document. Cancellation is checked before decoding, passed to ffmpeg and polled
+while scoring; a cancelled run returns `Cancelled`, never a partial offset.
+
+The desktop media panel exposes it as "Sync from audio" and shows the
+suggested shift with coverage, baseline and margin. "Shift all cues" applies
+the offset through `Document::shift_all_timing`: one undo snapshot,
+all-or-nothing, and no snapshot at all for a zero offset. Every cue's start and
+end are fingerprinted when the analysis starts and checked both when the result
+arrives and when it is applied, so a timing edit made during the run cannot be
+overwritten. A new document, opened file, restored draft or media switch
+cancels the run and invalidates its result. This is a global-offset aid, not a
+forced aligner: no cue is split, retimed individually, or given word timings,
+and `audio_engine::align_to_audio` remains an honest unbuilt stub.
+
+The Wave 6 tree was reviewed read-only by four independent child sessions:
+`nvidia/stepfun-ai/step-5-preview` twice (S6 orchestration and B signal
+processing), `nvidia/nemotron-3-ultra-550b-a55b` (A security) and
+`nvidia/minimaxai/minimax-m3.1-flash` (D documentation and evidence); a fifth
+desktop-UX review by `nvidia/z-ai/glm-5.3-flash` was still running when this
+page was written. Their findings and dispositions are recorded in
+`AGENT_REPORTS.md`, with the security review in `SECURITY_REVIEW.md`. The
+commit that carries the tree is added at the top of this page once made.
 
 ## Wave 5 verification — 2026-12-14 (OCR timing)
 
@@ -98,8 +169,9 @@ the keyring source, the SonarCloud refactors and the security follow-up
 landed: `cargo fmt --all --check`, `cargo check --workspace --all-targets
 --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
 and `cargo test --workspace --locked` — **858 tests over 60 result lines, 0
-failed**. The format crate carries 392 unit tests plus its 10 fixture-parity
-tests, the desktop suite 124, and the cross-registry round-trip test covers all
+failed**. The format crate carried 392 unit tests plus its 10 fixture-parity
+tests at that head, the desktop suite 124, and the cross-registry round-trip
+test covers all
 66 registered writers, with Final Cut Pro Image named in the read-only
 allowlist. The wave-1 repair head `514dffb` re-measured the same gates:
 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked --
@@ -126,13 +198,13 @@ the authority.
 
 | Gate | Status | Evidence / exact limit |
 |---|---|---|
-| `cargo fmt --all --check` | PASS | Local run and hosted `fmt` job at `78794eb`, exit 0 |
-| `cargo check --workspace --all-targets --locked` | PASS | Local run and hosted `check` jobs at `78794eb`, exit 0 on Ubuntu, Windows and macOS |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run and hosted `clippy` jobs at `78794eb`, exit 0, zero warnings on Ubuntu, Windows and macOS |
-| `cargo test --workspace --locked` | PASS | Local run at `3812463`, exit 0; **756 tests** summed from 59 result lines, 0 failed |
-| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `78794eb`, exit 0; the hosted Ubuntu check job at `78794eb` builds documentation with warnings denied |
-| `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 at `78794eb` over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
-| `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `78794eb`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
+| `cargo fmt --all --check` | PASS | Local run at `3878499`, exit 0; hosted `fmt` job at `78794eb`, exit 0 |
+| `cargo check --workspace --all-targets --locked` | PASS | Local run at `3878499`, exit 0; hosted `check` jobs at `78794eb`, exit 0 on Ubuntu, Windows and macOS |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | Local run at `3878499`, exit 0, zero warnings; hosted `clippy` jobs at `78794eb`, exit 0 on Ubuntu, Windows and macOS |
+| `cargo test --workspace --locked` | PASS | Local run at `3878499`, exit 0; **994 tests** summed from 62 result lines, 0 failed. The 756-test row this table carried before was measured at `3812463` and is now history |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | Local run at `3878499`, exit 0; the hosted Ubuntu check job at `78794eb` builds documentation with warnings denied |
+| `cargo audit --file Cargo.lock` | PASS, with 2 allowed warnings | Exit 0 at `3878499` over 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192), no fixed release. `lru 0.16.4` carries RUSTSEC-2026-0253 (unsound panic safety in `LruCache::pop`); it is reachable only through the optional `iced_wgpu`/`cryoglyph` branch, which this workspace does not enable or compile (`cargo tree -i lru` prints nothing and the desktop build contains no `lru`). No patched `cryoglyph` release exists for `lru >= 0.18` (D-055). **Deviation:** cargo-audit 0.23.0 has no `--locked` flag; naming the lockfile is the explicit equivalent |
+| `cargo deny check` | PASS | Local cargo-deny 0.22.3 at `3878499`: `advisories ok, bans ok, licenses ok, sources ok`. **Deviation:** cargo-deny rejects `--locked`; `cargo deny check` reads the checked-in `Cargo.lock` |
 | `cargo build --release -p subtitle-edit-desktop --locked` | PASS | Local exit 0 at `78794eb`; this is the check that failed at `cd19f99` before the subscription fix (D-057) |
 | GitHub CI on this branch | PASS | CI [49165668906](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49165668906) at `455615e` and CI [49169605231](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49169605231) at `0b5f4d9`: **11/11 jobs** green on Ubuntu, Windows and macOS, including the desktop smoke test and the documentation build. CI [49153219352](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153219352) at `78794eb`: **11/11 jobs** green. CI [49146658591](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146658591) at `6dcf5de` is the previous green set. CI [49160045681](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49160045681) at `fdf512c` **failed the clippy job on all three operating systems** (D-059), fixed at `5ef17de`. CI [49144055728](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144055728) at `cd19f99` failed in the desktop release build |
 | GitHub Security on this code | PASS | Security [49167199563](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49167199563) at `e93e567`, dispatched on this branch head: **5/5 jobs green** (gitleaks, CodeQL, audit, deny, SBOM). Security [49153293097](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49153293097) at `78794eb`: **5/5 jobs green**. Security [49146697196](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49146697196) at `6dcf5de` is the previous scheduled green set; Security [49144077238](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49144077238) at `cd19f99` is the earlier set |
@@ -177,14 +249,14 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 55 families (67 identifiers), **NOT IMPLEMENTED** for 362 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 392 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 55 families (67 identifiers), **NOT IMPLEMENTED** for 362 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 398 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
 | Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. No subtitle editing, sync, or AI subcommands |
-| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 9,328 lines, 124 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
+| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 176 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, drag-and-drop routed by extension, a bounded recent list, configurable command shortcuts, and autosave recovery in the document's own format. A live timing/text checks panel opens findings, the preferences panel edits every validation threshold and character counter, and saving validates the whole set before writing |
-| Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. No playback, audio output or keyframe extraction (D-018) |
+| Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. "Sync from audio" compares cue times with speech in the decoded waveform and suggests one constant shift between -30 s and +30 s; "Shift all cues" applies it as one undo step, a timing fingerprint refuses a stale suggestion, and a document or media switch cancels the run. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. There is no playback engine or audio output; the media panel lists the video's keyframe positions and can extract a still at a supplied timestamp, but no keyframe sweep proposes cue times. The sync is a global offset, not alignment (D-018) |
 | Timing and text checks | PASS | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags, and repairs those findings; 51 tests. All eleven C# character counters are ported and selected by stored C# class name, the preferences panel edits every threshold, and the panel's Fix all action applies the repairs as one undo step, reporting what stayed unfixed. Spacing is measured against the previous cue in start-time order, the short-gap repair walks the same order, and the minimum gap defaults to the C# profile's 24 ms; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
 | Desktop UX completeness | **PARTIAL** | Drag-and-drop, the media, OCR, privacy-gated translation and preferences panels, the recent strip, recovery bar, status-bar autosave state and right-side panel exclusivity exist. No combined AI workspace and no media playback or audio output |
 | Branding | PASS | Original SVG icon/wordmark, PNG exports, raw RGBA icon, guide; the window embeds the RGBA export |
@@ -193,7 +265,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Cloud transport | PASS for tested paths | TLS via rustls, redirects refused, 8 MiB response cap, 4 MiB request cap, 1 MiB SSE cap, incremental UTF-8; loopback tests only |
 | Model store | PASS, limited | Versioned durable index, atomic write, restart/removal/corruption/tamper tests; no remote registry service |
 | Downloader | PASS, limited | Bounded channel, resume, pause/cancel, 60 s stall timeout, per-chunk flush (D-031); tested against local HTTP fixtures, not a CDN |
-| Local OCR | PASS, limited | `ocr-engine` executes the installed Tesseract CLI over stdin, parses TSV word rows into line-level regions, validates languages, caps image/output sizes and kills the child on a deadline. A real Tesseract 5.5.4 integration test recognises `SUBTITLERUST OCR` from a committed PNG. The desktop OCR panel chooses an image, runs inference as a background task, previews the text, inserts one timed cue per line as one undo step, or replaces the selected cue. Bounded at 500 lines / 2,000 characters per line. No video-frame sampling, keyframe sweep or automatic sync (D-017) |
+| Local OCR | PASS, limited | `ocr-engine` executes the installed Tesseract CLI over stdin, parses TSV word rows into line-level regions, validates languages, caps image/output sizes and kills the child on a deadline. A real Tesseract 5.5.4 integration test recognises `SUBTITLERUST OCR` from a committed PNG. The desktop OCR panel chooses an image, runs inference as a background task, previews the text, inserts one timed cue per line as one undo step, or replaces the selected cue. The embedded pass samples the video at the midpoint of up to 500 eligible cues in document order and replaces only their text, skipping invalid or out-of-range cues. Bounded at 500 lines / 2,000 characters per line for image OCR and 500 cues / 4,000 characters for the video pass. No keyframe sweep, word-level alignment or ASR/TTS runtime (D-017) |
 | Local ASR/TTS execution | **NOT IMPLEMENTED** | No local ASR or TTS runtime adapter is wired; profiles are configuration |
 | Live cloud providers | **NOT VERIFIED** | No paid endpoint is called in CI; the adapter is tested against the crate's loopback server |
 | Arabic ASR benchmark | **NOT VERIFIED** | Figures in `ASR_ENGINE_EVALUATION.md` come from the original repository's artifacts, not this build |
@@ -209,7 +281,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Confused-deputy approval | PASS (fixed) | `20ddc0b`; approval bound to registry entry |
 | Redirect / TLS / size / UTF-8 hardening | PASS (tested) | Loopback tests; no external endpoint |
 | Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. `gitleaks git --log-opts=HEAD` and a `git archive HEAD` tree scan both report 0 findings; a scan of every local ref reports 21 matches, all in commits reachable only from `upstream/*` refs, and a working-directory scan reports 15 inside the ignored `src/` checkout. The upstream owner must rotate/revoke the published key |
-| Secret scanning | PASS for this tree | Hosted gitleaks jobs passed in `49139951315`, `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan are clean; the only local matches are the upstream refs and the ignored reference checkout named above |
+| Secret scanning | PASS for this tree | Local gitleaks scanned **198 commits** and 5.10 MB at `3878499` and found no leaks; the docs commit changes Markdown only and the scan is repeated on the final head. Hosted gitleaks jobs passed in `49139951315`, `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. The only local matches are the upstream refs and the ignored reference checkout named above |
 | Dependency advisories | PASS with allowed warnings | `cargo audit`; `ttf-parser` is unmaintained with no fixed release, and `lru 0.16.4` is unsound only in the optional wgpu renderer branch this workspace does not enable (D-055) |
 | Licence policy | PASS | cargo-deny local and hosted |
 | Installer/update signing | NOT IMPLEMENTED | No signed artifacts |
@@ -225,11 +297,14 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    families cover their primary identifiers, not every C# variant.
 2. **Local ASR and TTS execution** still needs licensed runtimes and models;
    local OCR now runs Tesseract and is wired to a desktop panel for timed cue
-   insertion, and Wave 5 reads the text of each existing cue from the video at
-   its own midpoint. Automatic sync and keyframe-driven cue discovery are
+   insertion, and Wave 5 reads the text of up to 500 eligible cues from the
+   video at their midpoints. Wave 6 adds a global constant-offset sync from the
+   audio; keyframe-driven cue discovery and word-level forced alignment are
    still unbuilt (D-017).
-3. **Media playback, audio output and keyframes** are unbuilt. The desktop has
-   a still frame, waveform, timeline and hard-subtitle export (D-018).
+3. **Media playback and audio output** are unbuilt. The desktop has a still
+   frame, waveform, timeline, keyframe-position listing, frame extraction at a
+   supplied timestamp and hard-subtitle export; a keyframe sweep that proposes
+   cue times is still open (D-018).
 4. **Installers and signing** need per-platform toolchains and certificates.
 5. **Live provider and GPU validation** need credentials and hardware the
    permitted runners do not have.

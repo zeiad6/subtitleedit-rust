@@ -1,4 +1,4 @@
-# Release Readiness — 2026-12-14 at `engineering/wave5-ocr-timeline` (`bfe260c`)
+# Release Readiness — 2026-12-14 at `engineering/wave5-ocr-timeline` (Wave 6 code `3878499`)
 
 Statuses: **READY**, **PARTIAL**, **NOT READY**, **NOT VERIFIED**. A release
 requires every row to be READY or an explicitly accepted limitation; today none
@@ -10,13 +10,13 @@ and this page says why in numbers rather than adjectives.
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
 | Workspace builds | **READY** | `cargo check --workspace --locked` exit 0 | — |
-| Test suite green | **READY** locally | 956 tests, 0 failed, 0 ignored at the wave-5 tree, summed from 62 result lines; no hosted run at this head | push and run CI |
-| fmt, clippy, docs | **READY** | all three exit 0 with warnings denied | — |
+| Test suite green | **READY** locally | 994 tests, 0 failed, 0 ignored at `3878499`, summed from 62 result lines; no hosted run at this head | push and run CI |
+| fmt, clippy, docs | **READY** | all three exit 0 with warnings denied at `3878499` | — |
 | Cross-platform compile + test | **PARTIAL** | hosted CI is 11/11 on Ubuntu, Windows and macOS at `78794eb` (recorded, not re-run at this head) | re-run on the current head |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell; hosted runners show no window | a platform smoke test |
 | Fuzz smoke | **READY** (recorded) | Fuzz `49153295310` green with both targets | re-run on the current head |
 | Dependency advisories | **PARTIAL** | 2 allowed warnings, both reasoned in `AUDIT/SECURITY_REVIEW.md` | upstream fixes |
-| Secret scanning | **READY** for this tree | gitleaks clean on `HEAD`; the upstream credential is out of scope here | owner rotation |
+| Secret scanning | **READY** for the committed tree | gitleaks scanned 198 commits and 5.10 MB at `3878499` with no leaks; the docs commit changes Markdown only. The upstream credential is out of scope here | owner rotation |
 | Portable release archives | **PARTIAL** | tagless dry runs built both binaries plus 28 CycloneDX SBOMs on four targets | — |
 | **Tag-gated publication** | **NOT VERIFIED** | the `release` job is tag-gated and was skipped on every dry run; no GitHub Release, no `SHA256SUMS`, no attestation exists | a tagged dispatch |
 | **Installers** | **NOT READY** | no MSI/MSIX, no dmg/pkg, no AppImage/deb/rpm | per-platform packaging toolchains |
@@ -34,11 +34,11 @@ and this page says why in numbers rather than adjectives.
 | Core subtitle editing functionality | MET for the shipped formats |
 | Broad and verified subtitle-format compatibility | NOT MET — 67/429 |
 | Cross-platform application builds | MET for archives |
-| Audio and video processing | PARTIAL — analysis and burn-in, no playback or output |
+| Audio and video processing | PARTIAL — analysis, constant-offset sync and burn-in; no playback or output |
 | Functional local AI inference | NOT MET — OCR only |
 | Functional optional cloud AI integrations | NOT MET — one adapter, loopback-tested |
 | Arabic-first speech recognition evaluation | NOT MET |
-| OCR and forced alignment | PARTIAL — OCR runs on images and samples each existing cue's video frame; no alignment runtime |
+| OCR and forced alignment | PARTIAL — OCR runs on images and samples the video midpoint of up to 500 eligible cues in document order, and a global constant-offset sync is wired to the media panel; there is no forced-alignment runtime, drift correction or word timing |
 | Translation and TTS | PARTIAL — translation through the gated adapter |
 | Offline-by-default privacy enforcement | MET in code, unverified against live endpoints |
 | Secure model management | PARTIAL — an OS-keyring credential source and a durable model store; no remote registry service |

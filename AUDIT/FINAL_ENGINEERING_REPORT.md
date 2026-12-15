@@ -526,3 +526,57 @@ model weight or build output was committed. The C# `src/` tree was not modified.
 > No hosted run exists at this head. D-017 remains PARTIAL because local ASR
 > and TTS runtimes still execute nothing and there is no automatic sync or
 > keyframe-driven cue discovery.
+>
+> **Wave 6 audio-sync addendum (2026-12-14, branch `engineering/wave5-ocr-timeline`).**
+> This is a different Wave 6 from the format addendum earlier in this file. Code
+> head `3878499`. It adds `audio_engine::detect_sync_offset` and
+> `_cancellable`, `analyze_sync_waveform` and `_cancellable`: one constant
+> shift from -30 s to +30 s that puts the most cue time on speech detected in
+> the decoded waveform. The speech mask uses the quiet fifth percentile as its
+> floor and the loud ninety-ninth as its signal level, closes gaps of 150 ms or
+> less, drops runs shorter than 50 ms, and scores with a prefix sum that counts
+> out-of-audio cue time as silence. A result is refused with a typed error when
+> there is no audio, no contrast, fewer than two scoreable cues, less than five
+> seconds of cue time, no clear unique peak, no 0.03 lift over the range
+> average or no 0.10 margin over the best shift more than 500 ms away; the
+> margin is capped at the sum over cues of `min(guard + 1, cue length)`. At
+> most 5,000 cues are compared. A caller-built waveform is refused below a
+> 1 ms bucket, above 5,000,000 buckets or when it is too coarse to leave a lag
+> outside the guard; the decoder's twelve-hour cap is unchanged.
+>
+> The desktop media panel exposes this as "Sync from audio". The analysis runs
+> on the blocking pool over a cloned document and the already decoded waveform
+> (or decodes it in the task), offers Cancel while it runs, drops a stale
+> generation, and shows the suggested shift with coverage, baseline and margin.
+> "Shift all cues" applies a nonzero offset through `Document::shift_all_timing`
+> as one undo step, all-or-nothing; a zero offset takes no snapshot and a range
+> refusal leaves the valid suggestion in place. Cue times are fingerprinted
+> with their exact `f64::to_bits()` values at run start and compared on arrival
+> and on apply, so a timing edit during the run wins while a text-only edit
+> does not invalidate the suggestion. A new document, opened file, restored
+> draft or media switch cancels the run. The Detect button sits above the
+> suggestion so applying a shift cannot move another control under a
+> double-click.
+>
+> **Reviews.** The orchestration review (Step 5 Preview) returned CLEAN with 2
+> Medium and 7 Low findings, all fixed. A second pass by four independent
+> reviewers returned 6 Medium and 15 Low: algorithm (1 Medium, 2 Low),
+> security (3 Medium, 5 Low), UX (5 Low) and documentation (2 Medium, 3 Low).
+> All are fixed or documented; D-081–D-083 record the algorithm findings with
+> their regression tests, and `SECURITY_REVIEW.md` records the security pass.
+> The detector remains a heuristic measured on synthetic bursts and one
+> generated WAV, not a corpus of real films; no desktop test drives the async
+> decode branch; and there is no drift correction, forced alignment or word
+> timing. `align_to_audio` stays an honest `Decode` refusal rather than a
+> synthetic aligner.
+>
+> **Verification.** The workspace measures **994 tests, 0 failed, 0 ignored
+> over 62 result lines**; `audio-engine` is 34 with 22 sync tests, the desktop
+> suite is 176, and the format crate is 398 unit plus 10 fixture-parity tests.
+> `cargo fmt --all -- --check`, `cargo check --workspace --all-targets`,
+> `cargo clippy --workspace --all-targets -- -D warnings` and
+> `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` exit 0.
+> `cargo audit --file Cargo.lock` exits 0 with the two allowed warnings (D-030,
+> D-055), `cargo deny check` passes all four checks, and gitleaks is clean at
+> the code head. The release build and hosted workflows are older-head
+> evidence at `78794eb`; no hosted run exists at this head.
