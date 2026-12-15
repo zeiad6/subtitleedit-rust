@@ -1,13 +1,19 @@
 # Current State — ZeidexSoft Subtitle Edit
 
 Snapshot: 2026-12-15 UTC. Branch `engineering/wave5-ocr-timeline`, pushed as
-draft PR #12 against `main`; the wave-7 code head is `bb28108` and the
-documentation is in the commit that contains this page. Hosted CI
+draft PR #12 against `main`; the wave-7 code head is `b1804f1`, the merge
+commit that brought `main` after #10/#11 into the branch, and the
+documentation is in the commit that contains this page. Local
+`cargo test --workspace --locked` measures **1011 passed, 0 failed, 0 ignored
+over 63 result lines** with no skip line, and fmt, check, clippy, rustdoc,
+`cargo audit` and `cargo deny` pass. Hosted CI
 [49444685067](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49444685067)
 is **11/11 green**, Security `49445073771` is **5/5 green**, Fuzz
 `49445079485` passes and the tagless Release dry run `49445084889` builds all
-four targets plus the SBOM at `90edeba`. The wave-7 commits are re-run at the
-final pushed head before hand-off. No release or tag exists.
+four targets plus the SBOM at `90edeba`; the wave-7 head is re-run before
+hand-off. The wave-6 snapshot below (994 tests at `3878499`) remains the
+detailed baseline for rows wave 7 did not re-measure. No release or tag
+exists.
 
 Hosted history for earlier heads of the integration branch: CI
 [49169605231](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49169605231)
@@ -48,20 +54,9 @@ pushed before this wave, so the failure was never seen on the branch head. The
 green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 `e11e96b` and `ff7d84c`, and none of them is a green run at `fdf512c`.
 
-Snapshot 2026-12-15 UTC for wave 7: branch `engineering/wave5-ocr-timeline`,
-pushed as draft PR #12; the wave-7 code head is `d19a677` and the documentation
-is in the commit that contains this page. Local `cargo test --workspace
---locked` measures **1007 passed, 0 failed, 0 ignored over 63 result lines**
-with no skip line, and fmt, check, clippy, rustdoc, `cargo audit` and
-`cargo deny` pass. Hosted CI `49444685067` is 11/11 green, Security
-`49445073771` is 5/5 green, Fuzz `49445079485` passes and Release
-`49445084889` builds four targets plus the SBOM at `90edeba`; the wave-7 head
-is re-run before hand-off. The wave-6 snapshot below (994 tests at `3878499`)
-remains the detailed baseline for rows that wave 7 did not re-measure.
-
 ## Wave 7 verification — 2026-12-15 (test integrity, capability matrix, Matroska chapters)
 
-Code head `d19a677` (the documentation commit that contains this page changes
+Code head `b1804f1` (the documentation commit that contains this page changes
 Markdown only). Local gates:
 
 | Command | Result | Measured output |
@@ -70,7 +65,7 @@ Markdown only). Local gates:
 | `cargo check --workspace --all-targets --locked` | PASS | exit 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | exit 0, zero warnings |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | exit 0 |
-| `cargo test --workspace --locked` | PASS | **1007 passed, 0 failed, 0 ignored over 63 result lines**, no `skipping the` line |
+| `cargo test --workspace --locked` | PASS | **1011 passed, 0 failed, 0 ignored over 63 result lines**, no `skipping the` line |
 | `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked` | PASS | the same suite under the CI strict flag, no skip |
 | `cargo test -p subtitle-formats --locked` | PASS | 407 unit + 2 capability-matrix + 11 fixture-parity tests |
 | `cargo run -p subtitle-formats --example capability_matrix` | PASS | 67 registrations (63 text, 4 binary), 63 writable, 4 read-only; committed output byte-stable |
@@ -96,13 +91,21 @@ The batch changed three things:
   refused. The registry now has 67 registrations over 56 families covering 68
   of the 429 C# identifiers; `.xml` Save-As still resolves to EBU-TT-D.
 
+`b1804f1` is a merge commit, not a rewrite. #10 and #11 were squash-merged
+upstream after this branch was cut, so PR #12 conflicted and GitHub would not
+build the merge ref at `96e8218`. The branch merged `origin/main`: the six
+overlapping code files keep this branch's post-#10 version, and main's #11
+CLI `streams` and `extract` commands arrive unchanged. The merge adds the four
+CLI library tests, taking the suite from 1007 to 1011. Nothing was
+force-pushed and no side's work was dropped.
+
 Agent outcomes: A (security) and D (matrix) completed and were accepted; C
 (Matroska) completed and was accepted; B's provider connection failed twice
 with `ECONNRESET` before it wrote a file, and the orchestrator completed its
 bounded task. `AUDIT/AGENT_EXECUTION_LOG.md` carries the sessions, models,
 commits and verification for each.
 
-
+## Wave 6 verification — 2026-12-14 (audio-driven global sync)
 
 Branch `engineering/wave5-ocr-timeline`, previous head `cfae46c`; the Wave 6
 code is `3878499` (sync) plus `7c769d8` (cancellation-test helpers). Local

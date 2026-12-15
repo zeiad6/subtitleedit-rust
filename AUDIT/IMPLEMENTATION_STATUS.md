@@ -10,9 +10,10 @@ an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
 Snapshot 2026-12-15 UTC: branch `engineering/wave5-ocr-timeline`, pushed as
-draft PR #12. The wave-7 code head is `d19a677` (test integrity, capability
-matrix, Matroska chapters) on top of the wave-6 work. The five local gates,
-`cargo audit` and `cargo deny` pass with **1007 tests**, 0 failed, 0 ignored
+draft PR #12. The wave-7 code head is `b1804f1` (the merge that brought
+`main` after #10/#11 into the branch), with the test-integrity, capability
+matrix and Matroska changes below. The five local gates,
+`cargo audit` and `cargo deny` pass with **1011 tests**, 0 failed, 0 ignored
 over 63 result lines. Hosted CI `49444685067` is 11/11 green, Security
 `49445073771` is 5/5 green, Fuzz `49445079485` passes and Release
 `49445084889` builds four targets plus the SBOM at `90edeba`; the wave-7 head
@@ -26,8 +27,8 @@ is retained as history.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **1007 tests**, 0 failed, 0 ignored, summed from 63 result lines in `cargo test --workspace --locked` at `d19a677`; the same suite passes with `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` and prints no skip line. The desktop suite is 176, the format crate 407 unit plus 11 fixture-parity and 2 capability-matrix tests, audio-engine 34, media-pipeline 17, video-engine 31 and model-manager 41; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
-| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `d19a677`; `cargo test` is 1007 passed with no skip in both plain and strict modes. `cargo build --release -p subtitle-edit-desktop --locked` last ran at `78794eb`; the tagless release workflow builds the release artifacts in CI. The Ubuntu CI check job runs the documentation build |
+| Tests | Done | **1011 tests**, 0 failed, 0 ignored, summed from 63 result lines in `cargo test --workspace --locked` at `b1804f1`; the same suite passes with `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` and prints no skip line. The desktop suite is 176, the format crate 407 unit plus 11 fixture-parity and 2 capability-matrix tests, the CLI 14 library plus 6 spawned-binary tests, audio-engine 34, media-pipeline 17, video-engine 31 and model-manager 41; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `b1804f1`; `cargo test` is 1011 passed with no skip in both plain and strict modes. `cargo build --release -p subtitle-edit-desktop --locked` last ran at `78794eb`; the tagless release workflow builds the release artifacts in CI. The Ubuntu CI check job runs the documentation build |
 | Dependency advisories | Done, with warnings | 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192, no fixed release). `lru 0.16.4` carries RUSTSEC-2026-0253 but is outside the resolved feature graph: the desktop uses iced's `tiny-skia` renderer, and `cargo tree -i lru` prints nothing (D-055). cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
 | Remote CI | Done | CI `49153219352` at `78794eb`: 11/11 jobs green (fmt, check, clippy and test on three operating systems, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied. CI `49146658591` at `6dcf5de` is the previous green set. CI `49144055728` at `cd19f99` failed in the desktop release build and is recorded in D-057 |
