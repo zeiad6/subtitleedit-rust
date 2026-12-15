@@ -4,7 +4,7 @@ Snapshot: 2026-12-15 UTC. Branch `engineering/wave5-ocr-timeline`, pushed as
 draft PR #12 against `main`; the wave-7 code head is `b1804f1`, the merge
 commit that brought `main` after #10/#11 into the branch, and the
 documentation is in the commit that contains this page. Local
-`cargo test --workspace --locked` measures **1011 passed, 0 failed, 0 ignored
+`cargo test --workspace --locked` measures **1040 passed, 0 failed, 0 ignored
 over 63 result lines** with no skip line, and fmt, check, clippy, rustdoc,
 `cargo audit` and `cargo deny` pass. Hosted CI
 [49444685067](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49444685067)
@@ -65,10 +65,10 @@ Markdown only). Local gates:
 | `cargo check --workspace --all-targets --locked` | PASS | exit 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | exit 0, zero warnings |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | exit 0 |
-| `cargo test --workspace --locked` | PASS | **1011 passed, 0 failed, 0 ignored over 63 result lines**, no `skipping the` line |
+| `cargo test --workspace --locked` | PASS | **1040 passed, 0 failed, 0 ignored over 63 result lines**, no `skipping the` line |
 | `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked` | PASS | the same suite under the CI strict flag, no skip |
 | `cargo test -p subtitle-formats --locked` | PASS | 407 unit + 2 capability-matrix + 11 fixture-parity tests |
-| `cargo run -p subtitle-formats --example capability_matrix` | PASS | 67 registrations (63 text, 4 binary), 63 writable, 4 read-only; committed output byte-stable |
+| `cargo run -p subtitle-formats --example capability_matrix` | PASS | 70 registrations (66 text, 4 binary), 66 writable, 4 read-only; committed output byte-stable |
 
 The batch changed three things:
 
@@ -88,7 +88,7 @@ The batch changed three things:
   writer port the C# chapter model: next-start ends, last chapter +4 s, first
   display title, ignored `ChapterTimeEnd`/UID/language, sequential UIDs,
   `HH:MM:SS.mmm000000` and `und`. Parsing is a bounded XML subset with DTDs
-  refused. The registry now has 67 registrations over 56 families covering 68
+  refused. The registry now has 70 registrations over 56 families covering 71
   of the 429 C# identifiers; `.xml` Save-As still resolves to EBU-TT-D.
 
 `b1804f1` is a merge commit, not a rewrite. #10 and #11 were squash-merged

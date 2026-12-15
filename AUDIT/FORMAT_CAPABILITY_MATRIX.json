@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 67,
-    "text": 63,
+    "total": 70,
+    "text": 66,
     "binary": 4,
-    "writable": 63,
+    "writable": 66,
     "read_only": 4
   },
   "formats": [
@@ -413,6 +413,14 @@
       "read_only": false
     },
     {
+      "name": "Scenarist Closed Captions Drop Frame",
+      "extensions": ["scc"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist Closed Captions",
+      "read_only": false
+    },
+    {
       "name": "Sony DVDArchitect",
       "extensions": ["sub"],
       "kind": "text",
@@ -434,6 +442,14 @@
       "kind": "text",
       "writable": true,
       "writer": "Avid STL",
+      "read_only": false
+    },
+    {
+      "name": "Sub Station Alpha",
+      "extensions": ["ssa"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
       "read_only": false
     },
     {
@@ -506,6 +522,14 @@
       "kind": "text",
       "writable": true,
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "WebVTT File with line numbers",
+      "extensions": ["vtt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "WebVTT",
       "read_only": false
     },
     {
