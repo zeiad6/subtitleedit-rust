@@ -27,7 +27,7 @@ index into the detailed records named at the end.
 | `cargo test --workspace --locked` | VERIFIED PASS | **994 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all `ok`, no `skipping the` line |
 | `cargo audit --file Cargo.lock` | VERIFIED PASS | exit 0 at `3878499`; 2 allowed warnings (D-030, D-055) |
 | `cargo deny check` | VERIFIED PASS | exit 0 at `3878499`: `advisories ok, bans ok, licenses ok, sources ok` |
-| `gitleaks git --log-opts=HEAD` | VERIFIED PASS | 198 commits and 5.10 MB scanned at `3878499`, no leaks |
+| `gitleaks git --log-opts=HEAD` | VERIFIED PASS | 198 commits and 5.10 MB scanned at `3878499`, then 199 commits and 5.18 MB at `ca72dcc`; no leaks in either |
 
 The Wave 5 head `bfe260c` measured 956 passed, 0 failed, 0 ignored. The 38-test
 increase is the new coverage listed under B: 22 `audio-engine` sync tests, 15

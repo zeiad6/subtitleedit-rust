@@ -143,7 +143,7 @@ build and is retained as history.
 |---|---|---|
 | Dependency advisories | Done, with warnings | cargo audit reports no vulnerability. `ttf-parser 0.25.1` is unmaintained and `lru 0.16.4` is unsound only through the optional wgpu renderer branch, which this build does not enable (D-030, D-055) |
 | Licence compliance | Done | local and hosted cargo-deny pass with the documented flag deviation |
-| Secret scanning | Done for this tree | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49136663258`, `49128049884`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` and a tracked-tree export scan report 0 findings. A scan of every local ref reports 21 matches only in `upstream/*` refs; a working-directory scan reports 15 only in the ignored `src/` C# checkout (D-015) |
+| Secret scanning | Done for this tree | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49136663258`, `49128049884`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` reports 0 findings in 198 commits at `3878499` and 199 commits at `ca72dcc`; a tracked-tree export scan also reports 0 findings. A scan of every local ref reports 21 matches only in `upstream/*` refs; a working-directory scan reports 15 only in the ignored `src/` C# checkout (D-015) |
 | Upstream credential | Blocked | the upstream owner must rotate/revoke the published key; this repository cannot remove it from upstream history |
 | Input policy | Done | `clippy.toml` disallows unbounded `fs::read`/`read_to_string`; the store and desktop read capped |
 | Transport policy | Done for tested paths | TLS, no redirects, size caps, typed errors; external endpoints not tested |

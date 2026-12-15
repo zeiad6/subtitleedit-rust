@@ -578,5 +578,5 @@ model weight or build output was committed. The C# `src/` tree was not modified.
 > `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` exit 0.
 > `cargo audit --file Cargo.lock` exits 0 with the two allowed warnings (D-030,
 > D-055), `cargo deny check` passes all four checks, and gitleaks is clean at
-> the code head. The release build and hosted workflows are older-head
+> the code head and over the 199 commits of the documentation commit `ca72dcc`. The release build and hosted workflows are older-head
 > evidence at `78794eb`; no hosted run exists at this head.

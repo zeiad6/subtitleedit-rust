@@ -60,7 +60,7 @@ gates, run at that tree with toolchain `1.100.0`:
 | `cargo test --workspace --locked` | PASS | **994 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all ok |
 | `cargo audit --file Cargo.lock` | PASS | exit 0 at `3878499`; 2 allowed warnings (D-030 and D-055) |
 | `cargo deny check` | PASS | exit 0 at `3878499`: `advisories ok, bans ok, licenses ok, sources ok` |
-| `gitleaks git --log-opts=HEAD` | PASS | 198 commits and 5.10 MB scanned at `3878499`, no leaks |
+| `gitleaks git --log-opts=HEAD` | PASS | 199 commits and 5.18 MB scanned at `ca72dcc` (the docs commit), no leaks |
 
 The Wave 5 head measured 956 passed. The 38-test increase is the new coverage:
 22 `audio-engine` sync tests, 15 desktop app wiring tests and one offset-format
@@ -281,7 +281,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Confused-deputy approval | PASS (fixed) | `20ddc0b`; approval bound to registry entry |
 | Redirect / TLS / size / UTF-8 hardening | PASS (tested) | Loopback tests; no external endpoint |
 | Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. `gitleaks git --log-opts=HEAD` and a `git archive HEAD` tree scan both report 0 findings; a scan of every local ref reports 21 matches, all in commits reachable only from `upstream/*` refs, and a working-directory scan reports 15 inside the ignored `src/` checkout. The upstream owner must rotate/revoke the published key |
-| Secret scanning | PASS for this tree | Local gitleaks scanned **198 commits** and 5.10 MB at `3878499` and found no leaks; the docs commit changes Markdown only and the scan is repeated on the final head. Hosted gitleaks jobs passed in `49139951315`, `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. The only local matches are the upstream refs and the ignored reference checkout named above |
+| Secret scanning | PASS for this tree | Local gitleaks scanned **198 commits** and 5.10 MB at `3878499` and **199 commits** and 5.18 MB at `ca72dcc` (the docs commit), and found no leaks; the page's own commit changes Markdown only. Hosted gitleaks jobs passed in `49139951315`, `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. The only local matches are the upstream refs and the ignored reference checkout named above |
 | Dependency advisories | PASS with allowed warnings | `cargo audit`; `ttf-parser` is unmaintained with no fixed release, and `lru 0.16.4` is unsound only in the optional wgpu renderer branch this workspace does not enable (D-055) |
 | Licence policy | PASS | cargo-deny local and hosted |
 | Installer/update signing | NOT IMPLEMENTED | No signed artifacts |

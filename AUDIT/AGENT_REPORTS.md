@@ -373,4 +373,4 @@ All 21 second-pass findings are fixed or dispositioned. The code is `3878499`
 with the cancellation-test helpers at `7c769d8`; at that tree the workspace
 measures **994 passed, 0 failed, 0 ignored over 62 result lines**, fmt, check,
 clippy `-D warnings` and rustdoc `-D warnings` exit 0, audit and deny exit 0,
-and gitleaks finds no leak in 198 commits.
+and gitleaks finds no leak in 198 commits at the code head and 199 commits at `ca72dcc`, the docs commit.

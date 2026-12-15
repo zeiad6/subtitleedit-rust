@@ -16,7 +16,7 @@ and this page says why in numbers rather than adjectives.
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell; hosted runners show no window | a platform smoke test |
 | Fuzz smoke | **READY** (recorded) | Fuzz `49153295310` green with both targets | re-run on the current head |
 | Dependency advisories | **PARTIAL** | 2 allowed warnings, both reasoned in `AUDIT/SECURITY_REVIEW.md` | upstream fixes |
-| Secret scanning | **READY** for the committed tree | gitleaks scanned 198 commits and 5.10 MB at `3878499` with no leaks; the docs commit changes Markdown only. The upstream credential is out of scope here | owner rotation |
+| Secret scanning | **READY** for the committed tree | gitleaks scanned 198 commits and 5.10 MB at `3878499` and 199 commits and 5.18 MB at `ca72dcc` with no leaks; the page's own commit changes Markdown only. The upstream credential is out of scope here | owner rotation |
 | Portable release archives | **PARTIAL** | tagless dry runs built both binaries plus 28 CycloneDX SBOMs on four targets | — |
 | **Tag-gated publication** | **NOT VERIFIED** | the `release` job is tag-gated and was skipped on every dry run; no GitHub Release, no `SHA256SUMS`, no attestation exists | a tagged dispatch |
 | **Installers** | **NOT READY** | no MSI/MSIX, no dmg/pkg, no AppImage/deb/rpm | per-platform packaging toolchains |
