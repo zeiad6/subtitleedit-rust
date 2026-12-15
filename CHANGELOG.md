@@ -291,6 +291,19 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   starts, and a listing or extraction that arrives for a file no longer open
   is dropped.
 
+### Wave 3 follow-up — media tracks on the command line — 2026-12-14
+
+#### Added
+
+- The CLI lists a media container's tracks (`streams`) and extracts an
+  embedded subtitle track out of it as text (`extract --track N`), through
+  the same engine the desktop panel uses. The codec is converted when the
+  output extension asks for a different one, the output defaults to the
+  input name with a `.track<index>.srt` suffix, and a track that is not a
+  subtitle track is refused with its index and kind named. This makes the
+  embedded-subtitle extraction the desktop gained in PR #8 usable in batch
+  jobs, and it round-trips Arabic `mov_text` text to SubRip unchanged.
+
 ### Wave 3 follow-up — a superseded task kills the tool it started — 2026-12-14
 
 #### Fixed

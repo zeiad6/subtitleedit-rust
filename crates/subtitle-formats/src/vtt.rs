@@ -120,6 +120,16 @@ impl Vtt {
     /// `WEBVTT` magic. (The C# also accepts files without it, which breaks the
     /// format-detection priority against SRT; this port requires the magic.)
     pub fn is_mine(lines: &[String], file_name: &str) -> bool {
+        // `WEBVTT FILE` is the numbered variant's magic: it owns those files,
+        // and claiming them here would also make this reader the `.vtt`
+        // writer, turning every plain conversion into a numbered document.
+        let numbered = lines
+            .iter()
+            .find(|l| !l.trim().is_empty())
+            .is_some_and(|l| l.trim_start().starts_with("WEBVTT FILE"));
+        if numbered {
+            return false;
+        }
         if file_name.to_lowercase().ends_with(".vtt")
             || file_name.to_lowercase().ends_with(".webvtt")
         {
@@ -369,5 +379,21 @@ mod tests {
             &[line("1"), line("00:00:01,000 --> 00:00:04,000")],
             "a.srt"
         ));
+    }
+    #[test]
+    fn the_numbered_magic_belongs_to_the_numbered_reader() {
+        // Ownership in both directions: this reader must refuse `WEBVTT FILE`
+        // so the numbered reader receives it, and must stay the `.vtt` writer
+        // for every plain document.
+        let numbered: Vec<String> = "WEBVTT FILE\n\n1\n00:00:01.000 --> 00:00:02.000\nHello\n"
+            .lines()
+            .map(|l| l.to_string())
+            .collect();
+        assert!(!Vtt.is_mine(&numbered, "a.vtt"));
+        let plain: Vec<String> = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n"
+            .lines()
+            .map(|l| l.to_string())
+            .collect();
+        assert!(Vtt.is_mine(&plain, "a.vtt"));
     }
 }

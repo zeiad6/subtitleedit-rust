@@ -18,6 +18,7 @@ path = "src/main.rs"
 clap = { workspace = true }
 subtitle-formats = { path = "../../crates/subtitle-formats" }
 thiserror = { workspace = true }
+video-engine = { path = "../../crates/video-engine" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

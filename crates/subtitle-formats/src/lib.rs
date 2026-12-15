@@ -39,6 +39,7 @@ pub mod sony_dvd_architect;
 pub mod spruce;
 pub mod spt;
 pub mod srt;
+pub mod ssa;
 pub mod suburbia;
 pub mod subviewer;
 pub mod subviewer1;
@@ -47,6 +48,7 @@ pub mod timed_text_drafts;
 pub mod tmplayer;
 pub mod ttml;
 pub mod vtt;
+pub mod vtt_line_number;
 pub mod youtube_chapters;
 pub mod youtube_timed_text;
 
@@ -166,6 +168,9 @@ pub mod formats {
     /// Advanced SubStation Alpha (ASS) — the real implementation lives in [`crate::assa`].
     pub use crate::assa::Ass;
 
+    /// SubStation Alpha v4 (SSA) — the real implementation lives in [`crate::ssa`].
+    pub use crate::ssa::Ssa;
+
     /// The Final Cut Pro XML family — the real implementations live in
     /// [`crate::fcp_fcpxml`] (the `.fcpxml` identifiers) and
     /// [`crate::fcp_xmeml`] (the `.xml` xmeml identifiers).
@@ -193,6 +198,9 @@ pub mod formats {
 
     /// WebVTT — the real implementation lives in [`crate::vtt`].
     pub use crate::vtt::Vtt;
+
+    /// WebVTT with a cue ordinal per timing line — [`crate::vtt_line_number`].
+    pub use crate::vtt_line_number::VttWithLineNumber;
 
     /// YouTube SBV — the real implementation lives in [`crate::sbv`].
     pub use crate::sbv::Sbv;
@@ -229,6 +237,9 @@ pub mod formats {
 
     /// Scenarist Closed Captions — the real implementation lives in [`crate::scc`].
     pub use crate::scc::ScenaristClosedCaptions;
+
+    /// Scenarist Closed Captions on the 29.97 drop-frame clock — [`crate::scc`].
+    pub use crate::scc::ScenaristClosedCaptionsDropFrame;
 
     /// Scenarist — the real implementation lives in [`crate::scenarist`].
     pub use crate::scenarist::Scenarist;
@@ -401,7 +412,11 @@ impl FormatRegistry {
             // writer remains EBU-TT-D for Save As and CLI extension lookup.
             Box::new(formats::MatroskaChaptersXml),
             Box::new(formats::RealTime),
+            // The non-drop reader stays first so it remains the `.scc` writer;
+            // its detector refuses `;` time codes, which leaves drop-frame
+            // files to the variant below.
             Box::new(formats::ScenaristClosedCaptions),
+            Box::new(formats::ScenaristClosedCaptionsDropFrame),
             // Scenarist shares `.txt` with TMPlayer, whose loose
             // `HH:MM:SS:text` shape also matches a Scenarist cue line. The
             // specific reader must be asked first.
@@ -409,8 +424,18 @@ impl FormatRegistry {
             Box::new(formats::SubViewer2),
             Box::new(formats::SubViewer1),
             Box::new(formats::Srt),
+            // SSA v4 registers before ASSA: ASSA's detector claims any `.ssa`
+            // file, so an SSA reader placed after it would never be asked. This
+            // one refuses `ScriptType: v4.00+`, which leaves those files to
+            // ASSA below.
+            Box::new(formats::Ssa),
             Box::new(formats::Ass),
+            // Plain WebVTT stays first so it remains the `.vtt` writer (the
+            // registry resolves a new file to the first format for the
+            // extension); its detector refuses `WEBVTT FILE`, which leaves
+            // those files to the numbered reader below.
             Box::new(formats::Vtt),
+            Box::new(formats::VttWithLineNumber),
             Box::new(formats::Sbv),
             // The frame-based formats carry a marker or a shape of their own,
             // but their `hh:mm:ss:ff` times also parse as a loose TMPlayer
@@ -543,12 +568,21 @@ mod tests {
                 FormatId::new("Matroska chapters".to_string(), "xml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
                 FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
+                FormatId::new(
+                    "Scenarist Closed Captions Drop Frame".to_string(),
+                    "scc".to_string()
+                ),
                 FormatId::new("Scenarist".to_string(), "txt".to_string()),
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
                 FormatId::new("SubViewer 1.0".to_string(), "sub".to_string()),
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
+                FormatId::new("Sub Station Alpha".to_string(), "ssa".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
                 FormatId::new("WebVTT".to_string(), "vtt".to_string()),
+                FormatId::new(
+                    "WebVTT File with line numbers".to_string(),
+                    "vtt".to_string()
+                ),
                 FormatId::new("YouTube sbv".to_string(), "sbv".to_string()),
                 FormatId::new("Avid Caption".to_string(), "txt".to_string()),
                 FormatId::new("Avid Caption Drop Frame".to_string(), "txt".to_string()),
