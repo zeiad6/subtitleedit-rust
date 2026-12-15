@@ -18,7 +18,8 @@ pub use std::{
     time, write,
 };
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use thiserror::Error as ThiserrorError;
 
 /// Process-wide counter backing paragraph ids.
@@ -435,6 +436,33 @@ impl Default for SubtitleFormatLimits {
         }
     }
 }
+/// A cancellation flag shared between a task's owner and its worker.
+///
+/// The owner holds one `Cancel` and hands a clone to the worker; the worker
+/// polls [`Cancel::is_cancelled`] wherever it would otherwise block, and stops
+/// with a typed error once the flag is set. A dropped or superseded task
+/// cancels its worker instead of leaving a child process running to finish on
+/// its own.
+#[derive(Clone, Default)]
+pub struct Cancel(Arc<AtomicBool>);
+
+impl Cancel {
+    /// A fresh flag, not cancelled.
+    pub fn new() -> Self {
+        Self(Arc::new(AtomicBool::new(false)))
+    }
+
+    /// Set the flag. Every clone observes it from here on.
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the flag has been set.
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -543,5 +571,22 @@ mod tests {
     fn a_guid_defaults_to_a_fresh_id() {
         let generated = Guid::default();
         assert_ne!(generated, Guid::default());
+    }
+
+    #[test]
+    fn a_cancel_flag_is_shared_between_the_owner_and_the_worker() {
+        let owner = Cancel::new();
+        let worker = owner.clone();
+        assert!(!worker.is_cancelled());
+
+        owner.cancel();
+        assert!(worker.is_cancelled());
+        assert!(owner.is_cancelled());
+    }
+
+    #[test]
+    fn a_fresh_cancel_flag_is_not_cancelled() {
+        assert!(!Cancel::new().is_cancelled());
+        assert!(!Cancel::default().is_cancelled());
     }
 }

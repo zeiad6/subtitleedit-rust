@@ -16,7 +16,7 @@
 
 use std::path::{Path, PathBuf};
 
-use core::TimeCode;
+use core::{Cancel, TimeCode};
 use ocr_engine::{OcrResult, regions_to_subtitle};
 
 /// The default duration given to one recognised line.
@@ -171,12 +171,13 @@ pub struct Cue {
 /// An empty language is refused before the process starts. Everything else,
 /// including a missing binary and a malformed language, is reported by the OCR
 /// crate as a typed error.
-pub fn recognize(path: &Path, language: &str) -> Result<OcrAsset, String> {
+pub fn recognize(path: &Path, language: &str, cancel: &Cancel) -> Result<OcrAsset, String> {
     let language = language.trim();
     if language.is_empty() {
         return Err("enter a Tesseract language code such as eng or ara".to_string());
     }
-    let result = ocr_engine::ocr_image(path, Some(language)).map_err(|error| error.to_string())?;
+    let result = ocr_engine::ocr_image_cancellable(path, Some(language), cancel)
+        .map_err(|error| error.to_string())?;
     Ok(OcrAsset {
         path: path.to_path_buf(),
         language: language.to_string(),
@@ -356,8 +357,19 @@ mod tests {
     }
 
     #[test]
+    fn a_cancelled_recognition_refuses_before_a_tool_runs() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = recognize(Path::new("captions.png"), "eng", &cancel)
+            .expect_err("the flag was set before the call");
+        assert!(error.contains("cancelled"), "{error}");
+    }
+
+    #[test]
     fn an_empty_language_is_refused_before_tesseract_runs() {
-        let error = recognize(Path::new("captions.png"), "   ").expect_err("empty language");
+        let error = recognize(Path::new("captions.png"), "   ", &Cancel::new())
+            .expect_err("empty language");
         assert!(error.contains("language"));
     }
 
@@ -386,7 +398,8 @@ mod tests {
 
         let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../crates/ocr-engine/tests/fixtures/ocr_sample.png");
-        let asset = recognize(&fixture, "eng").expect("Tesseract reads the committed fixture");
+        let asset = recognize(&fixture, "eng", &Cancel::new())
+            .expect("Tesseract reads the committed fixture");
         assert_eq!(
             (asset.result.image_width, asset.result.image_height),
             (720, 180)

@@ -24,6 +24,7 @@
 use crate::OcrResult;
 use crate::ocr_error::Error;
 use crate::tsv::parse_tsv;
+use core::Cancel;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -134,7 +135,7 @@ impl TesseractOcr {
     /// Returns the first non-empty version line, for example
     /// `tesseract 5.5.4`.
     pub fn version(&self) -> Result<String, Error> {
-        let output = self.run(&["--version"], None, MAX_VERSION_BYTES, PROBE_TIMEOUT)?;
+        let output = self.run(&["--version"], None, MAX_VERSION_BYTES, PROBE_TIMEOUT, None)?;
         if !output.status.success() {
             return Err(self.command_failure(
                 "--version",
@@ -172,6 +173,7 @@ impl TesseractOcr {
             None,
             MAX_LANGUAGE_LIST_BYTES,
             PROBE_TIMEOUT,
+            None,
         )?;
         if !output.status.success() {
             return Err(self.command_failure(
@@ -214,16 +216,26 @@ impl TesseractOcr {
     /// `language` is an optional Tesseract language argument; `None` uses the
     /// provider's default. The file is read through a 64 MiB cap and then sent
     /// to Tesseract over stdin.
-    pub fn ocr_file(&self, image_path: &Path, language: Option<&str>) -> Result<OcrResult, Error> {
+    pub fn ocr_file(
+        &self,
+        image_path: &Path,
+        language: Option<&str>,
+        cancel: Option<&Cancel>,
+    ) -> Result<OcrResult, Error> {
         let image = read_image(image_path)?;
-        self.ocr_bytes(&image, language)
+        self.ocr_bytes(&image, language, cancel)
     }
 
     /// OCR in-memory image bytes.
     ///
     /// The bytes must be in a format the installed Tesseract/Leptonica reads.
     /// `language` is validated before it reaches the command line.
-    pub fn ocr_bytes(&self, image: &[u8], language: Option<&str>) -> Result<OcrResult, Error> {
+    pub fn ocr_bytes(
+        &self,
+        image: &[u8],
+        language: Option<&str>,
+        cancel: Option<&Cancel>,
+    ) -> Result<OcrResult, Error> {
         if image.is_empty() {
             return Err(Error::Image("image data is empty".to_string()));
         }
@@ -252,6 +264,7 @@ impl TesseractOcr {
             Some(image),
             MAX_TSV_BYTES,
             self.timeout,
+            cancel,
         )?;
         if !output.status.success() {
             return Err(self.command_failure(
@@ -267,12 +280,17 @@ impl TesseractOcr {
 
     /// Start the child, stream stdin/stdout/stderr concurrently, and enforce
     /// the wall-clock deadline.
+    ///
+    /// With a `cancel` flag the wait polls it: a run whose owner set the flag
+    /// is killed and reaped and answers [`Error::Cancelled`] instead of
+    /// finishing on its own.
     fn run(
         &self,
         args: &[&str],
         stdin_data: Option<&[u8]>,
         stdout_limit: usize,
         timeout: Duration,
+        cancel: Option<&Cancel>,
     ) -> Result<ProcessOutput, Error> {
         let mut command = Command::new(&self.binary);
         command
@@ -325,7 +343,7 @@ impl TesseractOcr {
             });
             let stderr_reader = scope.spawn(move || read_drained(stderr_pipe, MAX_STDERR_BYTES));
 
-            let status = wait_with_timeout(&mut child, timeout, &overflow, stdout_limit)?;
+            let status = wait_with_timeout(&mut child, timeout, &overflow, stdout_limit, cancel)?;
 
             let write_error = match writer {
                 Some(handle) => match handle.join() {
@@ -570,12 +588,14 @@ fn read_drained(mut reader: impl Read, limit: usize) -> io::Result<(Vec<u8>, boo
     }
 }
 
-/// Wait for the child, killing and reaping it on timeout or output overflow.
+/// Wait for the child, killing and reaping it on timeout, output overflow or
+/// cancellation.
 fn wait_with_timeout(
     child: &mut Child,
     timeout: Duration,
     overflow: &AtomicBool,
     output_limit: usize,
+    cancel: Option<&Cancel>,
 ) -> Result<ExitStatus, Error> {
     let started = Instant::now();
     loop {
@@ -584,6 +604,10 @@ fn wait_with_timeout(
             return Err(Error::OutputTooLarge {
                 limit: output_limit,
             });
+        }
+        if cancel.is_some_and(Cancel::is_cancelled) {
+            terminate(child);
+            return Err(Error::Cancelled);
         }
 
         match child.try_wait() {
@@ -680,7 +704,7 @@ mod tests {
     fn invalid_language_is_rejected_before_spawning_the_binary() {
         let provider = TesseractOcr::new("/nonexistent/subtitlerust/tesseract");
         let error = provider
-            .ocr_bytes(b"not an image", Some("eng --psm 1"))
+            .ocr_bytes(b"not an image", Some("eng --psm 1"), None)
             .expect_err("invalid language must win over process spawn");
         assert!(matches!(error, Error::UnsupportedLanguage(_)));
     }
@@ -691,7 +715,7 @@ mod tests {
         assert!(!provider.is_available());
 
         let error = provider
-            .ocr_file(&fixture_path(), Some("eng"))
+            .ocr_file(&fixture_path(), Some("eng"), None)
             .expect_err("missing binary must fail");
         assert!(
             matches!(error, Error::EngineUnavailable(_)),
@@ -734,9 +758,78 @@ mod tests {
         let overflow = AtomicBool::new(false);
         let started = Instant::now();
 
-        let error = wait_with_timeout(&mut child, Duration::from_millis(50), &overflow, 16)
+        let error = wait_with_timeout(&mut child, Duration::from_millis(50), &overflow, 16, None)
             .expect_err("the child must time out");
         assert!(matches!(error, Error::Timeout(_)));
         assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    /// Read the pid a child recorded, bounded like every other read: a pid is
+    /// under 64 bytes, so one fill is the whole answer.
+    #[cfg(unix)]
+    fn read_pid(path: &Path) -> String {
+        use std::io::Read as _;
+        let mut file = std::fs::File::open(path).expect("the child recorded its pid");
+        let mut buffer = [0u8; 64];
+        let read = file.read(&mut buffer).expect("the pid file reads");
+        String::from_utf8_lossy(&buffer[..read]).trim().to_string()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cancellation_kills_and_reaps_a_running_child() {
+        // No tempfile dependency here: the pid lands in the process's own
+        // temporary directory, named for this test.
+        let pid_file = std::env::temp_dir().join(format!(
+            "subtitle-rust-ocr-cancel-{}.pid",
+            std::process::id()
+        ));
+        let mut child = Command::new("sh")
+            .args([
+                "-c",
+                &format!("echo $ > {}; exec sleep 30", pid_file.display()),
+                "sh",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn a bounded sleep");
+
+        let cancel = Cancel::new();
+        let worker = cancel.clone();
+        let started = Instant::now();
+        let wait = std::thread::spawn(move || {
+            let overflow = AtomicBool::new(false);
+            wait_with_timeout(
+                &mut child,
+                Duration::from_secs(60),
+                &overflow,
+                16,
+                Some(&worker),
+            )
+        });
+
+        for _ in 0..500 {
+            if pid_file.is_file() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cancel.cancel();
+
+        let error = wait
+            .join()
+            .expect("the wait returns")
+            .expect_err("the cancelled wait answers");
+        assert!(matches!(error, Error::Cancelled), "{error:?}");
+        assert!(started.elapsed() < Duration::from_secs(3));
+        let pid = read_pid(&pid_file);
+        let alive = Command::new("kill")
+            .arg("-0")
+            .arg(&pid)
+            .status()
+            .is_ok_and(|status| status.success());
+        let _ = std::fs::remove_file(&pid_file);
+        assert!(!alive, "the child {pid} is still running");
     }
 }

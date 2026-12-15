@@ -25,6 +25,8 @@
 
 use std::path::{Path, PathBuf};
 
+use core::Cancel;
+
 use super::video_error;
 use super::{ToolOutput, run_tool};
 
@@ -163,13 +165,30 @@ pub fn is_text_subtitle(codec: &str) -> bool {
 
 /// List every track the container holds.
 pub fn stream_info(path: &Path) -> Result<Vec<StreamInfo>, video_error::Error> {
-    stream_info_with(&super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"), path)
+    stream_info_with(
+        &super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"),
+        path,
+        None,
+    )
+}
+
+/// List every track under a cancellation flag.
+pub fn stream_info_cancellable(
+    path: &Path,
+    cancel: &Cancel,
+) -> Result<Vec<StreamInfo>, video_error::Error> {
+    stream_info_with(
+        &super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"),
+        path,
+        Some(cancel),
+    )
 }
 
 /// List tracks with an explicit ffprobe binary.
 pub fn stream_info_with(
     ffprobe: &Path,
     path: &Path,
+    cancel: Option<&Cancel>,
 ) -> Result<Vec<StreamInfo>, video_error::Error> {
     let output = run_tool(
         "ffprobe",
@@ -178,6 +197,7 @@ pub fn stream_info_with(
         &["-v", "error", "-show_streams", "-of", "json", "@input"],
         Some(path),
         MAX_TOOL_OUTPUT_BYTES,
+        cancel,
     )?;
     if !output.success {
         return Err(decode_error("ffprobe", &output));
@@ -207,6 +227,26 @@ pub fn extract_stream(
         input,
         stream_index,
         output,
+        None,
+    )
+}
+
+/// Extract one track under a cancellation flag.
+///
+/// The flag covers the probe that names the track and the extraction itself.
+pub fn extract_stream_cancellable(
+    input: &Path,
+    stream_index: u32,
+    output: &Path,
+    cancel: &Cancel,
+) -> Result<PathBuf, video_error::Error> {
+    extract_stream_with(
+        &super::tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        &super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"),
+        input,
+        stream_index,
+        output,
+        Some(cancel),
     )
 }
 
@@ -217,6 +257,7 @@ pub fn extract_stream_with(
     input: &Path,
     stream_index: u32,
     output: &Path,
+    cancel: Option<&Cancel>,
 ) -> Result<PathBuf, video_error::Error> {
     if !input.is_file() {
         return Err(video_error::Error::Decode(format!(
@@ -245,7 +286,7 @@ pub fn extract_stream_with(
         .extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("srt"));
-    let stream = stream_info_with(ffprobe, input)?
+    let stream = stream_info_with(ffprobe, input, cancel)?
         .into_iter()
         .find(|stream| stream.index == stream_index)
         .ok_or_else(|| {
@@ -287,6 +328,7 @@ pub fn extract_stream_with(
         &resolved,
         None,
         MAX_TOOL_OUTPUT_BYTES,
+        cancel,
     )?;
     if !output_run.success {
         return Err(decode_error("ffmpeg", &output_run));
@@ -305,11 +347,31 @@ pub fn extract_stream_with(
 /// ffmpeg's demuxer marks as key, so the list is the file's own seek points
 /// rather than a scan of every frame.
 pub fn keyframe_times(path: &Path) -> Result<Vec<f64>, video_error::Error> {
-    keyframe_times_with(&super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"), path)
+    keyframe_times_with(
+        &super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"),
+        path,
+        None,
+    )
+}
+
+/// Keyframe positions under a cancellation flag.
+pub fn keyframe_times_cancellable(
+    path: &Path,
+    cancel: &Cancel,
+) -> Result<Vec<f64>, video_error::Error> {
+    keyframe_times_with(
+        &super::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe"),
+        path,
+        Some(cancel),
+    )
 }
 
 /// Keyframe positions with an explicit ffprobe binary.
-pub fn keyframe_times_with(ffprobe: &Path, path: &Path) -> Result<Vec<f64>, video_error::Error> {
+pub fn keyframe_times_with(
+    ffprobe: &Path,
+    path: &Path,
+    cancel: Option<&Cancel>,
+) -> Result<Vec<f64>, video_error::Error> {
     let output = run_tool(
         "ffprobe",
         ffprobe,
@@ -329,6 +391,7 @@ pub fn keyframe_times_with(ffprobe: &Path, path: &Path) -> Result<Vec<f64>, vide
         ],
         Some(path),
         MAX_TOOL_OUTPUT_BYTES,
+        cancel,
     )?;
     if !output.success {
         return Err(decode_error("ffprobe", &output));
@@ -547,7 +610,7 @@ mod tests {
             return;
         };
 
-        let streams = stream_info_with(&ffprobe(), &clip).expect("the container is listed");
+        let streams = stream_info_with(&ffprobe(), &clip, None).expect("the container is listed");
 
         assert_eq!(streams.len(), 3, "{streams:?}");
         assert_eq!(streams[0].kind, StreamKind::Video);
@@ -629,7 +692,7 @@ mod tests {
         };
         let extracted = directory.path().join("captions.srt");
 
-        let written = extract_stream_with(&ffmpeg(), &ffprobe(), &clip, 2, &extracted)
+        let written = extract_stream_with(&ffmpeg(), &ffprobe(), &clip, 2, &extracted, None)
             .expect("the subtitle track extracts");
 
         assert_eq!(written, extracted);
@@ -652,7 +715,7 @@ mod tests {
         };
         let before = std::fs::metadata(&clip).expect("the clip").len();
 
-        let error = extract_stream_with(&ffmpeg(), &ffprobe(), &clip, 2, &clip)
+        let error = extract_stream_with(&ffmpeg(), &ffprobe(), &clip, 2, &clip, None)
             .expect_err("the extraction must not replace its source");
         assert!(error.to_string().contains("must not replace"), "{error}");
         assert_eq!(
@@ -669,6 +732,7 @@ mod tests {
             &clip,
             9,
             &directory.path().join("nope.srt"),
+            None,
         )
         .expect_err("there is no stream 9");
         assert!(error.to_string().contains("no stream #9"), "{error}");
@@ -685,6 +749,7 @@ mod tests {
             &missing,
             0,
             &directory.path().join("out.srt"),
+            None,
         )
         .expect_err("the input does not exist");
         assert!(error.to_string().contains("does not exist"), "{error}");
@@ -715,7 +780,7 @@ mod tests {
             return;
         };
 
-        let times = keyframe_times_with(&ffprobe(), &clip).expect("the keyframes are listed");
+        let times = keyframe_times_with(&ffprobe(), &clip, None).expect("the keyframes are listed");
 
         assert!(!times.is_empty(), "a clip has at least one keyframe");
         assert!(times[0] >= 0.0, "{times:?}");
@@ -753,7 +818,7 @@ mod tests {
         // No video stream means no keyframes: the answer is an empty list,
         // because ffprobe's -select_streams v:0 finds nothing rather than
         // erroring.
-        let times = keyframe_times_with(&ffprobe(), &audio).expect("the listing answers");
+        let times = keyframe_times_with(&ffprobe(), &audio, None).expect("the listing answers");
         assert!(times.is_empty(), "{times:?}");
     }
 
@@ -784,5 +849,155 @@ mod tests {
         assert!(parse_streams("{}").is_err());
         assert!(parse_streams("not json").is_err());
         assert!(parse_streams(r#"{"streams":[]}"#).is_ok());
+    }
+
+    /// A tool that sleeps until it is killed, recording its pid so the test
+    /// can prove the run stopped the process and not merely stopped waiting.
+    #[cfg(unix)]
+    fn slow_tool(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
+        let tool = directory.join(name);
+        let pid_file = directory.join(format!("{name}.pid"));
+        write_script(
+            &tool,
+            &format!(
+                "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
+                pid_file.display()
+            ),
+        );
+        (tool, pid_file)
+    }
+
+    /// Whether nobody can signal the pid any more: killed and reaped.
+    #[cfg(unix)]
+    fn pid_is_gone(pid: &str) -> bool {
+        !Command::new("kill")
+            .arg("-0")
+            .arg(pid)
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    /// Write an executable script and flush it to storage before it runs.
+    ///
+    /// A child execs this file moments later, and a just-written file on an
+    /// overlay filesystem can still answer `ETXTBSY`: the sync is what makes
+    /// the spawn deterministic.
+    #[cfg(unix)]
+    fn write_script(path: &Path, contents: &str) {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut file = std::fs::File::create(path).expect("the script creates");
+        file.write_all(contents.as_bytes())
+            .expect("the script writes");
+        file.sync_all().expect("the script reaches storage");
+        drop(file);
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+            .expect("the script is executable");
+    }
+
+    /// Read the pid a slow tool recorded, bounded like every other read.
+    #[cfg(unix)]
+    fn read_pid(path: &Path) -> String {
+        let bytes = read_capped(path, 64).expect("the slow tool recorded its pid");
+        String::from_utf8_lossy(&bytes).trim().to_string()
+    }
+
+    /// Wait until a slow tool has recorded its pid, so the flag that follows
+    /// lands while the child is certainly running.
+    #[cfg(unix)]
+    fn wait_for_pid(pid_file: &Path) {
+        for _ in 0..500 {
+            if pid_file.is_file() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the slow tool never recorded its pid");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_listing_stops_the_probe_and_kills_it() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let (tool, pid_file) = slow_tool(directory.path(), "slowprobe");
+        let media = directory.path().join("media.mp4");
+        std::fs::write(&media, b"not really a video").expect("the placeholder writes");
+
+        let cancel = Cancel::new();
+        let worker = cancel.clone();
+        let listing = std::thread::spawn(move || stream_info_with(&tool, &media, Some(&worker)));
+
+        wait_for_pid(&pid_file);
+        cancel.cancel();
+
+        let started = std::time::Instant::now();
+        let error = listing
+            .join()
+            .expect("the worker returns")
+            .expect_err("the cancelled listing answers");
+        assert!(
+            matches!(error, video_error::Error::Cancelled { tool: "ffprobe" }),
+            "{error:?}"
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        let pid = read_pid(&pid_file);
+        assert!(pid_is_gone(&pid), "the tool {pid} is still running");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_extraction_kills_the_ffmpeg_it_started() {
+        // The probe answers immediately and the extraction sleeps, so the flag
+        // lands while ffmpeg is still working.
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let (ffmpeg, ffmpeg_pid) = slow_tool(directory.path(), "slowffmpeg");
+        let ffprobe = directory.path().join("fastffprobe");
+        write_script(
+            &ffprobe,
+            "#!/bin/sh\ncat <<'JSON'\n{\"streams\":[{\"index\":2,\"codec_type\":\"subtitle\",\"codec_name\":\"subrip\"}]}\nJSON\n",
+        );
+        let media = directory.path().join("media.mp4");
+        std::fs::write(&media, b"not really a video").expect("the placeholder writes");
+        let extracted = directory.path().join("track.srt");
+
+        let cancel = Cancel::new();
+        let worker = cancel.clone();
+        let extraction = std::thread::spawn(move || {
+            extract_stream_with(&ffmpeg, &ffprobe, &media, 2, &extracted, Some(&worker))
+        });
+
+        wait_for_pid(&ffmpeg_pid);
+        cancel.cancel();
+
+        let started = std::time::Instant::now();
+        let error = extraction
+            .join()
+            .expect("the worker returns")
+            .expect_err("the cancelled extraction answers");
+        assert!(
+            matches!(error, video_error::Error::Cancelled { tool: "ffmpeg" }),
+            "{error:?}"
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        let pid = read_pid(&ffmpeg_pid);
+        assert!(pid_is_gone(&pid), "the tool {pid} is still running");
+    }
+
+    #[test]
+    fn an_already_cancelled_listing_refuses_before_spawning() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = stream_info_with(
+            Path::new("subtitle-rust-no-such-ffprobe"),
+            Path::new("any.mp4"),
+            Some(&cancel),
+        )
+        .expect_err("the flag was set before the call");
+        assert!(
+            matches!(error, video_error::Error::Cancelled { tool: "ffprobe" }),
+            "{error:?}"
+        );
     }
 }

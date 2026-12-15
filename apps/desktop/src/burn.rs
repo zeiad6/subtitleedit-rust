@@ -13,6 +13,7 @@
 //!   rendered unless it survives the document's text conversion.
 //! - The pass is synchronous and must run from a background task.
 
+use core::Cancel;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -38,6 +39,7 @@ pub fn burn(
     subtitle: &subtitle_formats::Subtitle,
     input: &Path,
     output: &Path,
+    cancel: &Cancel,
 ) -> Result<BurnReport, String> {
     if subtitle.paragraphs.is_empty() {
         return Err("the document has no cues to burn".to_string());
@@ -55,7 +57,8 @@ pub fn burn(
     let workspace = Workspace::new()?;
     let subtitles = workspace.path.join("captions.srt");
     fs::write(&subtitles, srt).map_err(|error| format!("the temporary SRT: {error}"))?;
-    video_engine::burn_subtitles(input, &subtitles, output).map_err(|error| error.to_string())?;
+    video_engine::burn_subtitles_cancellable(input, &subtitles, output, cancel)
+        .map_err(|error| error.to_string())?;
     Ok(BurnReport {
         output: output.to_path_buf(),
         cues: subtitle.paragraphs.len(),
@@ -159,15 +162,37 @@ mod tests {
     }
 
     #[test]
+    fn a_cancelled_burn_refuses_after_its_checks() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let input = directory.path().join("in.mp4");
+        let output = directory.path().join("out.mp4");
+        std::fs::write(&input, b"not really a video").expect("the placeholder writes");
+
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let error = burn(&sample_subtitle(), &input, &output, &cancel)
+            .expect_err("the flag was set before the call");
+        assert!(error.contains("cancelled"), "{error}");
+    }
+
+    #[test]
     fn an_empty_document_and_same_output_are_refused_before_ffmpeg_runs() {
         let directory = tempfile::tempdir().expect("a temp directory");
         let input = directory.path().join("movie.mp4");
         std::fs::write(&input, b"placeholder").expect("the placeholder writes");
 
         let empty = subtitle_formats::Subtitle::empty();
-        assert!(burn(&empty, &input, &directory.path().join("out.mp4")).is_err());
         assert!(
-            burn(&sample_subtitle(), &input, &input)
+            burn(
+                &empty,
+                &input,
+                &directory.path().join("out.mp4"),
+                &Cancel::new()
+            )
+            .is_err()
+        );
+        assert!(
+            burn(&sample_subtitle(), &input, &input, &Cancel::new())
                 .expect_err("the source cannot be replaced")
                 .contains("other than the source")
         );
@@ -175,7 +200,8 @@ mod tests {
             burn(
                 &sample_subtitle(),
                 &input,
-                &directory.path().join("out.mp4")
+                &directory.path().join("out.mp4"),
+                &Cancel::new()
             )
             .is_err()
         );
@@ -198,7 +224,8 @@ mod tests {
         };
         let output = directory.path().join("exported.mp4");
 
-        let report = burn(&sample_subtitle(), &input, &output).expect("the export writes a video");
+        let report = burn(&sample_subtitle(), &input, &output, &Cancel::new())
+            .expect("the export writes a video");
         assert_eq!(report.cues, 1);
         assert_eq!(report.output, output);
         assert!(output.is_file());
