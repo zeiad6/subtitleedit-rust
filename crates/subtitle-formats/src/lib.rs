@@ -419,8 +419,12 @@ impl FormatRegistry {
             // ASSA below.
             Box::new(formats::Ssa),
             Box::new(formats::Ass),
-            Box::new(formats::VttWithLineNumber),
+            // Plain WebVTT stays first so it remains the `.vtt` writer (the
+            // registry resolves a new file to the first format for the
+            // extension); its detector refuses `WEBVTT FILE`, which leaves
+            // those files to the numbered reader below.
             Box::new(formats::Vtt),
+            Box::new(formats::VttWithLineNumber),
             Box::new(formats::Sbv),
             // The frame-based formats carry a marker or a shape of their own,
             // but their `hh:mm:ss:ff` times also parse as a loose TMPlayer
@@ -562,11 +566,11 @@ mod tests {
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
                 FormatId::new("Sub Station Alpha".to_string(), "ssa".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
+                FormatId::new("WebVTT".to_string(), "vtt".to_string()),
                 FormatId::new(
                     "WebVTT File with line numbers".to_string(),
                     "vtt".to_string()
                 ),
-                FormatId::new("WebVTT".to_string(), "vtt".to_string()),
                 FormatId::new("YouTube sbv".to_string(), "sbv".to_string()),
                 FormatId::new("Avid Caption".to_string(), "txt".to_string()),
                 FormatId::new("Avid Caption Drop Frame".to_string(), "txt".to_string()),
