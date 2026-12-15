@@ -601,12 +601,16 @@ mod tests {
     #[test]
     fn a_container_lists_its_tracks_with_the_facts_a_picker_needs() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the track listing test: the tools are not installed");
+            test_support::external_tool_unavailable(
+                "track listing test: the tools are not installed",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp dir");
         let Some(clip) = make_multitrack_clip(directory.path()) else {
-            eprintln!("skipping the track listing test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "track listing test: this ffmpeg cannot build the clip",
+            );
             return;
         };
 
@@ -682,12 +686,14 @@ mod tests {
     #[test]
     fn an_embedded_subtitle_is_extracted_as_text() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the extraction test: the tools are not installed");
+            test_support::external_tool_unavailable("extraction test: the tools are not installed");
             return;
         }
         let directory = tempfile::tempdir().expect("a temp dir");
         let Some(clip) = make_multitrack_clip(directory.path()) else {
-            eprintln!("skipping the extraction test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "extraction test: this ffmpeg cannot build the clip",
+            );
             return;
         };
         let extracted = directory.path().join("captions.srt");
@@ -705,12 +711,16 @@ mod tests {
     #[test]
     fn an_extraction_refuses_to_replace_the_media_it_came_from() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the extraction refusal test: the tools are not installed");
+            test_support::external_tool_unavailable(
+                "extraction refusal test: the tools are not installed",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp dir");
         let Some(clip) = make_multitrack_clip(directory.path()) else {
-            eprintln!("skipping the extraction refusal test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "extraction refusal test: this ffmpeg cannot build the clip",
+            );
             return;
         };
         let before = std::fs::metadata(&clip).expect("the clip").len();
@@ -770,13 +780,15 @@ mod tests {
     #[test]
     fn keyframe_positions_are_reported_in_order() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the keyframe test: the tools are not installed");
+            test_support::external_tool_unavailable("keyframe test: the tools are not installed");
             return;
         }
         let directory = tempfile::tempdir().expect("a temp dir");
         let clip = make_multitrack_clip(directory.path());
         let Some(clip) = clip else {
-            eprintln!("skipping the keyframe test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "keyframe test: this ffmpeg cannot build the clip",
+            );
             return;
         };
 
@@ -811,7 +823,9 @@ mod tests {
             .stderr(Stdio::null())
             .status();
         if !(status.is_ok_and(|status| status.success()) && audio.is_file()) {
-            eprintln!("skipping the no-video keyframe test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "no-video keyframe test: this ffmpeg cannot build the clip",
+            );
             return;
         }
 

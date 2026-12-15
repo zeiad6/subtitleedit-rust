@@ -1132,12 +1132,14 @@ mod tests {
     #[test]
     fn a_png_frame_is_a_valid_image_when_ffmpeg_is_installed() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the png frame test: the tools are not installed");
+            test_support::external_tool_unavailable("png frame test: the tools are not installed");
             return;
         }
         let directory = tempfile::tempdir().expect("a temp directory");
         let Some(path) = make_test_video(directory.path()) else {
-            eprintln!("skipping the png frame test: this build cannot encode mpeg4");
+            test_support::external_tool_unavailable(
+                "png frame test: this build cannot encode mpeg4",
+            );
             return;
         };
 
@@ -1156,12 +1158,16 @@ mod tests {
     #[test]
     fn a_real_clip_probes_and_yields_a_frame_when_ffmpeg_is_installed() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the ffmpeg preview test: the tools are not installed");
+            test_support::external_tool_unavailable(
+                "ffmpeg preview test: the tools are not installed",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp directory");
         let Some(path) = make_test_video(directory.path()) else {
-            eprintln!("skipping the ffmpeg preview test: this build cannot encode mpeg4");
+            test_support::external_tool_unavailable(
+                "ffmpeg preview test: this build cannot encode mpeg4",
+            );
             return;
         };
 
@@ -1188,16 +1194,18 @@ mod tests {
     #[test]
     fn a_real_burn_renders_subtitle_pixels_when_ffmpeg_has_libass() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the burn-in test: the tools are not installed");
+            test_support::external_tool_unavailable("burn-in test: the tools are not installed");
             return;
         }
         if !has_subtitles_filter() {
-            eprintln!("skipping the burn-in test: this ffmpeg has no subtitles filter");
+            test_support::external_tool_unavailable(
+                "burn-in test: this ffmpeg has no subtitles filter",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp directory");
         let Some(video) = make_black_video(directory.path()) else {
-            eprintln!("skipping the burn-in test: this build cannot encode mpeg4");
+            test_support::external_tool_unavailable("burn-in test: this build cannot encode mpeg4");
             return;
         };
 

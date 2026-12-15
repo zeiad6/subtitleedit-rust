@@ -695,21 +695,29 @@ mod tests {
     #[test]
     fn burned_in_captions_are_read_back_at_each_cue_time_when_the_tools_are_installed() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the embedded OCR test: ffmpeg/ffprobe are not installed");
+            test_support::external_tool_unavailable(
+                "embedded OCR test: ffmpeg/ffprobe are not installed",
+            );
             return;
         }
         if !tesseract_reads_english() {
-            eprintln!("skipping the embedded OCR test: tesseract or eng.traineddata is missing");
+            test_support::external_tool_unavailable(
+                "embedded OCR test: tesseract or eng.traineddata is missing",
+            );
             return;
         }
         if !has_subtitles_filter() {
-            eprintln!("skipping the embedded OCR test: this ffmpeg has no subtitles filter");
+            test_support::external_tool_unavailable(
+                "embedded OCR test: this ffmpeg has no subtitles filter",
+            );
             return;
         }
 
         let directory = tempfile::tempdir().expect("a temp directory");
         let Some(video) = make_black_video(directory.path()) else {
-            eprintln!("skipping the embedded OCR test: this ffmpeg cannot encode mpeg4");
+            test_support::external_tool_unavailable(
+                "embedded OCR test: this ffmpeg cannot encode mpeg4",
+            );
             return;
         };
         let subtitles = directory.path().join("captions.srt");
@@ -721,7 +729,9 @@ mod tests {
         .expect("the caption file writes");
         let burned = directory.path().join("burned.mp4");
         if let Err(error) = video_engine::burn_subtitles(&video, &subtitles, &burned) {
-            eprintln!("skipping the embedded OCR test: the burn failed: {error}");
+            test_support::external_tool_unavailable(&format!(
+                "embedded OCR test: the burn failed: {error}"
+            ));
             return;
         }
 

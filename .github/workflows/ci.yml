@@ -173,6 +173,12 @@ jobs:
           ffmpeg -hide_banner -filters 2>/dev/null | grep -qw subtitles \
             || { echo "this ffmpeg has no subtitles filter"; exit 1; }
       - name: Run the suites and refuse a skipped integration test
+        env:
+          # The job installed every tool the media tests need. A test that
+          # cannot find one must fail here instead of reporting success after
+          # skipping, and the log check below still refuses any skip the
+          # desktop tests print.
+          SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS: "1"
         run: |
           set -o pipefail
           cargo test --workspace --locked -- --nocapture 2>&1 | tee test-output.log

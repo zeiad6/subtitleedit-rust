@@ -1187,7 +1187,7 @@ mod tests {
     #[test]
     fn a_real_wav_finds_the_offset_with_ffmpeg() {
         if !crate::ffmpeg_available() {
-            eprintln!("skipping the audio sync test: ffmpeg is not installed");
+            test_support::external_tool_unavailable("audio sync test: ffmpeg is not installed");
             return;
         }
         let directory = tempfile::tempdir().expect("a temp directory");

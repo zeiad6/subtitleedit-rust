@@ -689,7 +689,9 @@ mod tests {
     #[test]
     fn a_real_wav_decodes_to_a_waveform_when_ffmpeg_is_installed() {
         if !ffmpeg_available() {
-            eprintln!("skipping the ffmpeg waveform test: ffmpeg is not installed");
+            test_support::external_tool_unavailable(
+                "ffmpeg waveform test: ffmpeg is not installed",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp directory");
@@ -713,7 +715,9 @@ mod tests {
     #[test]
     fn a_decode_cap_keeps_the_prefix_and_marks_it_truncated() {
         if !ffmpeg_available() {
-            eprintln!("skipping the ffmpeg waveform cap test: ffmpeg is not installed");
+            test_support::external_tool_unavailable(
+                "ffmpeg waveform cap test: ffmpeg is not installed",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp directory");
