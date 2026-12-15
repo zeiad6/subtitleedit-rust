@@ -237,6 +237,22 @@ pub fn format_time(milliseconds: f64) -> String {
     }
 }
 
+/// A signed offset for the sync panel: `+1.500 s`, `-0.250 s`, `0.000 s`.
+///
+/// The sign says which way the cues move; the millisecond precision matches
+/// the analysis bucket rather than hiding it behind a whole second.
+pub fn format_offset(milliseconds: i64) -> String {
+    let magnitude = milliseconds.unsigned_abs();
+    let seconds = magnitude / 1_000;
+    let millis = magnitude % 1_000;
+    let sign = match milliseconds.signum() {
+        1 => "+",
+        -1 => "-",
+        _ => "",
+    };
+    format!("{sign}{seconds}.{millis:03} s")
+}
+
 /// The media time a cue starts at, clamped to the asset's duration.
 pub fn seek_time(start: &TimeCode, duration_ms: f64) -> f64 {
     let start = start.total_milliseconds();
@@ -572,5 +588,15 @@ mod tests {
         let times = keyframes(&clip, &Cancel::new()).expect("the keyframes are listed");
         assert!(!times.is_empty(), "a clip has at least one keyframe");
         assert!(times.windows(2).all(|pair| pair[0] <= pair[1]), "{times:?}");
+    }
+
+    #[test]
+    fn a_sync_offset_is_shown_with_its_sign_and_milliseconds() {
+        assert_eq!(format_offset(1_500), "+1.500 s");
+        assert_eq!(format_offset(-2_200), "-2.200 s");
+        assert_eq!(format_offset(0), "0.000 s");
+        assert_eq!(format_offset(10), "+0.010 s");
+        assert_eq!(format_offset(-10), "-0.010 s");
+        assert_eq!(format_offset(i64::MIN), "-9223372036854775.808 s");
     }
 }

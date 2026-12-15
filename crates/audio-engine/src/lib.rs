@@ -5,12 +5,23 @@
 //! ## Interface contract
 //! - Audio feature extraction (energy, silence detection)
 //! - Waveform extraction from a real media file through ffmpeg
-//! - Audio-driven subtitle timing adjustments
+//! - Audio-driven subtitle timing adjustment: constant-offset sync against
+//!   detected speech
 //!
 //! The waveform decoder runs an installed `ffmpeg` as a child process and reads
 //! a mono f32 stream from its standard output. No shell is involved, the output
 //! is capped, and a missing binary is reported as a typed error rather than
 //! silently returning an empty waveform.
+//!
+//! `SUBTITLE_RUST_FFMPEG` is a deployment and test seam: the named binary runs
+//! with this process's privileges and must already be trusted.
+//!
+//! [`detect_sync_offset`] compares every timed cue with the speech activity in
+//! that waveform and returns the single constant shift (-30 s to +30 s) that
+//! puts the most cue time on speech, with coverage and margin figures; it does
+//! not change the subtitle. [`analyze_sync_waveform`] runs the same analysis on
+//! a waveform the caller already decoded. It is a global-offset aid, not a
+//! word-level forced aligner: it never splits or retimes a cue on its own.
 //!
 //! # Limits
 //!
@@ -19,9 +30,11 @@
 //! - The waveform is sampled at 8 kHz and bucketed at 10 ms; it is for display
 //!   and silence analysis, not audio mastering.
 //! - Decoding stops after twelve hours by default. A longer file keeps the first
-//!   twelve hours and sets [`Waveform::truncated`].
-//! - `align_to_audio` still has no aligner. Waveform extraction does not make a
-//!   forced-alignment claim.
+//!   twelve hours and sets [`Waveform::truncated`]. Sync analysis over a
+//!   truncated waveform compares only the cues that start inside the prefix.
+//! - `align_to_audio` still has no word-level aligner and reports that rather
+//!   than pretending to align speech; [`detect_sync_offset`] is the separate
+//!   constant-offset analysis.
 
 use core::{Cancel, Subtitle};
 use std::io::Read;
@@ -31,6 +44,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
+
+mod sync;
+pub use sync::{
+    MAX_SYNC_CUES, MAX_SYNC_OFFSET_MS, SyncAnalysis, analyze_sync_waveform,
+    analyze_sync_waveform_cancellable, detect_sync_offset, detect_sync_offset_cancellable,
+    sync_error,
+};
 
 /// Frame size `extract_energy` reports: 10 ms of audio per energy value.
 pub const ENERGY_FRAME_MS: f64 = 10.0;
@@ -206,7 +226,8 @@ pub fn detect_silence(
 /// Decode `path` through ffmpeg and return a display waveform.
 ///
 /// The binary is `SUBTITLE_RUST_FFMPEG` when that variable names one, otherwise
-/// `ffmpeg` on `PATH`.
+/// `ffmpeg` on `PATH`. The variable is a deployment and test seam: the named
+/// binary runs with this process's privileges and must already be trusted.
 pub fn decode_waveform(
     path: &Path,
     options: &WaveformOptions,
@@ -282,9 +303,9 @@ fn spawn_error(ffmpeg: &Path, error: &std::io::Error) -> audio_error::Error {
 /// The child's stderr is drained on its own thread: an unconsumed pipe would
 /// deadlock as soon as ffmpeg logged more than the pipe buffer.
 ///
-/// The cancel flag is polled between reads: a decode the caller stopped waits
-/// for kills the child and answers [`audio_error::Error::Cancelled`] rather
-/// than holding a pipe open for a run nobody wants.
+/// The cancel flag is polled between reads: a decode the caller stopped kills
+/// the child and answers [`audio_error::Error::Cancelled`] rather than holding
+/// a pipe open for a run nobody wants.
 fn decode_stream(
     mut child: Child,
     sample_rate: u32,
@@ -302,6 +323,9 @@ fn decode_stream(
     let frames_per_bucket = frames_per_bucket.max(1);
     let max_buckets = (max_duration_ms / WAVEFORM_BUCKET_MS) as usize;
     let capped = Arc::new(AtomicBool::new(false));
+    // A failed kill can mean the child already exited, which the wait below
+    // resolves; keep the error so a wait failure can report both causes.
+    let mut kill_error: Option<std::io::Error> = None;
 
     thread::scope(|scope| -> Result<Waveform, audio_error::Error> {
         // Peak collection reads on a thread of its own: a quiet ffmpeg blocks
@@ -316,8 +340,10 @@ fn decode_stream(
         loop {
             if capped.load(Ordering::Relaxed) {
                 // The duration cap ended the decode: stop the child that would
-                // otherwise block writing into a pipe nobody reads.
-                let _ = child.kill();
+                // otherwise block writing into a pipe nobody reads. A failed
+                // kill can mean the child already exited, which the wait below
+                // resolves.
+                kill_error = child.kill().err();
                 break;
             }
             match child.try_wait() {
@@ -330,9 +356,18 @@ fn decode_stream(
                 }
             }
             if cancel.is_some_and(Cancel::is_cancelled) {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(audio_error::Error::Cancelled);
+                let kill_error = child.kill().err();
+                return match child.wait() {
+                    Ok(_) => Err(audio_error::Error::Cancelled),
+                    Err(error) => Err(audio_error::Error::Decode(match kill_error {
+                        Some(kill) => {
+                            format!(
+                                "cancelling ffmpeg: kill failed ({kill}); wait failed ({error})"
+                            )
+                        }
+                        None => format!("cancelling ffmpeg: {error}"),
+                    })),
+                };
             }
             thread::sleep(DECODE_POLL_INTERVAL);
         }
@@ -340,9 +375,12 @@ fn decode_stream(
         let (peaks, truncated) = reader
             .join()
             .map_err(|_| audio_error::Error::Decode("the peak reader panicked".to_string()))??;
-        let status = child
-            .wait()
-            .map_err(|error| audio_error::Error::Decode(format!("waiting for ffmpeg: {error}")))?;
+        let status = child.wait().map_err(|error| {
+            audio_error::Error::Decode(match kill_error {
+                Some(kill) => format!("waiting for ffmpeg after a failed kill ({kill}): {error}"),
+                None => format!("waiting for ffmpeg: {error}"),
+            })
+        })?;
         let stderr = stderr
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();
@@ -731,7 +769,7 @@ mod tests {
         write_script(
             &tool,
             &format!(
-                "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
+                "#!/bin/sh\necho $$ > {}\nexec sleep 30\n",
                 pid_file.display()
             ),
         );

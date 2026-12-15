@@ -133,6 +133,22 @@ pub struct DesktopApp {
     media_tracks_error: String,
     /// What the last track extraction answered.
     media_extract_status: String,
+    /// Whether an audio sync analysis is running.
+    sync_busy: bool,
+    /// Why the last sync analysis failed, or an empty string.
+    sync_error: String,
+    /// The offset the last analysis suggested, while it still matches the
+    /// document's cue times.
+    sync_result: Option<audio_engine::SyncAnalysis>,
+    /// A generation counter that makes a stale sync result harmless.
+    sync_generation: u64,
+    /// The cancellation flag of the sync analysis running, if any.
+    sync_cancel: Option<Cancel>,
+    /// The start and end bits of every cue when the analysis started.
+    ///
+    /// The apply handler compares this with the document as it is then, so a
+    /// timing edit made during the run is never overwritten by its result.
+    sync_timing: Vec<(u64, u64)>,
     /// The image chosen for OCR, before or after a recognition run.
     ocr_image: Option<PathBuf>,
     /// The last completed recognition run.
@@ -417,6 +433,14 @@ pub enum Message {
     BurnSubtitles,
     /// The background hard-subtitle export finished.
     BurnFinished(u64, Result<BurnReport, String>),
+    /// Compare the document's cue times with the loaded media's speech.
+    RunSyncDetection,
+    /// Stop the sync analysis in flight.
+    CancelSyncDetection,
+    /// The background sync analysis finished.
+    SyncDetectionLoaded(u64, Result<audio_engine::SyncAnalysis, String>),
+    /// Apply the suggested offset to every cue as one undo step.
+    ApplySyncOffset,
 }
 
 impl DesktopApp {
@@ -493,6 +517,12 @@ impl DesktopApp {
             media_keyframes: Vec::new(),
             media_tracks_error: String::new(),
             media_extract_status: String::new(),
+            sync_busy: false,
+            sync_error: String::new(),
+            sync_result: None,
+            sync_generation: 0,
+            sync_cancel: None,
+            sync_timing: Vec::new(),
             ocr_image: None,
             ocr: None,
             ocr_language: "eng".to_string(),
@@ -1007,6 +1037,19 @@ impl DesktopApp {
                 self.burn_finished(generation, result);
                 Task::none()
             }
+            Message::RunSyncDetection => self.run_sync_detection(),
+            Message::CancelSyncDetection => {
+                self.cancel_sync_detection();
+                Task::none()
+            }
+            Message::SyncDetectionLoaded(generation, result) => {
+                self.sync_detection_loaded(generation, result);
+                Task::none()
+            }
+            Message::ApplySyncOffset => {
+                self.apply_sync_offset();
+                Task::none()
+            }
         }
     }
 
@@ -1049,6 +1092,7 @@ impl DesktopApp {
         self.selected = None;
         self.forget_ai_run();
         self.forget_video_ocr_run();
+        self.forget_sync_run();
         self.refresh_editor();
         self.autosave_status.clear();
         self.status = "New document".to_string();
@@ -1286,6 +1330,7 @@ impl DesktopApp {
                     self.selected = None;
                     self.forget_ai_run();
                     self.forget_video_ocr_run();
+                    self.forget_sync_run();
                     self.refresh_editor();
                     self.remember_recent(&path);
                     self.discard_recovery_for(Some(&path));
@@ -1928,6 +1973,7 @@ impl DesktopApp {
         self.selected = None;
         self.forget_ai_run();
         self.forget_video_ocr_run();
+        self.forget_sync_run();
         self.refresh_editor();
         let _ = store.remove(&entry);
         self.refresh_recoveries();
@@ -1992,6 +2038,7 @@ impl DesktopApp {
     /// Start background analysis of one media file.
     fn analyse_media(&mut self, path: PathBuf) -> Task<Message> {
         self.forget_video_ocr_run();
+        self.forget_sync_run();
         self.media_busy = true;
         self.media_error.clear();
         self.media_preview_error.clear();
@@ -2619,6 +2666,208 @@ impl DesktopApp {
                 self.burn_error = error.clone();
                 self.status = format!("Burn failed: {error}");
             }
+        }
+    }
+
+    /// Every cue's start and end, as their exact bit patterns.
+    ///
+    /// A sync analysis runs against a snapshot of the document; comparing this
+    /// fingerprint at arrival and at apply keeps a timing edit made during the
+    /// run from being overwritten by a shift that assumed the old times.
+    /// Paragraph identity and text are not part of the fingerprint because a
+    /// constant timing shift remains valid when only text changes.
+    fn timing_fingerprint(&self) -> Vec<(u64, u64)> {
+        self.document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| {
+                (
+                    paragraph.start_time.total_milliseconds().to_bits(),
+                    paragraph.end_time.total_milliseconds().to_bits(),
+                )
+            })
+            .collect()
+    }
+
+    /// Whether a suggestion is still about the document as it is now.
+    fn sync_result_is_current(&self) -> bool {
+        self.sync_result.is_some() && self.timing_fingerprint() == self.sync_timing
+    }
+
+    /// Count the cues with a finite, non-inverted start and end.
+    fn timed_cue_count(&self) -> usize {
+        self.document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .filter(|paragraph| {
+                let start = paragraph.start_time.total_milliseconds();
+                let end = paragraph.end_time.total_milliseconds();
+                start.is_finite() && end.is_finite() && end > start
+            })
+            .count()
+    }
+
+    /// Forget a sync analysis that belongs to a document or media file that is
+    /// no longer open.
+    ///
+    /// The generation bump makes a result already in flight harmless even if
+    /// it arrives after the new document or media has loaded; the cancel stops
+    /// the decode or the scoring behind it.
+    fn forget_sync_run(&mut self) {
+        self.sync_generation = self.sync_generation.wrapping_add(1);
+        self.sync_busy = false;
+        self.sync_error.clear();
+        self.sync_result = None;
+        self.sync_timing.clear();
+        if let Some(cancel) = self.sync_cancel.take() {
+            cancel.cancel();
+        }
+    }
+
+    /// Compare the document's cue times with the loaded media's speech and
+    /// suggest one constant shift. Nothing is applied until the user presses
+    /// the panel's shift button.
+    fn run_sync_detection(&mut self) -> Task<Message> {
+        if self.sync_busy {
+            self.status = "A sync analysis is already running".to_string();
+            return Task::none();
+        }
+        let Some(asset) = self.media.as_ref() else {
+            self.sync_result = None;
+            self.sync_error =
+                "open a video or audio file before detecting a sync offset".to_string();
+            self.status = self.sync_error.clone();
+            return Task::none();
+        };
+        if self.timed_cue_count() < 2 {
+            self.sync_result = None;
+            self.sync_error = "at least two timed cues are needed to detect an offset".to_string();
+            self.status = self.sync_error.clone();
+            return Task::none();
+        }
+        let path = asset.path.clone();
+        let waveform = asset.waveform.clone();
+        let subtitle = self.document.subtitle().clone();
+        self.sync_busy = true;
+        self.sync_error.clear();
+        self.sync_result = None;
+        self.sync_generation = self.sync_generation.wrapping_add(1);
+        let generation = self.sync_generation;
+        self.sync_timing = self.timing_fingerprint();
+        let cancel = Self::replace_cancel(&mut self.sync_cancel);
+        self.status = "Comparing the cue times with the audio…".to_string();
+        Task::perform(
+            async move {
+                // The analysis scores every shift over the whole document, so
+                // it belongs on the blocking pool rather than an async worker.
+                tokio::task::spawn_blocking(move || match waveform {
+                    Some(waveform) => audio_engine::analyze_sync_waveform_cancellable(
+                        &subtitle, &waveform, &cancel,
+                    )
+                    .map_err(|error| error.to_string()),
+                    None => audio_engine::detect_sync_offset_cancellable(&subtitle, &path, &cancel)
+                        .map_err(|error| error.to_string()),
+                })
+                .await
+                .unwrap_or_else(|error| Err(format!("the sync analysis did not finish: {error}")))
+            },
+            move |result| Message::SyncDetectionLoaded(generation, result),
+        )
+    }
+
+    /// Stop the analysis in flight and make a late result harmless.
+    fn cancel_sync_detection(&mut self) {
+        if !self.sync_busy {
+            return;
+        }
+        self.sync_generation = self.sync_generation.wrapping_add(1);
+        self.sync_busy = false;
+        self.sync_result = None;
+        self.sync_timing.clear();
+        if let Some(cancel) = self.sync_cancel.take() {
+            cancel.cancel();
+        }
+        self.status = "Sync analysis cancelled; the in-flight result will be ignored".to_string();
+    }
+
+    fn sync_detection_loaded(
+        &mut self,
+        generation: u64,
+        result: Result<audio_engine::SyncAnalysis, String>,
+    ) {
+        if generation != self.sync_generation {
+            return;
+        }
+        self.sync_busy = false;
+        self.sync_cancel = None;
+        match result {
+            Ok(analysis) => {
+                if self.timing_fingerprint() != self.sync_timing {
+                    self.sync_result = None;
+                    self.sync_error = "the cue times changed while the audio was analysed; \
+                                       run the analysis again"
+                        .to_string();
+                    self.status = format!("Sync analysis: {}", self.sync_error);
+                    return;
+                }
+                self.sync_error.clear();
+                self.status = format!(
+                    "Audio suggests shifting every cue by {}",
+                    media::format_offset(analysis.offset_ms)
+                );
+                self.sync_result = Some(analysis);
+            }
+            Err(error) => {
+                self.sync_result = None;
+                self.sync_error = error.clone();
+                self.status = format!("Sync analysis failed: {error}");
+            }
+        }
+    }
+
+    /// Apply the suggested constant shift to every cue in one undo step.
+    fn apply_sync_offset(&mut self) {
+        if self.sync_busy {
+            self.status = "Wait for the sync analysis to finish".to_string();
+            return;
+        }
+        let Some(analysis) = self.sync_result else {
+            self.status = "Run an audio sync analysis before applying a shift".to_string();
+            return;
+        };
+        if self.timing_fingerprint() != self.sync_timing {
+            self.sync_result = None;
+            self.sync_error =
+                "the cue times changed since the analysis; run it again before applying a shift"
+                    .to_string();
+            self.status = format!("Sync analysis: {}", self.sync_error);
+            return;
+        }
+        if analysis.offset_ms == 0 {
+            self.sync_result = None;
+            self.sync_error.clear();
+            self.status = "The cues are already aligned with the audio".to_string();
+            return;
+        }
+        if self.document.shift_all_timing(analysis.offset_ms as f64) {
+            // The suggestion described the timings before the shift, so it is
+            // spent whether or not the shift succeeded.
+            self.sync_result = None;
+            self.sync_timing.clear();
+            self.refresh_editor();
+            self.sync_error.clear();
+            self.status = format!(
+                "Shifted every cue by {} to match the audio",
+                media::format_offset(analysis.offset_ms)
+            );
+        } else {
+            // The document did not change, so the suggestion is still valid and
+            // stays on screen for a second attempt.
+            self.sync_error =
+                "the shift would move a cue outside the supported time range".to_string();
+            self.status = format!("Sync analysis: {}", self.sync_error);
         }
     }
 
@@ -3499,6 +3748,9 @@ impl DesktopApp {
         for note in asset.notes.iter().take(2) {
             body = body.push(text(format!("Note: {note}")).size(10));
         }
+        // The sync section goes last on purpose: applying a shift removes its
+        // suggestion rows, and no other control may move under a double-click.
+        body = self.add_media_sync(body);
         body
     }
 
@@ -3647,6 +3899,78 @@ impl DesktopApp {
             );
         } else {
             body = body.push(text("No waveform was decoded").size(11));
+        }
+        body
+    }
+
+    /// Add the constant-offset sync controls.
+    ///
+    /// The analysis is an aid: it suggests one shift and changes nothing until
+    /// the user presses the button, which moves every cue in one undo step.
+    fn add_media_sync<'a>(&'a self, mut body: Column<'a, Message>) -> Column<'a, Message> {
+        body = body.push(text("Sync from audio").size(11));
+        // Detect sits above the suggestion on purpose: applying a shift removes
+        // the suggestion rows, and a double-click on "Shift all cues" must not
+        // land on Detect when the column contracts.
+        body = body.push(
+            button("Detect sync offset")
+                .on_press_maybe((!self.sync_busy).then_some(Message::RunSyncDetection)),
+        );
+        if self.sync_busy {
+            body = body.push(
+                row![
+                    text("Comparing cue times with detected speech…").size(11),
+                    space::horizontal(),
+                    button("Cancel").on_press(Message::CancelSyncDetection),
+                ]
+                .align_y(Alignment::Center),
+            );
+        } else if !self.sync_error.is_empty() {
+            body = body.push(text(&self.sync_error).size(11));
+        }
+        if let Some(analysis) = &self.sync_result {
+            if self.sync_result_is_current() {
+                body = body.push(
+                    text(format!(
+                        "Suggested shift {} — {:.0}% of cue time on speech \
+                     (baseline {:.0}%, margin {:.0}%)",
+                        media::format_offset(analysis.offset_ms),
+                        analysis.coverage * 100.0,
+                        analysis.baseline * 100.0,
+                        analysis.margin * 100.0,
+                    ))
+                    .size(11),
+                );
+                body = body.push(button("Shift all cues").on_press(Message::ApplySyncOffset));
+                let ignored_note = if analysis.ignored_cues > 0 {
+                    " Ignored cues are invalid, outside the audio, or past the 5,000-cue cap."
+                } else {
+                    ""
+                };
+                let truncated_note = if analysis.truncated {
+                    " The audio was decoded only up to its 12-hour cap."
+                } else {
+                    ""
+                };
+                body = body.push(
+                    text(format!(
+                        "One undo step. {} cue(s) compared, {} ignored.{}{}",
+                        analysis.cues, analysis.ignored_cues, ignored_note, truncated_note
+                    ))
+                    .size(10),
+                );
+            } else if !self.sync_busy {
+                body = body
+                    .push(text("The cue times changed; analyse again before shifting.").size(11));
+            }
+        } else if !self.sync_busy {
+            body = body.push(
+                text(
+                    "Finds one constant shift that puts the most cue time on speech. It is a \
+                     global offset, not a word-level alignment.",
+                )
+                .size(10),
+            );
         }
         body
     }
@@ -4345,6 +4669,361 @@ mod tests {
         let _ = app.update(Message::RunVideoOcr);
         assert_eq!(app.ocr_video_generation, generation);
         assert!(app.status.contains("already in progress"));
+    }
+
+    fn sync_analysis(offset_ms: i64) -> audio_engine::SyncAnalysis {
+        audio_engine::SyncAnalysis {
+            offset_ms,
+            coverage: 0.96,
+            baseline: 0.42,
+            margin: 0.54,
+            cues: 2,
+            ignored_cues: 0,
+            speech_ms: 2_000.0,
+            audio_ms: 5_000.0,
+            truncated: false,
+        }
+    }
+
+    fn two_cue_app() -> DesktopApp {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("First".to_string()));
+        let _ = app.update(Message::TimingStartChanged("00:00:00,000".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:01,000".to_string()));
+        let _ = app.update(Message::ApplyTiming);
+        let _ = app.update(Message::Insert);
+        let _ = app.update(Message::Edit("Second".to_string()));
+        let _ = app.update(Message::TimingStartChanged("00:00:02,000".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:03,000".to_string()));
+        let _ = app.update(Message::ApplyTiming);
+        app
+    }
+
+    fn cue_times(app: &DesktopApp) -> Vec<(f64, f64)> {
+        app.document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| {
+                (
+                    paragraph.start_time.total_milliseconds(),
+                    paragraph.end_time.total_milliseconds(),
+                )
+            })
+            .collect()
+    }
+
+    /// Deliver a sync result as the background task would, against the current
+    /// cue times.
+    fn deliver_sync_result(app: &mut DesktopApp, analysis: audio_engine::SyncAnalysis) {
+        app.sync_busy = true;
+        app.sync_generation = app.sync_generation.wrapping_add(1);
+        app.sync_timing = app.timing_fingerprint();
+        let generation = app.sync_generation;
+        let _ = app.update(Message::SyncDetectionLoaded(generation, Ok(analysis)));
+    }
+
+    #[test]
+    fn sync_detection_requires_media_and_two_timed_cues() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::RunSyncDetection);
+        assert!(app.sync_error.contains("open a video"));
+        assert!(!app.sync_busy);
+
+        app.media = Some(audio_asset("voice.wav", 5_000.0));
+        let _ = app.update(Message::RunSyncDetection);
+        assert!(app.sync_error.contains("two timed cues"));
+        assert!(!app.sync_busy);
+
+        let mut app = two_cue_app();
+        app.media = Some(audio_asset("voice.wav", 5_000.0));
+        let _ = app.update(Message::RunSyncDetection);
+        assert!(app.sync_busy);
+        assert_eq!(app.sync_generation, 1);
+        assert_eq!(app.sync_timing.len(), 2);
+        assert!(app.status.contains("Comparing"));
+    }
+
+    #[test]
+    fn applying_a_sync_offset_moves_every_cue_in_one_undo_step() {
+        let mut app = two_cue_app();
+        deliver_sync_result(&mut app, sync_analysis(1_500));
+        assert!(app.sync_result.is_some());
+        assert!(app.status.contains("+1.500 s"));
+
+        let history = app.document.history_len();
+        let _ = app.update(Message::ApplySyncOffset);
+        assert_eq!(
+            cue_times(&app),
+            vec![(1_500.0, 2_500.0), (3_500.0, 4_500.0)]
+        );
+        assert_eq!(
+            app.document.history_len(),
+            history + 1,
+            "the whole shift is one undo step"
+        );
+        assert!(app.sync_result.is_none());
+        assert!(app.sync_error.is_empty());
+        assert!(app.sync_timing.is_empty());
+        assert!(app.status.contains("Shifted every cue"));
+
+        let _ = app.update(Message::Undo);
+        assert_eq!(cue_times(&app), vec![(0.0, 1_000.0), (2_000.0, 3_000.0)]);
+    }
+
+    #[test]
+    fn a_refused_shift_keeps_the_valid_suggestion() {
+        let mut app = two_cue_app();
+        deliver_sync_result(&mut app, sync_analysis(-1_500));
+        let before = cue_times(&app);
+        let history = app.document.history_len();
+
+        let _ = app.update(Message::ApplySyncOffset);
+
+        assert_eq!(
+            cue_times(&app),
+            before,
+            "a negative shift cannot cross zero"
+        );
+        assert_eq!(app.document.history_len(), history, "no undo step is taken");
+        assert!(
+            app.sync_result.is_some(),
+            "the untouched document still matches the suggestion"
+        );
+        assert!(app.sync_error.contains("supported time range"));
+        assert!(app.status.contains("Sync analysis"));
+    }
+
+    #[test]
+    fn a_zero_sync_offset_takes_no_undo_step() {
+        let mut app = two_cue_app();
+        deliver_sync_result(&mut app, sync_analysis(0));
+        let history = app.document.history_len();
+        let before = cue_times(&app);
+
+        let _ = app.update(Message::ApplySyncOffset);
+
+        assert_eq!(cue_times(&app), before);
+        assert_eq!(app.document.history_len(), history);
+        assert!(app.sync_result.is_none());
+        assert!(app.status.contains("already aligned"));
+    }
+
+    #[test]
+    fn a_sync_result_is_refused_after_the_cue_times_change() {
+        let mut app = two_cue_app();
+        deliver_sync_result(&mut app, sync_analysis(1_500));
+        let _ = app.update(Message::ShiftAllTiming(100));
+        let shifted = cue_times(&app);
+        let history = app.document.history_len();
+
+        let _ = app.update(Message::ApplySyncOffset);
+
+        assert_eq!(
+            cue_times(&app),
+            shifted,
+            "a stale suggestion must not move the cues"
+        );
+        assert_eq!(app.document.history_len(), history, "no undo step is taken");
+        assert!(app.sync_error.contains("changed since"));
+        assert!(app.sync_result.is_none());
+        assert!(app.status.contains("Sync analysis"));
+    }
+
+    #[test]
+    fn a_sync_result_that_arrives_after_a_timing_edit_is_dropped() {
+        let mut app = two_cue_app();
+        app.sync_busy = true;
+        app.sync_generation = 7;
+        app.sync_timing = app.timing_fingerprint();
+        let _ = app.update(Message::ShiftAllTiming(100));
+
+        let _ = app.update(Message::SyncDetectionLoaded(7, Ok(sync_analysis(1_500))));
+
+        assert!(app.sync_result.is_none());
+        assert!(!app.sync_busy);
+        assert!(app.sync_error.contains("changed"));
+        assert!(app.status.contains("Sync analysis"));
+    }
+
+    #[test]
+    fn a_stale_sync_result_does_not_replace_the_run_in_flight() {
+        let mut app = two_cue_app();
+        app.sync_busy = true;
+        app.sync_generation = 2;
+
+        let _ = app.update(Message::SyncDetectionLoaded(1, Ok(sync_analysis(1_500))));
+
+        assert!(app.sync_busy, "the newer run is still in flight");
+        assert!(app.sync_result.is_none());
+    }
+
+    #[test]
+    fn a_sync_failure_is_reported_and_clears_the_busy_flag() {
+        let mut app = two_cue_app();
+        app.sync_busy = true;
+        app.sync_generation = 3;
+
+        let _ = app.update(Message::SyncDetectionLoaded(
+            3,
+            Err("no clear offset was found".to_string()),
+        ));
+
+        assert!(!app.sync_busy);
+        assert!(app.sync_result.is_none());
+        assert_eq!(app.sync_error, "no clear offset was found");
+        assert!(app.status.contains("Sync analysis failed"));
+    }
+
+    #[test]
+    fn a_new_document_cancels_the_sync_analysis() {
+        let mut app = two_cue_app();
+        let cancel = Cancel::new();
+        app.sync_busy = true;
+        app.sync_cancel = Some(cancel.clone());
+        app.sync_result = Some(sync_analysis(1_500));
+        app.sync_timing = app.timing_fingerprint();
+
+        let _ = app.update(Message::New);
+
+        assert!(!app.sync_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.sync_result.is_none());
+        assert!(app.sync_timing.is_empty());
+    }
+
+    #[test]
+    fn opening_a_document_cancels_the_sync_analysis() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let subtitle = directory.path().join("opened.srt");
+        std::fs::write(&subtitle, "1\n00:00:00,000 --> 00:00:01,000\nhello\n")
+            .expect("a subtitle file");
+        let mut app = two_cue_app();
+        app.recent_path = Some(directory.path().join("recent.json"));
+        app.recovery = None;
+        let cancel = Cancel::new();
+        app.sync_busy = true;
+        app.sync_cancel = Some(cancel.clone());
+        app.sync_result = Some(sync_analysis(1_500));
+        app.sync_timing = app.timing_fingerprint();
+
+        app.apply_opened(Some(subtitle));
+
+        assert!(!app.sync_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.sync_result.is_none());
+        assert!(app.sync_timing.is_empty());
+    }
+
+    #[test]
+    fn restoring_a_draft_cancels_the_sync_analysis() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let store = RecoveryStore::new(directory.path().join("recovery"));
+        let mut app = two_cue_app();
+        let bytes = app
+            .document
+            .serialize_for_recovery()
+            .expect("the draft serializes");
+        let meta = RecoveryMeta {
+            original: Some("draft.srt".to_string()),
+            format: app.document.format().name().to_string(),
+            extension: app.document.format().extension().to_string(),
+            binary: app.document.is_binary(),
+        };
+        store
+            .snapshot(Some(Path::new("draft.srt")), &bytes, &meta)
+            .expect("a recovery snapshot");
+        app.recovery = Some(store.clone());
+        app.recoveries = store.list();
+        let cancel = Cancel::new();
+        app.sync_busy = true;
+        app.sync_cancel = Some(cancel.clone());
+        app.sync_result = Some(sync_analysis(1_500));
+        app.sync_timing = app.timing_fingerprint();
+
+        let _ = app.update(Message::RestoreDraft);
+
+        assert!(!app.sync_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.sync_result.is_none());
+        assert!(app.sync_timing.is_empty());
+    }
+
+    #[test]
+    fn cancelling_a_sync_analysis_drops_its_late_result() {
+        let mut app = two_cue_app();
+        app.media = Some(audio_asset("voice.wav", 5_000.0));
+        let _ = app.update(Message::RunSyncDetection);
+        let generation = app.sync_generation;
+        let cancel = app.sync_cancel.clone().expect("a cancellation flag");
+
+        let _ = app.update(Message::CancelSyncDetection);
+        let _ = app.update(Message::SyncDetectionLoaded(
+            generation,
+            Ok(sync_analysis(1_500)),
+        ));
+
+        assert!(!app.sync_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.sync_cancel.is_none());
+        assert!(app.sync_result.is_none());
+        assert!(app.status.contains("cancelled"));
+    }
+
+    #[test]
+    fn a_text_edit_does_not_invalidate_a_sync_suggestion() {
+        let mut app = two_cue_app();
+        app.sync_busy = true;
+        app.sync_generation = 9;
+        app.sync_timing = app.timing_fingerprint();
+        let _ = app.update(Message::Edit("changed text".to_string()));
+
+        let _ = app.update(Message::SyncDetectionLoaded(9, Ok(sync_analysis(1_500))));
+
+        assert!(app.sync_result.is_some(), "text is not part of the timing");
+        assert!(app.sync_error.is_empty());
+        let _ = app.update(Message::ApplySyncOffset);
+        assert_eq!(
+            cue_times(&app),
+            vec![(1_500.0, 2_500.0), (3_500.0, 4_500.0)]
+        );
+        assert_eq!(
+            app.document.subtitle().paragraphs[1].text,
+            "changed text",
+            "the text edit survives the timing shift"
+        );
+    }
+
+    #[test]
+    fn a_media_switch_cancels_the_sync_analysis() {
+        let mut app = two_cue_app();
+        let cancel = Cancel::new();
+        app.sync_busy = true;
+        app.sync_cancel = Some(cancel.clone());
+        app.sync_result = Some(sync_analysis(1_500));
+        app.sync_timing = app.timing_fingerprint();
+
+        let _ = app.analyse_media(PathBuf::from("another.wav"));
+
+        assert!(!app.sync_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.sync_result.is_none());
+        assert!(app.sync_timing.is_empty());
+    }
+
+    #[test]
+    fn a_second_sync_run_is_refused_while_one_is_in_flight() {
+        let mut app = two_cue_app();
+        app.media = Some(audio_asset("voice.wav", 5_000.0));
+        let _ = app.update(Message::RunSyncDetection);
+        let generation = app.sync_generation;
+
+        let _ = app.update(Message::RunSyncDetection);
+
+        assert_eq!(app.sync_generation, generation, "the running pass is kept");
+        assert!(app.sync_busy);
+        assert!(app.status.contains("already running"));
     }
 
     #[test]
