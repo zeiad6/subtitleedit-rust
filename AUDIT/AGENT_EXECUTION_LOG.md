@@ -1,0 +1,187 @@
+# Agent Execution Log — 2026-12-14 (wave 7)
+
+This is the execution record for the wave-7 engineering batch. It names the
+model, session, worktree and scope of every agent, and the orchestrator's
+verification of each submission. A row is not `DONE` until its commit is
+integrated and the named command passes at the integrated head.
+
+## Orchestrator and runtime
+
+- Orchestrator session: the OpenCode session that owns this repository
+  checkout. The session model is `opencode/deepseek-v4.1-flash-free`; the
+  runtime does not permit an agent to replace its own orchestrator model.
+- `nvidia/stepfun-ai/step-5-preview` was used as requested for delegated
+  architecture/documentation work (Agent D) and as the architecture reviewer
+  where named below.
+- The NVIDIA provider is available through OpenCode. All identifiers used here
+  were read from `tools.opencode.models` at 2026-12-14 and were `active`; this
+  is a provider integration, not a direct `NVIDIA_API_KEY` call, and the
+  earlier `AUDIT/MODEL_AVAILABILITY.md` measurement of the public catalogue
+  still stands.
+
+## Baseline at batch start
+
+| Measure | Value |
+|---|---|
+| Branch | `engineering/wave5-ocr-timeline` |
+| Head | `90edeba` (pushed; draft PR #12) |
+| Base | `main` @ `169f38c`; branch stacks on PR #10 |
+| `cargo fmt --all -- --check` | PASS, exit 0 |
+| `cargo check --workspace --all-targets --locked` | PASS, exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS, exit 0 |
+| `cargo test --workspace --locked` | **994 passed, 0 failed, 0 ignored over 62 result lines** |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS, exit 0 |
+| `cargo audit --file Cargo.lock` | PASS, exit 0, 2 allowed warnings (D-030, D-055) |
+| `cargo deny check` | PASS, `advisories ok, bans ok, licenses ok, sources ok` |
+| `gitleaks git --log-opts=HEAD` | PASS, 201 commits / 5.18 MB, no leaks |
+| Hosted CI at this head | run `49444685067`: **11/11 required jobs green** on Ubuntu, Windows and macOS (fmt, check, clippy, test, desktop, media-ocr); SonarCloud check cancelled, not a required gate |
+| Hosted Security at this head | run `49445073771`: **5/5 green** (gitleaks, CodeQL, audit, deny, SBOM) |
+| Hosted Fuzz at this head | run `49445079485`: **`fuzz-smoke` green** (both targets) |
+| Hosted Release dry run at this head | run `49445084889`: **four target builds and SBOM green**; `release` skipped because the dispatch is tagless, as designed |
+
+## Agents
+
+| ID | Role | Model | Session | Worktree | Scope | State |
+|---|---|---|---|---|---|---|
+| A | Security, privacy and credentials reviewer | `nvidia/nvidia/nemotron-3-ultra-550b-a55b#high` | `ses_d88868f23ffeYiPUWni2twbxaB` | read-only, main checkout | verify D-003/D-004/D-065..D-079 in code; hunt regressions in privacy gate, keyring, downloader, cancellation, forced alignment | **DONE — ACCEPTED**, no Critical/High/Medium finding |
+| B | QA, CI and test-integrity engineer | `nvidia/z-ai/glm-5.3-flash#thinking` | `ses_d88868f1fffekQE98MV4CXwPAs` | `agent-qa` | make external-tool integration tests fail rather than skip under a strict env flag; audit skipped/ignored tests; wire the flag into the `media-ocr` CI job | **PROVIDER FAILURE, TAKEN OVER BY ORCHESTRATOR**, twice `ECONNRESET` before any file was written |
+| C | Subtitle formats engineer | `nvidia/minimaxai/minimax-m3.1-flash#thinking` | `ses_d88868f15ffeT0LLL4SYKdWRW7` | `agent-format` | implement the missing P0 Matroska Chapters XML reader/writer with detection, round-trip, malformed-input tests and documented deviations | **DONE — ACCEPTED**, commit `87720fd`, integrated as `bb28108` |
+| D | Documentation and capability-matrix engineer | `nvidia/stepfun-ai/step-5-preview#high` | `ses_d88868f00ffePPfmEgQImYJY10` | `agent-docs` | machine-readable format capability matrix generated from the registry, drift test, stale-stat audit (D-026) | **DONE — ACCEPTED**, commit `e3cdce4`, integrated as `4af3089` |
+
+## Rules given to every agent
+
+- Work only in the assigned worktree; do not touch `main`, do not push, do not
+  merge, do not rewrite history.
+- No secrets, no new dependencies without justification, no weakened tests,
+  no silenced warnings.
+- Report exact commands and exit status; a skipped test is not a pass.
+- Commit on the worktree branch with a descriptive message.
+
+## Integration policy
+
+The orchestrator reviews each commit, runs the full local gate set on the
+integrated tree, and cherry-picks only verified work onto
+`engineering/wave5-ocr-timeline`. A submission that fails a gate or changes a
+file outside its scope is sent back, not merged. No pull request is merged and
+no release is published by this batch.
+
+## Dispositions
+
+### Agent B — QA — PROVIDER FAILURE, COMPLETED BY ORCHESTRATOR
+
+- Both delegated runs ended in a provider `ECONNRESET` before any file was
+  written; `git status` in `agent-qa` was clean at `90edeba` after each.
+  No work from the failed runs exists to review or integrate.
+- The orchestrator completed the bounded task in the main checkout under the
+  orchestrator model (`opencode/deepseek-v4.1-flash-free`); it is therefore not
+  attributed to GLM-5.3-Flash.
+- What was built:
+  - `crates/test-support/src/external_tools.rs` adds
+    `REQUIRE_EXTERNAL_TOOLS_ENV`, a pure `missing_tool_decision()` and
+    `external_tool_unavailable()`, which prints the established
+    `skipping the ...` line normally and panics in strict mode. One unit test
+    pins that only the exact value `1` opts in.
+  - `media-pipeline`, `ocr-engine`, `video-engine` and `audio-engine` take
+    `test-support` as a dev-dependency and route every external-tool skip
+    through the helper: 5, 4, 16 and 3 sites respectively. The OCR test
+    previously printed uppercase `SKIP real Tesseract test`, which the CI log
+    guard could not see; it now prints the guarded lowercase phrase when it
+    skips.
+  - The `media-ocr` job sets `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` and
+    keeps the log grep, so the desktop tests that still skip on a missing tool
+    are caught by the grep.
+- Evidence:
+  - `cargo test -p test-support --lib --locked` → 1 passed.
+  - Default and strict runs of the four crates with ffmpeg/ffprobe/Tesseract
+    installed → 34 + 17 + 21 + 1 + 31 passed, 0 skipped.
+  - The decisive behavioral check ran the compiled `audio-engine` test binary
+    with `PATH=/nonexistent`: without the flag the test printed
+    `skipping the ffmpeg waveform test: ffmpeg is not installed` and exited 0;
+    with `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` it panicked with
+    `external-tool test cannot run: ...` and exited 101.
+  - `#[ignore]` audit: no ignored test exists in the workspace at this head.
+- Commit: `bde6f39`, `tests: fail external-tool tests instead of skipping in CI`
+  (integrated directly on `engineering/wave5-ocr-timeline`; no push yet).
+
+### Agent A — security review — ACCEPTED
+
+- Report: `/tmp/opencode/agent-a-security-review.md` (working note; not committed).
+- Verdict: no Critical, High or Medium finding. `cargo test -p ai-orchestrator -p cloud-providers -p model-manager -p forced-alignment -p core --locked` → **139 passed, 0 failed**.
+- Orchestrator spot checks confirmed the highest-blast-radius claims in code:
+  `RegistryEntry::new` sets `disclosure_acknowledged: false` and only
+  `acknowledged()` flips it (`invoker.rs:152-165`); the loopback pin promotes
+  only the request's own host (`privacy.rs:299-307`); the stated-length ceiling
+  is refused before transfer and an over-ceiling partial is discarded
+  (`download.rs:207-241`); the keyring read uses `block_in_place` only on a
+  multi-thread runtime and runs inline on a current-thread runtime by a
+  documented choice (`keyring_source.rs:282-301`).
+- Residual risks accepted as already-recorded limits: live HTTPS model
+  download unexercised (D-028), paid-provider and GPU inference untested
+  (D-024), Windows/macOS desktop runtime unmeasured (D-022), no disk-space
+  preflight for a lengthless transfer (D-065), tag-gated publication and
+  signing unrun (D-033/D-019).
+- No repository change; nothing to integrate.
+
+### Agent D — capability matrix — ACCEPTED
+
+- Report: returned in-session; commit `e3cdce4` on
+  `docs/format-capability-matrix`, integrated as `4af3089`.
+- Delivered `crates/subtitle-formats/examples/capability_matrix.rs`,
+  `crates/subtitle-formats/tests/capability_matrix.rs` and the generated
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json`; changed `README.md` and
+  `CHANGELOG.md`.
+- The drift test parses the committed JSON with a small local parser and
+  compares name, extensions, kind, writability, writer identity, row order,
+  every count, schema name and schema version against
+  `FormatRegistry::all()` and `BinaryFormatRegistry::all()`. It is a real
+  exact comparison, not a count-only check; it does not invoke Cargo and
+  cannot deadlock on the build lock.
+- Measured at its isolated head: **66 registrations, 62 text, 4 binary, 62
+  writable, 4 read-only**; `cargo test -p subtitle-formats --locked` →
+  398 + 2 + 10 passed. The matrix was re-generated at the integrated head and
+  is **byte-identical** to the committed file (`cmp` exit 0).
+- The README test count was corrected from 994 to 996 at the isolated head.
+  The integration adds the QA test, so the final measured count is reconciled
+  in the closing documentation commit; the README figure must not be read as
+  a count for the integrated head until then.
+- One stray **zero-byte** file, `crates/subtitle-formats/tests/capability_matrix.rs`,
+  appeared in the main checkout at 13:07 during the agent's run. It was
+  untracked and empty; the real 561-line test is in the agent worktree and in
+  `4af3089`. The empty file was removed after `stat` confirmed size 0, because
+  it was the only `cargo fmt --check` failure. No tracked file was touched.
+- Integration check at `4af3089`: `cargo fmt`, `check`, `clippy -D warnings`
+  and rustdoc all exit 0; `cargo test --workspace --locked` →
+  **997 passed, 0 failed, 0 ignored over 63 result lines, 0 skips**. The
+  extra test over the agent's 996 is the QA helper test from `bde6f39`; the
+  README's 996 is therefore one behind at this head and is corrected in the
+  closing documentation commit, not left as a claim.
+
+### Agent C — Matroska chapters — ACCEPTED
+
+- Commit `87720fd` on `feat/matroska-chapters-xml`, integrated as `bb28108`.
+  Four files: the new `matroska_chapters` module, the registry/export change,
+  a fixture and the fixture-parity test.
+- C# facts the agent verified against `MatroskaChaptersXml.cs` and
+  `ChapterHelper.cs`: format name `Matroska chapters`, `.xml`; the reader
+  selects `ChapterAtom` elements, reads a direct `ChapterTimeStart`, and
+  ignores end times, UIDs and language metadata; ends are derived (next start,
+  last +4 s); the writer emits sequential UIDs, `HH:MM:SS.mmm000000`, escaped
+  titles and `und`; `ToText` flattens nested atoms.
+- Targeted evidence at the agent commit: `cargo fmt --all` passed and
+  `cargo test -p subtitle-formats --locked` → 407 unit + 11 fixture-parity
+  tests, 0 failed.
+- Integration evidence: the capability-matrix drift test failed immediately
+  with the new registration named, which is the guard working; the matrix was
+  regenerated in `d19a677` to **67 registrations (63 text, 4 binary)** and
+  `cargo test -p subtitle-formats --locked` then passed 420 tests.
+- Documented deviations: the parser is a bounded XML subset (16 MiB, depth
+  256, 200,000 elements, 100,000 atoms) that refuses DTDs and external
+  entities and requires the real `Chapters` root; `ChapterTimeEnd` is ignored;
+  display languages, UIDs beyond sequential regeneration and edition metadata
+  are not preserved. These are stated in the module docs, not claimed as
+  parity.
+- Residual risk: the C# `XmlDocument` accepts internal DTD entities and
+  chapter atoms under arbitrary roots; this port deliberately does not. A
+  hostile document that the C# would expand is refused here.
+
+See `AGENT_REPORTS.md` for the historical wave record this file extends.

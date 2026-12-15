@@ -9,20 +9,16 @@ retained as a historical baseline. This file describes the Rust workspace.
 an external authorization, credential, or hardware is required. **Not run**
 means no measurement exists and none is inferred.
 
-Snapshot 2026-12-14 UTC: branch `engineering/wave5-ocr-timeline` (base
-`3748444`), Wave 5 head `bfe260c`, and the Wave 6 code `3878499` with the
-cancellation-test fix at `7c769d8`. The five local gates, `cargo audit` and
-`cargo deny` pass with
-**994 tests** (`AUDIT/CURRENT_STATE_REPORT.md` §A). Nothing is pushed, so the
-hosted runs named below were recorded on `78794eb` and earlier heads; a local
-pass is signal, and GitHub Actions is the authority. CI `49153219352` is 11/11
-green, Security `49153293097` is 5/5 green, Fuzz `49153295310` passes and
-Release `49153295890` builds four targets plus the
-SBOM at `78794eb`. The release build was last run at `78794eb` and has not
-been re-run at the Wave 6 head. The previous complete set at `6dcf5de` remains
-the prior evidence, and `0a9bfe2` predates the drag-and-drop, burn-in,
-preferences and AI-panel code; the `cd19f99` set failed in the desktop release
-build and is retained as history.
+Snapshot 2026-12-15 UTC: branch `engineering/wave5-ocr-timeline`, pushed as
+draft PR #12. The wave-7 code head is `d19a677` (test integrity, capability
+matrix, Matroska chapters) on top of the wave-6 work. The five local gates,
+`cargo audit` and `cargo deny` pass with **1007 tests**, 0 failed, 0 ignored
+over 63 result lines. Hosted CI `49444685067` is 11/11 green, Security
+`49445073771` is 5/5 green, Fuzz `49445079485` passes and Release
+`49445084889` builds four targets plus the SBOM at `90edeba`; the wave-7 head
+is re-run before hand-off. The `6dcf5de` and `78794eb` sets named below remain
+earlier evidence, and the `cd19f99` set failed in the desktop release build and
+is retained as history.
 
 ## Workspace
 
@@ -30,8 +26,8 @@ build and is retained as history.
 |---|---|---|
 | Crate count | Done | 28 workspace members: 26 crates plus the CLI and desktop apps; `cargo check --workspace --all-targets --locked` clean |
 | Toolchain | Done | Rust 1.100.0, edition 2024, `unsafe_code = "forbid"` |
-| Tests | Done | **994 tests**, 0 failed, 0 ignored, summed from 62 result lines in `cargo test --workspace --locked` at `3878499`. The desktop suite is 176, the format crate 398 unit plus 10 fixture-parity tests, audio-engine 34, media-pipeline 17, video-engine 31 and model-manager 41; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
-| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `3878499`. `cargo build --release -p subtitle-edit-desktop --locked` last ran at `78794eb` and has not been re-run at the Wave 6 head. The Ubuntu CI check job runs the documentation build |
+| Tests | Done | **1007 tests**, 0 failed, 0 ignored, summed from 63 result lines in `cargo test --workspace --locked` at `d19a677`; the same suite passes with `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` and prints no skip line. The desktop suite is 176, the format crate 407 unit plus 11 fixture-parity and 2 capability-matrix tests, audio-engine 34, media-pipeline 17, video-engine 31 and model-manager 41; hosted CI runs the same workspace on Ubuntu, Windows and macOS |
+| Gates | Done | `cargo fmt --all --check`, `cargo check`, `cargo clippy -- -D warnings`, `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`, `cargo audit --file Cargo.lock` and `cargo deny check` all exit 0 locally at `d19a677`; `cargo test` is 1007 passed with no skip in both plain and strict modes. `cargo build --release -p subtitle-edit-desktop --locked` last ran at `78794eb`; the tagless release workflow builds the release artifacts in CI. The Ubuntu CI check job runs the documentation build |
 | Dependency advisories | Done, with warnings | 447 locked dependencies; no vulnerability. `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192, no fixed release). `lru 0.16.4` carries RUSTSEC-2026-0253 but is outside the resolved feature graph: the desktop uses iced's `tiny-skia` renderer, and `cargo tree -i lru` prints nothing (D-055). cargo-audit 0.23 has no `--locked` flag; naming the lockfile is the explicit equivalent |
 | Licence policy | Done | cargo-deny 0.22.3 local: `advisories ok, bans ok, licenses ok, sources ok`; the hosted `deny` job also passes. cargo-deny has no `--locked` flag; it reads the checked-in lockfile |
 | Remote CI | Done | CI `49153219352` at `78794eb`: 11/11 jobs green (fmt, check, clippy and test on three operating systems, plus the desktop smoke test); the Ubuntu check job also builds documentation with warnings denied. CI `49146658591` at `6dcf5de` is the previous green set. CI `49144055728` at `cd19f99` failed in the desktop release build and is recorded in D-057 |
@@ -44,7 +40,7 @@ build and is retained as history.
 
 | Area | Status | Evidence and exact limit |
 |---|---|---|
-| Format list | Done | `formats` prints all 66 registrations (62 text, 4 binary) with a split count |
+| Format list | Done | `formats` prints all 67 registrations (63 text, 4 binary) with a split count |
 | Inspection | Done | `info` reports detected format/extension, cue and comment counts, first-to-last range, span and encoding (`binary` for STL); one file or several |
 | Batch conversion | Done | `convert` accepts one input and a file output, or many inputs and a directory; each output takes the input stem. Writer resolution checks exact name, then extension, with `ssa`/`dfxp` aliases. Including binary Avid/EBU STL input and output |
 | Write safety | Done | batch planned before writing; collisions, missing inputs, same-file and output-extension mismatches refused; atomic sibling-temp rename; existing outputs need `--force`; a failed input leaves the other outputs intact |
@@ -79,10 +75,11 @@ build and is retained as history.
 | Scenarist | Done, verified | `hh:mm:ss:ff` cue lines at the C# default 23.976 rate, the C# 24 ms end-time adjustment, blank-line separation and round trip; shape-based detection ordered ahead of the `.txt` readers (D-051) |
 | Sony DVD Architect | Done, verified | `hh:mm:ss:cs` cue pairs, `|` line breaks, continuation lines and round trip; covers the primary `SonyDVDArchitect` identifier, not the explicit-duration, tabs or line-number variants |
 | Timed Text drafts | Done, verified | 2006-04 and 2006-10 namespaces, `<br>`, italic spans, style references and XML entities; each draft is its own registered identifier and detection shape |
+| Matroska chapters | Done, verified | the `Chapters`/`ChapterAtom` document `mkvmerge --chapters` reads and `mkvextract` writes: next-start derived ends, last chapter +4 s, first display title, ignored `ChapterTimeEnd`/UID/language, sequential UIDs and `HH:MM:SS.mmm000000` on write, nested atoms flattened as the C# `ToText` does; bounded XML subset with DTDs refused (D-085) |
 | Legacy encodings | Done, verified | `chardetng` + `encoding_rs` detect and decode windows-1251 Cyrillic and windows-1256 Arabic fixtures; UTF-8/UTF-16 BOM paths unchanged |
-| Format crate total | Done | 398 unit tests + 10 fixture-parity tests; all pass locally and the doctests pass |
-| Remaining formats | **Not started** | Fifty-five families cover 67 of the 429 C# identifiers, so 362 remain; counted from `AUDIT/FEATURE_PARITY.md` |
-| Parity matrix | Partial | 429 identifiers listed; per-row machine-readable status is still missing |
+| Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests; all pass locally and the doctests pass |
+| Remaining formats | **Not started** | Fifty-six families cover 68 of the 429 C# identifiers, so 361 remain; counted from `AUDIT/FEATURE_PARITY.md` |
+| Parity matrix | Done | 429 identifiers listed; the 67 shipped registrations are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
 
 ## Engine
 

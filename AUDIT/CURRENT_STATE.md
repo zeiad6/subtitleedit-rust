@@ -1,10 +1,13 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-Snapshot: 2026-12-14 UTC. Branch `engineering/wave5-ocr-timeline` (base
-`3748444`); the Wave 5 head is `bfe260c` with documentation at `cfae46c`. The
-Wave 6 code is `3878499`, with the cancellation-test fix at `7c769d8` and the
-documentation in the commit that contains this page. Nothing is pushed. No
-hosted run exists at this head.
+Snapshot: 2026-12-15 UTC. Branch `engineering/wave5-ocr-timeline`, pushed as
+draft PR #12 against `main`; the wave-7 code head is `bb28108` and the
+documentation is in the commit that contains this page. Hosted CI
+[49444685067](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49444685067)
+is **11/11 green**, Security `49445073771` is **5/5 green**, Fuzz
+`49445079485` passes and the tagless Release dry run `49445084889` builds all
+four targets plus the SBOM at `90edeba`. The wave-7 commits are re-run at the
+final pushed head before hand-off. No release or tag exists.
 
 Hosted history for earlier heads of the integration branch: CI
 [49169605231](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49169605231)
@@ -45,7 +48,61 @@ pushed before this wave, so the failure was never seen on the branch head. The
 green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 `e11e96b` and `ff7d84c`, and none of them is a green run at `fdf512c`.
 
-## Wave 6 verification — 2026-12-14 (audio-driven global sync)
+Snapshot 2026-12-15 UTC for wave 7: branch `engineering/wave5-ocr-timeline`,
+pushed as draft PR #12; the wave-7 code head is `d19a677` and the documentation
+is in the commit that contains this page. Local `cargo test --workspace
+--locked` measures **1007 passed, 0 failed, 0 ignored over 63 result lines**
+with no skip line, and fmt, check, clippy, rustdoc, `cargo audit` and
+`cargo deny` pass. Hosted CI `49444685067` is 11/11 green, Security
+`49445073771` is 5/5 green, Fuzz `49445079485` passes and Release
+`49445084889` builds four targets plus the SBOM at `90edeba`; the wave-7 head
+is re-run before hand-off. The wave-6 snapshot below (994 tests at `3878499`)
+remains the detailed baseline for rows that wave 7 did not re-measure.
+
+## Wave 7 verification — 2026-12-15 (test integrity, capability matrix, Matroska chapters)
+
+Code head `d19a677` (the documentation commit that contains this page changes
+Markdown only). Local gates:
+
+| Command | Result | Measured output |
+|---|---|---|
+| `cargo fmt --all -- --check` | PASS | exit 0 |
+| `cargo check --workspace --all-targets --locked` | PASS | exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | exit 0, zero warnings |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | exit 0 |
+| `cargo test --workspace --locked` | PASS | **1007 passed, 0 failed, 0 ignored over 63 result lines**, no `skipping the` line |
+| `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked` | PASS | the same suite under the CI strict flag, no skip |
+| `cargo test -p subtitle-formats --locked` | PASS | 407 unit + 2 capability-matrix + 11 fixture-parity tests |
+| `cargo run -p subtitle-formats --example capability_matrix` | PASS | 67 registrations (63 text, 4 binary), 63 writable, 4 read-only; committed output byte-stable |
+
+The batch changed three things:
+
+- **Test integrity (`bde6f39`).** `test-support::external_tool_unavailable()`
+  makes a missing external tool fail the test when
+  `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and the `media-ocr` job sets it.
+  All 28 media, OCR, video and audio skip sites use the helper; the real
+  Tesseract test no longer prints an uppercase `SKIP` the log guard cannot see.
+  Proven by running the compiled `audio-engine` test with `PATH=/nonexistent`:
+  skip and exit 0 without the flag, failure with exit 101 with it (D-084).
+- **Capability matrix (`4af3089`, regenerated in `d19a677`).** The example
+  prints every registration as stable JSON, the output is committed, and the
+  test compares name, extensions, kind, writability, writer identity, order
+  and counts against both registries. Adding Matroska made the test fail until
+  the matrix was regenerated, which is the guard working (D-026).
+- **Matroska chapters (`bb28108`).** The P0 `MatroskaChaptersXml` reader and
+  writer port the C# chapter model: next-start ends, last chapter +4 s, first
+  display title, ignored `ChapterTimeEnd`/UID/language, sequential UIDs,
+  `HH:MM:SS.mmm000000` and `und`. Parsing is a bounded XML subset with DTDs
+  refused. The registry now has 67 registrations over 56 families covering 68
+  of the 429 C# identifiers; `.xml` Save-As still resolves to EBU-TT-D.
+
+Agent outcomes: A (security) and D (matrix) completed and were accepted; C
+(Matroska) completed and was accepted; B's provider connection failed twice
+with `ECONNRESET` before it wrote a file, and the orchestrator completed its
+bounded task. `AUDIT/AGENT_EXECUTION_LOG.md` carries the sessions, models,
+commits and verification for each.
+
+
 
 Branch `engineering/wave5-ocr-timeline`, previous head `cfae46c`; the Wave 6
 code is `3878499` (sync) plus `7c769d8` (cancellation-test helpers). Local
@@ -281,15 +338,15 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Confused-deputy approval | PASS (fixed) | `20ddc0b`; approval bound to registry entry |
 | Redirect / TLS / size / UTF-8 hardening | PASS (tested) | Loopback tests; no external endpoint |
 | Google Lens credential | BLOCKED, scope corrected | It is in the **upstream C# repository history and the ignored local `src/` tree**, not this repository's tracked history. `gitleaks git --log-opts=HEAD` and a `git archive HEAD` tree scan both report 0 findings; a scan of every local ref reports 21 matches, all in commits reachable only from `upstream/*` refs, and a working-directory scan reports 15 inside the ignored `src/` checkout. The upstream owner must rotate/revoke the published key |
-| Secret scanning | PASS for this tree | Local gitleaks scanned **198 commits** and 5.10 MB at `3878499` and **199 commits** and 5.18 MB at `ca72dcc` (the docs commit), and found no leaks; the page's own commit changes Markdown only. Hosted gitleaks jobs passed in `49139951315`, `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`. The only local matches are the upstream refs and the ignored reference checkout named above |
+| Secret scanning | PASS for this tree | Local gitleaks scanned **201 commits** and 5.18 MB at the wave-7 head and found no leaks; the page's own commit changes Markdown only. Hosted gitleaks jobs passed in `49139951315`, `49136663258`, `49058762052`, `49061749269`, `49128049884`, `49083174937`, `49078119911`, `49076326194` and `49074299908`, and the wave-7 head re-runs it. The only local matches are the upstream refs and the ignored reference checkout named above |
 | Dependency advisories | PASS with allowed warnings | `cargo audit`; `ttf-parser` is unmaintained with no fixed release, and `lru 0.16.4` is unsound only in the optional wgpu renderer branch this workspace does not enable (D-055) |
 | Licence policy | PASS | cargo-deny local and hosted |
 | Installer/update signing | NOT IMPLEMENTED | No signed artifacts |
 
 ## Known blockers
 
-1. **362 C# format identifiers** have no implementation; fifty-five Rust
-   families cover sixty-seven of the 429 identifiers. SCC is pop-on only
+1. **361 C# format identifiers** have no implementation; fifty-six Rust
+   families cover sixty-eight of the 429 identifiers. SCC is pop-on only
    (D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a
@@ -330,13 +387,15 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Next actions, in order
 
-1. Seek review and merge PR #4.
+1. Merge PR #10, #11 and #12 only with explicit maintainer authorization; the
+   wave-7 head is pushed and re-run before hand-off, and no merge is taken by
+   the agent.
 2. Add a real local ASR runtime with a measured Arabic benchmark once a
    licensed runtime and model are available.
 3. Add media playback and audio output and a combined AI workspace to the
    desktop shell.
 4. Take the text formats with the widest C# fixture coverage, then the
-   remaining P0 broadcast rows.
+   remaining P0 broadcast rows: `DvbTeletext`, `Pac`/`PacUnicode` and the P0
+   aliases still unstarted.
 5. Produce installers and signing when certificates and platform packaging
-   toolchains are available. Merge this wave first; its gates pass locally but
-   no hosted run exists at the new head.
+   toolchains are available.

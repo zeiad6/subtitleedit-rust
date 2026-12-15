@@ -21,10 +21,10 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **996 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **1007 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — sixty-six registrations over fifty-five format
-  families covering sixty-seven C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
+- **Subtitle formats** — sixty-seven registrations over fifty-six format
+  families covering sixty-eight C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
   (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
@@ -42,10 +42,11 @@ What exists today:
   line layouts, and the Final Cut Pro XML family — the xmeml v5 base with
   its Test, Test2 and Image variants (`.xml`) and the FCPXML 1.2–1.14
   readers and writers with the X, Name, Gap, Captions and chapter-marker
-  shapes (`.fcpxml`).
+  shapes (`.fcpxml`), and the Matroska chapter XML document (`.xml`) that
+  `mkvmerge --chapters` reads.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **362 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **361 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.

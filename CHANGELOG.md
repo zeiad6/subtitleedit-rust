@@ -15,8 +15,9 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   a save by extension resolves to when it is a different registration, and
   `read_only`. The rows are sorted by name and then by kind, so a registration
   added, removed or renamed is a one-row diff. Its real output is committed as
-  `AUDIT/FORMAT_CAPABILITY_MATRIX.json`, measuring 66 registrations (62 text,
-  4 binary), 62 writable and 4 read-only.
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json`, measuring 67 registrations (63 text,
+  4 binary), 63 writable and 4 read-only after the Matroska chapter
+  registration below is included.
 - `crates/subtitle-formats/tests/capability_matrix.rs` parses the committed
   JSON and rebuilds the same matrix from `FormatRegistry::all()` and
   `BinaryFormatRegistry::all()`, comparing name, extensions, kind, writability,
@@ -35,6 +36,48 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   `.ssa`/`.dfxp` save aliases the applications accept are not in it, and no
   format behaviour beyond registration identity, extension, kind and that one
   write attempt is claimed.
+
+### Matroska chapter XML — 2026-12-15
+
+#### Added
+
+- `subtitle_formats::matroska_chapters` reads and writes the chapter document
+  `mkvmerge --chapters` accepts and `mkvextract` writes. A chapter is a point,
+  not a cue: the reader gives each chapter the next chapter's start as its end
+  and the last one four seconds, exactly as the C# `ChapterHelper` does. It
+  reads the first `ChapterDisplay` title and ignores `ChapterTimeEnd`, UIDs and
+  language metadata, as the C# reader does. The writer emits sequential atom
+  UIDs, `HH:MM:SS.mmm000000` starts, escaped titles and `und`, and flattens
+  nested atoms as the C# `ToText` does. `MatroskaChaptersXml` is registered
+  after the existing XML writers, so `.xml` Save-As still resolves to EBU-TT-D
+  while the format's own name selects the chapter writer.
+- The parser is a bounded XML subset: 16 MiB, 256 nesting levels, 200,000
+  elements and 100,000 chapter atoms, with matching-tag validation, XML entity
+  decoding, DTDs and external entities refused, and a required `Chapters` root.
+  The C# `XmlDocument` is more permissive; this is deliberate hardening, not a
+  second dialect.
+
+#### Limits
+
+- `ChapterTimeEnd` is never authoritative; derived ends are the C# rule, not a
+  reading of the document. Nested atoms are flattened on write, and the writer
+  does not preserve display languages, UIDs or edition metadata beyond `und`
+  and `EditionUID>1`.
+
+### External-tool tests fail instead of skipping — 2026-12-15
+
+#### Changed
+
+- `test-support` adds `external_tool_unavailable()`. By default it prints the
+  same `skipping the ...` line developers already see; with
+  `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` it panics with the reason. All 28
+  media, OCR, video and audio skip sites use it, including capability failures
+  such as a missing mpeg4 encoder. The `media-ocr` CI job sets the variable, so
+  a missing ffmpeg, ffprobe or Tesseract fails the test itself rather than
+  removing coverage from a green job. The existing log grep remains for the
+  desktop tests.
+- The real Tesseract integration test printed uppercase `SKIP`, which the log
+  grep could not see. It now uses the guarded lowercase phrase.
 
 ### Wave 6 — Audio-driven global sync — 2026-12-14
 

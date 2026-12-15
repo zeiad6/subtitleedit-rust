@@ -15,7 +15,7 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Fifty-five Rust format families cover sixty-seven of the 429 C# identifiers.
+Fifty-six Rust format families cover sixty-eight of the 429 C# identifiers.
 The matrix below still describes the C# source; this table is the Rust status.
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -64,8 +64,9 @@ The matrix below still describes the C# source; this table is the Rust status.
 | `FinalCutProXmlCaptions` | `fcp_fcpxml` | Done for the caption lane walk, the parent-clip offset arithmetic and the sequence `tcStart`; the C# image and font fallbacks are not ported | unit + round trip |
 | `FinalCutProXml15`, `…16`, `…17`, `…18`, `…19`, `…110`, `…111`, `…112`, `…113` | `fcp_fcpxml` | Done: one engine per root version, the rational media-time walk, per-run styling with the definitions beside `<text>`, and the duplicate-cue suppression the C# applies | unit + round trip |
 | `FinalCutProXml114` | `fcp_fcpxml` | Done, including the future-version rule its `VersionRegex` carries | unit + round trip |
+| `MatroskaChaptersXml` | `matroska_chapters` | Done for the `Chapters`/`ChapterAtom` document: start times, the first display title, the nested flag and the C# derived ends (next start, last chapter plus 4 s). `ChapterTimeEnd`, UIDs and language metadata are ignored exactly as the C# reader does. The writer emits sequential UIDs, `HH:MM:SS.mmm000000` starts and `und`, and flattens nested atoms as the C# writer does. Parsing is a bounded XML subset with DTDs refused, not a full `XmlDocument` | unit + fixture parity |
 
-The remaining 362 identifiers have no Rust implementation. A family count and
+The remaining 361 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
@@ -273,7 +274,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 175 | MacCaption10 | MacCaption10.cs | MacCaption 1.0 | Text | Yes | Yes | P2 |  |
 | 176 | MacSub | MacSub.cs | MacSub | Text | Yes | Yes | P2 |  |
 | 177 | MagicVideoTitler | MagicVideoTitler.cs | Magic Video Titler | Text | Yes | Yes | P2 |  |
-| 178 | MatroskaChaptersXml | MatroskaChaptersXml.cs | Matroska chapters | Text | Yes | Yes | P0 |  |
+| 178 | MatroskaChaptersXml | MatroskaChaptersXml.cs | Matroska chapters | Text | Yes | Yes | P0 | Implemented in `matroska_chapters`; see the Rust status table above |
 | 179 | MediaTransData | MediaTransData.cs | MediaTransData | Text | Yes | Yes | P2 |  |
 | 180 | MicroDvd | MicroDvd.cs | MicroDVD | Text | Yes | Yes | P0 |  |
 | 181 | MidwayInscriberCGX | MidwayInscriberCGX.cs | Midway Inscriber CG-X | Text | Yes | Yes | P2 |  |

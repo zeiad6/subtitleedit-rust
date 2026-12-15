@@ -1,11 +1,14 @@
 # Updated Roadmap — ZeidexSoft Subtitle Edit (Rust)
 
-Snapshot 2026-12-14 at the Wave 6 code `3878499`, based on `cfae46c` on branch
-`engineering/wave5-ocr-timeline`; the cancellation-test fix is `7c769d8` and the
-documentation is in the commit that contains this page. This supersedes `MASTER_COMPLETION_PLAN.md` as the
-live ordering of work; that page remains as the wave-2 record. The state of
-every row is measured, not asserted: the evidence column names the command or
-file.
+Snapshot 2026-12-15 at the wave-7 code `bb28108` on branch
+`engineering/wave5-ocr-timeline`; the QA strictness commit is `bde6f39`, the
+capability matrix is `4af3089`, the Matroska chapters port is `bb28108` and the
+documentation is in the commit that contains this page. The branch is pushed
+as draft PR #12; CI, Security, Fuzz and the tagless Release dry run are green
+at `90edeba`, and the wave-7 head is re-run before hand-off. This supersedes
+`MASTER_COMPLETION_PLAN.md` as the live ordering of work; that page remains as
+the wave-2 record. The state of every row is measured, not asserted: the
+evidence column names the command or file.
 
 Phases are the mission's phases. A phase is closed when its acceptance command
 passes on GitHub Actions, not when an agent reports it.
@@ -28,10 +31,10 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.1 | Final Cut Pro XML family (22 C# identifiers) | **DONE** — `fcp_xmeml` and `fcp_fcpxml` cover the xmeml v5 base with Test, Test2 and read-only Image, and FCPXML 1.2–1.14 with the X, Name, Gap, Captions and chapter-marker shapes; D-063 | every variant detected and round-tripped |
 | 1.2 | NLE and web marker formats: AvidDvd, AvidLocationMarkers, AdobePremiereMarkersCsv, AdobePremierePrProj, Spt, Sptx, SubUrbia, YouTubeChapters, YouTubeTimedText (9) | **DONE** at `3812463` | each has a detection test, a parse test, a round trip and a negative test; 295 module tests. The coordinator removed the module declaration while integrating, before the module arrived; it is registered again and the CLI opens and converts a `.ytt` file |
 | 1.3 | Netflix TTML profiles: NetflixTimedText, NetflixImsc11Japanese (2) | **DONE** at `4421189` | same, and no theft from the generic TTML family; the two registrations sit behind the EBU-TT readers so `.xml` still writes EBU-TT-D |
-| 1.4 | Registry integration, ordering and shared-extension identity | **DONE** | `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011 |
-| 1.5 | Remaining P0 core rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
+| 1.4 | Registry integration, ordering and shared-extension identity | **DONE** — `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011. D-026 is closed at `4af3089`: a committed JSON matrix is compared field by field with both registries, and the test refuses a stale row, count or order |
+| 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. `DvbTeletext`, `Pac`/`PacUnicode` and the remaining P0 aliases are not started | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
 | 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
-| 1.7 | P2 long tail (362 identifiers remain in total) | NOT STARTED | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
+| 1.7 | P2 long tail (361 identifiers remain in total) | NOT STARTED | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -42,7 +45,7 @@ one test set covers the most identifiers.
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 176 desktop tests; hosted desktop job green at `e11e96b`; the Wave 5 and Wave 6 media passes are local-only until CI runs the new head |
+| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 176 desktop tests; the `desktop` job is green in CI `49444685067` at `90edeba`; the wave-7 test and format changes are local until the final head is pushed |
 | 2.2 | Media playback and audio output (D-018) | NOT STARTED | a play path that does not block the render thread |
 | 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four |
 | 2.4 | Arabic RTL and localization | PARTIAL | the shell renders Arabic subtitles; no locale switch |
@@ -81,7 +84,7 @@ original repository's artifacts, which are not this build's results.
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 6.1 | Cross-platform gates on Ubuntu, Windows, macOS | DONE for compile and test | 11/11 CI jobs at `78794eb` |
+| 6.1 | Cross-platform gates on Ubuntu, Windows, macOS | DONE for compile and test | 11/11 CI jobs in `49444685067` at `90edeba`; the wave-7 head is re-run before hand-off |
 | 6.2 | Dependency and licence review | DONE | cargo-audit and cargo-deny |
 | 6.3 | Benchmark evidence | NOT STARTED | `AUDIT/BENCHMARK_RESULTS.md` filled with measured numbers |
 | 6.4 | Installers and signing | NOT STARTED | a hosted artifact verified end to end |
@@ -97,7 +100,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head | No hosted run exists at the Wave 6 head; the last green set belongs to `78794eb` | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
+| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head — **DONE at `90edeba`** | CI `49444685067` is 11/11 green; Security `49445073771` is 5/5 green; Fuzz `49445079485` passes; Release `49445084889` builds all four targets plus the SBOM and correctly skips the tag-gated publication. The wave-7 commits after `90edeba` are local and need the same run at the final head | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
 | P0.2 | Rotate the exposed Google Lens credential (D-015) | documented in `DEFECT_REGISTER.md`; the secret is not in this tree | an exposed credential remains valid until rotated | account owner | Low | old credential revoked, new one stored only in the approved secret store | owner |
 | P0.3 | Produce a signed installer with provenance (D-019) | no installer, signature or attestation exists; the `release` job is tag-gated | users cannot verify what they install | signing identity, packaging work, P0.1 | High | a clean machine installs the signed artifact and verifies its provenance | release engineer |
 
@@ -105,7 +108,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P1.1 | Remaining P0/P1 format families (362 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 55 families covered | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
+| P1.1 | Remaining P0/P1 format families (361 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 56 families cover 68 identifiers after the wave-7 Matroska chapters port | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
 | P1.2 | Video playback and audio output (D-018) | the media panel has a still, waveform and timeline but no play path | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
 | P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; ASR/TTS report no backend | the AI workspace is translation and OCR only | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
 | P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
@@ -124,20 +127,28 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P3.1 | Format long tail beyond the P0/P1 rows | 362 identifiers remain; the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.1 | Format long tail beyond the P0/P1 rows | 361 identifiers remain; the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
 | P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
 | P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
 | P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |
 
 ## Sequencing for the next execution batch
 
-1. Merge the Wave 5 and Wave 6 branch after its independent review, push, and
-   record the hosted CI, Security, Fuzz and Release run IDs at the new head.
-2. Then take the remaining P1 format rows (1.5) with the same agent pattern,
-   starting with the families that cover the most C# identifiers.
-3. Update `FEATURE_PARITY.md`, `IMPLEMENTATION_STATUS.md`, `README.md`,
-   `CHANGELOG.md` and this page to the new identifier count.
+1. The wave-5/6 branch was pushed as draft PR #12. CI `49444685067` is 11/11,
+   Security `49445073771` is 5/5, Fuzz `49445079485` passes and Release
+   `49445084889` builds four targets plus the SBOM at `90edeba`. The wave-7
+   batch (strict external-tool failures, the machine-readable capability
+   matrix, Matroska chapters) is then pushed and the same four workflows run
+   at the final head; no merge happens without maintainer authorization.
+2. Take the remaining P0/P1 format rows with the same agent pattern, starting
+   with `DvbTeletext`, `Pac`/`PacUnicode` and the rows the priority column
+   ranks highest. The wave-7 Matroska port is the worked example.
+3. Keep `FEATURE_PARITY.md`, `IMPLEMENTATION_STATUS.md`, `README.md`,
+   `CHANGELOG.md` and this page at the measured identifier and test counts;
+   `AUDIT/FORMAT_CAPABILITY_MATRIX.json` now fails the suite when it drifts.
 4. Phase 2 and Phase 4 items that need no new credentials: 2.3, 4.4's local
    harness work, and the media playback design.
 5. When a licensed runtime and model arrive, replace the `align_to_audio` stub
    with a real forced aligner and add the Arabic ASR benchmark.
+6. P0.2 (rotate the exposed Google Lens credential) remains an account-owner
+   action and cannot be closed from this repository.
