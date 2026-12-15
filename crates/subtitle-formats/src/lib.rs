@@ -38,6 +38,7 @@ pub mod sony_dvd_architect;
 pub mod spruce;
 pub mod spt;
 pub mod srt;
+pub mod ssa;
 pub mod suburbia;
 pub mod subviewer;
 pub mod subviewer1;
@@ -164,6 +165,9 @@ pub mod formats {
 
     /// Advanced SubStation Alpha (ASS) — the real implementation lives in [`crate::assa`].
     pub use crate::assa::Ass;
+
+    /// SubStation Alpha v4 (SSA) — the real implementation lives in [`crate::ssa`].
+    pub use crate::ssa::Ssa;
 
     /// The Final Cut Pro XML family — the real implementations live in
     /// [`crate::fcp_fcpxml`] (the `.fcpxml` identifiers) and
@@ -399,6 +403,11 @@ impl FormatRegistry {
             Box::new(formats::SubViewer2),
             Box::new(formats::SubViewer1),
             Box::new(formats::Srt),
+            // SSA v4 registers before ASSA: ASSA's detector claims any `.ssa`
+            // file, so an SSA reader placed after it would never be asked. This
+            // one refuses `ScriptType: v4.00+`, which leaves those files to
+            // ASSA below.
+            Box::new(formats::Ssa),
             Box::new(formats::Ass),
             Box::new(formats::Vtt),
             Box::new(formats::Sbv),
@@ -536,6 +545,7 @@ mod tests {
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
                 FormatId::new("SubViewer 1.0".to_string(), "sub".to_string()),
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
+                FormatId::new("Sub Station Alpha".to_string(), "ssa".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
                 FormatId::new("WebVTT".to_string(), "vtt".to_string()),
                 FormatId::new("YouTube sbv".to_string(), "sbv".to_string()),
