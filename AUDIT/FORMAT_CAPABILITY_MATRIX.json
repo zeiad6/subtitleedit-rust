@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 66,
-    "text": 62,
+    "total": 67,
+    "text": 63,
     "binary": 4,
-    "writable": 62,
+    "writable": 63,
     "read_only": 4
   },
   "formats": [
@@ -346,6 +346,14 @@
       "kind": "text",
       "writable": true,
       "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Matroska chapters",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {
