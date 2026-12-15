@@ -46,7 +46,7 @@ fn tesseract_reads_the_fixture_image() {
 
     eprintln!("RUN real Tesseract test with {version} (languages: {languages:?})");
     let result = provider
-        .ocr_file(&fixture_path(), Some("eng"))
+        .ocr_file(&fixture_path(), Some("eng"), None)
         .expect("real Tesseract OCR of the committed fixture should succeed");
 
     for region in &result.regions {

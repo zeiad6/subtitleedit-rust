@@ -112,6 +112,21 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   subtitle track is refused with its index and kind named. This makes the
   embedded-subtitle extraction the desktop gained in PR #8 usable in batch
   jobs, and it round-trips Arabic `mov_text` text to SubRip unchanged.
+### Wave 3 follow-up — a superseded task kills the tool it started — 2026-12-14
+
+#### Fixed
+
+- A dropped or superseded desktop task stopped waiting for its child process
+  but left it running: opening another media file, seeking again, starting
+  another recognition or another export left ffmpeg or Tesseract working on
+  output nobody would read. `core::Cancel` now carries each area's flag, every
+  child-process wait loop in the video, audio-waveform and OCR engines polls
+  it, and the child is killed and reaped on the way out. A flag that is
+  already set refuses before a child is spawned, and an audio decode polls on
+  its own thread so a quiet ffmpeg cannot hold a dead read. Each desktop task
+  area holds the flag of the task it is running, so a new task cancels the one
+  it supersedes; the track and keyframe listings, which start side by side when
+  a file opens, carry their own flags so neither cancels the other (D-067).
 
 ### Wave 4 — integration, quality and the Final Cut Pro family — 2026-12-13
 
