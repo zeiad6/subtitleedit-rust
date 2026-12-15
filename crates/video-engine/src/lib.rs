@@ -1269,7 +1269,7 @@ mod tests {
         write_script(
             &tool,
             &format!(
-                "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
+                "#!/bin/sh\necho $$ > {}\nexec sleep 30\n",
                 pid_file.display()
             ),
         );
