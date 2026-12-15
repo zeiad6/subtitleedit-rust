@@ -44,7 +44,8 @@ is retained as history.
 | Inspection | Done | `info` reports detected format/extension, cue and comment counts, first-to-last range, span and encoding (`binary` for STL); one file or several |
 | Batch conversion | Done | `convert` accepts one input and a file output, or many inputs and a directory; each output takes the input stem. Writer resolution checks exact name, then extension, with `ssa`/`dfxp` aliases. Including binary Avid/EBU STL input and output |
 | Write safety | Done | batch planned before writing; collisions, missing inputs, same-file and output-extension mismatches refused; atomic sibling-temp rename; existing outputs need `--force`; a failed input leaves the other outputs intact |
-| Tests | Done | 10 library tests and 6 spawned-binary tests, including SRT→VTT, SRT→Avid STL→SRT, overwrite refusal, collision planning and partial-batch failure |
+| Media tracks | Done | `streams` lists every track a container holds (index, kind, codec, language, title, dimensions, channels) through ffprobe, and `extract --track N` writes one subtitle track as text through the same engine the desktop panel uses, converting the codec for a `.srt` output and refusing a non-subtitle track with its index and kind named |
+| Tests | Done | 14 library tests and 6 spawned-binary tests, including SRT→VTT, SRT→Avid STL→SRT, overwrite refusal, collision planning, partial-batch failure, a missing-file listing refusal and an ffmpeg-gated container listing and extraction (skipped when the tools are absent) |
 
 ## Subtitle formats
 

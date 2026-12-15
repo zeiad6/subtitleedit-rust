@@ -52,7 +52,8 @@ What exists today:
   converts one file or a batch through the same registry as the desktop.
   Conversion plans the whole batch first, refuses output collisions and
   overwrites without `--force`, writes atomically, and handles binary STL
-  input and output.
+  input and output. It also lists a media container's tracks and extracts an
+  embedded subtitle track out of one as text.
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
@@ -159,6 +160,14 @@ cargo run -p subtitle-edit-cli -- formats
 cargo run -p subtitle-edit-cli -- info movie.srt
 cargo run -p subtitle-edit-cli -- convert movie.srt --to vtt -o movie.vtt
 cargo run -p subtitle-edit-cli -- convert *.srt --to "Avid STL" -o converted/
+```
+
+The media commands list a container's tracks and take an embedded subtitle
+track out of one as text:
+
+```sh
+cargo run -p subtitle-edit-cli -- streams movie.mkv
+cargo run -p subtitle-edit-cli -- extract movie.mkv --track 2 -o arabic.srt
 ```
 
 A batch needs a directory, and its outputs are named after each input stem.

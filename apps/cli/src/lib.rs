@@ -1,4 +1,5 @@
-//! Batch conversion and inspection for the subtitle format registry.
+//! Batch conversion, inspection and media track extraction for the subtitle
+//! format registry.
 //!
 //! This is the real CLI backend: it loads a file through the same registries
 //! the desktop uses, detects binary formats from bytes before decoding text,
@@ -9,6 +10,9 @@
 //! # Limits
 //!
 //! - Inputs are capped at 64 MiB, the same ceiling the desktop loader applies.
+//! - Media commands are a thin layer over `video-engine`: ffprobe lists a
+//!   container's tracks, ffmpeg extracts one subtitle track, and a missing
+//!   tool is an error rather than an empty listing.
 //! - A conversion never overwrites an existing output unless `force` is set.
 //! - Batch outputs are named after the input stem; two inputs that would
 //!   produce the same output are rejected before any file is written.
@@ -22,6 +26,7 @@ use subtitle_formats::text::decode_lines;
 use subtitle_formats::{
     BinaryFormatRegistry, BinarySubtitleFormat, FormatRegistry, Subtitle, SubtitleFormat,
 };
+use video_engine::tracks;
 
 /// The most bytes a CLI input may hold.
 pub const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
@@ -109,6 +114,9 @@ pub enum CliError {
     /// An input path is missing or not a regular file.
     #[error("{0} is not a regular file")]
     NotAFile(PathBuf),
+    /// A media tool was missing, or ffmpeg or ffprobe refused the file.
+    #[error("{0}")]
+    Media(String),
 }
 
 /// A loaded document and the reader that claimed it.
@@ -549,6 +557,50 @@ pub fn inspect(path: &Path) -> Result<FileInfo, CliError> {
     })
 }
 
+/// The container's tracks, in container order.
+///
+/// The listing is ffprobe's answer, not the analysis's: a file whose audio
+/// cannot decode can still carry a readable subtitle track. A missing ffprobe
+/// is reported, so a machine without it does not look like a file with no
+/// tracks.
+pub fn stream_list(path: &Path) -> Result<Vec<tracks::StreamInfo>, CliError> {
+    if !path.is_file() {
+        return Err(CliError::NotAFile(path.to_path_buf()));
+    }
+    tracks::stream_info(path).map_err(|error| CliError::Media(error.to_string()))
+}
+
+/// Extract one subtitle track from `input` into `output`.
+///
+/// The engine's refusals are the CLI's: the output may not replace the media
+/// it came from, and a bitmap subtitle is refused rather than copied, because
+/// reading it as text is OCR. A track that is not a subtitle track is refused
+/// here, where the index and the kind the container reports are both known.
+pub fn extract_subtitle_track(
+    input: &Path,
+    stream_index: u32,
+    output: &Path,
+) -> Result<(), CliError> {
+    if !input.is_file() {
+        return Err(CliError::NotAFile(input.to_path_buf()));
+    }
+    let streams = tracks::stream_info(input).map_err(|error| CliError::Media(error.to_string()))?;
+    let Some(stream) = streams.iter().find(|stream| stream.index == stream_index) else {
+        return Err(CliError::Media(format!(
+            "the media file has no stream #{stream_index}"
+        )));
+    };
+    if stream.kind != tracks::StreamKind::Subtitle {
+        return Err(CliError::Media(format!(
+            "stream #{stream_index} is {} ({}), not a subtitle track",
+            stream.kind, stream.codec
+        )));
+    }
+    tracks::extract_stream(input, stream_index, output)
+        .map(|_| ())
+        .map_err(|error| CliError::Media(error.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -713,5 +765,126 @@ mod tests {
         assert!((info.first_start_ms - 500.0).abs() < 0.5);
         assert!((info.last_end_ms - 4_500.0).abs() < 0.5);
         assert!((info.duration_ms - 4_000.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn a_stream_listing_of_a_missing_file_is_a_cli_error_not_an_empty_list() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let error =
+            stream_list(&directory.path().join("absent.mp4")).expect_err("the file does not exist");
+        assert!(matches!(error, CliError::NotAFile(_)), "{error:?}");
+    }
+
+    #[test]
+    fn an_extraction_of_a_missing_input_is_a_cli_error() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let error = extract_subtitle_track(
+            &directory.path().join("absent.mp4"),
+            2,
+            &directory.path().join("out.srt"),
+        )
+        .expect_err("the file does not exist");
+        assert!(matches!(error, CliError::NotAFile(_)), "{error:?}");
+    }
+
+    /// A clip with a video track and an embedded text subtitle, built with the
+    /// installed ffmpeg exactly the way a user's file would hold one.
+    fn make_media_with_subtitle(directory: &Path) -> Option<PathBuf> {
+        use std::process::{Command, Stdio};
+
+        let subtitles = directory.join("embedded.srt");
+        std::fs::write(
+            &subtitles,
+            b"1\n00:00:00,000 --> 00:00:01,000\nExtracted subtitle line\n",
+        )
+        .expect("the subtitle fixture writes");
+        let path = directory.join("media.mp4");
+        let status = Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:size=160x120:rate=10:duration=1",
+                "-i",
+                subtitles.to_str().expect("a utf-8 fixture path"),
+                "-map",
+                "0:v",
+                "-map",
+                "1:s",
+                "-c:v",
+                "libx264",
+                "-c:s",
+                "mov_text",
+                "-y",
+            ])
+            .arg(&path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        (status.is_ok_and(|status| status.success()) && path.is_file()).then_some(path)
+    }
+
+    fn tool_available(binary: &str) -> bool {
+        use std::process::{Command, Stdio};
+        Command::new(binary)
+            .arg("-version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    #[test]
+    fn a_container_lists_its_tracks_and_its_subtitle_extracts_as_text() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the media CLI test: ffmpeg and ffprobe are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(media) = make_media_with_subtitle(directory.path()) else {
+            eprintln!("skipping the media CLI test: this ffmpeg cannot encode the clip");
+            return;
+        };
+
+        let streams = stream_list(&media).expect("the container is listed");
+        let subtitle = streams
+            .iter()
+            .find(|stream| stream.kind == tracks::StreamKind::Subtitle)
+            .expect("the clip carries a subtitle track");
+        assert!(tracks::is_text_subtitle(&subtitle.codec), "{subtitle:?}");
+
+        let output = directory.path().join("extracted.srt");
+        extract_subtitle_track(&media, subtitle.index, &output)
+            .expect("the subtitle track extracts as text");
+        let text = String::from_utf8_lossy(&read_capped(&output).expect("the extraction reads"))
+            .to_string();
+        assert!(text.contains("Extracted subtitle line"), "{text}");
+    }
+
+    #[test]
+    fn extracting_a_video_track_is_refused_with_its_kind_named() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the media CLI test: ffmpeg and ffprobe are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(media) = make_media_with_subtitle(directory.path()) else {
+            eprintln!("skipping the media CLI test: this ffmpeg cannot encode the clip");
+            return;
+        };
+
+        // Stream #0 is the video track: extracting it as a subtitle is the
+        // request this command refuses, and the refusal names the index and
+        // the kind the container reported.
+        let error = extract_subtitle_track(&media, 0, &directory.path().join("out.srt"))
+            .expect_err("stream #0 is the video track");
+        let message = error.to_string();
+        assert!(message.contains("stream #0"), "{message}");
+        assert!(message.contains("not a subtitle track"), "{message}");
     }
 }
