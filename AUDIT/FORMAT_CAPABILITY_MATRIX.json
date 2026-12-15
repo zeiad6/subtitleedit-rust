@@ -1,0 +1,544 @@
+{
+  "schema": {
+    "name": "subtitle-formats/capability-matrix",
+    "version": 1
+  },
+  "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
+  "counts": {
+    "total": 66,
+    "text": 62,
+    "binary": 4,
+    "writable": 62,
+    "read_only": 4
+  },
+  "formats": [
+    {
+      "name": "Adobe Encore",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Adobe Encore (line#/tabs/n)",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Adobe Encore (line/tabs)",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Adobe Encore (tabs)",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Adobe Encore NTSC",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Adobe Encore w. line#",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Adobe Premiere Markers",
+      "extensions": ["csv"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Adobe Premiere PrProj Xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": false,
+      "writer": "EBU-TT-D",
+      "read_only": true
+    },
+    {
+      "name": "Advanced SubStation Alpha",
+      "extensions": ["ass"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Avid Caption",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Avid Caption Drop Frame",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Avid DVD",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Avid Loc Markers",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Avid STL",
+      "extensions": ["stl"],
+      "kind": "binary",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "EBU STL",
+      "extensions": ["stl"],
+      "kind": "binary",
+      "writable": true,
+      "writer": "Avid STL",
+      "read_only": false
+    },
+    {
+      "name": "EBU-TT",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "EBU-TT-D",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Image",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": false,
+      "writer": "EBU-TT-D",
+      "read_only": true
+    },
+    {
+      "name": "Final Cut Pro Test Xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Test2 Xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro X Chapter Marker",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro X Xml",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.10",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.11",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.12",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.13",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.14",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.3",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.4",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.4 Text",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.5",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.6",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.7",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.8",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml 1.9",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml Captions",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Pro Xml Name",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Final Cut Xml Gap",
+      "extensions": ["fcpxml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "JACOsub",
+      "extensions": ["jss"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "LRC Lyrics",
+      "extensions": ["lrc"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "MPlayer2",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "MicroDVD",
+      "extensions": ["sub"],
+      "kind": "text",
+      "writable": true,
+      "writer": "SubViewer 2.0",
+      "read_only": false
+    },
+    {
+      "name": "Netflix IMSC 1.1 Japanese",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Netflix Timed Text",
+      "extensions": ["dfxp"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "RealTime",
+      "extensions": ["rt"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "SAMI",
+      "extensions": ["smi"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Scenarist",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Scenarist Closed Captions",
+      "extensions": ["scc"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Sony DVDArchitect",
+      "extensions": ["sub"],
+      "kind": "text",
+      "writable": true,
+      "writer": "SubViewer 2.0",
+      "read_only": false
+    },
+    {
+      "name": "Spruce Subtitle File",
+      "extensions": ["stl"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Avid STL",
+      "read_only": false
+    },
+    {
+      "name": "Spruce Subtitle With Space",
+      "extensions": ["stl"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Avid STL",
+      "read_only": false
+    },
+    {
+      "name": "SubRip",
+      "extensions": ["srt"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "SubUrbia",
+      "extensions": ["json"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "SubViewer 1.0",
+      "extensions": ["sub"],
+      "kind": "text",
+      "writable": true,
+      "writer": "SubViewer 2.0",
+      "read_only": false
+    },
+    {
+      "name": "SubViewer 2.0",
+      "extensions": ["sub"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "TMPlayer",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Timed Text 1.0",
+      "extensions": ["ttml"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Timed Text draft 2006-04",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Timed Text draft 2006-10",
+      "extensions": ["xml"],
+      "kind": "text",
+      "writable": true,
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "WebVTT",
+      "extensions": ["vtt"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "YouTube chapters",
+      "extensions": ["txt"],
+      "kind": "text",
+      "writable": true,
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "YouTube sbv",
+      "extensions": ["sbv"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "YouTube timed text srv3",
+      "extensions": ["ytt"],
+      "kind": "text",
+      "writable": true,
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "spt",
+      "extensions": ["spt"],
+      "kind": "binary",
+      "writable": false,
+      "writer": null,
+      "read_only": true
+    },
+    {
+      "name": "sptx",
+      "extensions": ["sptx"],
+      "kind": "binary",
+      "writable": false,
+      "writer": null,
+      "read_only": true
+    }
+  ]
+}

@@ -5,6 +5,37 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Machine-readable format capability matrix — 2026-12-15
+
+#### Added
+
+- `cargo run -p subtitle-formats --example capability_matrix` prints every
+  registration the two registries ship as stable JSON: name, extensions, kind
+  (`text` or `binary`), whether the writer accepts a two-cue sample, the writer
+  a save by extension resolves to when it is a different registration, and
+  `read_only`. The rows are sorted by name and then by kind, so a registration
+  added, removed or renamed is a one-row diff. Its real output is committed as
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json`, measuring 66 registrations (62 text,
+  4 binary), 62 writable and 4 read-only.
+- `crates/subtitle-formats/tests/capability_matrix.rs` parses the committed
+  JSON and rebuilds the same matrix from `FormatRegistry::all()` and
+  `BinaryFormatRegistry::all()`, comparing name, extensions, kind, writability,
+  writer identity, row order and every count field by field. A matrix that was
+  never regenerated, a renamed registration, a changed extension, a writer that
+  starts or stops answering, a re-ordered or an extra row each fail the suite.
+
+#### Limits
+
+- `writable` is measured on one sample subtitle — the two cues the
+  cross-registry round-trip test already uses — and on an empty one, which
+  agree. It is not a claim that every document a format can hold round-trips,
+  and it does not measure the fidelity of what a writer emits; the
+  round-trip test in `crates/testing` asserts cue survival per format. The
+  matrix carries the extensions the registries themselves report, so the
+  `.ssa`/`.dfxp` save aliases the applications accept are not in it, and no
+  format behaviour beyond registration identity, extension, kind and that one
+  write attempt is claimed.
+
 ### Wave 6 — Audio-driven global sync — 2026-12-14
 
 #### Added

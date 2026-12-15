@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **994 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **996 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — sixty-six registrations over fifty-five format
   families covering sixty-seven C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
