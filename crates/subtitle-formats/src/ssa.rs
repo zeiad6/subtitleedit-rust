@@ -98,6 +98,98 @@ fn split_event_line(payload: &str, text_index: usize) -> Option<Vec<String>> {
     Some(fields)
 }
 
+/// True for the three event keywords that open an `[Events]` paragraph.
+fn is_event_keyword(lower: &str) -> bool {
+    lower.starts_with("dialogue:") || lower.starts_with("comment:") || lower.starts_with("picture:")
+}
+
+/// `[Fonts]` and `[Graphics]` are trailing sections in SSA v4; every other
+/// bracketed line is header content.
+fn is_footer_section(lower: &str) -> bool {
+    lower.starts_with("[fonts]") || lower.starts_with("[graphics]")
+}
+
+/// Read the field order declared by an `[Events]` `Format:` line.
+fn parse_event_format(line: &str) -> FieldIndices {
+    let names: Vec<String> = event_payload(line)
+        .unwrap_or_default()
+        .split(',')
+        .map(|name| name.trim().to_lowercase())
+        .collect();
+    let mut resolved = FieldIndices::default();
+    for (i, name) in names.iter().enumerate() {
+        match name.as_str() {
+            "marked" => resolved.marked = i,
+            "start" => resolved.start = i,
+            "end" => resolved.end = i,
+            "style" => resolved.style = Some(i),
+            "name" | "actor" => resolved.actor = Some(i),
+            "text" => resolved.text = i,
+            _ => {}
+        }
+    }
+    resolved.text_is_last = names.last().map(|n| n == "text").unwrap_or(false);
+    resolved
+}
+
+/// Split one event payload into the fields its `Format:` line declares.
+///
+/// When the text field is trailing — every real SSA v4 file — the commas walk
+/// keeps the text's own commas verbatim. Otherwise the text's commas are not
+/// distinguishable from separators, so every field is split on commas like the
+/// C# fallback and the declared index is read.
+fn split_event_fields(
+    line: &str,
+    payload: &str,
+    indices: &FieldIndices,
+) -> Result<Vec<String>, FormatError> {
+    if indices.text_is_last {
+        split_event_line(payload, indices.text).ok_or_else(|| {
+            FormatError::LoadFailed(format!("Line - event line has too few fields: {line}"))
+        })
+    } else {
+        Ok(payload
+            .split(',')
+            .map(|field| field.trim().to_string())
+            .collect())
+    }
+}
+
+/// Read the start and end time codes off one parsed event line.
+fn event_time_codes(
+    fields: &[String],
+    indices: &FieldIndices,
+    line: &str,
+) -> Result<(TimeCode, TimeCode), FormatError> {
+    if fields.len() <= indices.text.max(indices.start).max(indices.end) {
+        return Err(FormatError::LoadFailed(format!(
+            "Line - event line is missing time codes: {line}"
+        )));
+    }
+    let start = parse_ssa_time(&fields[indices.start]).ok_or_else(|| {
+        FormatError::LoadFailed(format!(
+            "Line - error reading start time code: {}",
+            fields[indices.start]
+        ))
+    })?;
+    let end = parse_ssa_time(&fields[indices.end]).ok_or_else(|| {
+        FormatError::LoadFailed(format!(
+            "Line - error reading end time code: {}",
+            fields[indices.end]
+        ))
+    })?;
+    Ok((start, end))
+}
+
+/// Read one optional event column: an absent column reads as empty rather than
+/// panicking.
+fn optional_event_field(fields: &[String], index: Option<usize>) -> String {
+    index
+        .and_then(|i| fields.get(i))
+        .map(|field| field.to_owned())
+        .unwrap_or_default()
+}
+
 /// Parse `H:MM:SS.cc` (centiseconds; hours optional, dot separator).
 pub fn parse_ssa_time(token: &str) -> Option<TimeCode> {
     let token = token.trim();
@@ -215,10 +307,7 @@ impl SubtitleFormat for Ssa {
             }
 
             let lower = line.to_lowercase();
-            if lower.starts_with("dialogue:")
-                || lower.starts_with("comment:")
-                || lower.starts_with("picture:")
-            {
+            if is_event_keyword(&lower) {
                 events_started = true;
             } else if lower.starts_with("[events]") {
                 events_started = true;
@@ -226,32 +315,9 @@ impl SubtitleFormat for Ssa {
                 continue;
             } else if lower.starts_with("format:") && events_started {
                 // Field order declaration inside [Events].
-                let names: Vec<String> = event_payload(line)
-                    .unwrap_or_default()
-                    .split(',')
-                    .map(|s| s.trim().to_lowercase())
-                    .collect();
-                let mut resolved = FieldIndices::default();
-                for (i, name) in names.iter().enumerate() {
-                    match name.as_str() {
-                        "marked" => resolved.marked = i,
-                        "start" => resolved.start = i,
-                        "end" => resolved.end = i,
-                        "style" => resolved.style = Some(i),
-                        "name" | "actor" => resolved.actor = Some(i),
-                        "text" => resolved.text = i,
-                        _ => {}
-                    }
-                }
-                resolved.text_is_last = names.last().map(|n| n == "text").unwrap_or(false);
-                indices = resolved;
-                if !events_started {
-                    header_lines.push(line.to_string());
-                }
+                indices = parse_event_format(line);
                 continue;
-            } else if line.starts_with('[')
-                && (lower.starts_with("[fonts]") || lower.starts_with("[graphics]"))
-            {
+            } else if line.starts_with('[') && is_footer_section(&lower) {
                 in_footer = true;
                 subtitle.footer.push_str(line);
                 subtitle.footer.push('\n');
@@ -278,60 +344,23 @@ impl SubtitleFormat for Ssa {
             // commas walk keeps the text's own commas verbatim; otherwise every
             // field is split on commas, like the C# fallback.
             let payload = event_payload(line).unwrap_or_default();
-            let fields = if indices.text_is_last {
-                split_event_line(payload, indices.text).ok_or_else(|| {
-                    FormatError::LoadFailed(format!("Line - event line has too few fields: {line}"))
-                })?
-            } else {
-                // Text is not the trailing field, so its own commas are not
-                // distinguishable from separators: split every field, as the
-                // C# fallback does, and read the declared index.
-                payload
-                    .split(',')
-                    .map(|field| field.trim().to_string())
-                    .collect()
-            };
-            if fields.len() <= indices.text.max(indices.start).max(indices.end) {
-                return Err(FormatError::LoadFailed(format!(
-                    "Line - event line is missing time codes: {line}"
-                )));
-            }
-
-            let start = parse_ssa_time(&fields[indices.start]).ok_or_else(|| {
-                FormatError::LoadFailed(format!(
-                    "Line - error reading start time code: {}",
-                    fields[indices.start]
-                ))
-            })?;
-            let end = parse_ssa_time(&fields[indices.end]).ok_or_else(|| {
-                FormatError::LoadFailed(format!(
-                    "Line - error reading end time code: {}",
-                    fields[indices.end]
-                ))
-            })?;
+            let fields = split_event_fields(line, payload, &indices)?;
+            let (start, end) = event_time_codes(&fields, &indices, line)?;
 
             let mut text = fields[indices.text].clone();
             text = text
                 .replace("\\N", "\n")
                 .replace("\\n", "\n")
                 .replace("\\h", " ");
-            let style = indices
-                .style
-                .and_then(|i| fields.get(i))
-                .map(|field| field.to_owned())
-                .unwrap_or_default();
-            let actor = indices
-                .actor
-                .and_then(|i| fields.get(i))
-                .map(|field| field.to_owned())
-                .unwrap_or_default();
+            let style = optional_event_field(&fields, indices.style);
+            let actor = optional_event_field(&fields, indices.actor);
 
             let mut paragraph =
                 Paragraph::new(subtitle.paragraphs.len() as i32 + 1, text, start, end);
             paragraph.extra = style;
             paragraph.actor = actor;
-            paragraph.is_comment = line.to_lowercase().starts_with("comment:");
-            paragraph.forced = line.to_lowercase().starts_with("picture:");
+            paragraph.is_comment = lower.starts_with("comment:");
+            paragraph.forced = lower.starts_with("picture:");
             subtitle.paragraphs.push(paragraph);
         }
 
