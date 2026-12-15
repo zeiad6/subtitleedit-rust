@@ -242,9 +242,11 @@ impl<'a> SccLoadState<'a> {
 }
 
 impl ScenaristClosedCaptions {
-    /// Parse `hh:mm:ss:ff`; `;` and `,` are accepted before the frame field.
+    /// Parse `hh:mm:ss:ff`; `,` is accepted before the frame field.
     fn parse_timecode(text: &str) -> Option<f64> {
-        let mut fields = text.split([':', ';', ',']);
+        // The C# non-drop regex is `[:,]`: a semicolon is the drop-frame
+        // separator and belongs to the drop-frame clock, not here.
+        let mut fields = text.split([':', ',']);
         let hours: u64 = fields.next()?.parse().ok()?;
         let minutes: u64 = fields.next()?.parse().ok()?;
         let seconds: u64 = fields.next()?.parse().ok()?;
@@ -1091,6 +1093,16 @@ impl SubtitleFormat for ScenaristClosedCaptions {
     }
 
     fn is_mine(&self, lines: &[String], file_name: &str) -> bool {
+        // A `;` time code is the drop-frame variant's file. This reader stays
+        // first so it remains the `.scc` writer, so it must hand those files
+        // over explicitly.
+        let has_drop_line = lines.iter().any(|line| {
+            line.contains(';')
+                && ScenaristClosedCaptions::parse_line(line, Clock::DropFrame).is_some()
+        });
+        if has_drop_line {
+            return false;
+        }
         let has_header = lines.iter().any(|line| {
             let line = line.trim();
             line.eq_ignore_ascii_case("Scenarist_SCC V1.0")
@@ -1380,11 +1392,10 @@ mod tests {
     }
 
     #[test]
-    fn drop_frame_separator_is_accepted_as_non_drop() {
-        assert_eq!(
-            ScenaristClosedCaptions::parse_timecode("00:00:01;15"),
-            Some(1500.0)
-        );
+    fn the_non_drop_clock_refuses_the_drop_frame_separator() {
+        // The C# base regex is `[:,]`. Accepting `;` here made this reader
+        // claim drop-frame files and become their writer.
+        assert_eq!(ScenaristClosedCaptions::parse_timecode("00:00:01;15"), None);
         assert_eq!(
             ScenaristClosedCaptions::parse_timecode("00:00:01,15"),
             Some(1500.0)
@@ -1511,8 +1522,10 @@ mod tests {
             "00:00:01;02\t942f 942f".to_string(),
         ];
         assert!(ScenaristClosedCaptionsDropFrame::detects(&drop, "a.scc"));
-        // The non-drop reader accepts `;` too, which is why order matters.
-        assert!(ScenaristClosedCaptions::parse_line(&drop[1], Clock::NonDrop).is_some());
+        // The non-drop clock refuses the separator, and its detector hands
+        // the file over, so registration order cannot decide ownership.
+        assert!(ScenaristClosedCaptions::parse_line(&drop[1], Clock::NonDrop).is_none());
+        assert!(!ScenaristClosedCaptions.is_mine(&drop, "a.scc"));
 
         let non_drop = vec![
             "Scenarist_SCC V1.0".to_string(),

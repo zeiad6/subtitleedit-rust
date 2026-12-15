@@ -402,10 +402,11 @@ impl FormatRegistry {
             // it refuses to write, and nothing else may claim a clipitem list.
             Box::new(formats::FinalCutProImage::new()),
             Box::new(formats::RealTime),
-            // Drop-frame registers first: the non-drop reader accepts `;` as a
-            // separator and would otherwise claim these files.
-            Box::new(formats::ScenaristClosedCaptionsDropFrame),
+            // The non-drop reader stays first so it remains the `.scc` writer;
+            // its detector refuses `;` time codes, which leaves drop-frame
+            // files to the variant below.
             Box::new(formats::ScenaristClosedCaptions),
+            Box::new(formats::ScenaristClosedCaptionsDropFrame),
             // Scenarist shares `.txt` with TMPlayer, whose loose
             // `HH:MM:SS:text` shape also matches a Scenarist cue line. The
             // specific reader must be asked first.
@@ -555,11 +556,11 @@ mod tests {
                 FormatId::new("Final Cut Pro Test2 Xml".to_string(), "xml".to_string()),
                 FormatId::new("Final Cut Pro Image".to_string(), "xml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
+                FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
                 FormatId::new(
                     "Scenarist Closed Captions Drop Frame".to_string(),
                     "scc".to_string()
                 ),
-                FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
                 FormatId::new("Scenarist".to_string(), "txt".to_string()),
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
                 FormatId::new("SubViewer 1.0".to_string(), "sub".to_string()),
