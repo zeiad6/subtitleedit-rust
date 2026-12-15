@@ -383,18 +383,21 @@ impl SubtitleFormat for Ssa {
                 p.extra.as_str()
             };
             let text = p.text.replace('\n', "\\N");
+            // The field order must be the one the Format line declares:
+            // Marked, Start, End, Style, Name, MarginL, MarginR, MarginV,
+            // Effect, Text. Named locals keep that order visible.
             out.push_str(&format!(
-                "Dialogue: Marked={4},{0},{1},{3},{5},{6},{7},{8},{9},{2}\n",
-                format_ssa_time(p.start_time),
-                format_ssa_time(p.end_time),
-                style,
-                p.actor,
-                p.layer,
-                p.margin_l,
-                p.margin_r,
-                p.margin_v,
-                p.effect,
-                text
+                "Dialogue: Marked={marked},{start},{end},{style},{name},{margin_l},{margin_r},{margin_v},{effect},{text}\n",
+                marked = p.layer,
+                start = format_ssa_time(p.start_time),
+                end = format_ssa_time(p.end_time),
+                style = style,
+                name = p.actor,
+                margin_l = p.margin_l,
+                margin_r = p.margin_r,
+                margin_v = p.margin_v,
+                effect = p.effect,
+                text = text
             ));
         }
 
