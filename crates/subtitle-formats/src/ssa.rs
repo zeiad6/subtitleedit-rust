@@ -186,7 +186,7 @@ fn event_time_codes(
 fn optional_event_field(fields: &[String], index: Option<usize>) -> String {
     index
         .and_then(|i| fields.get(i))
-        .map(|field| field.to_owned())
+        .cloned()
         .unwrap_or_default()
 }
 
