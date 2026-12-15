@@ -184,4 +184,23 @@ no release is published by this batch.
   chapter atoms under arbitrary roots; this port deliberately does not. A
   hostile document that the C# would expand is refused here.
 
+### Integration after the upstream merges — `b1804f1`
+
+- #10 and #11 were squash-merged into `main` after this branch was cut. PR
+  #12 then reported `CONFLICTING`, and GitHub created no `pull_request` CI run
+  at `96e8218`.
+- The orchestrator merged `origin/main` with a merge commit (`b1804f1`), not a
+  rebase or a force-push. Six overlapping code files kept the branch version:
+  the #10 squash tree is identical to `3748444`, and the branch carries waves
+  5-7 on top. Main's #11 CLI `streams` and `extract` commands arrived
+  unchanged.
+- Post-merge gates: fmt, check, clippy `-D warnings` and rustdoc `-D warnings`
+  pass; `cargo test --workspace --locked` measures **1011 passed, 0 failed, 0
+  ignored over 63 result lines** in both plain and
+  `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` modes, with no skip line. The four
+  tests over the previous 1007 are the CLI library tests #11 added.
+- The Security, Fuzz and Release dispatches at `96e8218` were superseded by
+  runs at `b1804f1`; the earlier run IDs remain as history, not as the final
+  evidence.
+
 See `AGENT_REPORTS.md` for the historical wave record this file extends.

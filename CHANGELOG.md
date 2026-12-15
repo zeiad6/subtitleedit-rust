@@ -303,7 +303,6 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   subtitle track is refused with its index and kind named. This makes the
   embedded-subtitle extraction the desktop gained in PR #8 usable in batch
   jobs, and it round-trips Arabic `mov_text` text to SubRip unchanged.
-
 ### Wave 3 follow-up — a superseded task kills the tool it started — 2026-12-14
 
 #### Fixed

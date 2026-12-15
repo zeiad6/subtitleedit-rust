@@ -3,7 +3,7 @@ Agent Task Registry — ZeidexSoft Subtitle Edit
 States: NOT_STARTED, IN_PROGRESS, BLOCKED, REVIEW_REQUIRED, TESTING, COMPLETED,
 SUPERSEDED.
 
-> **Later wave.** Wave 7 (2026-12-15) is at `d19a677` with **1007 tests**, 56
+> **Later wave.** Wave 7 (2026-12-15) is at `b1804f1` with **1011 tests**, 56
 > format families covering 68 of the 429 identifiers and draft PR #12 pushed.
 > See `CURRENT_STATE.md` and `AGENT_EXECUTION_LOG.md`. The snapshot and tables
 > below are the wave-6 record and are not rewritten.
