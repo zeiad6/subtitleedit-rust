@@ -47,6 +47,7 @@ pub mod timed_text_drafts;
 pub mod tmplayer;
 pub mod ttml;
 pub mod vtt;
+pub mod vtt_line_number;
 pub mod youtube_chapters;
 pub mod youtube_timed_text;
 
@@ -193,6 +194,9 @@ pub mod formats {
     /// WebVTT — the real implementation lives in [`crate::vtt`].
     pub use crate::vtt::Vtt;
 
+    /// WebVTT with a cue ordinal per timing line — [`crate::vtt_line_number`].
+    pub use crate::vtt_line_number::VttWithLineNumber;
+
     /// YouTube SBV — the real implementation lives in [`crate::sbv`].
     pub use crate::sbv::Sbv;
 
@@ -228,6 +232,9 @@ pub mod formats {
 
     /// Scenarist Closed Captions — the real implementation lives in [`crate::scc`].
     pub use crate::scc::ScenaristClosedCaptions;
+
+    /// Scenarist Closed Captions on the 29.97 drop-frame clock — [`crate::scc`].
+    pub use crate::scc::ScenaristClosedCaptionsDropFrame;
 
     /// Scenarist — the real implementation lives in [`crate::scenarist`].
     pub use crate::scenarist::Scenarist;
@@ -395,6 +402,9 @@ impl FormatRegistry {
             // it refuses to write, and nothing else may claim a clipitem list.
             Box::new(formats::FinalCutProImage::new()),
             Box::new(formats::RealTime),
+            // Drop-frame registers first: the non-drop reader accepts `;` as a
+            // separator and would otherwise claim these files.
+            Box::new(formats::ScenaristClosedCaptionsDropFrame),
             Box::new(formats::ScenaristClosedCaptions),
             // Scenarist shares `.txt` with TMPlayer, whose loose
             // `HH:MM:SS:text` shape also matches a Scenarist cue line. The
@@ -409,6 +419,7 @@ impl FormatRegistry {
             // ASSA below.
             Box::new(formats::Ssa),
             Box::new(formats::Ass),
+            Box::new(formats::VttWithLineNumber),
             Box::new(formats::Vtt),
             Box::new(formats::Sbv),
             // The frame-based formats carry a marker or a shape of their own,
@@ -540,6 +551,10 @@ mod tests {
                 FormatId::new("Final Cut Pro Test2 Xml".to_string(), "xml".to_string()),
                 FormatId::new("Final Cut Pro Image".to_string(), "xml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
+                FormatId::new(
+                    "Scenarist Closed Captions Drop Frame".to_string(),
+                    "scc".to_string()
+                ),
                 FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
                 FormatId::new("Scenarist".to_string(), "txt".to_string()),
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
@@ -547,6 +562,10 @@ mod tests {
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
                 FormatId::new("Sub Station Alpha".to_string(), "ssa".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
+                FormatId::new(
+                    "WebVTT File with line numbers".to_string(),
+                    "vtt".to_string()
+                ),
                 FormatId::new("WebVTT".to_string(), "vtt".to_string()),
                 FormatId::new("YouTube sbv".to_string(), "sbv".to_string()),
                 FormatId::new("Avid Caption".to_string(), "txt".to_string()),
