@@ -16,9 +16,11 @@
 //!
 //! - Roll-up captions (`9425`/`9426`/`9427`) are not assembled. A file made
 //!   only of roll-up captions loads as an empty subtitle.
-//! - The timecode frame field is read at 30 frames per second, the SCC/CEA-608
-//!   clock. A `;` drop-frame separator is accepted but the labels are treated
-//!   as non-drop, so a long drop-frame file drifts by about 3.6 seconds an hour.
+//! - The non-drop reader reads the frame field at 30 frames per second, the
+//!   SCC/CEA-608 clock, and also accepts a `;` separator. A drop-frame file is
+//!   therefore claimed by [`ScenaristClosedCaptionsDropFrame`], which registers
+//!   first and reads the labels on the 29.97 clock: 00 and 01 are skipped at
+//!   every minute but the tenth, and one frame lasts 1001/30000 s.
 //! - The writer emits pop-on captions only, positions each line on the bottom
 //!   PAC rows with the C# centering formula, and refuses text that CEA-608
 //!   cannot carry instead of dropping or replacing it.
@@ -37,6 +39,82 @@ use crate::{FormatError, SubtitleFormat};
 const FRAMES_PER_SECOND: u64 = 30;
 /// One frame in milliseconds.
 const FRAME_MILLISECONDS: f64 = 1000.0 / FRAMES_PER_SECOND as f64;
+
+/// Which clock a file's time codes are labels for.
+///
+/// Both clocks count 30 frames per second nominally; a drop-frame label skips
+/// frame values 00 and 01 at every minute except each tenth, so the label
+/// tracks wall-clock time at 30000/1001 frames per second.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Clock {
+    NonDrop,
+    DropFrame,
+}
+
+impl Clock {
+    fn frame_ms(self) -> f64 {
+        match self {
+            Self::NonDrop => FRAME_MILLISECONDS,
+            Self::DropFrame => 1001.0 / FRAMES_PER_SECOND as f64,
+        }
+    }
+
+    fn parse(self, text: &str) -> Option<f64> {
+        let (hms, frames) = text.split_once(';')?;
+        if frames.contains(':') || hms.contains(';') {
+            return None;
+        }
+        let frames: u64 = frames.parse().ok()?;
+        let mut parts = hms.split(':');
+        let hours: u64 = parts.next()?.parse().ok()?;
+        let minutes: u64 = parts.next()?.parse().ok()?;
+        let seconds: u64 = parts.next()?.parse().ok()?;
+        if parts.next().is_some()
+            || frames >= FRAMES_PER_SECOND
+            || minutes >= 60
+            || seconds >= 60
+            || hours > 99
+        {
+            return None;
+        }
+        // These two frame values do not exist on a drop-frame clock, except at
+        // a tenth minute.
+        if !minutes.is_multiple_of(10) && frames < 2 {
+            return None;
+        }
+        let total_minutes = hours * 60 + minutes;
+        let nominal = (hours * 3_600 + minutes * 60 + seconds) * FRAMES_PER_SECOND + frames;
+        let dropped = 2 * (total_minutes - total_minutes / 10);
+        let counted = nominal.checked_sub(dropped)?;
+        Some(counted as f64 * self.frame_ms())
+    }
+
+    fn frame_of(self, milliseconds: f64) -> u64 {
+        if !milliseconds.is_finite() || milliseconds <= 0.0 {
+            return 0;
+        }
+        let last = (99 * 3_600 + 59 * 60 + 59) * FRAMES_PER_SECOND + (FRAMES_PER_SECOND - 1);
+        let frame = (milliseconds / self.frame_ms()).round() as u64;
+        frame.min(last)
+    }
+
+    fn timecode(self, frame: u64) -> String {
+        match self {
+            Self::NonDrop => ScenaristClosedCaptions::format_frame(frame),
+            Self::DropFrame => {
+                let frame = frame as i64;
+                let tens = frame / 17_982;
+                let rest = frame % 17_982;
+                let counted = frame + 18 * tens + 2 * ((rest - 2) / 1_798);
+                let frames = counted % 30;
+                let seconds = (counted / 30) % 60;
+                let minutes = (counted / 1_800) % 60;
+                let hours = counted / 108_000;
+                format!("{hours:02}:{minutes:02}:{seconds:02};{frames:02}")
+            }
+        }
+    }
+}
 /// CEA-608's line limit.
 const MAX_LINES: usize = 4;
 /// CEA-608's column limit.
@@ -164,9 +242,11 @@ impl<'a> SccLoadState<'a> {
 }
 
 impl ScenaristClosedCaptions {
-    /// Parse `hh:mm:ss:ff`; `;` and `,` are accepted before the frame field.
+    /// Parse `hh:mm:ss:ff`; `,` is accepted before the frame field.
     fn parse_timecode(text: &str) -> Option<f64> {
-        let mut fields = text.split([':', ';', ',']);
+        // The C# non-drop regex is `[:,]`: a semicolon is the drop-frame
+        // separator and belongs to the drop-frame clock, not here.
+        let mut fields = text.split([':', ',']);
         let hours: u64 = fields.next()?.parse().ok()?;
         let minutes: u64 = fields.next()?.parse().ok()?;
         let seconds: u64 = fields.next()?.parse().ok()?;
@@ -184,11 +264,14 @@ impl ScenaristClosedCaptions {
     }
 
     /// Parse a timed line into its time and whitespace-separated byte pairs.
-    fn parse_line(line: &str) -> Option<(f64, Vec<&str>)> {
+    fn parse_line(line: &str, clock: Clock) -> Option<(f64, Vec<&str>)> {
         let line = line.trim();
         let split = line.find(char::is_whitespace)?;
         let (time, payload) = line.split_at(split);
-        let time = Self::parse_timecode(time.trim())?;
+        let time = match clock {
+            Clock::NonDrop => Self::parse_timecode(time.trim())?,
+            Clock::DropFrame => Clock::DropFrame.parse(time.trim())?,
+        };
         let parts: Vec<&str> = payload.split_whitespace().collect();
         if !parts.iter().any(|part| Self::word_bytes(part).is_some()) {
             return None;
@@ -826,16 +909,6 @@ impl ScenaristClosedCaptions {
         Ok(codes)
     }
 
-    /// Round a positive time to its SCC frame.
-    fn frame_of(milliseconds: f64) -> u64 {
-        if !milliseconds.is_finite() || milliseconds <= 0.0 {
-            return 0;
-        }
-        let frame = (milliseconds / FRAME_MILLISECONDS).round() as u64;
-        let last = (99 * 3_600 + 59 * 60 + 59) * FRAMES_PER_SECOND + (FRAMES_PER_SECOND - 1);
-        frame.min(last)
-    }
-
     /// Format a frame as `hh:mm:ss:ff`.
     fn format_frame(frame: u64) -> String {
         let seconds = frame / FRAMES_PER_SECOND;
@@ -850,8 +923,8 @@ impl ScenaristClosedCaptions {
     }
 
     /// Append one timed code line and the blank line after it.
-    fn append_line(output: &mut String, frame: u64, codes: &str) {
-        output.push_str(&Self::format_frame(frame));
+    fn append_line(output: &mut String, clock: Clock, frame: u64, codes: &str) {
+        output.push_str(&clock.timecode(frame));
         output.push('\t');
         output.push_str(codes);
         output.push_str(NEWLINE);
@@ -890,39 +963,11 @@ impl ScenaristClosedCaptions {
             }
         }
     }
-}
-
-impl SubtitleFormat for ScenaristClosedCaptions {
-    fn extension(&self) -> &str {
-        "scc"
-    }
-
-    fn name(&self) -> &str {
-        "Scenarist Closed Captions"
-    }
-
-    fn is_mine(&self, lines: &[String], file_name: &str) -> bool {
-        let has_header = lines.iter().any(|line| {
-            let line = line.trim();
-            line.eq_ignore_ascii_case("Scenarist_SCC V1.0")
-                || line.to_ascii_lowercase().starts_with("scenarist_scc")
-        });
-        if has_header {
-            return true;
-        }
-        file_name.to_ascii_lowercase().ends_with(".scc")
-            && lines
-                .iter()
-                .filter(|line| Self::parse_line(line).is_some())
-                .count()
-                > 0
-    }
-
-    fn load_subtitle(
-        &self,
+    /// Decode an SCC document on the given clock.
+    pub(crate) fn load_with(
         subtitle: &mut Subtitle,
         lines: &[String],
-        _file_name: &str,
+        clock: Clock,
     ) -> Result<(), FormatError> {
         subtitle.paragraphs.clear();
         let mut state = SccLoadState::new(subtitle);
@@ -937,7 +982,7 @@ impl SubtitleFormat for ScenaristClosedCaptions {
                 had_header = true;
                 continue;
             }
-            let Some((line_time, parts)) = Self::parse_line(line) else {
+            let Some((line_time, parts)) = Self::parse_line(line, clock) else {
                 continue;
             };
             timed_lines += 1;
@@ -956,7 +1001,7 @@ impl SubtitleFormat for ScenaristClosedCaptions {
                 let Some(control) = Self::control(part) else {
                     continue;
                 };
-                let time = Self::clamp_time(line_time + index as f64 * FRAME_MILLISECONDS);
+                let time = Self::clamp_time(line_time + index as f64 * clock.frame_ms());
                 state.apply_control(control, time, &mut displayed, has_text);
             }
         }
@@ -976,7 +1021,8 @@ impl SubtitleFormat for ScenaristClosedCaptions {
         Ok(())
     }
 
-    fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
+    /// Encode an SCC document on the given clock.
+    pub(crate) fn write_with(subtitle: &Subtitle, clock: Clock) -> Result<String, FormatError> {
         let mut output = String::from("Scenarist_SCC V1.0");
         output.push_str(NEWLINE);
         output.push_str(NEWLINE);
@@ -992,8 +1038,8 @@ impl SubtitleFormat for ScenaristClosedCaptions {
             let caption = Self::encode_caption(&paragraph.text, index)?;
             let load = format!("94ae 94ae 9420 9420 {caption}");
             let load_length = load.split_whitespace().count() as u64;
-            let start = Self::frame_of(paragraph.start_time.total_milliseconds());
-            let end = Self::frame_of(paragraph.end_time.total_milliseconds());
+            let start = clock.frame_of(paragraph.start_time.total_milliseconds());
+            let end = clock.frame_of(paragraph.end_time.total_milliseconds());
             let start_frame = start.max(cursor);
 
             // No room for the pending clear before this caption is flipped on
@@ -1005,35 +1051,140 @@ impl SubtitleFormat for ScenaristClosedCaptions {
             let load_start = start_frame.saturating_sub(load_length + 2).max(cursor);
             let load_end = if pending_clear.is_none_or(|clear| load_start >= clear + 2) {
                 if let Some(clear) = pending_clear.take() {
-                    Self::append_line(&mut output, clear, "942c 942c");
+                    Self::append_line(&mut output, clock, clear, "942c 942c");
                 }
-                Self::append_line(&mut output, load_start, &load);
+                Self::append_line(&mut output, clock, load_start, &load);
                 load_start + load_length
             } else {
                 // The previous caption is cleared while this one loads: send
                 // the load first, before the clear. A load is never split.
                 let clear = pending_clear.expect("checked above");
                 let early_start = clear.saturating_sub(load_length).max(cursor);
-                Self::append_line(&mut output, early_start, &load);
+                Self::append_line(&mut output, clock, early_start, &load);
                 let mut load_end = early_start + load_length;
                 let clear_frame = clear.max(load_end);
                 if clear_frame + 2 <= start_frame {
-                    Self::append_line(&mut output, clear_frame, "942c 942c");
+                    Self::append_line(&mut output, clock, clear_frame, "942c 942c");
                     load_end = clear_frame + 2;
                 }
                 load_end
             };
 
             let display = start_frame.max(load_end);
-            Self::append_line(&mut output, display, "942f 942f");
+            Self::append_line(&mut output, clock, display, "942f 942f");
             cursor = display + 2;
             pending_clear = Some(end.max(cursor));
         }
 
         if let Some(clear) = pending_clear {
-            Self::append_line(&mut output, clear, "942c 942c");
+            Self::append_line(&mut output, clock, clear, "942c 942c");
         }
         Ok(output)
+    }
+}
+
+impl SubtitleFormat for ScenaristClosedCaptions {
+    fn extension(&self) -> &str {
+        "scc"
+    }
+
+    fn name(&self) -> &str {
+        "Scenarist Closed Captions"
+    }
+
+    fn is_mine(&self, lines: &[String], file_name: &str) -> bool {
+        // A `;` time code is the drop-frame variant's file. This reader stays
+        // first so it remains the `.scc` writer, so it must hand those files
+        // over explicitly.
+        let has_drop_line = lines.iter().any(|line| {
+            line.contains(';')
+                && ScenaristClosedCaptions::parse_line(line, Clock::DropFrame).is_some()
+        });
+        if has_drop_line {
+            return false;
+        }
+        let has_header = lines.iter().any(|line| {
+            let line = line.trim();
+            line.eq_ignore_ascii_case("Scenarist_SCC V1.0")
+                || line.to_ascii_lowercase().starts_with("scenarist_scc")
+        });
+        if has_header {
+            return true;
+        }
+        file_name.to_ascii_lowercase().ends_with(".scc")
+            && lines
+                .iter()
+                .filter(|line| Self::parse_line(line, Clock::NonDrop).is_some())
+                .count()
+                > 0
+    }
+
+    fn load_subtitle(
+        &self,
+        subtitle: &mut Subtitle,
+        lines: &[String],
+        _file_name: &str,
+    ) -> Result<(), FormatError> {
+        Self::load_with(subtitle, lines, Clock::NonDrop)
+    }
+
+    fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
+        Self::write_with(subtitle, Clock::NonDrop)
+    }
+}
+
+/// Scenarist SCC written on the 29.97 drop-frame clock.
+///
+/// The C# subclass only flips a flag; the separator before the frame field is
+/// the on-disk difference: `;` means the labels skip 00 and 01 at every minute
+/// but the tenth. It registers before the non-drop reader, which accepts `;`
+/// as a separator and would otherwise claim these files.
+#[derive(Debug)]
+pub struct ScenaristClosedCaptionsDropFrame;
+
+impl ScenaristClosedCaptionsDropFrame {
+    /// A drop-frame file carries at least one decodable `;` time code.
+    pub fn detects(lines: &[String], file_name: &str) -> bool {
+        let has_drop_line = lines.iter().any(|line| {
+            line.contains(';')
+                && ScenaristClosedCaptions::parse_line(line, Clock::DropFrame).is_some()
+        });
+        if !has_drop_line {
+            return false;
+        }
+        let has_header = lines.iter().any(|line| {
+            let line = line.trim();
+            line.eq_ignore_ascii_case("Scenarist_SCC V1.0")
+                || line.to_ascii_lowercase().starts_with("scenarist_scc")
+        });
+        has_header || file_name.to_ascii_lowercase().ends_with(".scc")
+    }
+}
+
+impl SubtitleFormat for ScenaristClosedCaptionsDropFrame {
+    fn extension(&self) -> &str {
+        "scc"
+    }
+
+    fn name(&self) -> &str {
+        "Scenarist Closed Captions Drop Frame"
+    }
+
+    fn is_mine(&self, lines: &[String], file_name: &str) -> bool {
+        Self::detects(lines, file_name)
+    }
+
+    fn load_subtitle(
+        &self,
+        subtitle: &mut Subtitle,
+        lines: &[String],
+        _file_name: &str,
+    ) -> Result<(), FormatError> {
+        ScenaristClosedCaptions::load_with(subtitle, lines, Clock::DropFrame)
+    }
+
+    fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
+        ScenaristClosedCaptions::write_with(subtitle, Clock::DropFrame)
     }
 }
 
@@ -1226,18 +1377,25 @@ mod tests {
 
     #[test]
     fn a_broken_timecode_is_not_a_timed_line() {
-        assert!(ScenaristClosedCaptions::parse_line("00:00:99:00\t942f 942f").is_none());
-        assert!(ScenaristClosedCaptions::parse_line("00:00:01:30\t942f 942f").is_none());
-        assert!(ScenaristClosedCaptions::parse_line("00:00:01:00\thello").is_none());
-        assert!(ScenaristClosedCaptions::parse_line("00:00:01:00\t942f 942f").is_some());
+        assert!(
+            ScenaristClosedCaptions::parse_line("00:00:99:00\t942f 942f", Clock::NonDrop).is_none()
+        );
+        assert!(
+            ScenaristClosedCaptions::parse_line("00:00:01:30\t942f 942f", Clock::NonDrop).is_none()
+        );
+        assert!(
+            ScenaristClosedCaptions::parse_line("00:00:01:00\thello", Clock::NonDrop).is_none()
+        );
+        assert!(
+            ScenaristClosedCaptions::parse_line("00:00:01:00\t942f 942f", Clock::NonDrop).is_some()
+        );
     }
 
     #[test]
-    fn drop_frame_separator_is_accepted_as_non_drop() {
-        assert_eq!(
-            ScenaristClosedCaptions::parse_timecode("00:00:01;15"),
-            Some(1500.0)
-        );
+    fn the_non_drop_clock_refuses_the_drop_frame_separator() {
+        // The C# base regex is `[:,]`. Accepting `;` here made this reader
+        // claim drop-frame files and become their writer.
+        assert_eq!(ScenaristClosedCaptions::parse_timecode("00:00:01;15"), None);
         assert_eq!(
             ScenaristClosedCaptions::parse_timecode("00:00:01,15"),
             Some(1500.0)
@@ -1310,5 +1468,97 @@ mod tests {
         assert!(!timed.contains("942f 942f"), "the display is its own line");
         assert!(written.contains("\t942f 942f\n"));
         assert!(written.contains("\t942c 942c\n"));
+    }
+    #[test]
+    fn drop_frame_labels_that_do_not_exist_are_refused() {
+        // A minute that is not a tenth skips frame values 00 and 01.
+        assert!(Clock::DropFrame.parse("00:01:00;00").is_none());
+        assert!(Clock::DropFrame.parse("00:01:00;01").is_none());
+        assert!(Clock::DropFrame.parse("00:01:00;02").is_some());
+        // Every tenth minute keeps them.
+        assert!(Clock::DropFrame.parse("00:10:00;00").is_some());
+        // The label must carry the separator this clock is defined by.
+        assert!(Clock::DropFrame.parse("00:00:01:00").is_none());
+    }
+
+    #[test]
+    fn every_valid_drop_frame_label_round_trips_through_milliseconds() {
+        let labels = [
+            "00:00:00;00",
+            "00:00:59;29",
+            "00:01:00;02",
+            "00:09:59;29",
+            "00:10:00;00",
+            "00:59:59;29",
+            "01:00:00;00",
+            "09:59:59;29",
+            "10:00:00;00",
+        ];
+        for label in labels {
+            let millis = Clock::DropFrame.parse(label).expect(label);
+            let frame = Clock::DropFrame.frame_of(millis);
+            assert_eq!(Clock::DropFrame.timecode(frame), label, "{label}");
+        }
+    }
+
+    #[test]
+    fn one_hour_of_drop_frame_labels_is_one_hour_of_wall_clock() {
+        // 01:00:00;00 counts 107_892 frames, which at 30000/1001 is within a
+        // few milliseconds of one hour: the 108 labels the drop skips are
+        // exactly the frames that the slower clock does not use. Reading the
+        // label as a non-drop count at 30 fps leaves a difference of about
+        // 3.6 ms, not 3.6 s.
+        let drop = Clock::DropFrame.parse("01:00:00;00").unwrap();
+        assert!((drop - 3_600_000.0).abs() < 5.0, "{drop}");
+        let non_drop = ScenaristClosedCaptions::parse_timecode("01:00:00:00").unwrap();
+        let difference = non_drop - drop;
+        assert!((0.0..10.0).contains(&difference), "{difference}");
+    }
+
+    #[test]
+    fn the_drop_frame_detector_needs_the_semicolon() {
+        let drop = vec![
+            "Scenarist_SCC V1.0".to_string(),
+            "00:00:01;02\t942f 942f".to_string(),
+        ];
+        assert!(ScenaristClosedCaptionsDropFrame::detects(&drop, "a.scc"));
+        // The non-drop clock refuses the separator, and its detector hands
+        // the file over, so registration order cannot decide ownership.
+        assert!(ScenaristClosedCaptions::parse_line(&drop[1], Clock::NonDrop).is_none());
+        assert!(!ScenaristClosedCaptions.is_mine(&drop, "a.scc"));
+
+        let non_drop = vec![
+            "Scenarist_SCC V1.0".to_string(),
+            "00:00:01:02\t942f 942f".to_string(),
+        ];
+        assert!(!ScenaristClosedCaptionsDropFrame::detects(
+            &non_drop, "a.scc"
+        ));
+    }
+
+    #[test]
+    fn the_drop_frame_writer_emits_semicolons_and_reloads() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Drop frame",
+            TimeCode::new(3_600_000.0),
+            TimeCode::new(3_602_000.0),
+        ));
+        let text = ScenaristClosedCaptionsDropFrame
+            .to_text(&subtitle, "test".to_string())
+            .unwrap();
+        assert!(text.contains(';'), "{text}");
+        assert!(text.contains("01:00:00;00"), "{text}");
+        assert!(!text.contains("01:00:00:00"), "{text}");
+
+        let lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+        let mut reloaded = Subtitle::empty();
+        ScenaristClosedCaptionsDropFrame
+            .load_subtitle(&mut reloaded, &lines, "a.scc")
+            .unwrap();
+        assert_eq!(reloaded.len(), 1);
+        let start = reloaded.paragraphs[0].start_time.total_milliseconds();
+        assert!((start - 3_600_000.0).abs() < 34.0, "{start}");
     }
 }
