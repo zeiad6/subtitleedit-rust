@@ -4,6 +4,12 @@ The one authoritative current-state report. Where another document disagrees
 with this one, this file is the measurement; the other document is history
 attributed to its own commit.
 
+## In flight
+
+| Branch | What it changes | Measured here |
+|---|---|---|
+| `fix/tool-cancellation` | `core::Cancel` threaded through the video, audio-waveform and OCR wait loops and the desktop task areas, so a superseded task kills the child it started (D-067) | 932 tests passing, 0 failed, 0 ignored; fmt, clippy `-D warnings` and `cargo doc` with warnings denied all pass at the branch head |
+
 ## Head and gates
 
 Merged to `main` as `7f6ea64` (PR #6); the work was done on
@@ -62,7 +68,7 @@ the desktop blocks an async worker on an external process.
 
 | Gap | Where it stands |
 |---|---|
-| Child-process termination on cancellation | A dropped desktop task stops waiting for ffmpeg or Tesseract but does not kill it (D-067 partial) |
+| Child-process termination on cancellation | Closed on `fix/tool-cancellation` (D-067): the wait loops poll a `core::Cancel` flag and kill and reap the child; not merged yet, so the row stays until CI is green |
 | Disk-space preflight for a lengthless download | Bounded by the ceiling, not by free space (D-065 partial) |
 | Endpoint pinning and redirect re-gating | Named in the privacy module header as follow-ups; the transport still does not pin a resolved address |
 | Hosted CI at this head | 13/13 green at the merge commit; `media-ocr` is now a required check on `main` |

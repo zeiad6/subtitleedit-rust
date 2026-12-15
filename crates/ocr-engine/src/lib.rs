@@ -44,7 +44,7 @@
 mod tesseract;
 mod tsv;
 
-use core::{Paragraph, Subtitle, TimeCode};
+use core::{Cancel, Paragraph, Subtitle, TimeCode};
 use std::path::Path;
 
 pub use tesseract::{
@@ -118,7 +118,23 @@ pub fn regions_to_subtitle(regions: &[OcrRegion]) -> Subtitle {
 /// when Tesseract cannot be found or started, rather than returning an empty
 /// result that would read as "the image holds no text".
 pub fn ocr_image(image_path: &Path, language: Option<&str>) -> Result<OcrResult, ocr_error::Error> {
-    TesseractOcr::discover()?.ocr_file(image_path, language)
+    TesseractOcr::discover()?.ocr_file(image_path, language, None)
+}
+
+/// Recognize an image under a cancellation flag.
+///
+/// The flag is refused before the binary is even discovered when it is already
+/// set, and polled while Tesseract works otherwise, so a superseded recognition
+/// kills the child instead of leaving it to finish.
+pub fn ocr_image_cancellable(
+    image_path: &Path,
+    language: Option<&str>,
+    cancel: &Cancel,
+) -> Result<OcrResult, ocr_error::Error> {
+    if cancel.is_cancelled() {
+        return Err(ocr_error::Error::Cancelled);
+    }
+    TesseractOcr::discover()?.ocr_file(image_path, language, Some(cancel))
 }
 
 /// Error type for OCR engine operations.
@@ -149,6 +165,10 @@ pub mod ocr_error {
             /// The cap that was crossed, in bytes.
             limit: usize,
         },
+        /// The run was cancelled: the caller's flag was set while Tesseract
+        /// was still working, and the child was killed and reaped.
+        #[error("the OCR run was cancelled")]
+        Cancelled,
     }
 }
 
@@ -200,7 +220,7 @@ mod tests {
     fn default_provider_reports_a_missing_binary_without_panicking() {
         let provider = TesseractOcr::new("/nonexistent/subtitlerust/tesseract");
         let error = provider
-            .ocr_bytes(b"not an image", Some("eng"))
+            .ocr_bytes(b"not an image", Some("eng"), None)
             .expect_err("missing binary must fail");
         assert!(matches!(error, ocr_error::Error::EngineUnavailable(_)));
     }

@@ -10,6 +10,7 @@
 //! split, undo, redo and the text editor all go through [`Document`], which is
 //! tested without a window.
 
+use core::Cancel;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -106,8 +107,24 @@ pub struct DesktopApp {
     show_media: bool,
     /// A generation counter that makes a stale media analysis harmless.
     media_generation: u64,
+    /// The cancellation flag of the media task currently running, if any.
+    ///
+    /// A new media task cancels this one first: a superseded ffprobe or ffmpeg
+    /// run is killed rather than left to finish on its own. This slot holds the
+    /// analysis and the extraction, which never need to run together; the two
+    /// listings that do run side by side carry their own flags.
+    media_cancel: Option<Cancel>,
+    /// The cancellation flag of the track listing running, if any.
+    ///
+    /// A listing and a keyframe listing start together when a file opens, so
+    /// each needs its own flag: one shared slot would cancel the other's probe.
+    tracks_cancel: Option<Cancel>,
+    /// The cancellation flag of the keyframe listing running, if any.
+    keyframes_cancel: Option<Cancel>,
     /// A generation counter that makes a stale still-frame extraction harmless.
     preview_generation: u64,
+    /// The cancellation flag of the still-frame extraction running, if any.
+    preview_cancel: Option<Cancel>,
     /// The container's tracks, once the loaded media has been listed.
     media_tracks: Vec<video_engine::tracks::StreamInfo>,
     /// The video's keyframe positions in seconds, once they have been listed.
@@ -134,6 +151,8 @@ pub struct DesktopApp {
     show_ocr: bool,
     /// A generation counter that makes a stale OCR result harmless.
     ocr_generation: u64,
+    /// The cancellation flag of the recognition running, if any.
+    ocr_cancel: Option<Cancel>,
     /// Whether a hard-subtitle export is running.
     burn_busy: bool,
     /// Why the last export failed, or an empty string.
@@ -142,6 +161,8 @@ pub struct DesktopApp {
     burn_output: Option<PathBuf>,
     /// A generation counter that makes a stale export result harmless.
     burn_generation: u64,
+    /// The cancellation flag of the export running, if any.
+    burn_cancel: Option<Cancel>,
     /// The loaded preferences and their on-disk location.
     preferences: Preferences,
     preferences_path: Option<PathBuf>,
@@ -446,7 +467,11 @@ impl DesktopApp {
             media_preview_error: String::new(),
             show_media: true,
             media_generation: 0,
+            media_cancel: None,
+            tracks_cancel: None,
+            keyframes_cancel: None,
             preview_generation: 0,
+            preview_cancel: None,
             media_tracks: Vec::new(),
             media_keyframes: Vec::new(),
             media_tracks_error: String::new(),
@@ -460,10 +485,12 @@ impl DesktopApp {
             ocr_error: String::new(),
             show_ocr: false,
             ocr_generation: 0,
+            ocr_cancel: None,
             burn_busy: false,
             burn_error: String::new(),
             burn_output: None,
             burn_generation: 0,
+            burn_cancel: None,
             preferences,
             preferences_path,
             preferences_autosave,
@@ -1899,6 +1926,22 @@ impl DesktopApp {
         self.analyse_media(path)
     }
 
+    /// Cancel the tool task running in this slot and arm a fresh flag.
+    ///
+    /// A task a user supersedes - opening another file, seeking again, starting
+    /// another recognition - cancels the child it started instead of leaving
+    /// ffmpeg or Tesseract to finish work nobody will read. The flag the
+    /// previous task held dies with this slot, so a finished task's handle
+    /// cancels nothing.
+    fn replace_cancel(slot: &mut Option<Cancel>) -> Cancel {
+        if let Some(previous) = slot.take() {
+            previous.cancel();
+        }
+        let cancel = Cancel::new();
+        *slot = Some(cancel.clone());
+        cancel
+    }
+
     /// Start background analysis of one media file.
     fn analyse_media(&mut self, path: PathBuf) -> Task<Message> {
         self.media_busy = true;
@@ -1911,12 +1954,13 @@ impl DesktopApp {
         self.show_preferences = false;
         self.show_ai = false;
         self.status = format!("Analysing {}…", path.display());
+        let cancel = Self::replace_cancel(&mut self.media_cancel);
         Task::perform(
             async move {
                 // ffprobe is an external process: a blocking call on an async
                 // worker would stall every other task sharing it, so it runs
                 // on the blocking pool where a long probe belongs.
-                tokio::task::spawn_blocking(move || media::load_media(&path))
+                tokio::task::spawn_blocking(move || media::load_media(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
                         Err(format!("the media analysis did not finish: {error}"))
@@ -1995,9 +2039,10 @@ impl DesktopApp {
     fn list_media_tracks(&mut self, path: &std::path::Path) -> Task<Message> {
         let path = path.to_path_buf();
         let generation = self.media_generation;
+        let cancel = Self::replace_cancel(&mut self.tracks_cancel);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || media::list_tracks(&path))
+                tokio::task::spawn_blocking(move || media::list_tracks(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
                         Err(format!("the track listing did not finish: {error}"))
@@ -2015,9 +2060,10 @@ impl DesktopApp {
     fn list_media_keyframes(&mut self, path: &std::path::Path) -> Task<Message> {
         let path = path.to_path_buf();
         let generation = self.media_generation;
+        let cancel = Self::replace_cancel(&mut self.keyframes_cancel);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || media::keyframes(&path))
+                tokio::task::spawn_blocking(move || media::keyframes(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
                         Err(format!("the keyframe listing did not finish: {error}"))
@@ -2034,11 +2080,14 @@ impl DesktopApp {
         };
         let path = asset.path.clone();
         self.media_extract_status = format!("Extracting track #{stream_index}…");
+        let cancel = Self::replace_cancel(&mut self.media_cancel);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || media::extract_track(&path, stream_index, None))
-                    .await
-                    .unwrap_or_else(|error| Err(format!("the extraction did not finish: {error}")))
+                tokio::task::spawn_blocking(move || {
+                    media::extract_track(&path, stream_index, None, &cancel)
+                })
+                .await
+                .unwrap_or_else(|error| Err(format!("the extraction did not finish: {error}")))
             },
             Message::SubtitleTrackExtracted,
         )
@@ -2089,14 +2138,17 @@ impl DesktopApp {
         self.media_preview_error.clear();
         self.preview_generation = self.preview_generation.wrapping_add(1);
         let generation = self.preview_generation;
+        let cancel = Self::replace_cancel(&mut self.preview_cancel);
         Task::perform(
             async move {
                 // ffmpeg is an external process; see the analysis path above.
-                tokio::task::spawn_blocking(move || media::load_preview_path(&path, time_ms))
-                    .await
-                    .unwrap_or_else(|error| {
-                        Err(format!("the frame extraction did not finish: {error}"))
-                    })
+                tokio::task::spawn_blocking(move || {
+                    media::load_preview_path(&path, time_ms, &cancel)
+                })
+                .await
+                .unwrap_or_else(|error| {
+                    Err(format!("the frame extraction did not finish: {error}"))
+                })
             },
             move |result| Message::PreviewLoaded(generation, result),
         )
@@ -2197,11 +2249,12 @@ impl DesktopApp {
         self.ocr_error.clear();
         self.ocr_generation = self.ocr_generation.wrapping_add(1);
         let generation = self.ocr_generation;
+        let cancel = Self::replace_cancel(&mut self.ocr_cancel);
         self.status = format!("Recognising {}…", path.display());
         Task::perform(
             async move {
                 // Tesseract is an external process; see the analysis path.
-                tokio::task::spawn_blocking(move || ocr::recognize(&path, &language))
+                tokio::task::spawn_blocking(move || ocr::recognize(&path, &language, &cancel))
                     .await
                     .unwrap_or_else(|error| Err(format!("the recognition did not finish: {error}")))
             },
@@ -2357,11 +2410,12 @@ impl DesktopApp {
         self.burn_generation = self.burn_generation.wrapping_add(1);
         let generation = self.burn_generation;
         let subtitle = self.document.subtitle().clone();
+        let cancel = Self::replace_cancel(&mut self.burn_cancel);
         self.status = format!("Burning subtitles into {}…", output.display());
         Task::perform(
             async move {
                 // ffmpeg is an external process; see the analysis path.
-                tokio::task::spawn_blocking(move || burn::burn(&subtitle, &input, &output))
+                tokio::task::spawn_blocking(move || burn::burn(&subtitle, &input, &output, &cancel))
                     .await
                     .unwrap_or_else(|error| Err(format!("the export did not finish: {error}")))
             },
@@ -5015,5 +5069,40 @@ mod tests {
         let _ = app.update(Message::ToggleMedia);
         assert!(app.show_media);
         assert!(!app.show_ocr);
+    }
+
+    #[test]
+    fn a_track_listing_and_a_keyframe_listing_do_not_cancel_each_other() {
+        let mut app = DesktopApp::new();
+        let _tracks = app.list_media_tracks(Path::new("media.mp4"));
+        let _keyframes = app.list_media_keyframes(Path::new("media.mp4"));
+
+        // The two listings start together when a file opens. One shared flag
+        // would cancel the listing that started first, so each carries its own.
+        assert!(
+            app.tracks_cancel
+                .as_ref()
+                .is_some_and(|cancel| !cancel.is_cancelled()),
+            "the keyframe listing cancelled the track listing's probe"
+        );
+        assert!(
+            app.keyframes_cancel
+                .as_ref()
+                .is_some_and(|cancel| !cancel.is_cancelled()),
+            "the keyframe listing is not live"
+        );
+    }
+
+    #[test]
+    fn a_new_analysis_cancels_the_analysis_before_it() {
+        let mut app = DesktopApp::new();
+        let _first = app.analyse_media(PathBuf::from("one.mp4"));
+        let first = app.media_cancel.clone().expect("the analysis arms a flag");
+        let _second = app.analyse_media(PathBuf::from("two.mp4"));
+
+        assert!(
+            first.is_cancelled(),
+            "the superseded analysis is still running"
+        );
     }
 }
