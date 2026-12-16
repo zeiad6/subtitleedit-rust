@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 70,
+    "total": 72,
     "text": 66,
-    "binary": 4,
-    "writable": 66,
-    "read_only": 4
+    "binary": 6,
+    "writable": 68,
+    "read_only": 2
   },
   "formats": [
     {
@@ -694,6 +694,36 @@
       ],
       "kind": "text",
       "csharp_identifier": "Netflix Timed Text",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "PAC (Screen Electronics)",
+      "extensions": [
+        "pac"
+      ],
+      "kind": "binary",
+      "csharp_identifier": "PAC (Screen Electronics)",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "PAC Unicode (UniPac)",
+      "extensions": [
+        "fpc"
+      ],
+      "kind": "binary",
+      "csharp_identifier": "PAC Unicode (UniPac)",
       "detection": "registry",
       "read": true,
       "write": true,

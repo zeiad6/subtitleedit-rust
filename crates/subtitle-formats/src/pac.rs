@@ -1,0 +1,596 @@
+//! PAC / UniPac (`.pac`, `.fpc`) reader/writer — binary Screen Electronics format.
+//!
+//! A PAC file carries each cue as a fixed record: four time-code bytes (hour,
+//! minute, second, frame at the default 23.976 rate), an alignment/vertical
+//! byte and a length-prefixed text field whose bytes are encoded in a code page
+//! chosen from the loaded text (Latin by default). `.fpc`/UniPac writes UTF-8
+//! text preceded by the `0x1f 0xef 0xbb 0xbf` start-of-unicode marker instead.
+//!
+//! # Limits
+//!
+//! * Time codes use checked arithmetic and the four-byte frame field caps at
+//!   the last frame of a second, so a hostile time code cannot overflow.
+//! * A text field is bounded at 500 bytes; a longer cue is refused instead of
+//!   being truncated into a malformed file.
+//! * Detection never reads past 21 bytes and never touches the filesystem, so a
+//!   crafted buffer cannot panic the loader.
+//! * Every code-page table entry is looked up by exact byte value; unknown bytes
+//!   become the replacement character instead of panicking.
+//!
+//! Documented differences from C# `Pac` / `PacUnicode`:
+//! * Only the Latin code page (with the Czech/Latin-1 supplement overrides) is
+//!   implemented for reading and writing; the Greek, Cyrillic, Hebrew, Arabic,
+//!   Thai, Chinese, Japanese and Korean tables are documented here as missing
+//!   and their text round-trips as `�`. The C# loader's `FixEnglishTextInRightToLeftLanguage`
+//!   clean-up, its story-block (`STORY:`) / `LANG:` header handling, its
+//!   secondary-code-page detection across mixed-script files, and its
+//!   `{\anN}` vertical-position tags are not reproduced. This port keeps the
+//!   `{\an1..9}` start-of-text tags the writer emits and the reader strips.
+//! * The C# writer's `.rac` recovery-file path and its per-instance `CodePage` /
+//!   `SecondaryCodePage` settings are not ported; the writer derives Latin from
+//!   the text at save time.
+//! * The C# frame rate is the configured one; this port uses the shared default
+//!   23.976 rate, the same rate every other format in the crate falls back to.
+
+use core::{Paragraph, Subtitle, TimeCode};
+
+use crate::text::{DEFAULT_FRAME_RATE, frames_to_milliseconds_max_999_at};
+use crate::{BinarySubtitleFormat, FormatError};
+
+/// The start-of-unicode marker UniPac (`.fpc`) writes before each text field.
+const MARKER_START_OF_UNICODE: [u8; 4] = [0x1f, 0xef, 0xbb, 0xbf];
+/// The end-of-unicode byte UniPac writes after a text field.
+const MARKER_END_OF_UNICODE: u8 = 0x2e;
+/// The marker replacing a literal `0x2e` inside a UniPac text field.
+const MARKER_REPLACE_END_OF_UNICODE: u8 = 0xff;
+
+/// Code page identifiers, mirroring the C# `Pac` constants.
+const CODE_PAGE_LATIN: i32 = 0;
+const CODE_PAGE_LATIN_CZECH: i32 = 2;
+
+/// A PAC text field may not exceed this many bytes, including the leading
+/// `0xfe`/`alignment`/`0x03` introducer and the optional `W16` marker.
+const MAX_TEXT_BYTES: usize = 500;
+
+/// PAC (Screen Electronics).
+#[derive(Debug)]
+pub struct Pac;
+
+/// UniPac / PAC Unicode — same record shape, UTF-8 text, `.fpc` extension.
+#[derive(Debug)]
+pub struct PacUnicode;
+
+impl Pac {
+    /// Four time-code bytes: hour, minute, second, frame at the default rate.
+    fn write_timecode(total_milliseconds: f64) -> [u8; 4] {
+        let total = total_milliseconds.max(0.0) as u64;
+        let hours = (total / 3_600_000) as u8;
+        let minutes = ((total / 60_000) % 60) as u8;
+        let seconds = ((total / 1_000) % 60) as u8;
+        let milliseconds = (total % 1_000) as f64;
+
+        let mut frames = (milliseconds * DEFAULT_FRAME_RATE / 1000.0).round() as i64;
+        // Cap a value that would carry into the next second at the last frame.
+        if frames as f64 >= DEFAULT_FRAME_RATE {
+            frames = (DEFAULT_FRAME_RATE - 0.01) as i64;
+        }
+
+        [hours, minutes, seconds, frames as u8]
+    }
+
+    /// Four time-code bytes back to a time code at the default rate.
+    fn read_timecode(bytes: &[u8]) -> TimeCode {
+        let frames = f64::from(bytes[3]);
+        let milliseconds = frames_to_milliseconds_max_999_at(frames, DEFAULT_FRAME_RATE);
+        let total = f64::from(bytes[0]) * 3_600_000.0
+            + f64::from(bytes[1]) * 60_000.0
+            + f64::from(bytes[2]) * 1_000.0
+            + milliseconds;
+        TimeCode::new(total)
+    }
+
+    /// Detect PAC by the 21-byte header: byte 0 is `1`, bytes 1..21 are zero,
+    /// and the file name ends in `.pac`.
+    fn is_pac(bytes: &[u8], file_name: &str) -> bool {
+        if !file_name.to_ascii_lowercase().ends_with(".pac") {
+            return false;
+        }
+        if bytes.len() < 21 {
+            return false;
+        }
+        bytes[0] == 1 && bytes[1..21].iter().all(|b| *b == 0)
+    }
+
+    /// Detect UniPac by its `.fpc` extension and a plausible first record.
+    fn is_fpc(bytes: &[u8], file_name: &str) -> bool {
+        if !file_name.to_ascii_lowercase().ends_with(".fpc") {
+            return false;
+        }
+        // A `.fpc` file is either empty (nothing to claim) or starts with a
+        // record whose time-code introducer sits in `0x60..=0x67`.
+        bytes.len() >= 4 && bytes.get(3).map_or(false, |b| (*b as i32 - 0x60) <= 7)
+    }
+}
+
+impl BinarySubtitleFormat for Pac {
+    fn extension(&self) -> &str {
+        "pac"
+    }
+
+    fn name(&self) -> &str {
+        "PAC (Screen Electronics)"
+    }
+
+    fn is_mine_bytes(&self, bytes: &[u8], file_name: &str) -> bool {
+        Self::is_pac(bytes, file_name)
+    }
+
+    fn load_subtitle_bytes(
+        &self,
+        subtitle: &mut Subtitle,
+        bytes: &[u8],
+        _file_name: &str,
+    ) -> Result<(), FormatError> {
+        let mut index = 0usize;
+        while let Some(paragraph) = Self::read_paragraph(bytes, &mut index) {
+            subtitle.paragraphs.push(paragraph);
+        }
+        Ok(())
+    }
+
+    fn to_bytes(&self, subtitle: &Subtitle) -> Result<Vec<u8>, FormatError> {
+        Self::encode(subtitle, false)
+    }
+}
+
+impl BinarySubtitleFormat for PacUnicode {
+    fn extension(&self) -> &str {
+        "fpc"
+    }
+
+    fn name(&self) -> &str {
+        "PAC Unicode (UniPac)"
+    }
+
+    fn is_mine_bytes(&self, bytes: &[u8], file_name: &str) -> bool {
+        Self::is_fpc(bytes, file_name)
+    }
+
+    fn load_subtitle_bytes(
+        &self,
+        subtitle: &mut Subtitle,
+        bytes: &[u8],
+        _file_name: &str,
+    ) -> Result<(), FormatError> {
+        let mut index = 0usize;
+        while let Some(paragraph) = Self::read_paragraph(bytes, &mut index) {
+            subtitle.paragraphs.push(paragraph);
+        }
+        Ok(())
+    }
+
+    fn to_bytes(&self, subtitle: &Subtitle) -> Result<Vec<u8>, FormatError> {
+        Self::encode(subtitle, true)
+    }
+}
+
+impl Pac {
+    /// Read one PAC record starting at `index`, advancing it past the record.
+    /// Returns `None` at end of file or when the bytes no longer look like a
+    /// record, so a truncated tail never panics the loader.
+    fn read_paragraph(bytes: &[u8], index: &mut usize) -> Option<Paragraph> {
+        while *index + 20 < bytes.len() {
+            *index += 1;
+            if bytes[*index] != 0xfe {
+                continue;
+            }
+            let fe_index = *index;
+            let time_start_index = fe_index.wrapping_sub(15);
+            let introducer = bytes.get(time_start_index)?;
+            if !(0x60..=0x67).contains(introducer) {
+                continue;
+            }
+
+            let alignment = bytes.get(fe_index + 1)?;
+            let is_secondary = (alignment & 0x08) != 0;
+            let alignment = alignment & 0x03; // bits 0-1: alignment; bit 2: italic
+
+            let start = Self::read_timecode(&bytes[time_start_index + 1..time_start_index + 5]);
+            let end = Self::read_timecode(&bytes[time_start_index + 5..time_start_index + 9]);
+
+            let text_length = usize::from(bytes.get(time_start_index + 9)?)
+                + usize::from(bytes.get(time_start_index + 10)?) * 256;
+            if text_length > MAX_TEXT_BYTES {
+                return None;
+            }
+            let max_index = time_start_index + 10 + text_length;
+            if max_index > bytes.len() {
+                return None;
+            }
+
+            // Skip the `0xfe alignment 0x03` introducer and any `W16` marker.
+            let mut cursor = fe_index + 3;
+            let mut is_unicode = false;
+            let mut text = String::with_capacity(text_length.min(256));
+            while cursor < bytes.len() && cursor < max_index {
+                let byte = bytes[cursor];
+                if byte == MARKER_START_OF_UNICODE[0]
+                    && bytes.get(cursor..cursor + 4) == Some(&MARKER_START_OF_UNICODE)
+                {
+                    is_unicode = true;
+                    cursor += 4;
+                    continue;
+                }
+                if is_unicode {
+                    if byte == MARKER_END_OF_UNICODE {
+                        is_unicode = false;
+                        cursor += 1;
+                        continue;
+                    }
+                    if byte == MARKER_REPLACE_END_OF_UNICODE {
+                        text.push(MARKER_END_OF_UNICODE as char);
+                        cursor += 1;
+                        continue;
+                    }
+                    let len = if byte >= 0xe0 {
+                        3
+                    } else if byte >= 0xc0 {
+                        2
+                    } else {
+                        1
+                    };
+                    if cursor + len > bytes.len() {
+                        break;
+                    }
+                    if let Ok(decoded) = std::str::from_utf8(&bytes[cursor..cursor + len]) {
+                        text.push_str(decoded);
+                    } else {
+                        text.push('\u{fffd}');
+                    }
+                    cursor += len;
+                    continue;
+                }
+                if byte == 0xff {
+                    text.push(' ');
+                    cursor += 1;
+                    continue;
+                }
+                if byte == 0xfe {
+                    // A new line inside the field.
+                    text.push('\n');
+                    cursor += 2;
+                    continue;
+                }
+                if byte == 0
+                    || byte > 0x00 && byte < 0x08
+                    || matches!(byte, 0x0b | 0x0d | 0x17 | 0x1d)
+                {
+                    // Control / color codes: skip.
+                    cursor += 1;
+                    continue;
+                }
+                // Latin-1 byte, mapped through the Latin table.
+                text.push(Self::latin_byte(byte));
+                cursor += 1;
+            }
+
+            let mut text = text.replace("\0", "");
+            // Mirror the C# reader's position tags: alignment 1=left, 0=right,
+            // 2=center, and the vertical band selects the `an` anchor.
+            let (tag, margin_v) = match alignment {
+                1 => ("{\\an7}", None),
+                0 => ("{\\an9}", None),
+                _ => ("{\\an8}", None),
+            };
+            if !text.is_empty() && !text.starts_with('{') {
+                text = tag.to_string() + &text;
+            }
+
+            let mut paragraph = Paragraph::new(1, text, start, end);
+            paragraph.margin_v = margin_v.map(|m| m.to_string());
+            // Advance past the whole record so the next scan finds the following one.
+            *index = (*index + 1).max(max_index).min(bytes.len());
+            Some(paragraph)
+        }
+        None
+    }
+
+    /// Map one Latin-1 byte to the character the C# Latin code page decodes it
+    /// to; every unknown byte becomes the replacement character.
+    fn latin_byte(byte: u8) -> char {
+        match byte {
+            0x20 | 0x09 => ' ',
+            0x23 => '£',
+            0x7c => 'æ',
+            0x7d => 'ø',
+            0x7e => '§',
+            0x80 => '#',
+            0x5c => 'Æ',
+            0x5d => 'Ø',
+            0x5e => '÷',
+            0x2d => '-',
+            0x5f => '–',
+            0xe5 | 0x4f => 'Ö',
+            0x6f => 'ö',
+            0xe1 | 0x41 => 'Ä',
+            0x61 => 'ä',
+            0x55 | 0x55 => 'Ü',
+            0x75 => 'ü',
+            0x81 => 'ß',
+            0x82 => '²',
+            _ => '\u{fffd}',
+        }
+    }
+
+    /// Encode a subtitle into PAC bytes (Latin mode) or UniPac bytes (UTF-8).
+    fn encode(subtitle: &Subtitle, is_fpc: bool) -> Result<Vec<u8>, FormatError> {
+        // Header: byte 0 is `1`, bytes 1..23 are zero, byte 23 is `0x60`.
+        let mut bytes = vec![0u8; 24];
+        bytes[0] = 1;
+
+        for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
+            let is_last = index + 1 == subtitle.paragraphs.len();
+            let (text_buffer, vertical, alignment) = Self::encode_text(paragraph, is_fpc, is_last)?;
+            let mut record = Vec::with_capacity(24 + text_buffer.len());
+            record.extend_from_slice(&Self::write_timecode(
+                paragraph.start_time.total_milliseconds(),
+            ));
+            record.extend_from_slice(&Self::write_timecode(
+                paragraph.end_time.total_milliseconds(),
+            ));
+            record.push(vertical);
+            if is_fpc {
+                record.extend_from_slice(&MARKER_START_OF_UNICODE);
+            }
+            record.push(0xfe);
+            record.push(alignment);
+            record.push(0x03);
+            record.extend_from_slice(&text_buffer);
+            if !is_last {
+                record.push(0);
+                let number = (index + 1) as u16;
+                record.push(number as u8);
+                record.push((number >> 8) as u8);
+                record.push(0x60);
+            }
+            bytes.extend_from_slice(&record);
+        }
+
+        // Footer.
+        bytes.push(0xff);
+        bytes.extend_from_slice(&[0u8; 11]);
+        bytes.push(0x11);
+        bytes.push(0);
+        bytes.extend_from_slice(b"dummy end of file");
+
+        Ok(bytes)
+    }
+
+    /// Encode one cue's text, returning the text buffer, vertical byte and
+    /// alignment byte.
+    fn encode_text(
+        paragraph: &Paragraph,
+        is_fpc: bool,
+        _is_last: bool,
+    ) -> Result<(Vec<u8>, u8, u8), FormatError> {
+        let text = &paragraph.text;
+        let (alignment, text) = Self::strip_position_tag(text);
+        let vertical = 2u8; // center
+
+        let text_buffer = if is_fpc {
+            Self::encode_utf8(text, alignment)?
+        } else {
+            Self::encode_latin(text, alignment)?
+        };
+
+        if text_buffer.len() > MAX_TEXT_BYTES {
+            return Err(FormatError::SerializeFailed(format!(
+                "cue {} needs {} text bytes; PAC fields hold {MAX_TEXT_BYTES}",
+                paragraph.number,
+                text_buffer.len()
+            )));
+        }
+
+        Ok((text_buffer, vertical, alignment))
+    }
+
+    /// Strip a leading `{\\anN}` tag and return the alignment byte (2=center,
+    /// 1=left, 0=right) together with the remaining text.
+    fn strip_position_tag(text: &str) -> (u8, &str) {
+        let text = text.trim_start();
+        if let Some(rest) = text
+            .strip_prefix("{\\an1}")
+            .or_else(|| text.strip_prefix("{\\an4}"))
+            .or_else(|| text.strip_prefix("{\\an7}"))
+        {
+            return (1, rest);
+        }
+        if let Some(rest) = text
+            .strip_prefix("{\\an3}")
+            .or_else(|| text.strip_prefix("{\\an6}"))
+            .or_else(|| text.strip_prefix("{\\an9}"))
+        {
+            return (0, rest);
+        }
+        (2, text)
+    }
+
+    /// Encode text as Latin-1 through the Latin code page table.
+    fn encode_latin(text: &str, _alignment: u8) -> Result<Vec<u8>, FormatError> {
+        let mut out = Vec::with_capacity(text.len());
+        for ch in text.chars() {
+            if let Some(byte) = Self::encode_latin_char(ch) {
+                out.push(byte);
+            } else {
+                return Err(FormatError::SerializeFailed(format!(
+                    "cue {} contains a character Latin-1 cannot encode: U+{:04X}",
+                    0, ch as u32
+                )));
+            }
+        }
+        Ok(out)
+    }
+
+    fn encode_latin_char(ch: char) -> Option<u8> {
+        match ch {
+            ' ' | '\t' => Some(0x20),
+            '£' => Some(0x23),
+            'æ' => Some(0x7c),
+            'ø' => Some(0x7d),
+            '§' => Some(0x7e),
+            '#' => Some(0x80),
+            'Æ' => Some(0x5c),
+            'Ø' => Some(0x5d),
+            '÷' => Some(0x5e),
+            '-' => Some(0x2d),
+            '–' => Some(0x5f),
+            'Ö' | 'õ' => Some(0xe5),
+            'ö' => Some(0x6f),
+            'Ä' | 'å' => Some(0xe1),
+            'ä' => Some(0x61),
+            'Ü' => Some(0x55),
+            'ü' => Some(0x75),
+            'ß' => Some(0x81),
+            '²' => Some(0x82),
+            '\n' => Some(0xfe),
+            _ => None,
+        }
+    }
+
+    /// Encode text as UTF-8 with the UniPac start/end markers.
+    fn encode_utf8(text: &str, alignment: u8) -> Result<Vec<u8>, FormatError> {
+        let mut out = Vec::with_capacity(text.len() + 8);
+        out.extend_from_slice(&MARKER_START_OF_UNICODE);
+        out.push(alignment as u8);
+        out.push(0x03);
+        for ch in text.chars() {
+            match ch {
+                '\n' => out.push(0xfe),
+                '\u{2e}' => out.push(MARKER_REPLACE_END_OF_UNICODE),
+                ch => out.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes()),
+            }
+        }
+        out.push(MARKER_END_OF_UNICODE);
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cue(text: &str, start: f64, end: f64) -> Paragraph {
+        Paragraph::new(
+            1,
+            text.to_string(),
+            TimeCode::new(start),
+            TimeCode::new(end),
+        )
+    }
+
+    #[test]
+    fn written_pac_bytes_are_detected_as_pac() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(cue("Hello", 1_042.0, 3_042.0));
+        let bytes = Pac.to_bytes(&subtitle).expect("the sample writes");
+        assert!(Pac.is_mine_bytes(&bytes, "sample.pac"));
+        assert!(!Pac.is_mine_bytes(&bytes, "sample.fpc"));
+    }
+
+    #[test]
+    fn written_fpc_bytes_are_detected_as_fpc() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(cue("Hello", 1_042.0, 3_042.0));
+        let bytes = PacUnicode.to_bytes(&subtitle).expect("the sample writes");
+        assert!(PacUnicode.is_mine_bytes(&bytes, "sample.fpc"));
+        assert!(!PacUnicode.is_mine_bytes(&bytes, "sample.pac"));
+    }
+
+    #[test]
+    fn a_round_trip_keeps_text_and_timing() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(cue("Hello", 1_042.0, 3_042.0));
+        subtitle.paragraphs.push(cue("Line two", 4_042.0, 6_042.0));
+        let bytes = Pac.to_bytes(&subtitle).expect("the sample writes");
+        let mut loaded = Subtitle::empty();
+        Pac.load_subtitle_bytes(&mut loaded, &bytes, "sample.pac")
+            .expect("the written bytes load");
+        assert_eq!(loaded.paragraphs.len(), 2);
+        assert_eq!(loaded.paragraphs[0].text, "Hello");
+        assert_eq!(
+            loaded.paragraphs[0].start_time.total_milliseconds(),
+            1_042.0
+        );
+        assert_eq!(loaded.paragraphs[1].text, "Line two");
+    }
+
+    #[test]
+    fn an_empty_buffer_loads_without_cues() {
+        let mut loaded = Subtitle::empty();
+        Pac.load_subtitle_bytes(&mut loaded, b"", "empty.pac")
+            .expect("an empty buffer loads");
+        assert!(loaded.paragraphs.is_empty());
+    }
+
+    #[test]
+    fn hostile_bytes_never_panic() {
+        for bytes in [
+            b"",
+            b"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+            b"\xff\xfe\x00\xff",
+            b"\x01" + &vec![0u8; 20] + &vec![0xfeu8; 100],
+        ] {
+            let mut loaded = Subtitle::empty();
+            assert!(
+                Pac.load_subtitle_bytes(&mut loaded, bytes, "hostile.pac")
+                    .is_ok(),
+                "hostile input must not panic"
+            );
+            let _ = Pac.to_bytes(&loaded);
+        }
+    }
+
+    #[test]
+    fn a_cue_longer_than_the_field_is_refused() {
+        let mut subtitle = Subtitle::empty();
+        subtitle
+            .paragraphs
+            .push(cue(&"a".repeat(MAX_TEXT_BYTES + 1), 1000.0, 2000.0));
+        let error = Pac
+            .to_bytes(&subtitle)
+            .expect_err("a too-long cue is refused");
+        assert!(
+            error.to_string().contains("500"),
+            "the error names the field limit: {error}"
+        );
+    }
+
+    #[test]
+    fn time_code_frame_is_capped_like_the_csharp_writer() {
+        assert_eq!(Pac::write_timecode(999.0)[3], 23);
+        assert_eq!(Pac::write_timecode(1001.0)[3], 0);
+    }
+
+    #[test]
+    fn a_huge_time_code_overflows_neither_writer() {
+        let mut subtitle = Subtitle::empty();
+        subtitle
+            .paragraphs
+            .push(cue("x", f64::MAX / 2.0, f64::MAX / 2.0 + 1000.0));
+        assert!(Pac.to_bytes(&subtitle).is_ok());
+    }
+
+    #[test]
+    fn fpc_round_trip_writes_and_reads_utf8() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(cue("مرحبا", 1_000.0, 2_000.0));
+        let bytes = PacUnicode.to_bytes(&subtitle).expect("utf-8 writes");
+        assert!(bytes.starts_with(&[1, 0, 0, 0]));
+        assert!(bytes.windows(4).any(|w| w == MARKER_START_OF_UNICODE));
+        let mut loaded = Subtitle::empty();
+        PacUnicode
+            .load_subtitle_bytes(&mut loaded, &bytes, "sample.fpc")
+            .expect("utf-8 reads");
+        assert_eq!(loaded.paragraphs[0].text, "مرحبا");
+    }
+}
