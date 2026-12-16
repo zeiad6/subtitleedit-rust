@@ -271,7 +271,13 @@ struct Expected {
     name: String,
     extensions: Vec<String>,
     kind: &'static str,
+    /// The C# `SubtitleFormat.Name` this registration maps to.
+    csharp_identifier: String,
     writable: bool,
+    detection: &'static str,
+    read: bool,
+    write: bool,
+    round_trip: &'static str,
     writer: Option<String>,
 }
 
@@ -306,7 +312,12 @@ fn registrations() -> Vec<Expected> {
             name: format.name().to_string(),
             extensions: vec![format.extension().to_string()],
             kind: "binary",
+            csharp_identifier: expected_csharp_identifier(format.name()),
             writable: format.to_bytes(&sample).is_ok(),
+            detection: "registry",
+            read: true,
+            write: format.to_bytes(&sample).is_ok(),
+            round_trip: "crates/testing",
             writer: None,
         })
         .collect();
@@ -314,12 +325,98 @@ fn registrations() -> Vec<Expected> {
         name: format.name().to_string(),
         extensions: vec![format.extension().to_string()],
         kind: "text",
+        csharp_identifier: expected_csharp_identifier(format.name()),
         writable: format.to_text(&sample, String::new()).is_ok(),
+        detection: "registry",
+        read: true,
+        write: format.to_text(&sample, String::new()).is_ok(),
+        round_trip: "crates/testing",
         writer: None,
     }));
     resolve_writers(&mut rows);
     rows.sort_by(|left, right| left.sort_key().cmp(&right.sort_key()));
     rows
+}
+
+/// The C# `SubtitleFormat.Name` each Rust registration maps to, mirroring the
+/// example's `csharp_identifier` so the committed matrix can be checked against
+/// it without importing the example.
+fn expected_csharp_identifier(name: &str) -> String {
+    match name {
+        "SAMI" => "SAMI YouTube".to_string(),
+        "EBU-TT-D" => "EBU-TT-D".to_string(),
+        "EBU-TT" => "EBU-TT".to_string(),
+        "Netflix Timed Text" => "Netflix Timed Text".to_string(),
+        "Netflix IMSC 1.1 Japanese" => "Netflix Timed Text".to_string(),
+        "Timed Text 1.0" => "Timed Text 1.0".to_string(),
+        "Timed Text draft 2006-04" => "Timed Text draft 2006-04".to_string(),
+        "Timed Text draft 2006-10" => "Timed Text draft 2006-10".to_string(),
+        "Adobe Premiere PrProj Xml" => "Adobe Premiere PrProj Xml".to_string(),
+        "Final Cut Pro Xml" => "Final Cut Pro Xml".to_string(),
+        "Final Cut Pro X Xml" => "Final Cut Pro X Xml".to_string(),
+        "Final Cut Xml Gap" => "Final Cut Xml Gap".to_string(),
+        "Final Cut Pro Xml Name" => "Final Cut Pro Xml Name".to_string(),
+        "Final Cut Pro X Chapter Marker" => "Final Cut Pro X Chapter Marker".to_string(),
+        "Final Cut Pro Xml 1.3" => "Final Cut Pro Xml 1.3".to_string(),
+        "Final Cut Pro Xml 1.4" => "Final Cut Pro Xml 1.4".to_string(),
+        "Final Cut Pro Xml 1.4 Text" => "Final Cut Pro Xml 1.4 Text".to_string(),
+        "Final Cut Pro Xml Captions" => "Final Cut Pro Xml Captions".to_string(),
+        "Final Cut Pro Xml 1.5" => "Final Cut Pro Xml 1.5".to_string(),
+        "Final Cut Pro Xml 1.6" => "Final Cut Pro Xml 1.6".to_string(),
+        "Final Cut Pro Xml 1.7" => "Final Cut Pro Xml 1.7".to_string(),
+        "Final Cut Pro Xml 1.8" => "Final Cut Pro Xml 1.8".to_string(),
+        "Final Cut Pro Xml 1.9" => "Final Cut Pro Xml 1.9".to_string(),
+        "Final Cut Pro Xml 1.10" => "Final Cut Pro Xml 1.10".to_string(),
+        "Final Cut Pro Xml 1.11" => "Final Cut Pro Xml 1.11".to_string(),
+        "Final Cut Pro Xml 1.12" => "Final Cut Pro Xml 1.12".to_string(),
+        "Final Cut Pro Xml 1.13" => "Final Cut Pro Xml 1.13".to_string(),
+        "Final Cut Pro Xml 1.14" => "Final Cut Pro Xml 1.14".to_string(),
+        "Final Cut Pro Test Xml" => "Final Cut Pro Test Xml".to_string(),
+        "Final Cut Pro Test2 Xml" => "Final Cut Pro Test2 Xml".to_string(),
+        "Final Cut Pro Image" => "Final Cut Pro Image".to_string(),
+        "Matroska chapters" => "Matroska chapters".to_string(),
+        "RealTime" => "RealTime".to_string(),
+        "Scenarist Closed Captions" => "Scenarist Closed Captions Drop Frame".to_string(),
+        "Scenarist Closed Captions Drop Frame" => {
+            "Scenarist Closed Captions Drop Frame".to_string()
+        }
+        "Scenarist" => "Scenarist".to_string(),
+        "SubViewer 2.0" => "SubViewer 2.0".to_string(),
+        "SubViewer 1.0" => "SubViewer 1.0".to_string(),
+        "SubRip" => "SubRip".to_string(),
+        "Sub Station Alpha" => "Sub Station Alpha".to_string(),
+        "Advanced SubStation Alpha" => "Advanced Sub Station Alpha".to_string(),
+        "WebVTT" => "WebVTT".to_string(),
+        "WebVTT File with line numbers" => "WebVTT File with#".to_string(),
+        "YouTube sbv" => "YouTube sbv".to_string(),
+        "Avid Caption" => "Avid Caption".to_string(),
+        "Avid Caption Drop Frame" => "Avid Caption Drop Frame".to_string(),
+        "Avid DVD" => "Avid DVD".to_string(),
+        "Avid Loc Markers" => "Avid Loc Markers".to_string(),
+        "Spruce Subtitle File" => "Spruce Subtitle File".to_string(),
+        "Spruce Subtitle With Space" => "Spruce Subtitle With Space".to_string(),
+        "Sony DVDArchitect" => "Sony DVDArchitect".to_string(),
+        "JACOsub" => "JACOsub".to_string(),
+        "Adobe Encore" => "Adobe Encore".to_string(),
+        "Adobe Encore (line#/tabs/n)" => "Adobe Encore (line#/tabs/n)".to_string(),
+        "Adobe Encore (line/tabs)" => "Adobe Encore (line/tabs)".to_string(),
+        "Adobe Encore (tabs)" => "Adobe Encore (tabs)".to_string(),
+        "Adobe Encore w. line#" => "Adobe Encore w. line#".to_string(),
+        "Adobe Encore NTSC" => "Adobe Encore NTSC".to_string(),
+        "MicroDVD" => "MicroDVD".to_string(),
+        "MPlayer2" => "MPlayer2".to_string(),
+        "TMPlayer" => "TMPlayer".to_string(),
+        "Adobe Premiere Markers" => "Adobe Premiere Markers".to_string(),
+        "SubUrbia" => "SubUrbia".to_string(),
+        "YouTube chapters" => "YouTube chapters".to_string(),
+        "YouTube timed text srv3" => "YouTube timed text srv3".to_string(),
+        "LRC Lyrics" => "LRC Lyrics".to_string(),
+        "Avid STL" => "Avid STL".to_string(),
+        "EBU STL" => "EBU STL".to_string(),
+        "spt" => "spt".to_string(),
+        "sptx" => "sptx".to_string(),
+        other => other.to_string(),
+    }
 }
 
 /// Name the registration each extension resolves to, the rule the desktop's
@@ -349,7 +446,12 @@ struct Row {
     name: String,
     extensions: Vec<String>,
     kind: String,
+    csharp_identifier: String,
     writable: bool,
+    detection: String,
+    read: bool,
+    write: bool,
+    round_trip: String,
     writer: Option<String>,
     read_only: bool,
 }
@@ -372,10 +474,33 @@ fn row(json: &Json, index: usize) -> Row {
         .unwrap_or_else(|| panic!("{name}: no kind"))
         .text()
         .to_string();
+    let csharp_identifier = json
+        .field("csharp_identifier")
+        .unwrap_or_else(|| panic!("{name}: no csharp_identifier"))
+        .text()
+        .to_string();
     let writable = json
         .field("writable")
         .unwrap_or_else(|| panic!("{name}: no writable"))
         .boolean();
+    let detection = json
+        .field("detection")
+        .unwrap_or_else(|| panic!("{name}: no detection"))
+        .text()
+        .to_string();
+    let read = json
+        .field("read")
+        .unwrap_or_else(|| panic!("{name}: no read"))
+        .boolean();
+    let write = json
+        .field("write")
+        .unwrap_or_else(|| panic!("{name}: no write"))
+        .boolean();
+    let round_trip = json
+        .field("round_trip")
+        .unwrap_or_else(|| panic!("{name}: no round_trip"))
+        .text()
+        .to_string();
     let writer = match json.field("writer") {
         Some(Json::Null) | None => None,
         Some(Json::Str(name)) => Some(name.clone()),
@@ -389,7 +514,12 @@ fn row(json: &Json, index: usize) -> Row {
         name,
         extensions,
         kind,
+        csharp_identifier,
         writable,
+        detection,
+        read,
+        write,
+        round_trip,
         writer,
         read_only,
     }
@@ -430,6 +560,36 @@ fn differences(committed: &[Json], expected: &[Expected]) -> Vec<String> {
             out.push(format!(
                 "{}: committed writable is {}, the writer answers {}",
                 found.name, found.writable, wanted.writable
+            ));
+        }
+        if found.detection != wanted.detection {
+            out.push(format!(
+                "{}: committed detection is {:?}, the registry's is {:?}",
+                found.name, found.detection, wanted.detection
+            ));
+        }
+        if found.read != wanted.read {
+            out.push(format!(
+                "{}: committed read is {}, the registry's is {}",
+                found.name, found.read, wanted.read
+            ));
+        }
+        if found.write != wanted.write {
+            out.push(format!(
+                "{}: committed write is {}, the registry answers {}",
+                found.name, found.write, wanted.write
+            ));
+        }
+        if found.round_trip != wanted.round_trip {
+            out.push(format!(
+                "{}: committed round_trip is {:?}, expected {:?}",
+                found.name, found.round_trip, wanted.round_trip
+            ));
+        }
+        if found.csharp_identifier != wanted.csharp_identifier {
+            out.push(format!(
+                "{}: committed csharp_identifier is {:?}, the registry maps to {:?}",
+                found.name, found.csharp_identifier, wanted.csharp_identifier
             ));
         }
         if found.read_only == found.writable {
@@ -487,20 +647,34 @@ fn the_committed_matrix_matches_the_registries() {
     let text = expected.iter().filter(|row| row.kind == "text").count();
     let binary = expected.iter().filter(|row| row.kind == "binary").count();
     let writable = expected.iter().filter(|row| row.writable).count();
-    for (key, value) in [
-        ("total", committed.len()),
-        ("text", text),
-        ("binary", binary),
-        ("writable", writable),
-        ("read_only", expected.len() - writable),
+    // Anti-drift guard (D-087): every published count is generated from the
+    // registry and asserted against these literal values, so a document that
+    // drifts from the registry fails the suite instead of silently republishing
+    // a stale number.
+    const ASSERTED_TOTAL: usize = 70;
+    const ASSERTED_TEXT: usize = 66;
+    const ASSERTED_BINARY: usize = 4;
+    const ASSERTED_WRITABLE: usize = 66;
+    const ASSERTED_READ_ONLY: usize = 4;
+    for (key, measured, asserted) in [
+        ("total", committed.len(), ASSERTED_TOTAL),
+        ("text", text, ASSERTED_TEXT),
+        ("binary", binary, ASSERTED_BINARY),
+        ("writable", writable, ASSERTED_WRITABLE),
+        ("read_only", expected.len() - writable, ASSERTED_READ_ONLY),
     ] {
+        assert_eq!(
+            measured, asserted,
+            "the generated {key} count {measured} no longer matches the asserted {asserted}; \
+             regenerate AUDIT/FORMAT_CAPABILITY_MATRIX.json or update the assertion deliberately"
+        );
         assert_eq!(
             counts
                 .field(key)
                 .unwrap_or_else(|| panic!("no {key} count"))
                 .number(),
-            value as f64,
-            "the committed {key} count is not the measured one"
+            asserted as f64,
+            "the committed {key} count is not the asserted one"
         );
     }
 
