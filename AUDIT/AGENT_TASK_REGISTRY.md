@@ -243,7 +243,7 @@ on a pinned NVIDIA-hosted model; no prohibited family was invoked.
 | T3 — PR #14 integration: id collision resolved, rows renumbered D-086–D-088 | coordinator | `docs/wave7-defect-register-v2` | MERGED `00ce28f` | CI `49685241512` on `bd83b98`; main `49685715535` |
 | T4 — Fuzz on the merged head (new MatroskaChaptersXml loader) | coordinator (dispatch) | — | VERIFIED | `49685638906` success |
 | T5 — D-086: refuse unverified DNS-name loopback with the literal forms named | `nemotron-3.5-super-vl-120b-a12b` | `engineering/ai-loopback-pin` (PR #16) | MERGED `b351eca`; CI `49691988950` 12/12 on `c95d744`; independent review approved by `nemotron-3.5-lightning-30b-a3b` | privacy.rs +43/−1 |
-| T6 — D-088: carry a blocking task's panic payload into the user-visible error | `nemotron-3.5-super-vl-120b-a12b` | `engineering/desktop-panic-payload` | in flight | — |
+| T6 — D-088: carry a blocking task's panic payload into the user-visible error | `nemotron-3.5-super-vl-120b-a12b` | `engineering/desktop-panic-payload` (PR #17) | MERGED `69d4fd8`; CI `49696479358` 12/12 on `ee9ce3a`; independent review approved by `nemotron-3-ultra-550b-a55b` | — |
 | T7 — Agent 08: `AUDIT/SECURITY_ASSESSMENT.md`, `DEPENDENCY_REVIEW.md`, `THREAT_MODEL.md` | `nemotron-3-ultra-550b-a55b` | `engineering/security-audit` (PR #18) | MERGED `b03ad66`; CI `49689691527` success; coordinator-reviewed, docs-only diff | `c8ec90d` |
 
 Integration rules added by this wave (see `AUDIT/WAVE1_INTEGRATION_LOG.md`):
@@ -251,3 +251,13 @@ L-101 — before merging an agent branch, `git diff --stat origin/main <branch>`
 show exactly the intended files; if `main` moved, merge it in and re-run CI.
 L-102 — only the coordinator allocates register ids.
 L-103 — a cancelled required check is recorded as cancelled, never as passed.
+
+## Wave 1 — closed 2026-12-16
+
+| Task | Owner / model | Branch | State | Evidence |
+|---|---|---|---|---|
+| T8 — D-089: the four remaining flattening sites + the nine-operation pinning test | coordinator `nvidia/stepfun-ai/step-5-preview` | `engineering/desktop-joinerror-rest` (PR #19) | MERGED `5bc1361`; CI 12/12 on `1549955` | commit `1549955` |
+| T9 — Wave-1 completion report | coordinator | `engineering/wave0-audit` | recorded | `AUDIT/WAVE1_COMPLETION_REPORT.md` |
+
+Wave-1 register closures: D-086 FIXED (`b351eca`), D-088 FIXED (`69d4fd8`),
+D-089 FIXED (`5bc1361`).
