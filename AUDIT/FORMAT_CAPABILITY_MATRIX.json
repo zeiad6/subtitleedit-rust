@@ -22,6 +22,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -36,6 +37,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -50,6 +52,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -64,6 +67,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -78,6 +82,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -92,6 +97,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -106,6 +112,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -120,6 +127,7 @@
       "detection": "registry",
       "read": true,
       "write": false,
+      "writable": false,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": true
@@ -134,6 +142,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -148,6 +157,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -162,6 +172,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -176,6 +187,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -190,6 +202,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -204,6 +217,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -218,6 +232,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Avid STL",
       "read_only": false
@@ -232,6 +247,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
@@ -246,6 +262,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -260,6 +277,7 @@
       "detection": "registry",
       "read": true,
       "write": false,
+      "writable": false,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": true
@@ -274,6 +292,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
@@ -288,6 +307,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
@@ -302,6 +322,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -316,6 +337,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -330,6 +352,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
@@ -344,6 +367,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -358,6 +382,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -372,6 +397,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -386,6 +412,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -400,6 +427,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -414,6 +442,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -428,6 +457,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -442,6 +472,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -456,6 +487,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -470,6 +502,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -484,6 +517,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -498,6 +532,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -512,6 +547,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -526,6 +562,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -540,6 +577,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -554,6 +592,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
       "read_only": false
@@ -568,6 +607,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -582,6 +622,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -596,6 +637,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -610,6 +652,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
@@ -624,6 +667,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubViewer 2.0",
       "read_only": false
@@ -638,6 +682,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
@@ -652,6 +697,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -666,6 +712,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -680,6 +727,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -694,6 +742,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -708,6 +757,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -722,6 +772,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist Closed Captions",
       "read_only": false
@@ -736,6 +787,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubViewer 2.0",
       "read_only": false
@@ -750,6 +802,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Avid STL",
       "read_only": false
@@ -764,6 +817,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Avid STL",
       "read_only": false
@@ -778,6 +832,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -792,6 +847,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -806,6 +862,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -820,6 +877,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubViewer 2.0",
       "read_only": false
@@ -834,6 +892,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -848,6 +907,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -862,6 +922,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -876,6 +937,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
@@ -890,6 +952,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
@@ -904,6 +967,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -918,6 +982,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "WebVTT",
       "read_only": false
@@ -932,6 +997,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
@@ -946,6 +1012,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -960,6 +1027,7 @@
       "detection": "registry",
       "read": true,
       "write": true,
+      "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
@@ -974,6 +1042,7 @@
       "detection": "registry",
       "read": true,
       "write": false,
+      "writable": false,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": true
@@ -988,6 +1057,7 @@
       "detection": "registry",
       "read": true,
       "write": false,
+      "writable": false,
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": true

@@ -340,6 +340,7 @@ fn print_document(registrations: &[Registration], counts: &Counts) {
         println!("      \"detection\": {},", quoted(row.detection));
         println!("      \"read\": {},", row.read);
         println!("      \"write\": {},", row.write);
+        println!("      \"writable\": {},", row.writable);
         println!("      \"round_trip\": {},", quoted(row.round_trip));
         println!("      \"writer\": {},", optional(row.writer.as_deref()));
         println!("      \"read_only\": {}", !row.writable);
