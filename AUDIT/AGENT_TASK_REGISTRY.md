@@ -230,3 +230,24 @@ constant-offset audio sync is now wired, but local ASR and TTS runtimes still
 execute nothing, keyframe-driven cue discovery is unbuilt, and
 `align_to_audio` remains an honest stub rather than a forced aligner. Hosted CI
 at the wave head has not run.
+
+## Wave 1 — master engineering mission, opened 2026-12-16 by the coordinator at `4233a40`
+
+Coordinator: `nvidia/stepfun-ai/step-5-preview` (this session). Every agent below ran
+on a pinned NVIDIA-hosted model; no prohibited family was invoked.
+
+| Task | Owner / model | Branch | State | Evidence |
+|---|---|---|---|---|
+| T1 — Wave-0 records: branch reconciliation, CI baseline, verified state | coordinator | `engineering/wave0-audit` (PR #15) | merged-ready, CI green | `49690571633` on `5ea9de8` |
+| T2 — PR #12 repair: the ETXBUSY fake-tool flake (rename-publish + classified retry) | coordinator | pushed to `engineering/wave5-ocr-timeline` | MERGED `85330d6` | CI `49682222719` 12/12 on `384a54c`; main `49683863538` |
+| T3 — PR #14 integration: id collision resolved, rows renumbered D-086–D-088 | coordinator | `docs/wave7-defect-register-v2` | MERGED `00ce28f` | CI `49685241512` on `bd83b98`; main `49685715535` |
+| T4 — Fuzz on the merged head (new MatroskaChaptersXml loader) | coordinator (dispatch) | — | VERIFIED | `49685638906` success |
+| T5 — D-086: refuse unverified DNS-name loopback with the literal forms named | `nemotron-3.5-super-vl-120b-a12b` | `engineering/ai-loopback-pin` (PR #16) | CI green on `5e10951` (`49690125503`); independent review in flight | privacy.rs +43/−1 |
+| T6 — D-088: carry a blocking task's panic payload into the user-visible error | `nemotron-3.5-super-vl-120b-a12b` | `engineering/desktop-panic-payload` | in flight | — |
+| T7 — Agent 08: `AUDIT/SECURITY_ASSESSMENT.md`, `DEPENDENCY_REVIEW.md`, `THREAT_MODEL.md` | `nemotron-3-ultra-550b-a55b` | `engineering/security-audit` (PR #18) | diff verified docs-only; CI on the head queued at log time | `c8ec90d` |
+
+Integration rules added by this wave (see `AUDIT/WAVE1_INTEGRATION_LOG.md`):
+L-101 — before merging an agent branch, `git diff --stat origin/main <branch>` must
+show exactly the intended files; if `main` moved, merge it in and re-run CI.
+L-102 — only the coordinator allocates register ids.
+L-103 — a cancelled required check is recorded as cancelled, never as passed.
