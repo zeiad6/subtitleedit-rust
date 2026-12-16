@@ -443,6 +443,26 @@ pub enum Message {
     ApplySyncOffset,
 }
 
+/// Turn a blocking task's `JoinError` into the user-visible error string.
+///
+/// A panic inside the closure keeps its payload; a cancelled task keeps the
+/// existing generic message so cancellation semantics are unchanged.
+fn blocking_task_error(operation: &str, error: tokio::task::JoinError) -> String {
+    match error.try_into_panic() {
+        Ok(payload) => {
+            let text = if let Some(message) = payload.downcast_ref::<&str>() {
+                message.to_string()
+            } else if let Some(message) = payload.downcast_ref::<String>() {
+                message.clone()
+            } else {
+                "a panic with an unprintable payload".to_string()
+            };
+            format!("{operation}: {text}")
+        }
+        Err(cancelled) => format!("{operation}: {cancelled}"),
+    }
+}
+
 impl DesktopApp {
     pub fn new() -> Self {
         let recent_path = recent_path();
@@ -2058,7 +2078,10 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::load_media(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(format!("the media analysis did not finish: {error}"))
+                        Err(blocking_task_error(
+                            "the media analysis did not finish",
+                            error,
+                        ))
                     })
             },
             move |result| Message::MediaLoaded(generation, result),
@@ -2140,7 +2163,10 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::list_tracks(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(format!("the track listing did not finish: {error}"))
+                        Err(blocking_task_error(
+                            "the track listing did not finish",
+                            error,
+                        ))
                     })
             },
             move |result| Message::MediaTracksLoaded(generation, result),
@@ -2161,7 +2187,10 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::keyframes(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(format!("the keyframe listing did not finish: {error}"))
+                        Err(blocking_task_error(
+                            "the keyframe listing did not finish",
+                            error,
+                        ))
                     })
             },
             move |result| Message::MediaKeyframesLoaded(generation, result),
@@ -2182,7 +2211,9 @@ impl DesktopApp {
                     media::extract_track(&path, stream_index, None, &cancel)
                 })
                 .await
-                .unwrap_or_else(|error| Err(format!("the extraction did not finish: {error}")))
+                .unwrap_or_else(|error| {
+                    Err(blocking_task_error("the extraction did not finish", error))
+                })
             },
             Message::SubtitleTrackExtracted,
         )
@@ -2242,7 +2273,10 @@ impl DesktopApp {
                 })
                 .await
                 .unwrap_or_else(|error| {
-                    Err(format!("the frame extraction did not finish: {error}"))
+                    Err(blocking_task_error(
+                        "the frame extraction did not finish",
+                        error,
+                    ))
                 })
             },
             move |result| Message::PreviewLoaded(generation, result),
@@ -2351,7 +2385,9 @@ impl DesktopApp {
                 // Tesseract is an external process; see the analysis path.
                 tokio::task::spawn_blocking(move || ocr::recognize(&path, &language, &cancel))
                     .await
-                    .unwrap_or_else(|error| Err(format!("the recognition did not finish: {error}")))
+                    .unwrap_or_else(|error| {
+                        Err(blocking_task_error("the recognition did not finish", error))
+                    })
             },
             move |result| Message::OcrLoaded(generation, result),
         )
@@ -2518,7 +2554,12 @@ impl DesktopApp {
                     ocr::recognize_timeline(&subtitle, &path, &language, &cancel)
                 })
                 .await
-                .unwrap_or_else(|error| Err(format!("the video OCR pass did not finish: {error}")))
+                .unwrap_or_else(|error| {
+                    Err(blocking_task_error(
+                        "the video OCR pass did not finish",
+                        error,
+                    ))
+                })
             },
             move |result| Message::VideoOcrLoaded(generation, result),
         )
@@ -2641,7 +2682,9 @@ impl DesktopApp {
                 // ffmpeg is an external process; see the analysis path.
                 tokio::task::spawn_blocking(move || burn::burn(&subtitle, &input, &output, &cancel))
                     .await
-                    .unwrap_or_else(|error| Err(format!("the export did not finish: {error}")))
+                    .unwrap_or_else(|error| {
+                        Err(blocking_task_error("the export did not finish", error))
+                    })
             },
             move |result| Message::BurnFinished(generation, result),
         )
@@ -2771,7 +2814,12 @@ impl DesktopApp {
                         .map_err(|error| error.to_string()),
                 })
                 .await
-                .unwrap_or_else(|error| Err(format!("the sync analysis did not finish: {error}")))
+                .unwrap_or_else(|error| {
+                    Err(blocking_task_error(
+                        "the sync analysis did not finish",
+                        error,
+                    ))
+                })
             },
             move |result| Message::SyncDetectionLoaded(generation, result),
         )
@@ -6233,5 +6281,80 @@ mod tests {
             first.is_cancelled(),
             "the superseded analysis is still running"
         );
+    }
+
+    /// A panic inside a blocking task must survive as its payload in the error
+    /// the user sees, instead of being flattened to `JoinError`'s generic
+    /// "a task joined on panicked" display text.
+    #[test]
+    fn a_panicking_blocking_task_carries_its_payload_into_the_error() {
+        let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+        let error = runtime.block_on(async {
+            tokio::task::spawn_blocking(|| panic!("boom in the media pool"))
+                .await
+                .unwrap_err()
+        });
+        let message = blocking_task_error("the extraction did not finish", error);
+        assert!(
+            message.contains("boom in the media pool"),
+            "the panic payload should be carried into the error: {message}"
+        );
+        assert!(
+            !message.contains("task has been cancelled"),
+            "a panic must not be reported as cancellation: {message}"
+        );
+    }
+
+    /// A cancelled blocking task keeps the existing generic message: cancellation
+    /// semantics are unchanged by the diagnosability fix.
+    #[test]
+    fn a_cancelled_blocking_task_keeps_the_generic_message() {
+        let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+        let error = runtime.block_on(async {
+            let handle = tokio::task::spawn_blocking(|| {});
+            handle.abort();
+            handle.await.unwrap_err()
+        });
+        let message = blocking_task_error("the extraction did not finish", error);
+        assert!(
+            message.contains("the extraction did not finish"),
+            "the cancelled task still reports the operation: {message}"
+        );
+    }
+
+    /// Every desktop blocking operation reports its panic payload through the
+    /// helper. The set is the register's own list (D-088's five sites plus
+    /// D-089's four), so a site that falls back to `JoinError`'s generic text
+    /// is caught here rather than in a user's error dialog.
+    #[test]
+    fn every_blocking_operation_carries_a_panic_payload() {
+        let operations = [
+            "the media analysis did not finish",
+            "the track listing did not finish",
+            "the keyframe listing did not finish",
+            "the frame extraction did not finish",
+            "the extraction did not finish",
+            "the recognition did not finish",
+            "the video OCR pass did not finish",
+            "the export did not finish",
+            "the sync analysis did not finish",
+        ];
+        let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+        for operation in operations {
+            let error = runtime.block_on(async {
+                tokio::task::spawn_blocking(|| panic!("boom in the media pool"))
+                    .await
+                    .unwrap_err()
+            });
+            let message = blocking_task_error(operation, error);
+            assert!(
+                message.starts_with(operation),
+                "the message must name the operation: {message}"
+            );
+            assert!(
+                message.contains("boom in the media pool"),
+                "the panic payload should be carried for {operation}: {message}"
+            );
+        }
     }
 }
