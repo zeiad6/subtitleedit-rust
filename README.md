@@ -21,10 +21,10 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **913 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **1040 tests** pass locally; the gate record
   is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — sixty-six registrations over fifty-five format
-  families covering sixty-seven C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
+- **Subtitle formats** — sixty-seven registrations over fifty-six format
+  families covering sixty-eight C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
   (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
@@ -42,10 +42,11 @@ What exists today:
   line layouts, and the Final Cut Pro XML family — the xmeml v5 base with
   its Test, Test2 and Image variants (`.xml`) and the FCPXML 1.2–1.14
   readers and writers with the X, Name, Gap, Captions and chapter-marker
-  shapes (`.fcpxml`).
+  shapes (`.fcpxml`), and the Matroska chapter XML document (`.xml`) that
+  `mkvmerge --chapters` reads.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **362 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **361 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
@@ -73,21 +74,34 @@ What exists today:
 - **Media panel** — open or drop a video or audio file, read its first video
   stream through `ffprobe`, decode a peak waveform through `ffmpeg`, extract a
   still RGBA frame at the seek position or the selected cue, and see cue starts
-  on a canvas timeline. Export writes a new video with the document burned in
-  through ffmpeg's real `subtitles` filter; the source is never replaced and
-  the subtitle is copied to a neutral temporary name. Missing tools are
-  reported by name; no codec is bundled. There is no playback engine or audio
-  output yet (D-018).
+  on a canvas timeline. "Detect sync offset" compares the document's cue times
+  with speech detected in the decoded audio and suggests one constant shift
+  between -30 s and +30 s, with coverage, baseline and margin figures;
+  "Shift all cues" applies it as one undo step. The suggestion is refused if a
+  cue time changed after the analysis, a Cancel button stops a running
+  analysis, and a new document or media file cancels the run. This is a
+  global-offset aid, not word-level alignment. Export
+  writes a new video with the document burned in through ffmpeg's real
+  `subtitles` filter; the source is never replaced and the subtitle is copied
+  to a neutral temporary name. Missing tools are reported by name; no codec is
+  bundled. There is no playback engine or audio output yet (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
   line-level regions. The desktop has an OCR panel: choose an image, set a
   Tesseract language, run inference as a background task, review the
   recognised text, then insert one cue per line at an entered start and
   duration, or replace the selected cue. Inserts are one undo step, and the
-  text is capped at 500 lines of 2,000 characters. The integration test OCRs a
-  committed PNG with Tesseract 5.5.4 and asserts the recognised word.
-  Languages must already be installed; no model is downloaded, no video frame
-  is sampled, and no image leaves the machine.
+  text is capped at 500 lines of 2,000 characters. With a video loaded, the
+  panel's "Read cues from video" action instead samples the picture at the
+  midpoint of up to 500 eligible cues in document order and replaces that
+  cue's text, leaving its timing untouched; the pass is one undo step, is
+  capped at 500 cues of 4,000
+  characters, and a cue you edit while it runs keeps your text. Opening a new
+  document or media file cancels the pass. The integration tests OCR a
+  committed PNG and burn two cues into a real video, then read them back with
+  Tesseract 5.5.4. Languages must already be installed; no model is downloaded
+  and no image leaves the machine. Word-level forced alignment, keyframe-based
+  cue discovery and ASR/TTS runtimes are still absent (D-017).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused
@@ -100,8 +114,9 @@ What exists today:
   never overwrites text the user edited while it ran; a new document or a
   Cancel discards the result. Only the name of the environment variable that
   holds the token is saved, and the value is read when a call is made. Local
-  ASR, TTS and translation runtimes do not execute yet, OS keyring storage is
-  not wired (D-058), and no commercial endpoint is exercised by CI.
+  ASR, TTS and translation runtimes do not execute yet, the token can come
+  from the OS keyring or a named environment variable (D-058 is fixed), and no
+  commercial endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable
   archives for Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 on
   GitHub-hosted runners, each with both binaries, plus 28 per-package
@@ -170,10 +185,13 @@ SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
 
 The media tests generate and probe a clip with `ffmpeg`/`ffprobe`, the burn
 test renders a subtitle into a black clip and counts the white text pixels,
-and the OCR integration test runs an installed `tesseract` with
-`eng.traineddata`. Each prints a skip and passes when the tool is absent, so
-the full suite needs no external binaries; install those tools to exercise the
-real paths.
+the sync test writes a WAV with tone bursts and runs the real ffmpeg analysis
+against shifted cues, and the OCR integration test runs an installed
+`tesseract` with `eng.traineddata`. Each prints a skip and passes when the tool
+is absent, so the full suite needs no external binaries; install those tools
+to exercise the real paths. `SUBTITLE_RUST_FFMPEG`, `SUBTITLE_RUST_FFPROBE` and
+`SUBTITLE_RUST_TESSERACT` override the PATH lookup; the named binary runs with
+the application's privileges, so point them only at trusted tools.
 
 ## Verification
 

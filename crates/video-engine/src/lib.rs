@@ -46,6 +46,12 @@ pub const DEFAULT_MAX_FRAME_WIDTH: u32 = 640;
 /// The largest raw RGBA frame this engine will keep.
 pub const MAX_FRAME_BYTES: u64 = 32 * 1024 * 1024;
 
+/// The largest PNG frame this engine will keep.
+///
+/// Bounds the still PNG the editor and the OCR pass read; a 1280-wide frame is
+/// far below this, so it is a durability cap, not a resolution limit.
+pub const MAX_PNG_BYTES: u64 = 16 * 1024 * 1024;
+
 /// The most metadata or diagnostic text kept from a child process.
 const MAX_TOOL_OUTPUT_BYTES: u64 = 256 * 1024;
 
@@ -481,6 +487,136 @@ pub fn extract_frame_with(
         pixels: output.stdout,
         time_ms: time_ms.max(0.0),
     })
+}
+
+/// The ffmpeg binary the environment or `PATH` resolves.
+///
+/// The same resolution the other entry points use, exposed so a caller that
+/// samples many frames — the embedded-subtitle OCR pass — resolves the tool
+/// once instead of re-resolving it per cue.
+pub fn ffmpeg_path() -> PathBuf {
+    tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg")
+}
+
+/// Extract the frame at `time_ms`, encoded as PNG.
+///
+/// PNG is the interchange form: the editor's image widgets and the local OCR
+/// both read it, where [`extract_frame`]'s raw RGBA is only for the timeline.
+/// The returned bytes are a complete PNG: the eight-byte signature at the
+/// start and the IEND chunk at the end. Time is clamped
+/// to zero, and a time past the end is an error because ffmpeg produces no
+/// frame there.
+pub fn extract_frame_png(
+    path: &Path,
+    time_ms: f64,
+    max_width: u32,
+) -> Result<Vec<u8>, video_error::Error> {
+    let info = probe_video(path)?;
+    extract_frame_png_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        path,
+        &info,
+        time_ms,
+        max_width,
+        None,
+    )
+}
+
+/// Extract the PNG frame at `time_ms` under a cancellation flag.
+///
+/// Both the probe and the extraction poll the flag, so a superseded sample
+/// kills the ffmpeg it started.
+pub fn extract_frame_png_cancellable(
+    path: &Path,
+    time_ms: f64,
+    max_width: u32,
+    cancel: &Cancel,
+) -> Result<Vec<u8>, video_error::Error> {
+    let info = probe_video_cancellable(path, cancel)?;
+    extract_frame_png_with(
+        &tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg"),
+        path,
+        &info,
+        time_ms,
+        max_width,
+        Some(cancel),
+    )
+}
+
+/// Extract a PNG frame with an explicit ffmpeg binary and prompted metadata.
+///
+/// The frame is scaled to at most `max_width` and never larger than the source,
+/// bounded by [`MAX_PNG_BYTES`]. Unlike the raw-RGBA path the output length is
+/// not fixed by the dimensions, so the frame is validated as a complete PNG
+/// (signature and IEND chunk) and a truncated or non-PNG frame is an error.
+pub fn extract_frame_png_with(
+    ffmpeg: &Path,
+    path: &Path,
+    info: &VideoInfo,
+    time_ms: f64,
+    max_width: u32,
+    cancel: Option<&Cancel>,
+) -> Result<Vec<u8>, video_error::Error> {
+    if info.width == 0 || info.height == 0 {
+        return Err(video_error::Error::NoVideoStream);
+    }
+    let requested_width = max_width.max(1).min(info.width);
+    let (width, height) = fit_frame(info.width, info.height, requested_width)?;
+    let scale = format!("scale={width}:{height}");
+    let seek = format!("{:.3}", time_ms.max(0.0) / 1000.0);
+    let output = run_tool(
+        "ffmpeg",
+        ffmpeg,
+        "SUBTITLE_RUST_FFMPEG",
+        &[
+            "-nostdin",
+            "-v",
+            "error",
+            "-ss",
+            &seek,
+            "-i",
+            "@input",
+            "-frames:v",
+            "1",
+            "-vf",
+            &scale,
+            "-f",
+            "image2",
+            "-c:v",
+            "png",
+            "-",
+        ],
+        Some(path),
+        MAX_PNG_BYTES,
+        cancel,
+    )?;
+    if !output.success {
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(video_error::Error::Decode(if message.is_empty() {
+            format!("ffmpeg exited with {}", output.status)
+        } else {
+            message
+        }));
+    }
+    if !is_png(&output.stdout) {
+        return Err(video_error::Error::Decode(format!(
+            "ffmpeg produced {} bytes but no complete PNG frame at {}s",
+            output.stdout.len(),
+            seek
+        )));
+    }
+    Ok(output.stdout)
+}
+
+/// Whether the bytes are a complete PNG: the eight-byte signature and the
+/// final IEND chunk. The IEND check also catches the silent truncation
+/// [`MAX_PNG_BYTES`] applies when a frame exceeds the cap.
+fn is_png(bytes: &[u8]) -> bool {
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    const IEND: [u8; 12] = [
+        0x00, 0x00, 0x00, 0x00, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
+    ];
+    bytes.starts_with(&SIGNATURE) && bytes.ends_with(&IEND)
 }
 
 /// The largest frame size under [`MAX_FRAME_BYTES`] for an aspect ratio.
@@ -994,14 +1130,44 @@ mod tests {
     }
 
     #[test]
-    fn a_real_clip_probes_and_yields_a_frame_when_ffmpeg_is_installed() {
+    fn a_png_frame_is_a_valid_image_when_ffmpeg_is_installed() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the ffmpeg preview test: the tools are not installed");
+            test_support::external_tool_unavailable("png frame test: the tools are not installed");
             return;
         }
         let directory = tempfile::tempdir().expect("a temp directory");
         let Some(path) = make_test_video(directory.path()) else {
-            eprintln!("skipping the ffmpeg preview test: this build cannot encode mpeg4");
+            test_support::external_tool_unavailable(
+                "png frame test: this build cannot encode mpeg4",
+            );
+            return;
+        };
+
+        let info = probe_video(&path).expect("the test clip probes");
+        let png = extract_frame_png_with(&ffmpeg_path(), &path, &info, 400.0, 640, None)
+            .expect("a png frame is extracted");
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+        assert!(png.len() > 8 && (png.len() as u64) <= MAX_PNG_BYTES);
+
+        // A time past the end yields no frame, which is a typed error rather
+        // than an empty or truncated image.
+        let error = extract_frame_png(&path, 60_000.0, 640).expect_err("no frame past the end");
+        assert!(matches!(error, video_error::Error::Decode(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_real_clip_probes_and_yields_a_frame_when_ffmpeg_is_installed() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            test_support::external_tool_unavailable(
+                "ffmpeg preview test: the tools are not installed",
+            );
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(path) = make_test_video(directory.path()) else {
+            test_support::external_tool_unavailable(
+                "ffmpeg preview test: this build cannot encode mpeg4",
+            );
             return;
         };
 
@@ -1028,16 +1194,18 @@ mod tests {
     #[test]
     fn a_real_burn_renders_subtitle_pixels_when_ffmpeg_has_libass() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the burn-in test: the tools are not installed");
+            test_support::external_tool_unavailable("burn-in test: the tools are not installed");
             return;
         }
         if !has_subtitles_filter() {
-            eprintln!("skipping the burn-in test: this ffmpeg has no subtitles filter");
+            test_support::external_tool_unavailable(
+                "burn-in test: this ffmpeg has no subtitles filter",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp directory");
         let Some(video) = make_black_video(directory.path()) else {
-            eprintln!("skipping the burn-in test: this build cannot encode mpeg4");
+            test_support::external_tool_unavailable("burn-in test: this build cannot encode mpeg4");
             return;
         };
 
@@ -1081,23 +1249,29 @@ mod tests {
             .to_string()
     }
 
-    /// Write an executable script and flush it to storage before it runs.
+    /// Publish an executable script a child will exec moments later.
     ///
-    /// A child execs this file moments later, and a just-written file on an
-    /// overlay filesystem can still answer `ETXTBSY`: the sync is what makes
-    /// the spawn deterministic.
+    /// The script is staged beside its final name, synced and closed, made
+    /// executable, and only then renamed into place. The published inode has
+    /// never been open for writing under its final name and the rename is
+    /// atomic, so an exec that races the publish sees either nothing or the
+    /// complete script — writing in place could still answer `ETXTBSY` on a
+    /// hosted runner's overlay filesystem. The remaining transient is retried
+    /// by [`test_support::retry_while_text_busy`] at the call sites.
     #[cfg(unix)]
     fn write_script(path: &Path, contents: &str) {
         use std::io::Write as _;
         use std::os::unix::fs::PermissionsExt;
 
-        let mut file = std::fs::File::create(path).expect("the script creates");
+        let staged = path.with_extension("staged");
+        let mut file = std::fs::File::create(&staged).expect("the script stages");
         file.write_all(contents.as_bytes())
             .expect("the script writes");
         file.sync_all().expect("the script reaches storage");
         drop(file);
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
             .expect("the script is executable");
+        std::fs::rename(&staged, path).expect("the script publishes");
     }
 
     /// A tool that sleeps until it is killed, recording its pid so the test
@@ -1109,11 +1283,18 @@ mod tests {
         write_script(
             &tool,
             &format!(
-                "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
+                "#!/bin/sh\necho $$ > {}\nexec sleep 30\n",
                 pid_file.display()
             ),
         );
         (tool, pid_file)
+    }
+
+    /// Whether a spawn error is the overlay-filesystem transient a hosted
+    /// runner can answer for a just-published script.
+    #[cfg(unix)]
+    fn is_text_busy_spawn(error: &video_error::Error) -> bool {
+        matches!(error, video_error::Error::Spawn { message, .. } if message.contains("Text file busy"))
     }
 
     #[cfg(unix)]
@@ -1126,7 +1307,12 @@ mod tests {
 
         let cancel = Cancel::new();
         let worker = cancel.clone();
-        let probe = std::thread::spawn(move || probe_video_with(&tool, &media, Some(&worker)));
+        let probe = std::thread::spawn(move || {
+            test_support::retry_while_text_busy(
+                || probe_video_with(&tool, &media, Some(&worker)),
+                is_text_busy_spawn,
+            )
+        });
 
         for _ in 0..500 {
             if pid_file.is_file() {

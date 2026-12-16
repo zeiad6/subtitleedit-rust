@@ -5,6 +5,197 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Machine-readable format capability matrix — 2026-12-15
+
+#### Added
+
+- `cargo run -p subtitle-formats --example capability_matrix` prints every
+  registration the two registries ship as stable JSON: name, extensions, kind
+  (`text` or `binary`), whether the writer accepts a two-cue sample, the writer
+  a save by extension resolves to when it is a different registration, and
+  `read_only`. The rows are sorted by name and then by kind, so a registration
+  added, removed or renamed is a one-row diff. Its real output is committed as
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json`, measuring 67 registrations (63 text,
+  4 binary), 63 writable and 4 read-only after the Matroska chapter
+  registration below is included.
+- `crates/subtitle-formats/tests/capability_matrix.rs` parses the committed
+  JSON and rebuilds the same matrix from `FormatRegistry::all()` and
+  `BinaryFormatRegistry::all()`, comparing name, extensions, kind, writability,
+  writer identity, row order and every count field by field. A matrix that was
+  never regenerated, a renamed registration, a changed extension, a writer that
+  starts or stops answering, a re-ordered or an extra row each fail the suite.
+
+#### Limits
+
+- `writable` is measured on one sample subtitle — the two cues the
+  cross-registry round-trip test already uses — and on an empty one, which
+  agree. It is not a claim that every document a format can hold round-trips,
+  and it does not measure the fidelity of what a writer emits; the
+  round-trip test in `crates/testing` asserts cue survival per format. The
+  matrix carries the extensions the registries themselves report, so the
+  `.ssa`/`.dfxp` save aliases the applications accept are not in it, and no
+  format behaviour beyond registration identity, extension, kind and that one
+  write attempt is claimed.
+
+### Matroska chapter XML — 2026-12-15
+
+#### Added
+
+- `subtitle_formats::matroska_chapters` reads and writes the chapter document
+  `mkvmerge --chapters` accepts and `mkvextract` writes. A chapter is a point,
+  not a cue: the reader gives each chapter the next chapter's start as its end
+  and the last one four seconds, exactly as the C# `ChapterHelper` does. It
+  reads the first `ChapterDisplay` title and ignores `ChapterTimeEnd`, UIDs and
+  language metadata, as the C# reader does. The writer emits sequential atom
+  UIDs, `HH:MM:SS.mmm000000` starts, escaped titles and `und`, and flattens
+  nested atoms as the C# `ToText` does. `MatroskaChaptersXml` is registered
+  after the existing XML writers, so `.xml` Save-As still resolves to EBU-TT-D
+  while the format's own name selects the chapter writer.
+- The parser is a bounded XML subset: 16 MiB, 256 nesting levels, 200,000
+  elements and 100,000 chapter atoms, with matching-tag validation, XML entity
+  decoding, DTDs and external entities refused, and a required `Chapters` root.
+  The C# `XmlDocument` is more permissive; this is deliberate hardening, not a
+  second dialect.
+
+#### Limits
+
+- `ChapterTimeEnd` is never authoritative; derived ends are the C# rule, not a
+  reading of the document. Nested atoms are flattened on write, and the writer
+  does not preserve display languages, UIDs or edition metadata beyond `und`
+  and `EditionUID>1`.
+
+### External-tool tests fail instead of skipping — 2026-12-15
+
+#### Changed
+
+- `test-support` adds `external_tool_unavailable()`. By default it prints the
+  same `skipping the ...` line developers already see; with
+  `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` it panics with the reason. All 28
+  media, OCR, video and audio skip sites use it, including capability failures
+  such as a missing mpeg4 encoder. The `media-ocr` CI job sets the variable, so
+  a missing ffmpeg, ffprobe or Tesseract fails the test itself rather than
+  removing coverage from a green job. The existing log grep remains for the
+  desktop tests.
+- The real Tesseract integration test printed uppercase `SKIP`, which the log
+  grep could not see. It now uses the guarded lowercase phrase.
+
+### Wave 6 — Audio-driven global sync — 2026-12-14
+
+#### Added
+
+- `audio_engine::detect_sync_offset` and `_cancellable` decode a media file's
+  audio through the existing bounded ffmpeg waveform path and return one
+  constant shift, from -30 s to +30 s in waveform-bucket steps, that puts the
+  most cue time on detected speech. The ffmpeg decoder supplies 10 ms buckets;
+  a caller-built waveform uses its own width, floored at 1 ms and capped at
+  5,000,000 buckets. `analyze_sync_waveform` and `_cancellable` run the
+  same analysis on a waveform the caller already holds, so the desktop panel
+  does not decode the file twice. Nothing is written to the subtitle: the
+  result carries the offset plus coverage, baseline, margin, compared/ignored
+  cue counts, detected speech duration, analysed audio duration and the
+  decoder's truncation flag.
+- The speech mask adapts to the file: the quiet fifth percentile is the floor,
+  the loud ninety-ninth is the signal level, buckets above a threshold between
+  them are active, gaps of 150 ms or less are closed and then runs shorter than
+  50 ms are dropped. Scoring uses a prefix sum over active buckets and counts
+  out-of-audio cue time as silence, so a shift cannot win by pushing cues past
+  the end. At most 5,000 cues are compared. The analysis refuses with typed
+  errors when there is no audio, no speech/silence contrast, fewer than two
+  timed cues, less than five seconds of cue time or no clearly unique peak; it
+  reports a document whose cues all lie outside the decoded audio separately,
+  and it reports cancellation instead of returning a partial suggestion. The
+  ten-percent uniqueness margin is required over the best shift more than
+  500 ms away and is capped at the sum of each cue's attainable loss, so a long
+  document with one short cue is not refused for a margin it cannot produce. The
+  pure analysis also refuses a caller-built waveform whose bucket is finer than
+  1 ms, which holds more than 5,000,000 buckets or which is too coarse to leave
+  a lag outside the 500 ms guard, so the ±30 s search cannot be turned into an
+  unbounded allocation.
+- The desktop media panel gains "Sync from audio": it starts the analysis on
+  the blocking pool over a cloned document and the media's already decoded
+  waveform (or decodes it in the task when absent), disables the button while
+  it runs, offers Cancel, drops a stale generation, and shows the suggested
+  shift with coverage, baseline and margin. "Shift all cues" applies the
+  offset through `Document::shift_all_timing`, which is one undo snapshot and
+  all-or-nothing; a zero offset takes no snapshot. Every cue's start and end are
+  fingerprinted
+  when the analysis starts and compared both when the result arrives and when
+  it is applied, so a timing edit made during the run is never overwritten.
+  Opening a new document, opening a file, restoring a draft or opening another
+  media file cancels the run and invalidates its result.
+
+#### Verification
+
+- 22 `audio-engine` sync tests, including positive, negative and zero offsets,
+  uniform and silent signals, sparse periodic ambiguity, cues past the decoded
+  audio, cues entirely before it, a cue straddling the end, truncation
+  reporting, non-finite peaks, bucket sizes other than 10 ms, caller-built
+  waveforms outside the analysis bounds, a coarse bucket with no lag outside
+  the guard, a long-cue document and a 99-long-cue plus one-short-cue document
+  whose fractional margin could never reach ten percent, the 5,000-cue cap with
+  the strided percentile sample, pre-cancelled and mid-scoring cancellation,
+  and a generated WAV decoded by ffmpeg that recovers a 1,500 ms shift. The
+  desktop adds 15 app wiring tests and one offset-formatting test.
+
+#### Limits
+
+- This is a global-offset heuristic, not forced alignment: it does not correct
+  drift, split or retime individual cues, or infer word timings. Its threshold
+  can be dominated by loud music or effects, in which case it refuses rather
+  than guesses only when the peak is not clear. A short loud block whose length
+  matches the cue spans can outscore the real dialogue, and no coverage or
+  margin guard can tell the content apart. Accuracy on real films has not been
+  measured; the tests use synthetic bursts, one generated WAV and hand-checked
+  long-cue and straddling fixtures.
+- ffmpeg remains external and is reported by name when absent. Local ASR and
+  TTS runtimes remain absent, and keyframe-driven cue discovery is unbuilt, so
+  D-017 stays PARTIAL.
+
+### Wave 5 — OCR at each cue's own time — 2026-12-14
+
+#### Added
+
+- `media_pipeline::ocr_embedded_subtitles` and its cancellable sibling probe a
+  video once, sample a PNG at the midpoint of up to 500 eligible cues in
+  document order, recognise it with the local
+  Tesseract and replace only that cue's text. Cue numbers, times, styles and
+  every other field are preserved; no time is inferred from the picture. The
+  pass is capped at 500 cues, a 1,280-pixel sample width and 4,000 characters
+  per cue; cues whose midpoint is outside the declared duration are skipped,
+  empty reads clear the cue and are counted, cancellation leaves the document
+  unchanged, and the document is written only after every sample succeeds.
+  Typed `OcrTimelineError` values name an unreadable video, a Tesseract that
+  cannot be found or fails on a frame, and a cancellation; text beyond the
+  character cap is truncated at a character boundary.
+- `video_engine::extract_frame_png` (plus `_with` and `_cancellable`) turns a
+  timestamp into a complete PNG (signature and IEND) of at most 16 MiB, using
+  the same `SUBTITLE_RUST_FFMPEG` seam as the rest of the media code. A
+  truncated or non-PNG frame is a typed error.
+- The desktop OCR panel gains "Read cues from video". It runs the pass off the
+  UI thread over the loaded media and a cloned document, drops a result whose
+  generation is stale, reports sampled/recognised/empty/skipped counts, and
+  applies every changed cue text through one `Document::replace_texts` undo
+  step. A cue whose text the user edits during the pass keeps the user's text;
+  opening a new document, restoring a draft or opening a media file cancels the
+  pass and invalidates its result. A failure or cancel leaves the document as
+  it was.
+
+#### Verification
+
+- 17 `media-pipeline` tests, including a real ffmpeg 9.0.2 burn of two cues
+  and a Tesseract 5.5.4 read-back; 2 desktop OCR wrapper tests and 6 app wiring
+  tests. The workspace measures **956 passed, 0 failed, 0 ignored** over 62
+  result lines, up from 934 at the `3748444` baseline; fmt, check and clippy
+  `-D warnings` pass.
+
+#### Limits
+
+- ffmpeg, ffprobe and Tesseract are still external and reported by name when
+  absent; no model or codec is bundled.
+- The pass reads text that is already timed. It does not discover new cues,
+  sync subtitles to speech, or sample keyframes, and local ASR/TTS runtimes
+  remain absent (D-017 stays PARTIAL).
+
 ### Wave 1 — disclosure, destination and credential repairs — 2026-12-14
 
 #### Security

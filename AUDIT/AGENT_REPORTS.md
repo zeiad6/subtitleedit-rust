@@ -97,3 +97,280 @@ followed by the MAIN agent's independent verification. A task is COMPLETED only 
 - **MAIN verification** (independent recount): 4,556/3,029/1,527 C# files EXACT; 429 format files EXACT; 33 STT assets EXACT; 28 `: IAutoTranslator` files (27 impls + interface) CONSISTENT; 34 `: ITtsEngine` EXACT; 8 TTS catalogs EXACT; SeConv 0.72 s baseline traces to real BenchmarkDotNet artifacts in `AUDIT/results/seconv-ab-2b642c4eb5/` with SHA-256 input records. UNVERIFIED flags present.
 - **Discrepancy noted**: the report's environment statement ("10 GB RAM, aarch64 PRHost") matches the prior audit docs, not this coordination host (4 vCPU, 3.7 GB, x86_64). Environment claims must be attributed to their source in later benchmarks. Corrected here for the record.
 - **Decision**: all four deliverables ACCEPTED. FEATURE_PARITY.md becomes the tracked parity matrix (mission §01); RUST_ARCHITECTURE.md's 28-crate layout is the contract for Agent 02's skeleton (reconcile at skeleton verification); MIGRATION_PLAN.md phases gate waves 2–4.
+
+## Agent R2 — independent security re-review (wave 5) — VERIFIED by MAIN
+
+- **Reviewer**: `nvidia/nvidia/nemotron-3-ultra-550b-a55b`, genuine child session
+  `ses_d899d8171ffeVvURlqFSSKiUpA`, read-only over the local checkout on
+  2026-12-14. No network, no build of the tree.
+- **Self-report**: **CLEAN**, no Critical/High/Medium findings. Traced the
+  disclosure default and storage (D-069), the per-host loopback pin (D-073),
+  the offline rule (D-070), the forced-alignment refusal (D-072), unsupported
+  schemes (D-074), the keyring lifecycle, the 8 GiB downloader ceiling,
+  parser byte slicing and time arithmetic, child-process kill/reap
+  cancellation (D-067), and the new D-017 frame-sampling pass.
+- **MAIN verification**: re-read the two claims that carry the highest blast
+  radius — `invoker.rs:155` registers the entry with
+  `disclosure_acknowledged: false` and line 163 is the only setter;
+  `privacy.rs:271` carries `verified_loopback_host: Option<&str>` and line 303
+  promotes only the pinned host. Both confirmed. The full record is in
+  `AUDIT/SECURITY_REVIEW.md`.
+- **Decision**: ACCEPTED for the named boundaries. This closes task 13.4 /
+  blocker B7 for those areas. It is not a claim that every repository file was
+  re-reviewed, and it changes no external-action status (D-015, D-019, D-024,
+  D-025, D-033).
+
+## MAIN — wave 5 embedded-subtitle OCR timing (2026-12-14)
+
+- **Deliverable**: `media-pipeline::ocr_embedded_subtitles` /
+  `_cancellable`, the login the D-017 row was missing. Probes a video once,
+  samples one PNG at each cue's midpoint through `video-engine`, recognises it
+  with the installed Tesseract through `ocr-engine`, joins the regions top to
+  bottom, and replaces only the cue's text. Cue times, numbers, styles and all
+  other fields are preserved; the document is written only after every sampled
+  cue succeeds.
+- **Limits**: at most 500 cues per pass, 4,000 characters per cue, 1,280-pixel
+  sample width, cues whose midpoint is outside the declared duration skipped,
+  empty reads clear the cue and are counted rather than guessed. The tool
+  seams are the existing `SUBTITLE_RUST_FFMPEG`/`_FFPROBE`/`_TESSERACT`
+  overrides.
+- **Desktop**: the OCR panel's "Read cues from video" action clones the
+  document and media path to a background task, applies all changed cue texts
+  through `Document::replace_texts` as one undo step, drops a stale generation
+  and leaves the document untouched on failure or cancel.
+- **Verification**: the engine pass is covered by 17 media-pipeline tests
+  including a real ffmpeg 9.0.2 burn and Tesseract 5.5.4 read-back of two
+  burned cues; the desktop adds 2 OCR wrapper tests, 6 app wiring tests and 160
+  total desktop tests. Workspace gates and exact counts are recorded in
+  `CURRENT_STATE.md` at the code commit `bfe260c`.
+- **Not delivered**: local ASR and TTS runtimes (licensed runtimes, W4/W7).
+  D-017 therefore stays PARTIAL even though its OCR timing gap is closed.
+
+## Agent S5 — final orchestration review (wave 5) — VERIFIED by MAIN
+
+- **Reviewer**: `nvidia/stepfun-ai/step-5-preview`, genuine child session
+  `ses_d8979a205ffeutaWJEC39n45Qr`, read-only over the committed wave
+  (reviewed at `ab626d5`; its fixes are in `bfe260c`). No network, no build.
+- **Self-report**: **CLEAN** with one Medium and five Low observations. It
+  re-derived the 956 count from `#[test]` functions and the format
+  generator, reproduced the ffmpeg burn and Tesseract read-back independently,
+  and confirmed the midpoint, caps, all-or-nothing write, cancellation, PNG
+  bound and desktop source-text guard.
+- **Medium**: opening a new document or file did not invalidate an in-flight
+  video-OCR pass, so the previous video's text could be applied by index to the
+  new document when the cue text still matched. **Fixed**: `forget_video_ocr_run`
+  bumps the generation, cancels the child, clears the busy/error/summary state
+  and drops the sources from `new_document`, `apply_opened`, `restore_draft` and
+  `analyse_media`; two app tests cover the switch and the zero-sample status.
+- **Lows fixed**: the PNG check now requires a complete image (signature and
+  IEND), so silent truncation at the 16 MiB cap is an error; the button is
+  disabled while a pass runs and the handler refuses a second start; a pass
+  that sampled no cue says so instead of "the document already matched"; the
+  wrapper-test count is corrected to two; and the security review's wave-4
+  wording now names the wave-5 head it actually read.
+- **Decision**: ACCEPTED after the fixes. The workspace measures 956 passed,
+  0 failed, 0 ignored over 62 result lines. The review changes no external
+  action: hosted CI at the new head, live providers and Windows/macOS runtime
+  remain unverified.
+
+## Agent S6 — independent review (wave 6) — ACCEPTED by MAIN
+
+- **Reviewer**: `nvidia/stepfun-ai/step-5-preview`, genuine child session
+  `ses_d8941b251ffexNVb4cYo0OXsNQ`, read-only over the uncommitted Wave 6 tree
+  on `cfae46c`. No network, no build, no file changes.
+- **Verdict**: **CLEAN** — no Critical or High defects. Two Medium and seven
+  Low findings. It re-derived the sign convention, bucket clipping, prefix-sum
+  bounds, denominator, tie-break, second-best guard, cancellation propagation,
+  fingerprint checks and undo semantics from the source and the tests.
+- **Independently found**: the public `analyze_sync_waveform` accepted a
+  caller-built `Waveform` with any `bucket_ms` or peak count, so a sub-
+  millisecond bucket could make the lag list unbounded. The parent had added
+  the same bounds while the review ran; S6 confirmed the fix.
+- **Medium fixed**: (1) the one-second cue-time floor made the ten-percent
+  margin only 100 ms on a two-cue document; it is now five seconds, so the
+  margin is at least 500 ms. (2) A document whose cues all start past the audio
+  reported "found 0" despite having timed cues; the engine now returns
+  `CuesOutsideAudio`, and the desktop counts finite, non-inverted timed cues
+  instead of raw paragraphs.
+- **Lows fixed**: the documentation now says "more than 500 ms" to match the
+  strict guard; tests cover a 25 ms bucket, a cue straddling the audio end,
+  NaN/infinite peaks, a media switch, a second start while busy, and a refused
+  shift that keeps its suggestion; `NoClearMatch` prints percentages like the
+  panel; the refusal path no longer consumes the suggestion, and a successful
+  apply clears the timing fingerprint; the dead `.min(MAX_SYNC_CUES)` is gone;
+  and the implementation-status row names the new waveform bound.
+- **Remaining, not defects**: no desktop test executes the async decode branch
+  because the returned `Task` is not driven in the test harness; the detector
+  remains a heuristic measured on synthetic bursts and one generated WAV, not
+  a corpus of real films. Both limits are documented.
+- **Decision**: ACCEPTED after the fixes. The tree at this review measured
+  **986 passed, 0 failed, 0 ignored over 62 result lines**; the second-pass
+  fixes below raise it to **994**. fmt, check, clippy `-D warnings` and
+  rustdoc `-D warnings` exit 0. Agent B later capped the fractional margin
+  requirement for long cues; the five-second floor still makes the usual
+  document's margin at least 500 ms.
+
+## Agent A — security and process-safety review (wave 6) — FINDINGS, FIXED
+
+- **Reviewer**: `nvidia/nemotron-3-ultra-550b-a55b`, genuine child session
+  `ses_d892cd6e9ffeKmLPd26J5BDlq2`, read-only. No network, no build, no file
+  changes.
+- **Scope**: ffmpeg invocation and cancellation, hostile `Waveform` input,
+  desktop generation/fingerprint state, `shift_all_timing` integrity, and the
+  secret/network surface.
+- **Critical/High confirmed**: a caller-built waveform with a 1 µs bucket made
+  the ±30 s search allocate about a gigabyte, and an unbounded peak count
+  allocated hundreds of megabytes for the mask and prefix sum; the analyzer,
+  unlike the decoder, had no duration or bucket bound. **Fixed** with a 1 ms
+  bucket floor, a 5,000,000-bucket ceiling, a finite-duration check and the
+  typed `UnsupportedWaveform` refusal, plus a regression test. The decode path
+  itself was already bounded by the twelve-hour cap.
+- **Medium**: `SUBTITLE_RUST_FFMPEG` names a binary that runs with the app's
+  privileges. **Addressed** by documenting the trust requirement in the
+  `decode_waveform` rustdoc and the README prerequisite text.
+- **Clean**: command arguments are not shell-interpolated; a cancelled decode
+  kills and reaps its child; a cancelled or stale result cannot shift cues;
+  the timing fingerprint is checked on arrival and on apply; zero offset takes
+  no snapshot; a range refusal changes nothing; the sync path makes no network
+  call and logs no secret.
+- **Speculative only**: generation `u64` wrap, shifting cues that were ignored
+  by the analysis, and the clamp on astronomically large cue times. The first
+  is infeasible, the second is the documented global-offset semantics with the
+  ignored count shown, and the third is unreachable from decoded audio and is
+  covered by the new bucket bound.
+- **No changes or tests run by the reviewer.**
+
+## Agent B — signal-processing and algorithm review (wave 6) — FINDINGS, FIXED OR RECORDED
+
+- **Reviewer**: `nvidia/stepfun-ai/step-5-preview`, genuine child session
+  `ses_d892cd6e6ffeaSDeXqkmFQCOVO`, read-only. No network, no build, no file
+  changes. It re-read the file after an initial stale copy and hand-computed
+  the arithmetic.
+- **Verdict**: **FINDINGS** — no core scoring defect. It confirmed the lag sign,
+  clipping, prefix-sum bounds, denominator, tie-break, second-best set,
+  saturating arithmetic and cancellation from the source.
+- **Medium fixed (false negative)**: the margin threshold was a fraction of
+  cue time, but a shift of the 500 ms guard can change at most one guard per
+  cue. Two 30 s cues therefore needed a 10% margin that no alignment could
+  produce and were always refused. The requirement is now capped at the
+  attainable difference: the sum over cues of `min(guard + 1, cue length)`.
+  A new two-long-cue test asserts the perfect alignment is accepted while its
+  fractional margin stays below 0.10. The second algorithm review tightened
+  the cap from `(guard + 1) × cues` to that per-cue sum, because one cue
+  shorter than the guard cannot lose a full guard of time.
+- **Medium recorded (inherent heuristic)**: a short loud block whose length
+  matches the cue spans can outscore the true dialogue and pass coverage,
+  lift and margin. No guard can tell content apart from coverage alone, so the
+  module Limits, CHANGELOG and D-017 debt row now name the scenario; the user
+  still presses the apply button.
+- **Low fixed**: the search step now uses `floor`, so a coarse bucket cannot
+  return an offset beyond ±30 s; a bucket too coarse to leave a lag outside
+  the guard is refused with `UnsupportedWaveform` (tested); the module doc
+  matches the code's “150 ms or less closed, then runs under 50 ms dropped”
+  order, the >500 ms boundary and the 20,000-sample percentile stride; the
+  99th-percentile implication (about 1% speech needed) is documented; the
+  `speech_ms` field now says it includes closed gaps; the dead percentile
+  comment was corrected.
+- **Resolved by the earlier fixes**: the two entry points now count the same
+  valid timed cues, and the straddling-cue test pins the unclipped
+  denominator. The 500 ms exact-boundary and `MIN_SYNC_LIFT`-only cases remain
+  unpinned; the lift is a secondary guard behind the margin.
+- **Counts**: the stale “11 sync tests” was from the pre-fix tree; at this
+  review the file had 18 sync tests and the `audio-engine` suite had 30. The
+  second algorithm pass added four more sync tests, so the final file has 22
+  and the suite 34.
+
+## Agent D — documentation and release-evidence audit (wave 6) — FINDINGS, FIXED
+
+- **Reviewer**: `nvidia/minimaxai/minimax-m3.1-flash`, genuine child session
+  `ses_d892cd6bcffeWHyLeN9c4xSfN5`, read-only over the uncommitted Wave 6 tree
+  and the full README/CHANGELOG/AUDIT page set. No network, no build, no file
+  changes.
+- **Verdict**: **FINDINGS** — 13 claim-accuracy discrepancies, one High and the
+  rest Medium/Low. It re-checked the claims against the source and the
+  supplied full-suite log rather than against earlier reports.
+- **High fixed**: W6c said it had "re-run every local gate", while audit, deny,
+  release build and secret scanning were older-head evidence. The page now
+  names the five gates run at this tree, and audit and deny were re-run here;
+  the release build is explicitly labelled as last run at `78794eb`, and
+  gitleaks is labelled for the committed head only.
+- **Medium fixed**: the registry snapshot, gate table, implementation-status
+  snapshot and format rows still carried 756 tests, 59 result lines, 392 or 223
+  format tests, 25 families/35 identifiers/394 remaining, and 31 text plus 2
+  binary readers. They now carry the measured test count over 62 lines (986
+  at this review, 994 after the second-pass fixes), 398 unit plus 10
+  fixture-parity format tests, 55 families/67 identifiers/362 remaining, and
+  66 registrations (62 text, 4 binary).
+- **Medium fixed**: documentation was marked reconciled while W6e was still in
+  progress and pages were stale; W6e is now complete.
+- **Medium fixed**: Wave 6 head attribution was circular between
+  `CURRENT_STATE.md` and `CURRENT_STATE_REPORT.md`; both now name the code
+  commits `3878499` and `7c769d8`; the documentation commit follows them.
+- **Medium fixed**: the refusal rule was described as "500 ms clear of its
+  nearest rival", omitting the 0.10 margin and the 0.03 lift. Both pages now
+  state the margin, its long-cue cap and the lift, and distinguish the
+  decoder's 10 ms buckets from a caller-built waveform's own width.
+- **Medium fixed**: keyframes and the AI panel were described as unbuilt in
+  D-018 and the media rows, although keyframe positions are listed, a frame can
+  be extracted at a supplied timestamp and the AI translation panel exists.
+  The pages now name the real gaps: playback, audio output, a keyframe sweep
+  and keyframe-driven cue discovery.
+- **Medium fixed**: embedded OCR was described as reading "each" or "every"
+  cue although it samples at most 500 eligible cues in document order; the
+  README, CHANGELOG, current-state pages, D-017, debt and release rows now say
+  so and name the skipped invalid or out-of-range cues.
+- **Medium fixed**: the defect register's "Rules for closing a row" section
+  split the authoritative table between D-059 and D-060; it now follows D-080.
+- **Medium fixed**: the preferences row said validation thresholds and the
+  counting strategy were not exposed, contradicting the same page and source;
+  the row now records that they are editable and persisted.
+- **Low fixed**: the master completion plan is marked historical and the
+  current report points remaining work at `AUDIT/UPDATED_ROADMAP.md`;
+  `FEATURE_PARITY.md` says the engine detects and repairs findings except the
+  sorted-order retime.
+- **Decision**: ACCEPTED after the fixes. The workspace measured **986
+  passed, 0 failed, 0 ignored over 62 result lines** at this review; the
+  second-pass fixes raise it to **994**. The audit changes no external action:
+  hosted CI at this head, live providers and Windows/macOS runtime remain
+  unverified.
+
+## Second-pass reviews — algorithm, security, UX, documentation (wave 6)
+
+Four further independent read-only reviews ran over the fixed Wave 6 tree,
+each with a non-overlapping scope. Every finding was verified against the code
+before it was changed.
+
+- **Algorithm (Agent B follow-up)**: `nvidia/stepfun-ai/step-5-preview`,
+  genuine child session `ses_d88f5f6f7ffeohRC12Ul8covRQ`. Verified the peak
+  mask, prefix scoring, lag sign, tie-break, coarse-bucket refusal, truncated
+  passthrough and cancellation; found no wrong-offset, panic, overflow or
+  uninitialised-index defect. Confirmed one Medium: the uniqueness margin was
+  capped at `(guard + 1) × cues`, which a document of long cues meets but a
+  document with a cue shorter than the guard cannot. The cap is now the sum
+  over cues of `min(guard + 1, cue length)`, with a regression test (99
+  six-second cues plus one 300 ms cue). Two Lows fixed: cues entirely before
+  the audio are excluded from the score denominator and the cue cap, and the
+  percentile stride bound was corrected to `div_ceil(20_000).max(1)`.
+- **Security (Agent A follow-up)**: `nvidia/nvidia/nemotron-3-ultra-550b-a55b`,
+  genuine child session `ses_d88f5a853ffeee05k7OrfitebP`. No Critical or High;
+  3 Medium and 5 Low, all fixed or documented. The record is in
+  `SECURITY_REVIEW.md`.
+- **User experience**: `nvidia/z-ai/glm-5.3-flash`, genuine child session
+  `ses_d88f5f6c9ffe6XyxeoUMT2kG3F`. 5 Low findings. The panel now offers
+  Cancel while analysis runs; the Detect button sits above the suggestion rows
+  so a layout contraction cannot move it under a double-click; the ignored-cue
+  note names the invalid, outside-audio and 5,000-cue-cap cases; the
+  suggestion block keeps a stable layout. Four desktop tests pin cancellation,
+  stale-result drop and text-only-edit behaviour.
+- **Documentation**: `nvidia/minimaxai/minimax-m3.1-flash`, genuine child
+  session `ses_d88f5f69fffeUMdafpa7y1r0od`. 2 Medium and 3 Low. The
+  registry's sync counts were stale, the current-state gate table attributed
+  local gates to an older head, and the Agent B record still stated the old
+  margin cap. All are corrected here; the keyring status and the stale
+  `TECHNICAL_DEBT.md` row were fixed earlier in the same pass.
+
+All 21 second-pass findings are fixed or dispositioned. The code is `3878499`
+with the cancellation-test helpers at `7c769d8`; at that tree the workspace
+measures **994 passed, 0 failed, 0 ignored over 62 result lines**, fmt, check,
+clippy `-D warnings` and rustdoc `-D warnings` exit 0, audit and deny exit 0,
+and gitleaks finds no leak in 198 commits at the code head and 199 commits at `ca72dcc`, the docs commit.
