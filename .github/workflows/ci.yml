@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # manual verification when the PR-event dispatch is delayed (2026-12-16 platform outage)
 
 permissions:
   contents: read
