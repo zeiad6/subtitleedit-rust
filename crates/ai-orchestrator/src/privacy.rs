@@ -138,7 +138,12 @@ pub enum PrivacyDenial {
     WildcardDestination { host: String },
 
     /// A hostname was offered as a loopback destination without verification.
-    #[error("hostname {host} is not a verified loopback destination")]
+    ///
+    /// Only a literal loopback address (`127.0.0.1` / `[::1]`) or a name the
+    /// transport has resolved and pinned to loopback is accepted. A DNS name
+    /// such as `localhost` might resolve elsewhere, so it is refused and the
+    /// user is pointed at the accepted literal forms.
+    #[error("hostname {host} is not a verified loopback destination; use a literal loopback address such as 127.0.0.1 or [::1]")]
     UnverifiedHostname { host: String },
 
     /// The category has not opted in to cloud use.
@@ -839,6 +844,38 @@ mod tests {
                 "offline must refuse {endpoint}"
             );
         }
+    }
+
+    /// Regression test for D-086: a Loopback-declared provider whose endpoint is
+    /// a DNS name (`localhost`) is refused because the transport has not
+    /// resolved and pinned it to loopback. The refusal names the accepted
+    /// literal forms so the user can correct the endpoint. This keeps the gate
+    /// failing closed: `127.0.0.1` and `[::1]` are still accepted as literals.
+    #[test]
+    fn a_loopback_profile_by_dns_name_is_refused_naming_literal_forms() {
+        let profile = ProviderProfile::loopback("ollama", "http://localhost:11434");
+        let intent = translation_intent();
+        let inputs = GateInputs {
+            mode: ExecutionMode::LocalOnly,
+            offline: true,
+            ..remote_inputs(&intent)
+        };
+
+        let denial = PrivacyGate::authorize(&profile, &inputs).unwrap_err();
+        assert!(
+            matches!(denial, PrivacyDenial::UnverifiedHostname { host } if host == "localhost"),
+            "expected UnverifiedHostname for localhost, got {denial:?}"
+        );
+
+        let message = denial.to_string();
+        assert!(
+            message.contains("127.0.0.1"),
+            "message must name the IPv4 literal form: {message}"
+        );
+        assert!(
+            message.contains("[::1]"),
+            "message must name the IPv6 literal form: {message}"
+        );
     }
 
     #[test]
