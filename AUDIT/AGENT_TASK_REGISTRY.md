@@ -261,3 +261,54 @@ L-103 — a cancelled required check is recorded as cancelled, never as passed.
 
 Wave-1 register closures: D-086 FIXED (`b351eca`), D-088 FIXED (`69d4fd8`),
 D-089 FIXED (`5bc1361`).
+
+## Wave 3 — opened 2026-12-16 by the coordinator
+
+Baseline, re-measured, not carried forward: branch `engineering/wave3-main`
+created from `main` at `54361ae` (in sync with `origin/main`).
+`cargo test --workspace --locked` at that commit: **1047 passed, 0 failed,
+0 ignored over 63 result lines**. Format registrations: 70 (66 text, 4 binary)
+covering 68 of the 429 C# identifiers — **361 remain** (D-016). Open PR at
+baseline: **#23** (`engineering/formats-high-value`, P0 PAC/UniPac).
+
+Ownership matrix for this wave (disjoint file scopes, enforced at integration
+by `git diff --stat`, rule L-101):
+
+| Agent | Worktree / branch | Owns (write) | Must not touch |
+|---|---|---|---|
+| F3-FMT "format parity batch" | `se-rust-wave3-formats` / `engineering/wave3-formats` | NEW files `crates/subtitle-formats/src/<family>.rs` only | `lib.rs` registry ordering, `Cargo.toml`, `examples/capability_matrix.rs`, `tests/`, any other crate, PR #23's PAC/UniPac modules |
+| F3-ASR "local AI runtimes" | `se-rust-wave3-asr` / `engineering/wave3-asr` | `crates/asr-engine/**`, `crates/tts-engine/**`, `crates/diarization/**` | desktop, formats, Cargo.toml, any new dependency |
+| F3-UI "Arabic/English localization" | `se-rust-wave3-ui` / `engineering/wave3-ui` | `apps/desktop/**`, `crates/ui-components/**` | crates outside ui-components, Cargo.toml, workflows |
+| F3-SEC "security wave 3" | `se-rust-wave3-sec` / `engineering/wave3-sec` | `AUDIT/SECURITY_ASSESSMENT_WAVE3.md`, `AUDIT/DEPENDENCY_REVIEW_WAVE3.md`; fixes only in `crates/security/**` or NEW module files | everything else; a finding outside its scope is reported, not patched |
+
+Shared rules for every agent (inherited, unchanged): commits stay on the
+agent's own branch — no pushes, no PRs, no merges; `CARGO_TARGET_DIR` is set
+inside the agent's own worktree (5.4 GB each, 225 GB free, no sharing); no new
+dependencies without a coordinator decision (shared `Cargo.toml`/`Cargo.lock`);
+`cargo fmt`, `cargo clippy -- -D warnings`, `cargo test -p <owned crate>` and
+`cargo test --workspace --locked` must all pass in the agent's own worktree
+before the report; external tools are invoked through
+`test_support::external_tool_unavailable()` with `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS`
+opting in, and spawned test scripts are published by rename (the D-001 error row
+in `~/.local/share/opencode/errors.db`); `#[tokio::test]` must not be used in
+this workspace (core-prelude shadowing) — use `#[test]` with
+`tokio::runtime::Runtime::block_on`.
+
+Model policy (verified against the live catalogue, 2026-12-16): only
+NVIDIA-hosted models were used — `nvidia/nemotron-3-ultra-550b-a55b`,
+`nvidia/nemotron-3.5-super-vl-120b-a12b`, `nvidia/nemotron-3.5-lightning-30b-a3b`.
+Kimi (`moonshotai/*`) and GLM (`z-ai/*`) are prohibited by the mission directive
+and were not assigned.
+
+| Task | Owner / model | State |
+|---|---|---|
+| W3-FMT — next unimplemented format batch, new module files + module tests | F3-FMT `nvidia/nemotron-3-ultra-550b-a55b` | IN_PROGRESS |
+| W3-ASR — real local ASR/TTS/diarization execution (D-017 half) | F3-ASR `nvidia/nemotron-3.5-super-vl-120b-a12b` | IN_PROGRESS |
+| W3-UI — Arabic/English localization system with RTL layout (new capability) | F3-UI `nvidia/nemotron-3-ultra-550b-a55b` | IN_PROGRESS |
+| W3-SEC — fresh security and dependency audit (D-030 follow-up) | F3-SEC `nvidia/nemotron-3.5-lightning-30b-a3b` | IN_PROGRESS |
+| W3-MAIN — PR #23 review, registry ordering, matrix regeneration, integration, CI | coordinator `nvidia/stepfun-ai/step-5-preview` | IN_PROGRESS |
+
+Carried blockers, unchanged: D-024 (paid providers, GPU), D-025 (Arabic ASR
+benchmark on this build), D-011 fixtures (upstream permission), D-019/D-033
+(installers and tag-gated publication — a tag push is a release publication and
+stays unauthorized), D-022 (Windows/macOS behaviour unmeasured locally).
