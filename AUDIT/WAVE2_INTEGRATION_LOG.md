@@ -82,3 +82,15 @@ The release agent's report promised `AUDIT/RELEASE_VERIFICATION.md`; `git ls-tre
 its branch showed it was never committed. The coordinator wrote it from the merged
 diff and the hosted run (PR #24). **Rule:** a deliverable is what the branch contains,
 not what the report says.
+
+### L-108 — the diff-stat check is for every branch, including the coordinator's
+
+PR #25 ("docs: record the wave-2 integration lessons") merged `bff4c14` and carried
+`crates/subtitle-formats/src/pac.rs` — a 596-line untracked snapshot of the PAC module
+from an earlier state of the formats work — with no registration in `lib.rs` and no
+matrix rows. The coordinator had run `git diff --stat origin/main <branch>` before
+merging every AGENT branch this mission, but not before merging its own docs branch,
+and the contamination reached `main`. Corrected by PR #26 (`engineering/fix-stale-pac`,
+removal only). **Rule, now absolute:** the intended-file-set check runs before every
+push and every merge, coordinator's branches included; an untracked working-tree file
+never joins a commit.
