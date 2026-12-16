@@ -2543,7 +2543,10 @@ impl DesktopApp {
                 })
                 .await
                 .unwrap_or_else(|error| {
-                    Err(blocking_task_error("the video OCR pass did not finish", error))
+                    Err(blocking_task_error(
+                        "the video OCR pass did not finish",
+                        error,
+                    ))
                 })
             },
             move |result| Message::VideoOcrLoaded(generation, result),
@@ -2800,7 +2803,10 @@ impl DesktopApp {
                 })
                 .await
                 .unwrap_or_else(|error| {
-                    Err(blocking_task_error("the sync analysis did not finish", error))
+                    Err(blocking_task_error(
+                        "the sync analysis did not finish",
+                        error,
+                    ))
                 })
             },
             move |result| Message::SyncDetectionLoaded(generation, result),
