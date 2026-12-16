@@ -1,0 +1,48 @@
+# Release pipeline verification
+
+What the release path proves in the cloud today, and what it does not. Written by the
+coordinator after PR #22 (branch `engineering/ci-release-verification`, commits
+`820169c`/`8784aca`, merged as `7b98f02`) and the dry run that branch executed.
+
+## 1. What the pipeline does
+
+`release.yml` builds the CLI and desktop binaries on the workflow's four targets,
+generates the SBOMs, assembles `dist/`, writes `SHA256SUMS`, and then:
+
+- **Validates, loudly** (`Validate release artifacts`): every expected archive must
+  exist and be non-empty; `sha256sum -c SHA256SUMS` must pass; the CLI (and desktop,
+  when it answers `--version`) must match the workspace `Cargo.toml` version. A
+  missing artifact, an empty archive, a checksum mismatch or a version-metadata
+  mismatch fails the job.
+- **Attests** build provenance over `dist/*`.
+- **Publishes only on a tag** (`refs/tags/v*`): the `ncipollo/release-action` step is
+  gated by `startsWith(github.ref, 'refs/tags/')`; a dispatch never reaches it.
+- A `dry_run` dispatch input (default `true`) runs the whole packaging and validation
+  path and uploads `dist/*` as a `release-validation` artifact instead of publishing.
+
+## 2. Evidence (each run on its own head)
+
+| Run | Head | Event | Conclusion |
+|---|---|---|---|
+| `49852896398` | `8784aca` | workflow_dispatch (dry run) | success — packaging, SBOM, checksums, validation, attestation, evidence upload |
+| `49856494663` | `8784aca` | pull_request (the PR's own 12-job CI) | success |
+
+## 3. What a real tag run would still add
+
+Creation of the GitHub Release object, attachment of the artifacts to it, the
+auto-generated release notes and `makeLatest` — the steps the tag gate exists for.
+They have never executed; no tag has been pushed.
+
+## 4. Explicitly NOT VERIFIED
+
+| Item | Why |
+|---|---|
+| GitHub Release object creation | tag-gated; no tag has ever been pushed |
+| Code signing | no certificates exist in this repository; nothing is signed |
+| Platform installers (MSI/dmg/AppImage) | not part of the current release path |
+| Update channel and rollback | not implemented |
+
+## 5. Rule that stays
+
+No release is published from a dispatch. The dry run exists so the packaging path is
+proven continuously; publication remains a human action on a tag.
