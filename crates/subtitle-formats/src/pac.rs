@@ -287,7 +287,9 @@ impl Pac {
             }
 
             let mut paragraph = Paragraph::new(1, text, start, end);
-            paragraph.margin_v = margin_v.map(|m| m.to_string());
+            if let Some(margin) = margin_v {
+                paragraph.margin_v = margin.to_string();
+            }
             // Advance past the whole record so the next scan finds the following one.
             *index = (*index + 1).max(max_index).min(bytes.len());
             return Some(paragraph);
