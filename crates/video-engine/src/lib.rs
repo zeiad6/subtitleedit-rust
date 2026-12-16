@@ -1249,23 +1249,29 @@ mod tests {
             .to_string()
     }
 
-    /// Write an executable script and flush it to storage before it runs.
+    /// Publish an executable script a child will exec moments later.
     ///
-    /// A child execs this file moments later, and a just-written file on an
-    /// overlay filesystem can still answer `ETXTBSY`: the sync is what makes
-    /// the spawn deterministic.
+    /// The script is staged beside its final name, synced and closed, made
+    /// executable, and only then renamed into place. The published inode has
+    /// never been open for writing under its final name and the rename is
+    /// atomic, so an exec that races the publish sees either nothing or the
+    /// complete script — writing in place could still answer `ETXTBSY` on a
+    /// hosted runner's overlay filesystem. The remaining transient is retried
+    /// by [`test_support::retry_while_text_busy`] at the call sites.
     #[cfg(unix)]
     fn write_script(path: &Path, contents: &str) {
         use std::io::Write as _;
         use std::os::unix::fs::PermissionsExt;
 
-        let mut file = std::fs::File::create(path).expect("the script creates");
+        let staged = path.with_extension("staged");
+        let mut file = std::fs::File::create(&staged).expect("the script stages");
         file.write_all(contents.as_bytes())
             .expect("the script writes");
         file.sync_all().expect("the script reaches storage");
         drop(file);
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
             .expect("the script is executable");
+        std::fs::rename(&staged, path).expect("the script publishes");
     }
 
     /// A tool that sleeps until it is killed, recording its pid so the test
@@ -1284,6 +1290,13 @@ mod tests {
         (tool, pid_file)
     }
 
+    /// Whether a spawn error is the overlay-filesystem transient a hosted
+    /// runner can answer for a just-published script.
+    #[cfg(unix)]
+    fn is_text_busy_spawn(error: &video_error::Error) -> bool {
+        matches!(error, video_error::Error::Spawn { message, .. } if message.contains("Text file busy"))
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_cancelled_probe_stops_the_tool_and_kills_it() {
@@ -1294,7 +1307,12 @@ mod tests {
 
         let cancel = Cancel::new();
         let worker = cancel.clone();
-        let probe = std::thread::spawn(move || probe_video_with(&tool, &media, Some(&worker)));
+        let probe = std::thread::spawn(move || {
+            test_support::retry_while_text_busy(
+                || probe_video_with(&tool, &media, Some(&worker)),
+                is_text_busy_spawn,
+            )
+        });
 
         for _ in 0..500 {
             if pid_file.is_file() {
