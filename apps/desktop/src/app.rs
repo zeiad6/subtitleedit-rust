@@ -2078,7 +2078,7 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::load_media(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(format!("the media analysis did not finish: {error}"))
+                        Err(blocking_task_error("the media analysis did not finish", error))
                     })
             },
             move |result| Message::MediaLoaded(generation, result),
@@ -2160,7 +2160,7 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::list_tracks(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(format!("the track listing did not finish: {error}"))
+                        Err(blocking_task_error("the track listing did not finish", error))
                     })
             },
             move |result| Message::MediaTracksLoaded(generation, result),
@@ -2181,7 +2181,7 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::keyframes(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(format!("the keyframe listing did not finish: {error}"))
+                        Err(blocking_task_error("the keyframe listing did not finish", error))
                     })
             },
             move |result| Message::MediaKeyframesLoaded(generation, result),
@@ -2264,7 +2264,7 @@ impl DesktopApp {
                 })
                 .await
                 .unwrap_or_else(|error| {
-                    Err(format!("the frame extraction did not finish: {error}"))
+                    Err(blocking_task_error("the frame extraction did not finish", error))
                 })
             },
             move |result| Message::PreviewLoaded(generation, result),
@@ -6308,5 +6308,41 @@ mod tests {
             message.contains("the extraction did not finish"),
             "the cancelled task still reports the operation: {message}"
         );
+    }
+
+    /// Every desktop blocking operation reports its panic payload through the
+    /// helper. The set is the register's own list (D-088's five sites plus
+    /// D-089's four), so a site that falls back to `JoinError`'s generic text
+    /// is caught here rather than in a user's error dialog.
+    #[test]
+    fn every_blocking_operation_carries_a_panic_payload() {
+        let operations = [
+            "the media analysis did not finish",
+            "the track listing did not finish",
+            "the keyframe listing did not finish",
+            "the frame extraction did not finish",
+            "the extraction did not finish",
+            "the recognition did not finish",
+            "the video OCR pass did not finish",
+            "the export did not finish",
+            "the sync analysis did not finish",
+        ];
+        let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+        for operation in operations {
+            let error = runtime.block_on(async {
+                tokio::task::spawn_blocking(|| panic!("boom in the media pool"))
+                    .await
+                    .unwrap_err()
+            });
+            let message = blocking_task_error(operation, error);
+            assert!(
+                message.starts_with(operation),
+                "the message must name the operation: {message}"
+            );
+            assert!(
+                message.contains("boom in the media pool"),
+                "the panic payload should be carried for {operation}: {message}"
+            );
+        }
     }
 }
