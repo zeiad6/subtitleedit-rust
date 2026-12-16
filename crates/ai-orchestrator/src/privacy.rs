@@ -143,7 +143,9 @@ pub enum PrivacyDenial {
     /// transport has resolved and pinned to loopback is accepted. A DNS name
     /// such as `localhost` might resolve elsewhere, so it is refused and the
     /// user is pointed at the accepted literal forms.
-    #[error("hostname {host} is not a verified loopback destination; use a literal loopback address such as 127.0.0.1 or [::1]")]
+    #[error(
+        "hostname {host} is not a verified loopback destination; use a literal loopback address such as 127.0.0.1 or [::1]"
+    )]
     UnverifiedHostname { host: String },
 
     /// The category has not opted in to cloud use.
@@ -863,7 +865,10 @@ mod tests {
 
         let denial = PrivacyGate::authorize(&profile, &inputs).unwrap_err();
         assert!(
-            matches!(denial, PrivacyDenial::UnverifiedHostname { host } if host == "localhost"),
+            matches!(
+                denial,
+                PrivacyDenial::UnverifiedHostname { ref host } if host == "localhost"
+            ),
             "expected UnverifiedHostname for localhost, got {denial:?}"
         );
 
