@@ -6277,12 +6277,11 @@ mod tests {
     #[test]
     fn a_panicking_blocking_task_carries_its_payload_into_the_error() {
         let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
-        let error = runtime
-            .block_on(async {
-                tokio::task::spawn_blocking(|| panic!("boom in the media pool"))
-                    .await
-                    .unwrap_err()
-            });
+        let error = runtime.block_on(async {
+            tokio::task::spawn_blocking(|| panic!("boom in the media pool"))
+                .await
+                .unwrap_err()
+        });
         let message = blocking_task_error("the extraction did not finish", error);
         assert!(
             message.contains("boom in the media pool"),
