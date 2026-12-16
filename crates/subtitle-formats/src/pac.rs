@@ -172,89 +172,95 @@ impl BinarySubtitleFormat for PacUnicode {
 
 impl Pac {
     /// Read one PAC record starting at `index`, advancing it past the record.
-    /// Returns `None` at end of file or when the bytes no longer look like a
-    /// record, so a truncated tail never panics the loader.
+    ///
+    /// The record is the C# `WriteParagraph` shape: start time code (4), end
+    /// time code (4), text length (2, little endian, counting the four bytes
+    /// from the vertical byte through the `0x03`), the vertical byte, the
+    /// `0xfe` + alignment + `0x03` introducer, then the text buffer. The scan
+    /// anchors on that introducer triple, so a truncated or hostile tail is
+    /// skipped instead of panicking.
     fn read_paragraph(bytes: &[u8], index: &mut usize) -> Option<Paragraph> {
-        while *index + 20 < bytes.len() {
-            *index += 1;
-            if bytes[*index] != 0xfe {
+        let mut cursor = *index;
+        while cursor + 2 < bytes.len() {
+            if bytes[cursor] != 0xfe || bytes[cursor + 2] != 0x03 {
+                cursor += 1;
                 continue;
             }
-            let fe_index = *index;
-            let time_start_index = fe_index.wrapping_sub(15);
-            let introducer = bytes.get(time_start_index)?;
-            if !(0x60..=0x67).contains(introducer) {
+            let alignment_byte = bytes[cursor + 1];
+            if alignment_byte & 0x08 != 0 {
+                cursor += 1;
                 continue;
             }
-
-            let alignment = bytes.get(fe_index + 1)?;
-            let _is_secondary = (alignment & 0x08) != 0;
-            let alignment = alignment & 0x03; // bits 0-1: alignment; bit 2: italic
-
-            let start = Self::read_timecode(&bytes[time_start_index + 1..time_start_index + 5]);
-            let end = Self::read_timecode(&bytes[time_start_index + 5..time_start_index + 9]);
-
-            let text_length = *bytes.get(time_start_index + 9)? as usize
-                + *bytes.get(time_start_index + 10)? as usize * 256;
-            if text_length > MAX_TEXT_BYTES {
-                return None;
+            if cursor < 11 {
+                cursor += 1;
+                continue;
             }
-            let max_index = time_start_index + 10 + text_length;
-            if max_index > bytes.len() {
-                return None;
+            let text_length =
+                *bytes.get(cursor - 3)? as usize + (*bytes.get(cursor - 2)? as usize) * 256;
+            if text_length < 4 || text_length > MAX_TEXT_BYTES + 4 {
+                cursor += 1;
+                continue;
             }
+            let text_start = cursor + 3;
+            let text_end = cursor - 1 + text_length;
+            if text_end > bytes.len() {
+                cursor += 1;
+                continue;
+            }
+            let start = Self::read_timecode(&bytes[cursor - 11..cursor - 7]);
+            let end = Self::read_timecode(&bytes[cursor - 7..cursor - 3]);
+            let alignment = alignment_byte & 0x03;
 
-            // Skip the `0xfe alignment 0x03` introducer and any `W16` marker.
-            let mut cursor = fe_index + 3;
+            let mut text = String::with_capacity((text_end - text_start).min(256));
+            let mut position = text_start;
             let mut is_unicode = false;
-            let mut text = String::with_capacity(text_length.min(256));
-            while cursor < bytes.len() && cursor < max_index {
-                let byte = bytes[cursor];
+            while position < text_end {
+                let byte = bytes[position];
                 if byte == MARKER_START_OF_UNICODE[0]
-                    && bytes.get(cursor..cursor + 4) == Some(&MARKER_START_OF_UNICODE)
+                    && bytes.get(position..position + 4) == Some(&MARKER_START_OF_UNICODE)
                 {
                     is_unicode = true;
-                    cursor += 4;
+                    position += 4;
                     continue;
                 }
                 if is_unicode {
                     if byte == MARKER_END_OF_UNICODE {
                         is_unicode = false;
-                        cursor += 1;
+                        position += 1;
                         continue;
                     }
                     if byte == MARKER_REPLACE_END_OF_UNICODE {
                         text.push(MARKER_END_OF_UNICODE as char);
-                        cursor += 1;
+                        position += 1;
                         continue;
                     }
-                    let len = if byte >= 0xe0 {
+                    let length = if byte >= 0xe0 {
                         3
                     } else if byte >= 0xc0 {
                         2
                     } else {
                         1
                     };
-                    if cursor + len > bytes.len() {
+                    if position + length > text_end {
                         break;
                     }
-                    if let Ok(decoded) = std::str::from_utf8(&bytes[cursor..cursor + len]) {
+                    if let Ok(decoded) = std::str::from_utf8(&bytes[position..position + length]) {
                         text.push_str(decoded);
                     } else {
                         text.push('\u{fffd}');
                     }
-                    cursor += len;
+                    position += length;
                     continue;
                 }
                 if byte == 0xff {
                     text.push(' ');
-                    cursor += 1;
+                    position += 1;
                     continue;
                 }
                 if byte == 0xfe {
                     // A new line inside the field.
                     text.push('\n');
-                    cursor += 2;
+                    position += 2;
                     continue;
                 }
                 if byte == 0
@@ -262,33 +268,28 @@ impl Pac {
                     || matches!(byte, 0x0b | 0x0d | 0x17 | 0x1d)
                 {
                     // Control / color codes: skip.
-                    cursor += 1;
+                    position += 1;
                     continue;
                 }
-                // Latin-1 byte, mapped through the Latin table.
                 text.push(Self::latin_byte(byte));
-                cursor += 1;
+                position += 1;
             }
 
-            let mut text = text.replace("\0", "");
+            let text = text.replace('\0', "");
             // Mirror the C# reader's position tags: alignment 1=left, 0=right,
             // 2=center, and the vertical band selects the `an` anchor.
-            let (tag, margin_v): (&'static str, Option<i32>) = match alignment {
-                1 => ("{\\an7}", None),
-                0 => ("{\\an9}", None),
-                _ => ("{\\an8}", None),
+            let tag = match alignment {
+                1 => "{\\an7}",
+                0 => "{\\an9}",
+                _ => "{\\an8}",
             };
             if !text.is_empty() && !text.starts_with('{') {
-                text = tag.to_string() + &text;
+                let text = format!("{tag}{text}");
+                *index = text_end.max(cursor + 1);
+                return Some(Paragraph::new(1, text, start, end));
             }
-
-            let mut paragraph = Paragraph::new(1, text, start, end);
-            if let Some(margin) = margin_v {
-                paragraph.margin_v = margin.to_string();
-            }
-            // Advance past the whole record so the next scan finds the following one.
-            *index = (*index + 1).max(max_index).min(bytes.len());
-            return Some(paragraph);
+            *index = text_end.max(cursor + 1);
+            return Some(Paragraph::new(1, text, start, end));
         }
         None
     }
@@ -329,17 +330,19 @@ impl Pac {
         for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
             let is_last = index + 1 == subtitle.paragraphs.len();
             let (text_buffer, vertical, alignment) = Self::encode_text(paragraph, is_fpc, is_last)?;
-            let mut record = Vec::with_capacity(24 + text_buffer.len());
+            let mut record = Vec::with_capacity(16 + text_buffer.len());
             record.extend_from_slice(&Self::write_timecode(
                 paragraph.start_time.total_milliseconds(),
             ));
             record.extend_from_slice(&Self::write_timecode(
                 paragraph.end_time.total_milliseconds(),
             ));
+            // The length field counts the four bytes from the vertical byte
+            // through the `0x03` plus the text buffer, as the C# writer does.
+            let text_length = text_buffer.len() + 4;
+            record.push((text_length & 0xff) as u8);
+            record.push(((text_length >> 8) & 0xff) as u8);
             record.push(vertical);
-            if is_fpc {
-                record.extend_from_slice(&MARKER_START_OF_UNICODE);
-            }
             record.push(0xfe);
             record.push(alignment);
             record.push(0x03);
@@ -456,11 +459,9 @@ impl Pac {
     }
 
     /// Encode text as UTF-8 with the UniPac start/end markers.
-    fn encode_utf8(text: &str, alignment: u8) -> Result<Vec<u8>, FormatError> {
+    fn encode_utf8(text: &str, _alignment: u8) -> Result<Vec<u8>, FormatError> {
         let mut out = Vec::with_capacity(text.len() + 8);
         out.extend_from_slice(&MARKER_START_OF_UNICODE);
-        out.push(alignment);
-        out.push(0x03);
         for ch in text.chars() {
             match ch {
                 '\n' => out.push(0xfe),
