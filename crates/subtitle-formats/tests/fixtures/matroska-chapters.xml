@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Chapters>
+  <EditionEntry>
+    <EditionUID>1</EditionUID>
+    <ChapterAtom>
+      <ChapterUID>1</ChapterUID>
+      <ChapterTimeStart>00:00:00.000000000</ChapterTimeStart>
+      <ChapterTimeEnd>00:00:09.500000000</ChapterTimeEnd>
+      <ChapterDisplay>
+        <ChapterString>Opening &amp; Welcome</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+      <ChapterDisplay>
+        <ChapterString>Eröffnung</ChapterString>
+        <ChapterLanguage>deu</ChapterLanguage>
+      </ChapterDisplay>
+      <ChapterAtom>
+        <ChapterUID>2</ChapterUID>
+        <ChapterTimeStart>00:00:10.000000000</ChapterTimeStart>
+        <ChapterDisplay>
+          <ChapterString>The Middle Bit</ChapterString>
+          <ChapterLanguage>eng</ChapterLanguage>
+        </ChapterDisplay>
+      </ChapterAtom>
+    </ChapterAtom>
+    <ChapterAtom>
+      <ChapterUID>3</ChapterUID>
+      <ChapterTimeStart>01:02:05.500000000</ChapterTimeStart>
+      <ChapterDisplay>
+        <ChapterString>Finale &amp; Credits</ChapterString>
+        <ChapterLanguage>eng</ChapterLanguage>
+      </ChapterDisplay>
+    </ChapterAtom>
+  </EditionEntry>
+</Chapters>

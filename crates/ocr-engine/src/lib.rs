@@ -105,6 +105,28 @@ pub fn regions_to_subtitle(regions: &[OcrRegion]) -> Subtitle {
     subtitle
 }
 
+/// Join the detected regions into one block of text, reading top to bottom and
+/// then left to right, one region per line.
+///
+/// This is the same ordering [`regions_to_subtitle`] builds paragraphs with, but
+/// without the timing a backend supplies. A caller that already holds a timed
+/// document — the embedded-subtitle OCR pass — uses this to replace a cue's text
+/// with what the picture showed at that cue's own time. Empty regions are
+/// dropped rather than becoming blank lines.
+pub fn regions_to_text(regions: &[OcrRegion]) -> String {
+    let mut ordered: Vec<&OcrRegion> = regions.iter().collect();
+    ordered.sort_by_key(|region| (region.bounding_box.1, region.bounding_box.0));
+
+    let mut lines: Vec<&str> = Vec::with_capacity(ordered.len());
+    for region in &ordered {
+        let text = region.text.trim();
+        if !text.is_empty() {
+            lines.push(text);
+        }
+    }
+    lines.join("\n")
+}
+
 /// Perform OCR on an image file, returning detected text regions.
 ///
 /// # Arguments
@@ -182,6 +204,17 @@ mod tests {
             bounding_box: (x, y, 10, 10),
             confidence: 0.9,
         }
+    }
+
+    #[test]
+    fn regions_are_joined_into_text_top_to_bottom() {
+        let regions = vec![
+            region("world", 40, 0),
+            region("", 0, 10),
+            region("hello", 0, 0),
+        ];
+        assert_eq!(regions_to_text(&regions), "hello\nworld");
+        assert_eq!(regions_to_text(&[]), "");
     }
 
     #[test]

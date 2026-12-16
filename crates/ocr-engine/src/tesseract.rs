@@ -787,7 +787,7 @@ mod tests {
         let mut child = Command::new("sh")
             .args([
                 "-c",
-                &format!("echo $ > {}; exec sleep 30", pid_file.display()),
+                &format!("echo $$ > {}; exec sleep 30", pid_file.display()),
                 "sh",
             ])
             .stdout(Stdio::null())

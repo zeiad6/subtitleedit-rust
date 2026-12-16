@@ -506,6 +506,8 @@ impl Document {
             .iter()
             .map(|paragraph| paragraph.end_time.total_milliseconds())
             .fold(f64::NEG_INFINITY, f64::max);
+        // Strict inequalities allow an exact zero start and the exact supported
+        // ceiling; TimeCode::new accepts both.
         if earliest + milliseconds < 0.0
             || latest + milliseconds > core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS
         {

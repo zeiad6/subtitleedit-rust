@@ -601,12 +601,16 @@ mod tests {
     #[test]
     fn a_container_lists_its_tracks_with_the_facts_a_picker_needs() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the track listing test: the tools are not installed");
+            test_support::external_tool_unavailable(
+                "track listing test: the tools are not installed",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp dir");
         let Some(clip) = make_multitrack_clip(directory.path()) else {
-            eprintln!("skipping the track listing test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "track listing test: this ffmpeg cannot build the clip",
+            );
             return;
         };
 
@@ -682,12 +686,14 @@ mod tests {
     #[test]
     fn an_embedded_subtitle_is_extracted_as_text() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the extraction test: the tools are not installed");
+            test_support::external_tool_unavailable("extraction test: the tools are not installed");
             return;
         }
         let directory = tempfile::tempdir().expect("a temp dir");
         let Some(clip) = make_multitrack_clip(directory.path()) else {
-            eprintln!("skipping the extraction test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "extraction test: this ffmpeg cannot build the clip",
+            );
             return;
         };
         let extracted = directory.path().join("captions.srt");
@@ -705,12 +711,16 @@ mod tests {
     #[test]
     fn an_extraction_refuses_to_replace_the_media_it_came_from() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the extraction refusal test: the tools are not installed");
+            test_support::external_tool_unavailable(
+                "extraction refusal test: the tools are not installed",
+            );
             return;
         }
         let directory = tempfile::tempdir().expect("a temp dir");
         let Some(clip) = make_multitrack_clip(directory.path()) else {
-            eprintln!("skipping the extraction refusal test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "extraction refusal test: this ffmpeg cannot build the clip",
+            );
             return;
         };
         let before = std::fs::metadata(&clip).expect("the clip").len();
@@ -770,13 +780,15 @@ mod tests {
     #[test]
     fn keyframe_positions_are_reported_in_order() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {
-            eprintln!("skipping the keyframe test: the tools are not installed");
+            test_support::external_tool_unavailable("keyframe test: the tools are not installed");
             return;
         }
         let directory = tempfile::tempdir().expect("a temp dir");
         let clip = make_multitrack_clip(directory.path());
         let Some(clip) = clip else {
-            eprintln!("skipping the keyframe test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "keyframe test: this ffmpeg cannot build the clip",
+            );
             return;
         };
 
@@ -811,7 +823,9 @@ mod tests {
             .stderr(Stdio::null())
             .status();
         if !(status.is_ok_and(|status| status.success()) && audio.is_file()) {
-            eprintln!("skipping the no-video keyframe test: this ffmpeg cannot build the clip");
+            test_support::external_tool_unavailable(
+                "no-video keyframe test: this ffmpeg cannot build the clip",
+            );
             return;
         }
 
@@ -860,7 +874,7 @@ mod tests {
         write_script(
             &tool,
             &format!(
-                "#!/bin/sh\necho $ > {}\nexec sleep 30\n",
+                "#!/bin/sh\necho $$ > {}\nexec sleep 30\n",
                 pid_file.display()
             ),
         );
@@ -877,23 +891,29 @@ mod tests {
             .is_ok_and(|status| status.success())
     }
 
-    /// Write an executable script and flush it to storage before it runs.
+    /// Publish an executable script a child will exec moments later.
     ///
-    /// A child execs this file moments later, and a just-written file on an
-    /// overlay filesystem can still answer `ETXTBSY`: the sync is what makes
-    /// the spawn deterministic.
+    /// The script is staged beside its final name, synced and closed, made
+    /// executable, and only then renamed into place. The published inode has
+    /// never been open for writing under its final name and the rename is
+    /// atomic, so an exec that races the publish sees either nothing or the
+    /// complete script — writing in place could still answer `ETXTBSY` on a
+    /// hosted runner's overlay filesystem. The remaining transient is retried
+    /// by [`test_support::retry_while_text_busy`] at the call sites.
     #[cfg(unix)]
     fn write_script(path: &Path, contents: &str) {
         use std::io::Write as _;
         use std::os::unix::fs::PermissionsExt;
 
-        let mut file = std::fs::File::create(path).expect("the script creates");
+        let staged = path.with_extension("staged");
+        let mut file = std::fs::File::create(&staged).expect("the script stages");
         file.write_all(contents.as_bytes())
             .expect("the script writes");
         file.sync_all().expect("the script reaches storage");
         drop(file);
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
             .expect("the script is executable");
+        std::fs::rename(&staged, path).expect("the script publishes");
     }
 
     /// Read the pid a slow tool recorded, bounded like every other read.
@@ -916,6 +936,13 @@ mod tests {
         panic!("the slow tool never recorded its pid");
     }
 
+    /// Whether a spawn error is the overlay-filesystem transient a hosted
+    /// runner can answer for a just-published script.
+    #[cfg(unix)]
+    fn is_text_busy_spawn(error: &video_error::Error) -> bool {
+        matches!(error, video_error::Error::Spawn { message, .. } if message.contains("Text file busy"))
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_cancelled_listing_stops_the_probe_and_kills_it() {
@@ -926,7 +953,12 @@ mod tests {
 
         let cancel = Cancel::new();
         let worker = cancel.clone();
-        let listing = std::thread::spawn(move || stream_info_with(&tool, &media, Some(&worker)));
+        let listing = std::thread::spawn(move || {
+            test_support::retry_while_text_busy(
+                || stream_info_with(&tool, &media, Some(&worker)),
+                is_text_busy_spawn,
+            )
+        });
 
         wait_for_pid(&pid_file);
         cancel.cancel();
@@ -964,7 +996,10 @@ mod tests {
         let cancel = Cancel::new();
         let worker = cancel.clone();
         let extraction = std::thread::spawn(move || {
-            extract_stream_with(&ffmpeg, &ffprobe, &media, 2, &extracted, Some(&worker))
+            test_support::retry_while_text_busy(
+                || extract_stream_with(&ffmpeg, &ffprobe, &media, 2, &extracted, Some(&worker)),
+                is_text_busy_spawn,
+            )
         });
 
         wait_for_pid(&ffmpeg_pid);

@@ -24,6 +24,7 @@ pub mod fcp_xmeml;
 pub mod jacosub;
 pub mod lrc;
 mod markup;
+pub mod matroska_chapters;
 pub mod microdvd;
 pub mod mpl2;
 pub mod netflix_tt;
@@ -177,6 +178,10 @@ pub mod formats {
     pub use crate::fcp_xmeml::{
         FinalCutProImage, FinalCutProTest2Xml, FinalCutProTestXml, FinalCutProXml,
     };
+
+    /// Matroska chapter XML — the real implementation lives in
+    /// [`crate::matroska_chapters`].
+    pub use crate::matroska_chapters::{Chapter, MatroskaChaptersXml};
 
     /// The two Netflix TTML profiles — the real implementations live in [`crate::netflix_tt`].
     pub use crate::netflix_tt::{NetflixImsc11Japanese, NetflixTimedText};
@@ -401,6 +406,11 @@ impl FormatRegistry {
             // The read-only image walk sits last: its C# writer is a stub, so
             // it refuses to write, and nothing else may claim a clipitem list.
             Box::new(formats::FinalCutProImage::new()),
+            // Matroska chapters has its own XML root and atom markers, so it
+            // cannot claim TTML or FCP XML. It stays after the existing XML
+            // writers: `.xml` is shared, and the registry's first `.xml`
+            // writer remains EBU-TT-D for Save As and CLI extension lookup.
+            Box::new(formats::MatroskaChaptersXml),
             Box::new(formats::RealTime),
             // The non-drop reader stays first so it remains the `.scc` writer;
             // its detector refuses `;` time codes, which leaves drop-frame
@@ -555,6 +565,7 @@ mod tests {
                 FormatId::new("Final Cut Pro Test Xml".to_string(), "xml".to_string()),
                 FormatId::new("Final Cut Pro Test2 Xml".to_string(), "xml".to_string()),
                 FormatId::new("Final Cut Pro Image".to_string(), "xml".to_string()),
+                FormatId::new("Matroska chapters".to_string(), "xml".to_string()),
                 FormatId::new("RealTime".to_string(), "rt".to_string()),
                 FormatId::new("Scenarist Closed Captions".to_string(), "scc".to_string()),
                 FormatId::new(
@@ -648,7 +659,7 @@ mod tests {
 
     #[test]
     fn each_new_format_is_detected_from_its_own_shape() {
-        let cases: [(&str, &str, &str); 19] = [
+        let cases: [(&str, &str, &str); 20] = [
             ("0:00:07.500,0:00:13.500\nhello", "a.sbv", "YouTube sbv"),
             ("{0}{48}hello", "a.sub", "MicroDVD"),
             ("[0][48]hello", "a.txt", "MPlayer2"),
@@ -712,6 +723,11 @@ mod tests {
                 "a.xml",
                 "EBU-TT",
             ),
+            (
+                "<Chapters><EditionEntry><ChapterAtom><ChapterTimeStart>00:00:01.000000000</ChapterTimeStart><ChapterDisplay><ChapterString>Hello</ChapterString></ChapterDisplay></ChapterAtom></EditionEntry></Chapters>",
+                "a.xml",
+                "Matroska chapters",
+            ),
         ];
         for (source, file_name, expected) in cases {
             let lines: Vec<String> = source.lines().map(str::to_string).collect();
@@ -739,6 +755,19 @@ mod tests {
         let detected =
             FormatRegistry::detect_best(&lines, "a.srt").expect("a format claims the file");
         assert_eq!(detected.name(), "SubRip");
+    }
+
+    #[test]
+    fn matroska_chapters_does_not_take_the_shared_xml_writer() {
+        let writer = FormatRegistry::all()
+            .into_iter()
+            .find(|format| format.extension() == "xml")
+            .expect("an XML writer is registered");
+        assert_eq!(
+            writer.name(),
+            "EBU-TT-D",
+            "adding a later XML format must not change extension-based writer lookup"
+        );
     }
 
     #[test]

@@ -12,4 +12,10 @@
 //! classification and the real request framing, and can assert on the bytes
 //! that actually arrived.
 
+pub mod external_tools;
 pub mod fake_server;
+
+pub use external_tools::{
+    MissingTool, REQUIRE_EXTERNAL_TOOLS_ENV, TEXT_BUSY_ATTEMPTS, TEXT_BUSY_BACKOFF_MS,
+    external_tool_unavailable, missing_tool_decision, retry_while_text_busy,
+};
