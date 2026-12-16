@@ -2078,7 +2078,10 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::load_media(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(blocking_task_error("the media analysis did not finish", error))
+                        Err(blocking_task_error(
+                            "the media analysis did not finish",
+                            error,
+                        ))
                     })
             },
             move |result| Message::MediaLoaded(generation, result),
@@ -2160,7 +2163,10 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::list_tracks(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(blocking_task_error("the track listing did not finish", error))
+                        Err(blocking_task_error(
+                            "the track listing did not finish",
+                            error,
+                        ))
                     })
             },
             move |result| Message::MediaTracksLoaded(generation, result),
@@ -2181,7 +2187,10 @@ impl DesktopApp {
                 tokio::task::spawn_blocking(move || media::keyframes(&path, &cancel))
                     .await
                     .unwrap_or_else(|error| {
-                        Err(blocking_task_error("the keyframe listing did not finish", error))
+                        Err(blocking_task_error(
+                            "the keyframe listing did not finish",
+                            error,
+                        ))
                     })
             },
             move |result| Message::MediaKeyframesLoaded(generation, result),
@@ -2264,7 +2273,10 @@ impl DesktopApp {
                 })
                 .await
                 .unwrap_or_else(|error| {
-                    Err(blocking_task_error("the frame extraction did not finish", error))
+                    Err(blocking_task_error(
+                        "the frame extraction did not finish",
+                        error,
+                    ))
                 })
             },
             move |result| Message::PreviewLoaded(generation, result),
