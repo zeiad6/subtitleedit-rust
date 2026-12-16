@@ -153,7 +153,7 @@ impl BinarySubtitleFormat for PacUnicode {
     }
 
     fn is_mine_bytes(&self, bytes: &[u8], file_name: &str) -> bool {
-        Self::is_fpc(bytes, file_name)
+        Pac::is_fpc(bytes, file_name)
     }
 
     fn load_subtitle_bytes(
@@ -163,14 +163,14 @@ impl BinarySubtitleFormat for PacUnicode {
         _file_name: &str,
     ) -> Result<(), FormatError> {
         let mut index = 0usize;
-        while let Some(paragraph) = Self::read_paragraph(bytes, &mut index) {
+        while let Some(paragraph) = Pac::read_paragraph(bytes, &mut index) {
             subtitle.paragraphs.push(paragraph);
         }
         Ok(())
     }
 
     fn to_bytes(&self, subtitle: &Subtitle) -> Result<Vec<u8>, FormatError> {
-        Self::encode(subtitle, true)
+        Pac::encode(subtitle, true)
     }
 }
 
@@ -198,8 +198,8 @@ impl Pac {
             let start = Self::read_timecode(&bytes[time_start_index + 1..time_start_index + 5]);
             let end = Self::read_timecode(&bytes[time_start_index + 5..time_start_index + 9]);
 
-            let text_length = usize::from(bytes.get(time_start_index + 9)?)
-                + usize::from(bytes.get(time_start_index + 10)?) * 256;
+            let text_length = *bytes.get(time_start_index + 9)? as usize
+                + *bytes.get(time_start_index + 10)? as usize * 256;
             if text_length > MAX_TEXT_BYTES {
                 return None;
             }
@@ -290,7 +290,7 @@ impl Pac {
             paragraph.margin_v = margin_v.map(|m| m.to_string());
             // Advance past the whole record so the next scan finds the following one.
             *index = (*index + 1).max(max_index).min(bytes.len());
-            Some(paragraph)
+            return Some(paragraph);
         }
         None
     }
@@ -314,7 +314,7 @@ impl Pac {
             0x6f => 'ö',
             0xe1 | 0x41 => 'Ä',
             0x61 => 'ä',
-            0x55 | 0x55 => 'Ü',
+            0x55 => 'Ü',
             0x75 => 'ü',
             0x81 => 'ß',
             0x82 => '²',
