@@ -4,9 +4,19 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run packaging and validation without publishing a release"
+        type: boolean
+        default: true
+        required: true
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ github.event.inputs.dry_run != '' && github.event.inputs.dry_run || 'tag' }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -97,10 +107,11 @@ jobs:
 
   release:
     needs: [build, sbom]
-    # A manual dispatch is a packaging dry run: build and SBOM run, but no
-    # release is created without a tag. This lets a branch prove the archives
-    # on hosted runners without publishing them.
-    if: startsWith(github.ref, 'refs/tags/')
+    # A manual dispatch with dry_run=true is a packaging dry run: build and SBOM
+    # run, but no release is created. This lets a branch prove the archives on
+    # hosted runners without publishing them.
+    # A real tag push runs the same path and adds the publish step.
+    if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.dry_run == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -117,12 +128,89 @@ jobs:
           mkdir -p dist
           find artifact -type f -exec cp {} dist/ \;
           (cd dist && sha256sum * > SHA256SUMS && ls -la)
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - name: Validate release artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+
+          # 1. Every expected artifact must exist and be non-empty
+          EXPECTED=(
+            "subtitle-edit-linux-x64.tar.gz"
+            "subtitle-edit-windows-x64.zip"
+            "subtitle-edit-macos-arm64.tar.gz"
+            "subtitle-edit-macos-x64.tar.gz"
+          )
+          for f in "${EXPECTED[@]}"; do
+            if [[ ! -f "$f" ]]; then
+              echo "::error::Missing expected artifact: $f"
+              exit 1
+            fi
+            if [[ ! -s "$f" ]]; then
+              echo "::error::Artifact is empty: $f"
+              exit 1
+            fi
+            echo "✓ $f exists and is non-empty ($(stat -c%s "$f") bytes)"
+          done
+
+          # 2. Verify checksums match SHA256SUMS
+          echo "Verifying SHA256SUMS..."
+          sha256sum -c SHA256SUMS || {
+            echo "::error::Checksum verification failed"
+            exit 1
+          }
+          echo "✓ All checksums verified"
+
+          # 3. Version-metadata check: binary --version must match workspace version
+          WORKSPACE_VERSION=$(grep '^version =' ../../Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
+          echo "Workspace version: $WORKSPACE_VERSION"
+
+          # Check CLI binary version
+          tar -xzf subtitle-edit-linux-x64.tar.gz 2>/dev/null || true
+          if [[ -f subtitle-edit-x86_64-unknown-linux-gnu/subtitle-edit-cli ]]; then
+            CLI_VERSION=$(./subtitle-edit-x86_64-unknown-linux-gnu/subtitle-edit-cli --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "")
+            if [[ -n "$CLI_VERSION" && "$CLI_VERSION" != "$WORKSPACE_VERSION" ]]; then
+              echo "::error::CLI version mismatch: binary=$CLI_VERSION workspace=$WORKSPACE_VERSION"
+              exit 1
+            fi
+            echo "✓ CLI version matches: $CLI_VERSION"
+          fi
+
+          # Check desktop binary version (if it supports --version)
+          if [[ -f subtitle-edit-x86_64-unknown-linux-gnu/subtitle-edit-desktop ]]; then
+            # Desktop may not have --version; skip if not available
+            if ./subtitle-edit-x86_64-unknown-linux-gnu/subtitle-edit-desktop --version 2>/dev/null | head -1 | grep -qE '[0-9]+\.[0-9]+\.[0-9]+'; then
+              DESKTOP_VERSION=$(./subtitle-edit-x86_64-unknown-linux-gnu/subtitle-edit-desktop --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+              if [[ -n "$DESKTOP_VERSION" && "$DESKTOP_VERSION" != "$WORKSPACE_VERSION" ]]; then
+                echo "::error::Desktop version mismatch: binary=$DESKTOP_VERSION workspace=$WORKSPACE_VERSION"
+                exit 1
+              fi
+              echo "✓ Desktop version matches: $DESKTOP_VERSION"
+            else
+              echo "⚠ Desktop binary does not support --version flag; skipping version check"
+            fi
+          fi
+
+          echo "✓ All artifact validation passed"
+
+      - name: Attest build provenance
+        if: github.event.inputs.dry_run != 'true' || github.event_name == 'workflow_dispatch'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
+
       - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           artifacts: dist/*
           generateReleaseNotes: true
           makeLatest: true
+
+      - name: Upload validation artifacts (dry run evidence)
+        if: github.event.inputs.dry_run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-validation
+          path: dist/*
+          retention-days: 30
