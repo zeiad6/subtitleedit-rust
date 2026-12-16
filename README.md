@@ -21,9 +21,9 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **1040 tests** pass locally; the gate record
+  edition 2024, toolchain 1.100.0. **1047 tests** pass in hosted CI; the gate record
   is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — sixty-seven registrations over fifty-six format
+- **Subtitle formats** — seventy registrations over fifty-six format
   families covering sixty-eight C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0

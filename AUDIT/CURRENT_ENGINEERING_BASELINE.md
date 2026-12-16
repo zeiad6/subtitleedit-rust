@@ -16,8 +16,8 @@ Merged to `main` as `7f6ea64` (PR #6); the work was done on
 `fix/privacy-offline-disclosure` over thirteen commits based on `3a2f954`
 (PR #5). All seven local gates pass at this head: `cargo fmt --all
 --check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace
---all-targets -- -D warnings`, `cargo test --workspace` (913 tests, 0 failed,
-0 ignored, 65 result lines), and `RUSTDOCFLAGS="-D warnings" cargo doc
+--all-targets -- -D warnings`, `cargo test --workspace` (1047 tests, 0 failed,
+0 ignored, 63 result lines), and `RUSTDOCFLAGS="-D warnings" cargo doc
 --workspace --no-deps`. `cargo audit --file Cargo.lock` and `cargo deny check`
 were not re-run in this wave; their last recorded state is in
 `AUDIT/DEPENDENCY_AUDIT.md`, and no dependency was added except a path
@@ -56,10 +56,10 @@ the desktop blocks an async worker on an external process.
 
 | Measure | Value |
 |---|---|
-| Tests | 913 passing, 0 failed, 0 ignored (65 result lines) |
-| Text format registrations | 62 |
+| Tests | 1047 passing, 0 failed, 0 ignored (63 result lines) |
+| Text format registrations | 66 |
 | Binary format registrations | 4 |
-| Total registrations | 66 |
+| Total registrations | 70 |
 | Rust format families | 55 |
 | C# identifiers covered | 67 of 429 (362 remaining) |
 | Crates | 28 plus the CLI and desktop applications |
