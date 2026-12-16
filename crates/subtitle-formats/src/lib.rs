@@ -319,16 +319,16 @@ impl BinaryFormatRegistry {
         vec![
             Box::new(binary_formats::AvidStl),
             Box::new(binary_formats::EbuStl),
-            // The two Softiture/DVD Studio Pro records carry their own
-            // extension and their own byte shape, so they cannot collide with
-            // the STL pair above.
-            Box::new(spt::Spt),
-            Box::new(spt::Sptx),
-            // PAC (Screen Electronics) shares `.stl` detection with nothing:
-            // its `.pac` / `.fpc` extension and its own 21-byte header keep it
-            // from colliding with the STL pair above.
+            // PAC (Screen Electronics) carries its own `.pac` / `.fpc`
+            // extension and 21-byte header, so it cannot collide with the STL
+            // pair above and is listed before the Softiture formats.
             Box::new(pac::Pac),
             Box::new(pac::PacUnicode),
+            // The two Softiture/DVD Studio Pro records carry their own
+            // extension and their own byte shape, so they cannot collide with
+            // the formats above.
+            Box::new(spt::Spt),
+            Box::new(spt::Sptx),
         ]
     }
 

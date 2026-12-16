@@ -44,10 +44,6 @@ const MARKER_END_OF_UNICODE: u8 = 0x2e;
 /// The marker replacing a literal `0x2e` inside a UniPac text field.
 const MARKER_REPLACE_END_OF_UNICODE: u8 = 0xff;
 
-/// Code page identifiers, mirroring the C# `Pac` constants.
-const CODE_PAGE_LATIN: i32 = 0;
-const CODE_PAGE_LATIN_CZECH: i32 = 2;
-
 /// A PAC text field may not exceed this many bytes, including the leading
 /// `0xfe`/`alignment`/`0x03` introducer and the optional `W16` marker.
 const MAX_TEXT_BYTES: usize = 500;
@@ -108,7 +104,7 @@ impl Pac {
         }
         // A `.fpc` file is either empty (nothing to claim) or starts with a
         // record whose time-code introducer sits in `0x60..=0x67`.
-        bytes.len() >= 4 && bytes.get(3).map_or(false, |b| (*b as i32 - 0x60) <= 7)
+        bytes.len() >= 4 && matches!(bytes.get(3), Some(b) if (*b as i32 - 0x60) <= 7)
     }
 }
 
@@ -192,7 +188,7 @@ impl Pac {
             }
 
             let alignment = bytes.get(fe_index + 1)?;
-            let is_secondary = (alignment & 0x08) != 0;
+            let _is_secondary = (alignment & 0x08) != 0;
             let alignment = alignment & 0x03; // bits 0-1: alignment; bit 2: italic
 
             let start = Self::read_timecode(&bytes[time_start_index + 1..time_start_index + 5]);
@@ -312,14 +308,14 @@ impl Pac {
             0x5e => '÷',
             0x2d => '-',
             0x5f => '–',
-            0xe5 | 0x4f => 'Ö',
-            0x6f => 'ö',
-            0xe1 | 0x41 => 'Ä',
-            0x61 => 'ä',
-            0x55 => 'Ü',
-            0x75 => 'ü',
+            0xfe => '\n',
             0x81 => 'ß',
             0x82 => '²',
+            // iso-8859-1 for every other printable byte: the exact inverse of
+            // `encode_latin_char` over the single-byte subset, so 'H' (0x48),
+            // 'o' (0x6f), 'a' (0x61) read back as themselves rather than as
+            // shifted glyphs.
+            b if b > 0x0f => b as char,
             _ => '\u{fffd}',
         }
     }
@@ -446,15 +442,15 @@ impl Pac {
             '÷' => Some(0x5e),
             '-' => Some(0x2d),
             '–' => Some(0x5f),
-            'Ö' | 'õ' => Some(0xe5),
-            'ö' => Some(0x6f),
-            'Ä' | 'å' => Some(0xe1),
-            'ä' => Some(0x61),
-            'Ü' => Some(0x55),
-            'ü' => Some(0x75),
             'ß' => Some(0x81),
             '²' => Some(0x82),
             '\n' => Some(0xfe),
+            // Everything else in Latin-1 encodes as its iso-8859-1 byte,
+            // matching the C# writer's iso-8859-1 fallback: ASCII and the
+            // plain Latin-1 letters round-trip byte-for-byte ('H'→0x48,
+            // 'o'→0x6f, 'a'→0x61), instead of colliding with the shifted
+            // glyph table as the old entries did.
+            ch if (ch as u32) <= 0xFF => Some(ch as u8),
             _ => None,
         }
     }
@@ -463,7 +459,7 @@ impl Pac {
     fn encode_utf8(text: &str, alignment: u8) -> Result<Vec<u8>, FormatError> {
         let mut out = Vec::with_capacity(text.len() + 8);
         out.extend_from_slice(&MARKER_START_OF_UNICODE);
-        out.push(alignment as u8);
+        out.push(alignment);
         out.push(0x03);
         for ch in text.chars() {
             match ch {
