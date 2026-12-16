@@ -277,7 +277,7 @@ impl Pac {
             let mut text = text.replace("\0", "");
             // Mirror the C# reader's position tags: alignment 1=left, 0=right,
             // 2=center, and the vertical band selects the `an` anchor.
-            let (tag, margin_v) = match alignment {
+            let (tag, margin_v): (&'static str, Option<i32>) = match alignment {
                 1 => ("{\\an7}", None),
                 0 => ("{\\an9}", None),
                 _ => ("{\\an8}", None),
@@ -534,11 +534,18 @@ mod tests {
 
     #[test]
     fn hostile_bytes_never_panic() {
+        // A record introducer followed by plausible time-code and 0xfe bytes,
+        // built as a vector because byte literals cannot be concatenated.
+        let mut chained = Vec::new();
+        chained.push(0x01);
+        chained.extend_from_slice(&[0u8; 20]);
+        chained.extend_from_slice(&[0xfeu8; 100]);
         for bytes in [
-            b"",
-            b"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
-            b"\xff\xfe\x00\xff",
-            b"\x01" + &vec![0u8; 20] + &vec![0xfeu8; 100],
+            b"".as_slice(),
+            b"\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+                .as_slice(),
+            b"\xff\xfe\x00\xff".as_slice(),
+            chained.as_slice(),
         ] {
             let mut loaded = Subtitle::empty();
             assert!(
