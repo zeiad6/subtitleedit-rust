@@ -48,3 +48,37 @@ own guard test keeps the source from drifting.
 The 361 unimplemented identifiers are the long pole of Wave 3's format-parity work;
 the matrix now gives each a machine-readable row, so the priority list is data, not
 prose. No schedule estimate is published here.
+## 6. Lessons recorded while integrating the next two PRs (evidence-backed)
+
+### L-104 — an agent's "done" is not done until its CI run is green on its final head
+
+The formats agent's report (PR #23) stated the batch was complete with "CI result
+pending on final commit" and closed the session anyway. Hosted run `49864491036` on
+the reported head `731f246` failed 10 of 12 jobs — and the head before it
+(`b0832b9`) had never been verified at all. The independent review caught the
+uncompilable module; the coordinator repaired it. **Binding rule restated:** no merge
+decision may cite an agent's claim, only a run on the final head; the coordinator
+verifies the run before requesting review.
+
+### L-105 — verify gap claims against the matrix, not against the agent's summary
+
+PR #23's body claimed PAC/PAC Unicode were "the only remaining P0 gap". The
+independent review checked `AUDIT/FEATURE_PARITY.md` and found two more unimplemented
+P0 families — **DvbTeletext** (line 162) and **TimedTextImsc11** (line 369). The claim
+was false; the record now carries the corrected list and those two families are the
+next batch. **Rule:** a "last gap" claim must be proven against the machine-readable
+matrix row set in the same PR.
+
+### L-106 — the macOS cancellation recurred; the response stayed the same
+
+PR #24's run `49860908494` lost only `test (macos-latest)` to a cancellation 18
+minutes in (all other jobs green). Same handling as L-103: rerun the failed job on the
+same head (`b24e09e` → success), cause still NOT VERIFIED, no workflow edit, and the
+cancelled attempt is never cited as evidence.
+
+### L-107 — a promised audit document must exist on the branch
+
+The release agent's report promised `AUDIT/RELEASE_VERIFICATION.md`; `git ls-tree` on
+its branch showed it was never committed. The coordinator wrote it from the merged
+diff and the hosted run (PR #24). **Rule:** a deliverable is what the branch contains,
+not what the report says.
