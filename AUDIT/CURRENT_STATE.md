@@ -4,7 +4,7 @@ Snapshot: 2026-12-15 UTC. Branch `engineering/wave5-ocr-timeline`, pushed as
 draft PR #12 against `main`; the wave-7 code head is `b1804f1`, the merge
 commit that brought `main` after #10/#11 into the branch, and the
 documentation is in the commit that contains this page. Local
-`cargo test --workspace --locked` measures **1040 passed, 0 failed, 0 ignored
+`cargo test --workspace --locked` measures **1047 passed, 0 failed, 0 ignored
 over 63 result lines** with no skip line, and fmt, check, clippy, rustdoc,
 `cargo audit` and `cargo deny` pass. Hosted CI
 [49444685067](https://github.com/zeiad6/subtitleedit-rust/actions/runs/49444685067)
@@ -65,7 +65,7 @@ Markdown only). Local gates:
 | `cargo check --workspace --all-targets --locked` | PASS | exit 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | exit 0, zero warnings |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | PASS | exit 0 |
-| `cargo test --workspace --locked` | PASS | **1040 passed, 0 failed, 0 ignored over 63 result lines**, no `skipping the` line |
+| `cargo test --workspace --locked` | PASS | **1047 passed, 0 failed, 0 ignored over 63 result lines**, no `skipping the` line |
 | `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked` | PASS | the same suite under the CI strict flag, no skip |
 | `cargo test -p subtitle-formats --locked` | PASS | 407 unit + 2 capability-matrix + 11 fixture-parity tests |
 | `cargo run -p subtitle-formats --example capability_matrix` | PASS | 70 registrations (66 text, 4 binary), 66 writable, 4 read-only; committed output byte-stable |
@@ -88,8 +88,10 @@ The batch changed three things:
   writer port the C# chapter model: next-start ends, last chapter +4 s, first
   display title, ignored `ChapterTimeEnd`/UID/language, sequential UIDs,
   `HH:MM:SS.mmm000000` and `und`. Parsing is a bounded XML subset with DTDs
-  refused. The registry now has 70 registrations over 56 families covering 71
-  of the 429 C# identifiers; `.xml` Save-As still resolves to EBU-TT-D.
+  refused. The registry now has 70 registrations over 56 families covering 68
+  distinct of the 429 C# identifiers (counted from `AUDIT/FORMAT_CAPABILITY_MATRIX.json`,
+  whose anti-drift test fails if a published count changes); `.xml` Save-As
+  still resolves to EBU-TT-D.
 
 `b1804f1` is a merge commit, not a rewrite. #10 and #11 were squash-merged
 upstream after this branch was cut, so PR #12 conflicted and GitHub would not
@@ -236,7 +238,7 @@ test covers all
 allowlist. The wave-1 repair head `514dffb` re-measured the same gates:
 `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked --
 -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
---locked` and `cargo test --workspace --locked` — **913 tests over 65 result
+--locked` and `cargo test --workspace --locked` — **1047 tests over 63 result
 lines, 0 failed**. The disclosure acknowledgement, the offline loopback rule,
 the keyring lifecycle, the transfer ceiling, the Sptx detector and the
 off-executor media work each carry their regression tests; the count is summed
@@ -309,7 +311,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 55 families (67 identifiers), **NOT IMPLEMENTED** for 362 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 398 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 56 families (68 identifiers), **NOT IMPLEMENTED** for 361 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 398 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
