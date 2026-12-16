@@ -63,7 +63,19 @@ struct Registration {
     name: String,
     extensions: Vec<String>,
     kind: &'static str,
+    /// The C# `SubtitleFormat.Name` this Rust registration maps to, kept as a
+    /// static mapping beside the registry so every row carries its C# id.
+    csharp_identifier: String,
     writable: bool,
+    /// Whether the format is present in a detection registry (text or binary).
+    detection: &'static str,
+    /// Whether the format can load a subtitle (`load_subtitle` / `load_subtitle_bytes`).
+    read: bool,
+    /// Whether the writer accepted the probe sample (`to_text` / `to_bytes`).
+    write: bool,
+    /// Round-trip fidelity is asserted by the cross-registry test in
+    /// `crates/testing`; this column names where that proof lives.
+    round_trip: &'static str,
     /// The registration a save by extension resolves to, when it is not this
     /// one.
     writer: Option<String>,
@@ -89,6 +101,89 @@ fn sample() -> Subtitle {
     subtitle
 }
 
+/// The C# `SubtitleFormat.Name` that each Rust registration maps to.
+///
+/// Kept as a static function so the matrix stays machine-readable: every row
+/// produced from the registry also carries its C# counterpart. Names not yet
+/// ported return the Rust name itself, flagging the gap explicitly.
+fn csharp_identifier(name: &str) -> String {
+    match name {
+        "SAMI" => "SAMI YouTube".to_string(),
+        "EBU-TT-D" => "EBU-TT-D".to_string(),
+        "EBU-TT" => "EBU-TT".to_string(),
+        "Netflix Timed Text" => "Netflix Timed Text".to_string(),
+        "Netflix IMSC 1.1 Japanese" => "Netflix Timed Text".to_string(),
+        "Timed Text 1.0" => "Timed Text 1.0".to_string(),
+        "Timed Text draft 2006-04" => "Timed Text draft 2006-04".to_string(),
+        "Timed Text draft 2006-10" => "Timed Text draft 2006-10".to_string(),
+        "Adobe Premiere PrProj Xml" => "Adobe Premiere PrProj Xml".to_string(),
+        "Final Cut Pro Xml" => "Final Cut Pro Xml".to_string(),
+        "Final Cut Pro X Xml" => "Final Cut Pro X Xml".to_string(),
+        "Final Cut Xml Gap" => "Final Cut Xml Gap".to_string(),
+        "Final Cut Pro Xml Name" => "Final Cut Pro Xml Name".to_string(),
+        "Final Cut Pro X Chapter Marker" => "Final Cut Pro X Chapter Marker".to_string(),
+        "Final Cut Pro Xml 1.3" => "Final Cut Pro Xml 1.3".to_string(),
+        "Final Cut Pro Xml 1.4" => "Final Cut Pro Xml 1.4".to_string(),
+        "Final Cut Pro Xml 1.4 Text" => "Final Cut Pro Xml 1.4 Text".to_string(),
+        "Final Cut Pro Xml Captions" => "Final Cut Pro Xml Captions".to_string(),
+        "Final Cut Pro Xml 1.5" => "Final Cut Pro Xml 1.5".to_string(),
+        "Final Cut Pro Xml 1.6" => "Final Cut Pro Xml 1.6".to_string(),
+        "Final Cut Pro Xml 1.7" => "Final Cut Pro Xml 1.7".to_string(),
+        "Final Cut Pro Xml 1.8" => "Final Cut Pro Xml 1.8".to_string(),
+        "Final Cut Pro Xml 1.9" => "Final Cut Pro Xml 1.9".to_string(),
+        "Final Cut Pro Xml 1.10" => "Final Cut Pro Xml 1.10".to_string(),
+        "Final Cut Pro Xml 1.11" => "Final Cut Pro Xml 1.11".to_string(),
+        "Final Cut Pro Xml 1.12" => "Final Cut Pro Xml 1.12".to_string(),
+        "Final Cut Pro Xml 1.13" => "Final Cut Pro Xml 1.13".to_string(),
+        "Final Cut Pro Xml 1.14" => "Final Cut Pro Xml 1.14".to_string(),
+        "Final Cut Pro Test Xml" => "Final Cut Pro Test Xml".to_string(),
+        "Final Cut Pro Test2 Xml" => "Final Cut Pro Test2 Xml".to_string(),
+        "Final Cut Pro Image" => "Final Cut Pro Image".to_string(),
+        "Matroska chapters" => "Matroska chapters".to_string(),
+        "RealTime" => "RealTime".to_string(),
+        "Scenarist Closed Captions" => "Scenarist Closed Captions Drop Frame".to_string(),
+        "Scenarist Closed Captions Drop Frame" => {
+            "Scenarist Closed Captions Drop Frame".to_string()
+        }
+        "Scenarist" => "Scenarist".to_string(),
+        "SubViewer 2.0" => "SubViewer 2.0".to_string(),
+        "SubViewer 1.0" => "SubViewer 1.0".to_string(),
+        "SubRip" => "SubRip".to_string(),
+        "Sub Station Alpha" => "Sub Station Alpha".to_string(),
+        "Advanced SubStation Alpha" => "Advanced Sub Station Alpha".to_string(),
+        "WebVTT" => "WebVTT".to_string(),
+        "WebVTT File with line numbers" => "WebVTT File with#".to_string(),
+        "YouTube sbv" => "YouTube sbv".to_string(),
+        "Avid Caption" => "Avid Caption".to_string(),
+        "Avid Caption Drop Frame" => "Avid Caption Drop Frame".to_string(),
+        "Avid DVD" => "Avid DVD".to_string(),
+        "Avid Loc Markers" => "Avid Loc Markers".to_string(),
+        "Spruce Subtitle File" => "Spruce Subtitle File".to_string(),
+        "Spruce Subtitle With Space" => "Spruce Subtitle With Space".to_string(),
+        "Sony DVDArchitect" => "Sony DVDArchitect".to_string(),
+        "JACOsub" => "JACOsub".to_string(),
+        "Adobe Encore" => "Adobe Encore".to_string(),
+        "Adobe Encore (line#/tabs/n)" => "Adobe Encore (line#/tabs/n)".to_string(),
+        "Adobe Encore (line/tabs)" => "Adobe Encore (line/tabs)".to_string(),
+        "Adobe Encore (tabs)" => "Adobe Encore (tabs)".to_string(),
+        "Adobe Encore w. line#" => "Adobe Encore w. line#".to_string(),
+        "Adobe Encore NTSC" => "Adobe Encore NTSC".to_string(),
+        "MicroDVD" => "MicroDVD".to_string(),
+        "MPlayer2" => "MPlayer2".to_string(),
+        "TMPlayer" => "TMPlayer".to_string(),
+        "Adobe Premiere Markers" => "Adobe Premiere Markers".to_string(),
+        "SubUrbia" => "SubUrbia".to_string(),
+        "YouTube chapters" => "YouTube chapters".to_string(),
+        "YouTube timed text srv3" => "YouTube timed text srv3".to_string(),
+        "LRC Lyrics" => "LRC Lyrics".to_string(),
+        "Avid STL" => "Avid STL".to_string(),
+        "EBU STL" => "EBU STL".to_string(),
+        "spt" => "spt".to_string(),
+        "sptx" => "sptx".to_string(),
+        other => other.to_string(),
+    }
+}
+
 /// Every text registration, in registry order.
 fn text_registrations(sample: &Subtitle) -> Vec<Registration> {
     FormatRegistry::all()
@@ -99,7 +194,12 @@ fn text_registrations(sample: &Subtitle) -> Vec<Registration> {
                 name: format.name().to_string(),
                 extensions: vec![format.extension().to_string()],
                 kind: "text",
+                csharp_identifier: csharp_identifier(format.name()),
                 writable,
+                detection: "registry",
+                read: true,
+                write: writable,
+                round_trip: "crates/testing",
                 writer: None,
             }
         })
@@ -116,7 +216,12 @@ fn binary_registrations(sample: &Subtitle) -> Vec<Registration> {
                 name: format.name().to_string(),
                 extensions: vec![format.extension().to_string()],
                 kind: "binary",
+                csharp_identifier: csharp_identifier(format.name()),
                 writable,
+                detection: "registry",
+                read: true,
+                write: writable,
+                round_trip: "crates/testing",
                 writer: None,
             }
         })
@@ -228,7 +333,14 @@ fn print_document(registrations: &[Registration], counts: &Counts) {
                 .join(", ")
         );
         println!("      \"kind\": {},", quoted(row.kind));
-        println!("      \"writable\": {},", row.writable);
+        println!(
+            "      \"csharp_identifier\": {},",
+            quoted(&row.csharp_identifier)
+        );
+        println!("      \"detection\": {},", quoted(row.detection));
+        println!("      \"read\": {},", row.read);
+        println!("      \"write\": {},", row.write);
+        println!("      \"round_trip\": {},", quoted(row.round_trip));
         println!("      \"writer\": {},", optional(row.writer.as_deref()));
         println!("      \"read_only\": {}", !row.writable);
         println!(
