@@ -9,7 +9,7 @@
     "text": 66,
     "binary": 6,
     "writable": 68,
-    "read_only": 2
+    "read_only": 4
   },
   "formats": [
     {
