@@ -85,6 +85,19 @@ model has been invoked by this mission.
 | Wave | Content | Status |
 |---|---|---|
 | 0 | Reconnaissance, reconciliation, CI baseline | **complete** — this record's three documents |
-| 1 | Critical defects, CI stabilization, security corrections | **in progress**: PR #12's ETXTBSY flake fixed in `384a54c`, hosted verification pending; D-081 (privacy gate) and D-083 (diagnosability) next; PR #14 ready for coordinator review |
-| 2 | Core Rust + subtitle formats parity | planned — starts from the D-082/D-026 measurement gap |
+| 1 | Critical defects, CI stabilization, security corrections | **in progress**: PR #12's ETXTBSY flake fixed in `384a54c` (CI 12/12 green) and merged as `85330d6`; PR #14 merged as `00ce28f` after resolving the D-081–D-085 id collision (its rows are D-086–D-088); three agents launched on pinned NVIDIA models — W1-A privacy loopback pinning (D-086, `nemotron-3.5-super-vl-120b-a12b`, branch `engineering/ai-loopback-pin`), W1-B desktop panic payload (D-088, same model, branch `engineering/desktop-panic-payload`), Agent 08 security assessment (`nemotron-3-ultra-550b-a55b`, branch `engineering/security-audit`); Fuzz dispatched on the merged head |
+| 2 | Core Rust + subtitle formats parity | planned — starts from the D-087/D-026 measurement gap |
 | 3–6 | Desktop/media/OCR, AI/ASR/TTS, performance, docs/release | planned, ordered by the verified dependency graph; re-planned after each wave |
+
+### Agents launched in Wave 1 (model declaration, mission §2)
+
+| Agent | Task | NVIDIA model (pinned) | Branch | Verification |
+|---|---|---|---|---|
+| W1-A | D-086 privacy loopback pinning | `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | `engineering/ai-loopback-pin` | CI on the PR head |
+| W1-B | D-088 blocking-task panic payload | `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | `engineering/desktop-panic-payload` | CI on the PR head |
+| 08 | SECURITY_ASSESSMENT / DEPENDENCY_REVIEW / THREAT_MODEL | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | `engineering/security-audit` | CI on the PR head |
+
+Independent review of every implementation PR is assigned to a different model
+(`nemotron-3-ultra-550b-a55b` for the two W1 fixes) before integration, per the
+mission's separation rule. Prohibited families (Kimi, GLM, MiniMax) and non-NVIDIA
+providers are not used anywhere in this mission.

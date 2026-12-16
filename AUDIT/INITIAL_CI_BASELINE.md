@@ -76,3 +76,18 @@ runs (`49622483426` for PR #13, `490…` IDs cited inside defect rows) prove the
 commits and nothing later. Re-runs triggered by pushes to the evaluated branch are
 the only accepted evidence, and a cancelled required check is recorded as cancelled,
 never as passed.
+
+## 6. Runs that followed this baseline (still each on its own head)
+
+| Run | Head | Event | Conclusion |
+|---|---|---|---|
+| `49682222719` | `384a54c` (PR #12 branch, after the Wave-1 repair) | pull_request | **success** — 12/12, closing the ETXTBSY failure |
+| `49683863538` | `85330d6` (merge of PR #12) | push `main` | **success** |
+| `49685241512` | `bd83b98` (PR #14 conflict resolution) | pull_request | **success** — 12/12 |
+| `49685638906` | `85330d6` (dispatch) | Fuzz on `main` | in progress at the time of writing; result recorded when it completes |
+
+The Fuzz dispatch is deliberate: PR #12 registered the new
+`MatroskaChaptersXml` parser (`crates/subtitle-formats/src/matroska_chapters.rs`), and
+the existing `subtitle_parse` fuzz target runs detection plus every registered loader
+— mission §7.3 requires the new high-risk XML parser to be fuzzed, and the target
+covers it once the loader is registered.

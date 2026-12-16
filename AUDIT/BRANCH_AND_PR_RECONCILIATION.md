@@ -9,9 +9,9 @@ assumed: each row names the commit or run that proves it.
 
 | Branch | Head | State |
 |---|---|---|
-| `main` | `4233a40` — "formats: three P0 readers (SSA v4, drop-frame SCC, numbered WebVTT) (#13)" | Protected, up to date with the local clone |
-| `engineering/wave5-ocr-timeline` | `384a54c` — "tests: publish a fake tool script by rename and retry a busy spawn" | Head of PR #12 (see §3) |
-| `docs/wave7-defect-register-v2` | `75e238a` — "docs: record the blocking-task panic-payload defect" | Head of PR #14 (see §4) |
+| `main` | `00ce28f` — "Merge pull request #14 from zeiad6/docs/wave7-defect-register-v2" | Protected; PRs #12 and #14 merged into it this mission (see §3–§4) |
+| `engineering/wave5-ocr-timeline` | `384a54c` — merged as `85330d6`, branch deleted | PR #12 (see §3) |
+| `docs/wave7-defect-register-v2` | `bd83b98` — merged as `00ce28f`, branch deleted | PR #14 (see §4) |
 | `wave7/p0-formats` | `e3082c7` | Merged into `main` by PR #13 (`4233a40`); retained |
 | `engineering/completion-wave-2` | — | Merged by PR #4; retained |
 | `feat/media-tracks`, `feat/media-playback-evaluation`, `fix/privacy-offline-disclosure` | — | Merged by PR #8, #9, #6; retained |
@@ -92,8 +92,16 @@ Nothing in the product code, the assertions, or the quality gates changed: the
 cancellation assertions (typed `Cancelled` error, child pid gone, under 3 s) still
 run against a real spawned child.
 
-**Status: awaiting hosted-CI verification of `384a54c`.** The PR cannot merge until
-the two failing jobs go green on that commit; no old green run counts as proof.
+**Status: MERGED.** Verification chain, every run on its own head:
+
+- Run `49682222719` on `384a54c`: **12/12 jobs green**, including the two that failed
+  before (`test (ubuntu-latest)`, `media-ocr`).
+- Run `49683863538` on the merge commit `85330d6` on `main`: **success**.
+- PR #12 reviewed by the coordinator: no review comments existed, no dependency
+  change, zero `unsafe` in the diff, the two byte-slice sites in
+  `matroska_chapters.rs` are `find('&')`/`char_indices()`-derived (char-boundary safe),
+  and the assertions are unchanged. Merged with a merge commit to match the
+  repository's history style (`gh pr merge 12 --merge --delete-branch`).
 
 ## 4. PR #14 — "docs: defect register rows for loopback pinning, count drift and panic payloads" (OPEN)
 
@@ -115,6 +123,17 @@ line numbers, the counts are machine-measured, and the file set is disjoint from
 PR #12's. The count drift they describe must be re-measured after `384a54c` merges
 (the fix adds test-support tests and no formats), which is a Wave-1 follow-up, not a
 reason to hold the rows.
+
+### Resolution when PR #12 landed first (ID collision found and fixed)
+
+`main` moved to `85330d6` while PR #14 was open, and `main` already carried
+**D-081–D-085** — the sync-algorithm review rows from the wave-7 docs work — for
+different defects. Merging PR #14 unchanged would have duplicated the ids with two
+meanings each. The coordinator resolved this by merging `main` into the PR branch and
+**renumbering the PR's three rows to D-086 (loopback pinning), D-087 (count drift) and
+D-088 (panic payload)**, each row carrying a note of the renumbering. No other
+reference in the branch used the old ids. Verification: run `49685241512` on the
+resolution commit `bd83b98` is **12/12 green**; merged as `00ce28f`.
 
 ## 5. Conflicts and preserved work
 
