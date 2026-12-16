@@ -162,7 +162,8 @@ jobs:
           echo "✓ All checksums verified"
 
           # 3. Version-metadata check: binary --version must match workspace version
-          WORKSPACE_VERSION=$(grep '^version =' ../../Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
+          # dist is at repo root, so Cargo.toml is at ../Cargo.toml
+          WORKSPACE_VERSION=$(grep '^version =' ../Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
           echo "Workspace version: $WORKSPACE_VERSION"
 
           # Check CLI binary version
