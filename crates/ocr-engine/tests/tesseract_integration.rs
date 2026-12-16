@@ -3,7 +3,8 @@
 //! The test skips (with a printed reason) when the `tesseract` binary or its
 //! English traineddata is not installed. When both are present it OCRs the
 //! committed PNG fixture and asserts that Tesseract actually recognised the
-//! expected word.
+//! expected word. CI sets `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, which turns
+//! the same missing-tool condition into a failure instead of a skip.
 
 use ocr_engine::TesseractOcr;
 use std::path::PathBuf;
@@ -17,7 +18,7 @@ fn tesseract_reads_the_fixture_image() {
     let provider = match TesseractOcr::discover() {
         Ok(provider) => provider,
         Err(error) => {
-            eprintln!("SKIP real Tesseract test: {error}");
+            test_support::external_tool_unavailable(&format!("real Tesseract test: {error}"));
             return;
         }
     };
@@ -25,7 +26,9 @@ fn tesseract_reads_the_fixture_image() {
     let version = match provider.version() {
         Ok(version) => version,
         Err(error) => {
-            eprintln!("SKIP real Tesseract test: version probe failed: {error}");
+            test_support::external_tool_unavailable(&format!(
+                "real Tesseract test: version probe failed: {error}"
+            ));
             return;
         }
     };
@@ -33,14 +36,16 @@ fn tesseract_reads_the_fixture_image() {
     let languages = match provider.installed_languages() {
         Ok(languages) => languages,
         Err(error) => {
-            eprintln!("SKIP real Tesseract test: language probe failed: {error}");
+            test_support::external_tool_unavailable(&format!(
+                "real Tesseract test: language probe failed: {error}"
+            ));
             return;
         }
     };
     if !languages.iter().any(|language| language == "eng") {
-        eprintln!(
-            "SKIP real Tesseract test: eng.traineddata is not installed; found {languages:?}"
-        );
+        test_support::external_tool_unavailable(&format!(
+            "real Tesseract test: eng.traineddata is not installed; found {languages:?}"
+        ));
         return;
     }
 

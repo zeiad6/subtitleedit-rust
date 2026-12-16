@@ -121,6 +121,45 @@ facts, recorded separately:
 
 No key was requested, generated or stored.
 
+## Wave 5 measurement — 2026-12-14
+
+The OpenCode runtime catalogue was read again with the models tool. All
+**17 NVIDIA identifiers named in the mission brief are present, `active` and
+listed with `cost: 0`** through this harness:
+
+```
+nvidia/stepfun-ai/step-5-preview
+nvidia/nvidia/nemotron-3-ultra-550b-a55b
+nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b
+nvidia/nvidia/nemotron-3.5-lightning-30b-a3b
+nvidia/nvidia/nemotron-3.5-bolt-e4b
+nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+nvidia/nvidia/nemotron-3.5-content-safety
+nvidia/nvidia/llama-3.1-nemotron-safety-guard-8b-v3
+nvidia/nvidia/riva-translate-4b-instruct-v2
+nvidia/nvidia/ising-calibration-1.5-31b
+nvidia/minimaxai/minimax-m3.1-flash
+nvidia/moonshotai/kimi-k3.1-pro
+nvidia/z-ai/glm-5.3-flash
+nvidia/mistralai/mistral-large-4-1t-a52b
+nvidia/poolside/laguna-xs-2.1
+nvidia/thinkingmachines/inkling-2-small
+nvidia/thinkingmachines/inkling-2-mini
+```
+
+Use and availability evidence this wave:
+
+| Use | Model | Result |
+|---|---|---|
+| Coordinator / orchestration | `nvidia/stepfun-ai/step-5-preview` | verified active and free through this harness; the wave's implementation and integration were performed serially by MAIN, and the model was then asked for the independent final review recorded in `AUDIT/AGENT_REPORTS.md` |
+| Independent security re-review | `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | genuine child session `ses_d899d8171ffeVvURlqFSSKiUpA` returned a CLEAN report over the named boundaries; recorded in `AUDIT/SECURITY_REVIEW.md` |
+| Wave-4 specialists | MiniMax, GLM, Nemotron Lightning | produced committed work; unchanged record above |
+
+The runtime catalogue's `cost: 0` is a fact about this harness's billing, not a
+promise about NVIDIA's public endpoint. The direct `integrate.api.nvidia.com`
+result remains HTTP 401 without an operator key, and no code path in this
+repository talks to a hosted NVIDIA endpoint. No key was requested or stored.
+
 ## Consequence for this repository
 
 The AI provider surface stays exactly where it was: the traits, gate, invoker,

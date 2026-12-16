@@ -21,6 +21,7 @@ subtitle-formats = { path = "../../crates/subtitle-formats" }
 audio-engine = { path = "../../crates/audio-engine" }
 video-engine = { path = "../../crates/video-engine" }
 ocr-engine = { path = "../../crates/ocr-engine" }
+media-pipeline = { path = "../../crates/media-pipeline" }
 ai-orchestrator = { path = "../../crates/ai-orchestrator" }
 cloud-providers = { path = "../../crates/cloud-providers" }
 thiserror = { workspace = true }

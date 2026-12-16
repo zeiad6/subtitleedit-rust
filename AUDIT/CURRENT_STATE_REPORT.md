@@ -1,10 +1,14 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-Snapshot: **2026-12-13**, host Linux x86_64, code head `e93e567` on branch
-`engineering/completion-wave-2`, working tree clean. Every status below was
-produced by running the command named in the Evidence column on this host, or
-by reading the file it names. Nothing here is carried over from a previous
-report without re-measuring it.
+Snapshot: **2026-12-14**, host Linux x86_64, branch
+`engineering/wave5-ocr-timeline` based on `3748444`. The Wave 5 head is
+`bfe260c` with docs at `cfae46c`; the Wave 6 code is `3878499` with the
+cancellation-test fix at `7c769d8`, and the documentation is in the commit that
+contains this page. Toolchain `1.100.0`
+from `rust-toolchain.toml`. Nothing is pushed. Every status below was produced
+by running the command named in the Evidence column on this host, or by reading
+the file it names. Nothing is carried over from a previous report without
+re-measuring it.
 
 Statuses: **VERIFIED**, **PARTIALLY VERIFIED**, **UNVERIFIED**, **BLOCKED**,
 **NOT IMPLEMENTED**.
@@ -12,88 +16,100 @@ Statuses: **VERIFIED**, **PARTIALLY VERIFIED**, **UNVERIFIED**, **BLOCKED**,
 This page is the coordinator's answer to "what is true right now"; it is the
 index into the detailed records named at the end.
 
-## A. Gates run at this head
-
-Run on 2026-12-13, toolchain `1.100.0` from `rust-toolchain.toml`:
+## A. Gates run on this branch
 
 | Command | Result | Measured output |
 |---|---|---|
-| `cargo fmt --all --check` | VERIFIED PASS | exit 0, no findings |
-| `cargo check --workspace --locked` | VERIFIED PASS | `Finished dev profile ... in 10.14s`, exit 0 |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | VERIFIED PASS | `Finished dev profile ... in 3.16s`, exit 0 |
-| `cargo test --workspace --locked` | VERIFIED PASS | **684 tests, 0 failed**, summed over 59 result lines; 32 suites hold tests, 27 are empty (doc-test and harness targets) |
-| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | VERIFIED PASS | exit 0, 28 documents generated |
-| `cargo audit --file Cargo.lock` | VERIFIED PASS, 2 allowed warnings | carried from `AUDIT/CURRENT_STATE.md` at `78794eb`: no vulnerability; `ttf-parser` unmaintained (RUSTSEC-2026-0192), no fixed release; `lru 0.16.4` (RUSTSEC-2026-0253) unsound only in the optional wgpu branch this workspace does not compile (D-055) |
-| `cargo deny check` | VERIFIED PASS | carried from the previous wave: advisories, bans, licenses, sources ok |
+| `cargo fmt --all -- --check` | VERIFIED PASS | exit 0, no findings |
+| `cargo check --workspace --all-targets --locked` | VERIFIED PASS | `Finished dev profile ... in 2.37s`, exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | VERIFIED PASS | `Finished dev profile ... in 5.67s`, exit 0, zero warnings |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | VERIFIED PASS | `Finished dev profile ... in 8.34s`, exit 0, 29 documentation files generated |
+| `cargo test --workspace --locked` | VERIFIED PASS | **994 passed, 0 failed, 0 ignored**, summed over 62 `test result:` lines, all `ok`, no `skipping the` line |
+| `cargo audit --file Cargo.lock` | VERIFIED PASS | exit 0 at `3878499`; 2 allowed warnings (D-030, D-055) |
+| `cargo deny check` | VERIFIED PASS | exit 0 at `3878499`: `advisories ok, bans ok, licenses ok, sources ok` |
+| `gitleaks git --log-opts=HEAD` | VERIFIED PASS | 198 commits and 5.10 MB scanned at `3878499`, then 199 commits and 5.18 MB at `ca72dcc`; no leaks in either |
 
-Test distribution, measured by summing each suite's result line:
+The Wave 5 head `bfe260c` measured 956 passed, 0 failed, 0 ignored. The 38-test
+increase is the new coverage listed under B: 22 `audio-engine` sync tests, 15
+desktop app wiring tests and one offset-format test. The tests that need real
+tools found them on this host: ffmpeg 9.0.2, ffprobe 9.0.2, Tesseract 5.5.4.
+
+Test distribution, summed by suite from the same run:
 
 | Suite | Tests | | Suite | Tests |
 |---|---|---|---|---|
-| subtitle-formats (unit) | 295 | | cloud-providers | 17 |
-| subtitle-formats (fixtures parity) | 10 | | video-engine | 13 |
-| subtitle-edit-desktop | 120 | | translation-engine | 12 |
-| subtitle-formats + subtitles total above | — | | audio-engine | 11 |
-| subtitle-engine | 51 | | testing (registry round-trip) | 4 |
-| ai-orchestrator | 47 | | settings | 10 |
-| model-manager | 35 | | cli (integration) | 6 |
-| ocr-engine (unit + tesseract) | 20 | | forced-alignment | 6 |
-| asr-engine | 21 | | database | 7 |
-| tts-engine | 5 | | ui-components | 5 |
-| media-pipeline | 5 | | security | 5 |
-| testing (helpers) | 5 | | diarization | 4 |
-| subtitle-timing | 4 | | plugin-system | 3 |
-| gpu-runtime | 3 | | application | 8 |
-| model-runtime | 2 | | local-providers | 2 |
+| subtitle-formats (unit + fixtures) | 408 | | audio-engine | 34 |
+| subtitle-edit-desktop | 176 | | core | 12 |
+| ai-orchestrator | 53 | | translation-engine | 12 |
+| subtitle-engine | 51 | | settings | 10 |
+| model-manager | 41 | | application | 8 |
+| video-engine | 31 | | database | 7 |
+| cloud-providers | 26 | | forced-alignment | 7 |
+| ocr-engine (unit + tesseract) | 22 | | testing (helpers + round-trip) | 9 |
+| asr-engine | 21 | | security | 5 |
+| media-pipeline | 17 | | tts-engine | 5 |
+| subtitle-edit-cli (unit + cli) | 16 | | ui-components | 5 |
+| | | | diarization | 4 |
+| | | | subtitle-timing | 4 |
+| | | | gpu-runtime | 3 |
+| | | | plugin-system | 3 |
+| | | | model-runtime | 2 |
+| | | | local-providers | 2 |
 
-Sum: 756. **No test is skipped or ignored** (0 ignored, 0 filtered out).
+Sum: 994. **No test is skipped or ignored** (0 ignored, 0 filtered out). The
+`media-pipeline` figure includes the real ffmpeg burn plus Tesseract read-back
+of two cues; the `audio-engine` figure includes a generated WAV decoded by
+ffmpeg that recovers a 1,500 ms shift.
 
-## B. Workspace shape, measured
+## B. What this wave changed
 
-| Item | Value | Evidence |
+| Item | Status | Evidence / exact limit |
 |---|---|---|
-| Workspace members | 28 | `crates/*` (26) + `apps/cli` + `apps/desktop` |
-| Locked packages | 447 | `grep -c '^\[\[package\]\]' Cargo.lock` |
-| Edition / toolchain | 2024 / 1.100.0 | `rust-toolchain.toml`, `Cargo.toml` |
-| Rust source lines | 16,476 subtitle-formats; 9,328 desktop; 2,566 subtitle-engine; 2,403 model-manager; 4,016 ai-orchestrator; 1,076 cli | `wc -l` over each crate |
-| `unsafe_code` | `forbid` | `[workspace.lints.rust]` in `Cargo.toml` |
+| Constant-offset sync engine (D-017) | VERIFIED locally | `audio_engine::detect_sync_offset` / `_cancellable` and `analyze_sync_waveform` / `_cancellable` score every shift from -30 s to +30 s in waveform-bucket steps and return one offset plus coverage, baseline, margin, compared and ignored cue counts, detected speech duration, analysed audio duration and the decoder truncation flag. Nothing is written to the document |
+| Speech mask and refusal | VERIFIED | P5 peak is the floor, P99 is the signal level, the active threshold sits between them; gaps of 150 ms or less are closed, then runs shorter than 50 ms are dropped. Prefix-sum scoring counts out-of-audio cue time as silence. Refuses with typed errors for missing/invalid audio, no amplitude contrast, fewer than two timed cues, fewer than two cues overlapping the audio, less than five seconds of cue time, a margin below 0.10 of the compared cue time over the best shift more than 500 ms away (capped at the largest difference that guard can produce), or less than 0.03 lift over the range average. The margin requirement is capped at the attainable difference for the guard: the sum over cues of `min(guard + 1, cue length)`. At most 5,000 cues are compared. A caller-built waveform uses its own bucket width, floored at 1 ms and capped at 5,000,000 buckets, and a bucket too coarse to keep a lag outside the 500 ms guard is refused; the ffmpeg decoder produces 10 ms buckets |
+| Cancellation | VERIFIED | Checked before decoding, passed to the ffmpeg child and polled while scoring; a cancelled call returns `Cancelled` rather than a partial suggestion |
+| Desktop surface | VERIFIED locally | The media panel's "Sync from audio" runs off the UI thread and shows the suggestion with coverage, baseline and margin; "Shift all cues" applies it through `Document::shift_all_timing` as one undo step, all-or-nothing, and does nothing for a zero offset. Cue times are fingerprinted at run start and checked on arrival and on apply, so a timing edit during the run wins. A new document, opened file, restored draft or media switch cancels the run and invalidates its result, and the panel's Cancel button stops the running pass without touching the cues. 15 app wiring tests and one `format_offset` test |
+| Real end-to-end proof | VERIFIED locally | One `audio-engine` test generates a WAV with tone bursts, runs the real ffmpeg decode and recovers the 1,500 ms shift; the suite skips when ffmpeg is absent, and the CI integration job provisions it |
+| Cancellation-test defect | FIXED | Four helpers wrote `echo $` instead of `echo $$`, so the PID file held `$` and `kill -0` failed on an invalid argument, making the assertion pass without proving the child died. All four write the real PID; the audio, OCR and video suites were re-run green with no such line |
 
 ## C. Product surface, status by area
 
 | Area | Status | Evidence / exact limit |
 |---|---|---|
-| Subtitle formats | **PARTIALLY VERIFIED** | 25 families cover 35 of 429 C# identifiers (`AUDIT/FEATURE_PARITY.md`). Every shipped family has a detection test and a round-trip test. 394 identifiers have no Rust reader |
+| Subtitle formats | **PARTIALLY VERIFIED** | 55 families cover 67 of 429 C# identifiers (`AUDIT/FEATURE_PARITY.md`); 362 identifiers have no Rust implementation. Every shipped family has detection and round-trip tests |
 | Batch CLI | VERIFIED | `subtitle-edit-cli formats/info/convert`; 16 tests; binary STL input and output |
-| Desktop editing | VERIFIED, limited | 9,328 lines, 120 tests; open/save, search/replace, timing, split/merge, undo/redo, preferences, autosave recovery, drag-and-drop, burn-in export |
-| Media panel | VERIFIED, limited | ffprobe metadata, ffmpeg waveform, RGBA still frame, cue timeline, hard-subtitle export through the `subtitles` filter; no playback, no audio output (D-018) |
-| Local OCR | VERIFIED, limited | real Tesseract 5.5.4 run over a committed PNG in the integration test; desktop panel inserts timed cues; no video-frame sampling (D-017) |
-| AI plumbing | VERIFIED for the transport | eight provider traits, privacy gate, invoker, router with call timeout and jittered retry, durable model store, one OpenAI-compatible adapter with TLS/refused redirects/size caps/incremental UTF-8 |
+| Desktop editing | VERIFIED, limited | open/save, search/replace, timing, split/merge, undo/redo, preferences, autosave recovery, drag-and-drop, burn-in export; 176 tests. No playback or audio output |
+| Media panel | VERIFIED, limited | ffprobe metadata and tracks, ffmpeg waveform, still RGBA frame at the seek position or a supplied timestamp, keyframe-position listing, cue timeline, hard-subtitle export, embedded-subtitle extraction, and a constant-offset sync that suggests one shift and applies it in one undo step; no playback, audio output or keyframe sweep (D-018) |
+| Local OCR | VERIFIED, limited | real Tesseract 5.5.4 over a committed PNG and over video frames burned for the test; the panel inserts timed cues from an image or re-reads the text of up to 500 eligible cues in document order from the loaded video as one undo step. No keyframe sweep, word-level alignment or ASR/TTS runtime (D-017) |
+| AI plumbing | VERIFIED for the transport | eight provider traits, privacy gate, invoker, router with call timeout and jittered retry, durable model store, one OpenAI-compatible adapter with TLS, refused redirects, size caps and incremental UTF-8 |
 | Live AI inference | **UNVERIFIED** | no paid or hosted endpoint is exercised; the adapter is tested against the crate's loopback server only |
 | Local ASR/TTS execution | **NOT IMPLEMENTED** | profiles are configuration; no runtime adapter executes |
-| Installers and signing | **NOT IMPLEMENTED** | portable archives and 28 SBOMs built on four hosted targets in dry runs; no MSI/dmg/deb/rpm, no signing |
+| Installers and signing | **NOT IMPLEMENTED** | portable archives and SBOMs built on four hosted targets in dry runs; no MSI/dmg/deb/rpm, no signing |
 | Cross-platform runtime | **UNVERIFIED** | hosted CI compiles and tests Ubuntu, Windows and macOS; only Linux launches the shell headlessly |
-| Independent review | **BLOCKED** | delegated reviews returned no report; see `AUDIT/MODEL_AVAILABILITY.md` for the current availability of reviewer models |
-| Hosted CI at this head | **VERIFIED PASS** | pushed as `e93e567`; CI `49166748938` is 11/11 green on Ubuntu, Windows and macOS, including the desktop smoke test and the documentation build |
-| Hosted Security at this head | **VERIFIED PASS** | Security `49167199563` dispatched on this head: gitleaks, CodeQL, audit, deny and SBOM, 5/5 green |
-| Hosted Fuzz at this head | **VERIFIED PASS** | Fuzz `49167196083` dispatched on this head: `fuzz-smoke` green with both targets |
-| Hosted Release at this head | NOT VERIFIED | the `release` job is tag-gated and was skipped; no `SHA256SUMS` or attestation exists |
+| Independent review | VERIFIED for the named boundaries | genuine child session of `nvidia/nvidia/nemotron-3-ultra-550b-a55b`, 2026-12-14, CLEAN on the disclosure, offline, keyring, downloader, parser and cancellation boundaries; MAIN spot-checked the two highest-blast-radius claims. A whole-repository pass is still outstanding |
+| Hosted CI at this head | **NOT VERIFIED** | no run exists at this branch head. The last green CI/Security/Fuzz sets belong to earlier heads and are recorded in `AUDIT/CURRENT_STATE.md` |
+| Hosted Release | NOT VERIFIED | the `release` job is tag-gated and has never run; no `SHA256SUMS` or attestation exists |
 
 ## D. Blockers carried into this cycle
 
-1. 394 C# format identifiers unimplemented — the largest single gap, and the
-   one this environment can close without new hardware or credentials.
-2. Local ASR and TTS runtimes need licensed models; no adapter executes.
-3. Media playback, audio output and keyframe extraction (D-018).
-4. OCR assigns no times from video frames (D-017).
-5. Installers, signing and tag-gated publication (13.5).
-6. Validation: the checks and the short-gap repair now measure against the
-   previous cue in start-time order and default the minimum gap to the C#
-   profile's 24 ms; the render cost is unmeasured and no fixer reorders a
-   wrongly ordered document (D-053, D-054).
-7. GPU inference: no GPU on permitted runners.
-8. Windows/macOS desktop runtime unmeasured on a real display.
-9. Live-provider and hosted-model validation needs an API key; see
-   `AUDIT/MODEL_AVAILABILITY.md`.
+1. 362 C# format identifiers unimplemented — the largest gap this environment
+   can close without new hardware or credentials.
+2. Local ASR and TTS runtimes need licensed models; no adapter executes. OCR
+   timing and a global constant-offset sync are now wired; keyframe-driven cue
+   discovery and word-level forced alignment are still unbuilt (D-017).
+3. Media playback and audio output (D-018).
+4. Installers, signing and tag-gated publication.
+5. Live-provider and GPU validation need credentials and hardware the
+   permitted runners do not have.
+6. The upstream credential needs its owner's rotation; this repository cannot
+   remove it from upstream history.
+7. Windows/macOS desktop runtime behaviour is unmeasured on a real display.
+8. SonarCloud's check is red or cancelled for a reason its dashboard will not
+   show without credentials; the known complexity findings are fixed and its
+   issue list is empty, but the gate is not called green.
+9. A whole-repository independent review still needs a reviewer with quota.
+10. The validation render cost is unmeasured and no fixer reorders a wrongly
+    ordered document (D-053); D-054's literal-brace defect is fixed.
 
 ## E. Where the detail lives
 
@@ -102,11 +118,26 @@ Sum: 756. **No test is skipped or ignored** (0 ignored, 0 filtered out).
 | Every open defect with its state | `AUDIT/DEFECT_REGISTER.md` |
 | Per-area implementation detail and exact limits | `AUDIT/IMPLEMENTATION_STATUS.md` |
 | The 429-identifier format matrix | `AUDIT/FEATURE_PARITY.md` |
-| Prior gate record and hosted run IDs | `AUDIT/CURRENT_STATE.md` |
+| Gate history and hosted run IDs | `AUDIT/CURRENT_STATE.md` |
 | Remaining workstreams and acceptance | `AUDIT/UPDATED_ROADMAP.md` |
+| Wave and agent history | `AUDIT/AGENT_TASK_REGISTRY.md`, `AUDIT/AGENT_REPORTS.md` |
 | Technical debt register | `AUDIT/TECHNICAL_DEBT.md` |
 | Verified toolchain and missing tools | `AUDIT/DEVELOPMENT_TOOLCHAIN.md` |
 | Model availability, measured | `AUDIT/MODEL_AVAILABILITY.md` |
-| Security posture | `AUDIT/SECURITY_REVIEW.md` |
+| Security posture and the independent review | `AUDIT/SECURITY_REVIEW.md` |
 | Release readiness | `AUDIT/RELEASE_READINESS.md` |
-| Task ownership and agent state | `AUDIT/AGENT_TASK_REGISTRY.md` |
+
+## F. Prioritized remaining work
+
+The live P0–P3 queue, with evidence and acceptance criteria for each item, is
+in `AUDIT/UPDATED_ROADMAP.md`. In summary:
+
+- **P0**: push and run the hosted workflows at this head; rotate the exposed
+  Google Lens credential (D-015); produce a signed installer with provenance
+  (D-019). None can be closed by local work alone.
+- **P1**: the remaining P0/P1 format families, video playback and audio output,
+  a real ASR/TTS/alignment runtime, and Windows/macOS runtime verification.
+- **P2**: drift correction and word timing, large-file benchmarks, Arabic RTL
+  and accessibility, batch/settings screens, and a keyframe sweep.
+- **P3**: the format long tail, GPU inference and diarization, auto-update and
+  rollback, and access to the SonarCloud quality gate.

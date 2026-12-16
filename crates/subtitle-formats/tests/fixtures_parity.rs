@@ -10,7 +10,7 @@
 
 use std::fs;
 
-use subtitle_formats::formats::{Ass, EbuTtD, Srt, Vtt};
+use subtitle_formats::formats::{Ass, EbuTtD, MatroskaChaptersXml, Srt, Vtt};
 use subtitle_formats::text::decode;
 use subtitle_formats::{Subtitle, SubtitleFormat};
 
@@ -154,6 +154,101 @@ fn ebu_tt_d_broadcaster_fixture_matches_the_csharp_expectations() {
             .total_milliseconds(),
         3120.0
     );
+}
+
+#[test]
+fn matroska_chapters_fixture_reads_the_csharp_shaped_document() {
+    let (_text, lines) = read("matroska-chapters.xml");
+    let format = MatroskaChaptersXml;
+    assert!(format.is_mine(&lines, "matroska-chapters.xml"));
+
+    let chapters = MatroskaChaptersXml::parse_chapters(&lines.join("\n"))
+        .expect("the Matroska chapter fixture parses");
+    assert_eq!(chapters.len(), 3);
+    assert_eq!(chapters[0].title, "Opening & Welcome");
+    assert_eq!(chapters[0].start_milliseconds, 0.0);
+    assert!(!chapters[0].nested);
+    assert!(chapters[1].nested);
+    assert_eq!(chapters[1].title, "The Middle Bit");
+
+    let mut subtitle = Subtitle::empty();
+    format
+        .load_subtitle(&mut subtitle, &lines, "matroska-chapters.xml")
+        .expect("the fixture loads");
+    assert_eq!(subtitle.len(), 3);
+    assert_eq!(subtitle.get_paragraph(0).unwrap().text, "Opening & Welcome");
+    assert_eq!(
+        subtitle
+            .get_paragraph(0)
+            .unwrap()
+            .start_time
+            .total_milliseconds(),
+        0.0
+    );
+    assert_eq!(
+        subtitle
+            .get_paragraph(0)
+            .unwrap()
+            .end_time
+            .total_milliseconds(),
+        10_000.0,
+        "ChapterTimeEnd is ignored just as it is in C#"
+    );
+    assert_eq!(
+        subtitle
+            .get_paragraph(1)
+            .unwrap()
+            .start_time
+            .total_milliseconds(),
+        10_000.0
+    );
+    assert_eq!(
+        subtitle
+            .get_paragraph(2)
+            .unwrap()
+            .start_time
+            .total_milliseconds(),
+        3_725_500.0
+    );
+    assert_eq!(subtitle.get_paragraph(2).unwrap().text, "Finale & Credits");
+    assert_eq!(
+        subtitle
+            .get_paragraph(2)
+            .unwrap()
+            .end_time
+            .total_milliseconds(),
+        3_729_500.0
+    );
+    assert_eq!(
+        subtitle.get_paragraph(0).unwrap().language,
+        "",
+        "the C# reader ignores ChapterLanguage"
+    );
+
+    let written = format
+        .to_text(&subtitle, String::new())
+        .expect("the fixture writes");
+    assert!(written.contains("<ChapterLanguage>und</ChapterLanguage>"));
+    let mut reread = Subtitle::empty();
+    format
+        .load_subtitle(
+            &mut reread,
+            &written.lines().map(str::to_string).collect::<Vec<_>>(),
+            "round-trip.xml",
+        )
+        .expect("the written fixture loads");
+    assert_eq!(reread.len(), 3);
+    for (original, round_trip) in subtitle.paragraphs.iter().zip(&reread.paragraphs) {
+        assert_eq!(round_trip.text, original.text);
+        assert_eq!(
+            round_trip.start_time.total_milliseconds(),
+            original.start_time.total_milliseconds()
+        );
+        assert_eq!(
+            round_trip.end_time.total_milliseconds(),
+            original.end_time.total_milliseconds()
+        );
+    }
 }
 
 #[test]
