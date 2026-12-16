@@ -242,9 +242,9 @@ on a pinned NVIDIA-hosted model; no prohibited family was invoked.
 | T2 — PR #12 repair: the ETXBUSY fake-tool flake (rename-publish + classified retry) | coordinator | pushed to `engineering/wave5-ocr-timeline` | MERGED `85330d6` | CI `49682222719` 12/12 on `384a54c`; main `49683863538` |
 | T3 — PR #14 integration: id collision resolved, rows renumbered D-086–D-088 | coordinator | `docs/wave7-defect-register-v2` | MERGED `00ce28f` | CI `49685241512` on `bd83b98`; main `49685715535` |
 | T4 — Fuzz on the merged head (new MatroskaChaptersXml loader) | coordinator (dispatch) | — | VERIFIED | `49685638906` success |
-| T5 — D-086: refuse unverified DNS-name loopback with the literal forms named | `nemotron-3.5-super-vl-120b-a12b` | `engineering/ai-loopback-pin` (PR #16) | CI green on `5e10951` (`49690125503`); independent review in flight | privacy.rs +43/−1 |
+| T5 — D-086: refuse unverified DNS-name loopback with the literal forms named | `nemotron-3.5-super-vl-120b-a12b` | `engineering/ai-loopback-pin` (PR #16) | MERGED `b351eca`; CI `49691988950` 12/12 on `c95d744`; independent review approved by `nemotron-3.5-lightning-30b-a3b` | privacy.rs +43/−1 |
 | T6 — D-088: carry a blocking task's panic payload into the user-visible error | `nemotron-3.5-super-vl-120b-a12b` | `engineering/desktop-panic-payload` | in flight | — |
-| T7 — Agent 08: `AUDIT/SECURITY_ASSESSMENT.md`, `DEPENDENCY_REVIEW.md`, `THREAT_MODEL.md` | `nemotron-3-ultra-550b-a55b` | `engineering/security-audit` (PR #18) | diff verified docs-only; CI on the head queued at log time | `c8ec90d` |
+| T7 — Agent 08: `AUDIT/SECURITY_ASSESSMENT.md`, `DEPENDENCY_REVIEW.md`, `THREAT_MODEL.md` | `nemotron-3-ultra-550b-a55b` | `engineering/security-audit` (PR #18) | MERGED `b03ad66`; CI `49689691527` success; coordinator-reviewed, docs-only diff | `c8ec90d` |
 
 Integration rules added by this wave (see `AUDIT/WAVE1_INTEGRATION_LOG.md`):
 L-101 — before merging an agent branch, `git diff --stat origin/main <branch>` must

@@ -10,10 +10,17 @@ a claim without evidence.
 |---|---|---|---|---|---|
 | #12 | `engineering/wave5-ocr-timeline` | `384a54c` | `49682222719` — 12/12 success | `85330d6` (merge commit) | `49683863538` — success |
 | #14 | `docs/wave7-defect-register-v2` | `bd83b98` | `49685241512` — 12/12 success | `00ce28f` (merge commit) | `49685715535` on `00ce28f` — success |
-| #16 | `engineering/ai-loopback-pin` | `5e10951` | in progress at the time of writing | not merged yet | — |
+| #16 | `engineering/ai-loopback-pin` | `c95d744` | `49691988950` — 12/12 success (an earlier run `49690125503` on `5e10951` was also 12/12; the branch was re-based onto `main` twice as L-101 requires) | `b351eca` (merge commit) | — |
+| #18 | `engineering/security-audit` | `c8ec90d` | `49689691527` — success | `b03ad66` (merge commit) | — |
 
 Fuzz dispatched on the merged head: `49685638906` on `85330d6` — success (covers the
 new `MatroskaChaptersXml` loader through the existing `subtitle_parse` target).
+
+Register updates made by this log: **D-086 is FIXED** — commits `708e7c8`/`fffad23`
+merged as `b351eca` through PR #16; CI `49691988950` (12/12 on `c95d744`); independent
+review approved by `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` (a different model
+from the implementer's `nemotron-3.5-super-vl-120b-a12b`). The security assessment's
+SA-001 was the same finding and now closes with it.
 
 ## 2. Agent declarations for Wave 1
 
