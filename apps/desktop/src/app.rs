@@ -6274,11 +6274,15 @@ mod tests {
     /// A panic inside a blocking task must survive as its payload in the error
     /// the user sees, instead of being flattened to `JoinError`'s generic
     /// "a task joined on panicked" display text.
-    #[tokio::test]
-    async fn a_panicking_blocking_task_carries_its_payload_into_the_error() {
-        let error = tokio::task::spawn_blocking(|| panic!("boom in the media pool"))
-            .await
-            .unwrap_err();
+    #[test]
+    fn a_panicking_blocking_task_carries_its_payload_into_the_error() {
+        let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+        let error = runtime
+            .block_on(async {
+                tokio::task::spawn_blocking(|| panic!("boom in the media pool"))
+                    .await
+                    .unwrap_err()
+            });
         let message = blocking_task_error("the extraction did not finish", error);
         assert!(
             message.contains("boom in the media pool"),
@@ -6292,11 +6296,14 @@ mod tests {
 
     /// A cancelled blocking task keeps the existing generic message: cancellation
     /// semantics are unchanged by the diagnosability fix.
-    #[tokio::test]
-    async fn a_cancelled_blocking_task_keeps_the_generic_message() {
-        let handle = tokio::task::spawn_blocking(|| {});
-        handle.abort();
-        let error = handle.await.unwrap_err();
+    #[test]
+    fn a_cancelled_blocking_task_keeps_the_generic_message() {
+        let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
+        let error = runtime.block_on(async {
+            let handle = tokio::task::spawn_blocking(|| {});
+            handle.abort();
+            handle.await.unwrap_err()
+        });
         let message = blocking_task_error("the extraction did not finish", error);
         assert!(
             message.contains("the extraction did not finish"),
