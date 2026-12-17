@@ -14,7 +14,7 @@ use core::Cancel;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, mpsc};
 use std::thread;
 
 use crate::audio_error;
@@ -872,71 +872,94 @@ pub fn decode_pcm_stream_with(
 
     let generation = queue.generation();
     let mut total_samples = 0usize;
-    let mut buffer = [0u8; 8192];
     let mut pending = Vec::with_capacity(8192);
 
-    // Read loop: pull from ffmpeg stdout, push to queue.
-    let mut stdout = stdout;
-    loop {
+    let (sender, receiver) = mpsc::channel::<std::io::Result<Vec<u8>>>();
+    let reader = thread::spawn(move || {
+        let mut stdout = stdout;
+        let mut buffer = [0u8; 8192];
+        loop {
+            match stdout.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => {
+                    if sender.send(Ok(buffer[..read].to_vec())).is_err() {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    let _ = sender.send(Err(error));
+                    break;
+                }
+            }
+        }
+    });
+
+    let mut stdout_done = false;
+    while !stdout_done {
         if cancel.is_some_and(Cancel::is_cancelled) {
             let _ = child.kill();
             let _ = child.wait();
+            let _ = reader.join();
             return Err(PlaybackError::Cancelled);
         }
         if !queue.generation().matches(generation) {
             let _ = child.kill();
             let _ = child.wait();
+            let _ = reader.join();
             return Err(PlaybackError::StaleGeneration {
                 expected: generation.value(),
                 actual: queue.generation().value(),
             });
         }
 
-        let read = stdout
-            .read(&mut buffer)
-            .map_err(|error| PlaybackError::Decode(format!("reading ffmpeg: {error}")))?;
-        if read == 0 {
-            break;
-        }
-        pending.extend_from_slice(&buffer[..read]);
+        match receiver.recv_timeout(std::time::Duration::from_millis(50)) {
+            Ok(Ok(chunk)) => {
+                pending.extend_from_slice(&chunk);
 
-        // Process complete f32 samples (4 bytes each).
-        let mut offset = 0;
-        while offset + 4 <= pending.len() && total_samples < max_samples {
-            // Collect a chunk of samples to push efficiently.
-            let chunk_end = ((pending.len() - offset) / 4 * 4 + offset).min(offset + 4096);
-            let sample_count = (chunk_end - offset) / 4;
-            let mut samples = Vec::with_capacity(sample_count);
-            for i in 0..sample_count {
-                let base = offset + i * 4;
-                let sample = f32::from_le_bytes([
-                    pending[base],
-                    pending[base + 1],
-                    pending[base + 2],
-                    pending[base + 3],
-                ]);
-                if sample.is_finite() {
-                    samples.push(sample.clamp(-1.0, 1.0));
-                } else {
-                    samples.push(0.0);
+                let mut offset = 0;
+                while offset + 4 <= pending.len() && total_samples < max_samples {
+                    let chunk_end = ((pending.len() - offset) / 4 * 4 + offset).min(offset + 4096);
+                    let sample_count = (chunk_end - offset) / 4;
+                    let mut samples = Vec::with_capacity(sample_count);
+                    for i in 0..sample_count {
+                        let base = offset + i * 4;
+                        let sample = f32::from_le_bytes([
+                            pending[base],
+                            pending[base + 1],
+                            pending[base + 2],
+                            pending[base + 3],
+                        ]);
+                        if sample.is_finite() {
+                            samples.push(sample.clamp(-1.0, 1.0));
+                        } else {
+                            samples.push(0.0);
+                        }
+                    }
+                    offset = chunk_end;
+
+                    let written = queue.push(&samples, cancel, generation)?;
+                    total_samples += written;
+                    if written < samples.len() {
+                        break;
+                    }
+                }
+                pending.drain(..offset);
+
+                if total_samples >= max_samples {
+                    break;
                 }
             }
-            offset = chunk_end;
-
-            // Push to queue (blocking, respects cancel and generation).
-            let written = queue.push(&samples, cancel, generation)?;
-            total_samples += written;
-            if written < samples.len() {
-                // Queue full and cancelled/generation changed/EOS.
-                break;
+            Ok(Err(error)) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err(PlaybackError::Decode(format!("reading ffmpeg: {error}")));
             }
-        }
-        pending.drain(..offset);
-
-        if total_samples >= max_samples {
-            break;
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => stdout_done = true,
         }
     }
+    let _ = reader.join();
 
     // Wait for ffmpeg to exit.
     let status = child
@@ -1334,7 +1357,17 @@ mod tests {
             decode_pcm_stream_cancellable(&path, &queue_clone, 8000, 5000.0, &cancel)
         });
 
-        thread::sleep(Duration::from_millis(10));
+        // Wait until the decoder has actually queued PCM data before
+        // invalidating it. A fixed sleep made the regression depend on CPU
+        // scheduling under libtest's parallel test runner.
+        let started = std::time::Instant::now();
+        while queue.len() < 4096 && started.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(
+            !queue.is_empty(),
+            "ffmpeg should have queued samples before the stale generation is set"
+        );
         queue.invalidate(); // This should cause the decode to abort
 
         let result = handle.join().expect("worker returns");
