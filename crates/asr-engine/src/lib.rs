@@ -9,6 +9,7 @@
 //! - [`migration`]: the mapping from the original's 35 STT identifiers to Rust
 //!   provider descriptors
 
+use crate::runtime::WhisperCli;
 use core::{Paragraph, Subtitle, TimeCode};
 use std::path::Path;
 
@@ -124,18 +125,19 @@ pub mod asr_error {
 ///
 /// # Arguments
 /// - `audio_path`: path to the audio file
+/// - `model`: path to the whisper.cpp model file (GGUF)
 /// - `language`: BCP-47 language code (e.g. "en", "fr", "de")
 ///
 /// Returns a vector of segments with word-level start/end times and text.
 pub fn transcribe(
-    _audio_path: &Path,
-    _language: &str,
+    audio_path: &Path,
+    model: &Path,
+    language: &str,
 ) -> Result<Vec<WordSegment>, asr_error::Error> {
-    // No ASR backend is wired in yet: whisper.cpp/Qwen3-ASR integration is a
-    // later wave. The signature is what the later engine traits must satisfy.
-    Err(asr_error::Error::Transcription(
-        "no ASR backend is registered in this build".to_string(),
-    ))
+    WhisperCli::discover()?
+        .with_model(model)?
+        .with_language(language)?
+        .transcribe_file(audio_path, None, None, None)
 }
 #[cfg(test)]
 mod tests {
@@ -186,7 +188,13 @@ mod tests {
 
     #[test]
     fn transcription_reports_a_missing_backend() {
-        let error = transcribe(Path::new("a.wav"), "en").expect_err("no backend");
-        assert!(matches!(error, asr_error::Error::Transcription(_)));
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let model = directory.path().join("model.bin");
+        std::fs::write(&model, "a model").expect("the model stages");
+        let error = transcribe(Path::new("a.wav"), &model, "en").expect_err("no backend");
+        assert!(
+            matches!(error, asr_error::Error::EngineUnavailable(_)),
+            "unexpected error: {error:?}"
+        );
     }
 }

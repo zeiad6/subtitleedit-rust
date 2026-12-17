@@ -9,6 +9,7 @@
 
 pub mod tts;
 
+use crate::tts::Synthesizer;
 use core::Subtitle;
 use std::path::Path;
 
@@ -45,8 +46,9 @@ impl Voice {
 
 /// Synthesize text to speech, writing the audio file to `output_path`.
 ///
-/// The output format is typically WAV or FLAC, depending on the provider. No
-/// engine is registered in this build, so the call reports that.
+/// The output format is typically WAV or FLAC, depending on the provider. The
+/// synthesizer is discovered from `SUBTITLE_RUST_PIPER` / `SUBTITLE_RUST_ESPEAK`
+/// or `PATH`; Arabic text is passed through unchanged.
 pub fn synthesize(text: &str, voice: &Voice, output_path: &Path) -> Result<(), tts_error::Error> {
     if text.trim().is_empty() {
         return Err(tts_error::Error::Synthesis(
@@ -61,10 +63,9 @@ pub fn synthesize(text: &str, voice: &Voice, output_path: &Path) -> Result<(), t
         )));
     }
 
-    Err(tts_error::Error::Synthesis(format!(
-        "voice '{}' has no synthesis backend in this build",
-        voice.id
-    )))
+    let _ = voice;
+    let synthesizer = Synthesizer::discover()?;
+    synthesizer.synthesize_file(text, output_path, None)
 }
 
 /// Synthesize a subtitle's text as one audio file, separating the cues with a
@@ -140,7 +141,10 @@ mod tests {
     fn synthesis_reports_a_missing_backend() {
         let error =
             synthesize("hello", &voice(), &output_dir().join("out.wav")).expect_err("no backend");
-        assert!(matches!(error, tts_error::Error::Synthesis(_)));
+        assert!(
+            matches!(error, tts_error::Error::EngineUnavailable(_)),
+            "unexpected error: {error:?}"
+        );
     }
 
     #[test]
@@ -177,6 +181,9 @@ mod tests {
 
         let error = synthesize_subtitle(&subtitle, &voice(), &output_dir().join("out.wav"))
             .expect_err("no backend");
-        assert!(error.to_string().contains("en-US-Ava"));
+        assert!(
+            matches!(error, tts_error::Error::EngineUnavailable(_)),
+            "unexpected error: {error:?}"
+        );
     }
 }
