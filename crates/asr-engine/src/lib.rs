@@ -14,6 +14,8 @@ use std::path::Path;
 
 pub mod migration;
 pub mod profiles;
+pub mod runtime;
+pub mod vad;
 
 /// A word-level segment returned by an ASR system.
 #[derive(Clone, Debug, PartialEq)]
@@ -85,6 +87,8 @@ fn paragraph_from_segments(number: i32, segments: &[&WordSegment]) -> Paragraph 
 
 /// Error type for ASR engine operations.
 pub mod asr_error {
+    use std::time::Duration;
+
     /// Error type for ASR engine operations.
     #[derive(Debug, thiserror::Error)]
     pub enum Error {
@@ -97,6 +101,22 @@ pub mod asr_error {
         /// The language is not supported by the ASR provider.
         #[error("Unsupported language: {0}")]
         UnsupportedLanguage(String),
+        /// The ASR executable is missing or could not be started.
+        #[error("whisper.cpp is unavailable: {0}")]
+        EngineUnavailable(String),
+        /// The ASR process exceeded its wall-clock limit and was killed.
+        #[error("transcription timed out after {0:?}")]
+        Timeout(Duration),
+        /// The ASR process produced more output than the parser accepts.
+        #[error("transcription output exceeded the {limit} byte limit")]
+        OutputTooLarge {
+            /// The cap that was crossed, in bytes.
+            limit: usize,
+        },
+        /// The run was cancelled: the caller's flag was set while whisper.cpp
+        /// was still working, and the child was killed and reaped.
+        #[error("the transcription run was cancelled")]
+        Cancelled,
     }
 }
 

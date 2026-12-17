@@ -13,4 +13,5 @@ workspace = true
 [dependencies]
 core = { path = "../core" }
 asr-engine = { path = "../asr-engine" }
+audio-engine = { path = "../audio-engine" }
 thiserror = { workspace = true }
