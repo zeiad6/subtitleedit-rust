@@ -7,6 +7,8 @@
 //! - List available voices and languages
 //! - Configure voice parameters (speed, pitch, volume)
 
+pub mod tts;
+
 use core::Subtitle;
 use std::path::Path;
 
@@ -96,6 +98,22 @@ pub mod tts_error {
         /// The output path is invalid or unwritable.
         #[error("Output error: {0}")]
         Output(String),
+        /// The synthesizer executable is missing or could not be started.
+        #[error("synthesizer unavailable: {0}")]
+        EngineUnavailable(String),
+        /// The synthesis process exceeded its wall-clock limit and was killed.
+        #[error("synthesis timed out after {0:?}")]
+        Timeout(std::time::Duration),
+        /// The synthesis output exceeded the byte limit.
+        #[error("synthesis output exceeded the {limit} byte limit")]
+        OutputTooLarge {
+            /// The cap that was crossed, in bytes.
+            limit: usize,
+        },
+        /// The run was cancelled: the caller's flag was set while the
+        /// synthesizer was still working, and the child was killed and reaped.
+        #[error("the synthesis run was cancelled")]
+        Cancelled,
     }
 }
 #[cfg(test)]

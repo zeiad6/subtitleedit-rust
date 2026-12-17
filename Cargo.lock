@@ -661,6 +661,7 @@ name = "diarization"
 version = "0.1.0"
 dependencies = [
  "asr-engine",
+ "audio-engine",
  "core",
  "thiserror 2.0.21",
 ]
@@ -3678,6 +3679,8 @@ name = "tts-engine"
 version = "0.1.0"
 dependencies = [
  "core",
+ "tempfile",
+ "test-support",
  "thiserror 2.0.21",
 ]
 
