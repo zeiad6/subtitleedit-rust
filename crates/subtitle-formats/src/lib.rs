@@ -21,6 +21,7 @@ pub mod ebu_tt;
 pub mod ebuttd;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
+pub mod imsc;
 pub mod jacosub;
 pub mod lrc;
 mod markup;
@@ -261,6 +262,15 @@ pub mod formats {
     /// [`crate::timed_text_drafts`].
     pub use crate::timed_text_drafts::TimedText200610;
 
+    /// Timed Text IMSC 1.1 — the real implementation lives in [`crate::imsc`].
+    pub use crate::imsc::TimedTextImsc11;
+
+    /// Timed Text IMSC Rosetta — the real implementation lives in [`crate::imsc`].
+    pub use crate::imsc::TimedTextImscRosetta;
+
+    /// Timed Text No Namespace — the real implementation lives in [`crate::timed_text_drafts`].
+    pub use crate::timed_text_drafts::TimedTextNoNs;
+
     /// The six Adobe Encore line layouts — the real implementation lives in
     /// [`crate::adobe_encore`].
     pub use crate::adobe_encore::{AdobeEncore, AdobeEncoreVariant};
@@ -375,11 +385,18 @@ impl FormatRegistry {
             // a Save-As to that extension resolves to.
             Box::new(formats::NetflixTimedText),
             Box::new(formats::NetflixImsc11Japanese),
+            // IMSC 1.1 and Rosetta are TTML 1.0 profiles with their own markers;
+            // they must be asked before the generic TTML handler.
+            Box::new(formats::TimedTextImsc11),
+            Box::new(formats::TimedTextImscRosetta),
             Box::new(formats::Ttml),
             // The two early TTML drafts have their own namespaces; both generic
             // TTML handlers above reject them before this point.
             Box::new(formats::TimedText200604),
             Box::new(formats::TimedText200610),
+            // Timed Text No Namespace has no xmlns; it must be asked after the
+            // namespaced profiles but before the loose text fallbacks.
+            Box::new(formats::TimedTextNoNs),
             // A Premiere Pro project is an XML document, so its two markers
             // must be asked before any generic XML or text reader claims it.
             Box::new(formats::AdobePremierePrProj),
@@ -539,9 +556,12 @@ mod tests {
                 FormatId::new("EBU-TT".to_string(), "xml".to_string()),
                 FormatId::new("Netflix Timed Text".to_string(), "dfxp".to_string()),
                 FormatId::new("Netflix IMSC 1.1 Japanese".to_string(), "xml".to_string()),
+                FormatId::new("Timed Text IMSC 1.1".to_string(), "xml".to_string()),
+                FormatId::new("Timed Text IMSC Rosetta".to_string(), "imscr".to_string()),
                 FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
                 FormatId::new("Timed Text draft 2006-04".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text draft 2006-10".to_string(), "xml".to_string()),
+                FormatId::new("Timed Text No Namespace".to_string(), "xml".to_string()),
                 FormatId::new("Adobe Premiere PrProj Xml".to_string(), "xml".to_string()),
                 // The Final Cut Pro family, in registration order.
                 FormatId::new("Final Cut Pro Xml".to_string(), "xml".to_string()),
