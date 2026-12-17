@@ -170,6 +170,44 @@ impl LocalizedMessage {
         }
     }
 
+    /// The placeholder names every template of this message uses, sorted and
+    /// deduplicated.
+    ///
+    /// Parity between languages is the property this supports: for one message
+    /// ID, every language catalogue must list the same placeholder names, so a
+    /// translation can never silently drop or rename a parameter.
+    pub fn placeholders(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        match self {
+            LocalizedMessage::Simple(template) => collect_placeholders(template, &mut names),
+            LocalizedMessage::Plural {
+                zero,
+                one,
+                two,
+                few,
+                many,
+                other,
+            } => {
+                for template in [
+                    zero.as_ref(),
+                    Some(one),
+                    two.as_ref(),
+                    few.as_ref(),
+                    many.as_ref(),
+                    Some(other),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    collect_placeholders(template, &mut names);
+                }
+            }
+        }
+        names.sort();
+        names.dedup();
+        names
+    }
+
     /// Select the appropriate plural form for a count.
     ///
     /// Follows CLDR plural rules for Arabic and English.
@@ -196,6 +234,23 @@ impl LocalizedMessage {
             many.as_ref().unwrap_or(other)
         } else {
             other
+        }
+    }
+}
+
+/// Collect every `{name}` placeholder token in `template` into `names`.
+///
+/// An unterminated brace is not a placeholder and is ignored.
+fn collect_placeholders(template: &str, names: &mut Vec<String>) {
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        match after.find('}') {
+            Some(close) if close > 0 => {
+                names.push(after[..close].to_string());
+                rest = &after[close + 1..];
+            }
+            _ => break,
         }
     }
 }
@@ -246,6 +301,14 @@ impl MessageCatalogue {
     /// Insert a message.
     pub fn insert(&mut self, id: MessageId, message: LocalizedMessage) {
         self.messages.insert(id.0.clone(), message);
+    }
+
+    /// Every message ID this catalogue holds, sorted (BTreeMap order).
+    pub fn ids(&self) -> Vec<MessageId> {
+        self.messages
+            .keys()
+            .map(|key| MessageId::from_string(key.clone()))
+            .collect()
     }
 
     /// Check if all required message IDs are present.
@@ -311,6 +374,11 @@ impl Localization {
         catalogue
             .get_or_panic(id, self.catalogues.get(&Language::En))
             .format(params)
+    }
+
+    /// The catalogue for one language, when this manager holds one.
+    pub fn catalogue(&self, language: Language) -> Option<&MessageCatalogue> {
+        self.catalogues.get(&language)
     }
 
     /// Check if all languages have all required message IDs.
@@ -576,6 +644,14 @@ impl Localization {
         cat.insert(
             MessageId::new("editor.all_plus_100ms"),
             LocalizedMessage::Simple("All +100 ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.text_placeholder"),
+            LocalizedMessage::Simple("Type the subtitle text here…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.time_placeholder"),
+            LocalizedMessage::Simple("hh:mm:ss,fff".to_string()),
         );
 
         // Issues panel
@@ -885,6 +961,10 @@ impl Localization {
             LocalizedMessage::Simple("Analysing media…".to_string()),
         );
         cat.insert(
+            MessageId::new("media.analysing_path"),
+            LocalizedMessage::Simple("Analysing {path}…".to_string()),
+        );
+        cat.insert(
             MessageId::new("media.error"),
             LocalizedMessage::Simple("Could not open media: {error}".to_string()),
         );
@@ -989,6 +1069,21 @@ impl Localization {
             ),
         );
         cat.insert(MessageId::new("media.sync.result_details"), LocalizedMessage::Simple("One undo step. {cues} cue(s) compared, {ignored} ignored.{ignored_note}{truncated_note}".to_string()));
+        // The two notes are appended verbatim after "ignored." in
+        // `media.sync.result_details`, so each carries its own leading space.
+        cat.insert(
+            MessageId::new("media.sync.ignored_note"),
+            LocalizedMessage::Simple(
+                " Ignored cues are invalid, outside the audio, or past the 5,000-cue cap."
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("media.sync.truncated_note"),
+            LocalizedMessage::Simple(
+                " The audio was decoded only up to its 12-hour cap.".to_string(),
+            ),
+        );
         cat.insert(
             MessageId::new("media.frame_here"),
             LocalizedMessage::Simple("Frame here".to_string()),
@@ -1006,6 +1101,10 @@ impl Localization {
         cat.insert(
             MessageId::new("burn.exporting"),
             LocalizedMessage::Simple("Burning subtitles into a new video…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.exporting_path"),
+            LocalizedMessage::Simple("Burning subtitles into {path}…".to_string()),
         );
         cat.insert(
             MessageId::new("burn.exported"),
@@ -1050,6 +1149,10 @@ impl Localization {
             LocalizedMessage::Simple("No image selected".to_string()),
         );
         cat.insert(
+            MessageId::new("ocr.image_loaded"),
+            LocalizedMessage::Simple("OCR image: {path}".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.open_image"),
             LocalizedMessage::Simple("Open image…".to_string()),
         );
@@ -1070,6 +1173,10 @@ impl Localization {
             LocalizedMessage::Simple("Running Tesseract…".to_string()),
         );
         cat.insert(
+            MessageId::new("ocr.recognising_path"),
+            LocalizedMessage::Simple("Recognising {path}…".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.error"),
             LocalizedMessage::Simple("OCR failed: {error}".to_string()),
         );
@@ -1080,6 +1187,16 @@ impl Localization {
         cat.insert(
             MessageId::new("ocr.no_text"),
             LocalizedMessage::Simple("No text was recognised in this image.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.result"),
+            LocalizedMessage::Simple("OCR: {name} — {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.result_no_text"),
+            LocalizedMessage::Simple(
+                "OCR: {name} — {summary}; the image has no recognised text".to_string(),
+            ),
         );
         cat.insert(
             MessageId::new("ocr.recognised_text"),
@@ -1110,6 +1227,13 @@ impl Localization {
             LocalizedMessage::Simple("Replace selected".to_string()),
         );
         cat.insert(MessageId::new("ocr.description"), LocalizedMessage::Simple("One cue per recognised line; at most {max_cues} lines and {max_chars} characters per line. Nothing is written to the document until you press Insert or Replace.".to_string()));
+        cat.insert(
+            MessageId::new("ocr.panel_hint"),
+            LocalizedMessage::Simple(
+                "Open an image with burned-in subtitles, set the Tesseract language, then recognise. The image and text stay on this machine."
+                    .to_string(),
+            ),
+        );
         cat.insert(
             MessageId::new("ocr.needs_image"),
             LocalizedMessage::Simple("choose an image first".to_string()),
@@ -1155,6 +1279,10 @@ impl Localization {
             LocalizedMessage::Simple("Run OCR before replacing text".to_string()),
         );
         cat.insert(
+            MessageId::new("ocr.run_first_insert"),
+            LocalizedMessage::Simple("Run OCR before inserting cues".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.no_text_to_use"),
             LocalizedMessage::Simple("The OCR result has no text to use".to_string()),
         );
@@ -1173,6 +1301,10 @@ impl Localization {
             LocalizedMessage::Simple("Sampling one frame per cue…".to_string()),
         );
         cat.insert(
+            MessageId::new("ocr.video.reading_path"),
+            LocalizedMessage::Simple("Reading captions from {path}…".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.video.error"),
             LocalizedMessage::Simple("Video OCR failed: {error}".to_string()),
         );
@@ -1185,6 +1317,13 @@ impl Localization {
             LocalizedMessage::Simple("Read cues from video".to_string()),
         );
         cat.insert(MessageId::new("ocr.video.description"), LocalizedMessage::Simple("Samples the loaded video at each cue's midpoint and replaces that cue's text, at most {max_cues} cues and {max_chars} characters per cue. One undo step; an empty read clears that cue's text.".to_string()));
+        cat.insert(
+            MessageId::new("ocr.video.panel_hint"),
+            LocalizedMessage::Simple(
+                "Open a video in the media panel to read its burned-in captions at the document's cue times."
+                    .to_string(),
+            ),
+        );
         cat.insert(
             MessageId::new("ocr.video.needs_video"),
             LocalizedMessage::Simple(
@@ -1236,10 +1375,6 @@ impl Localization {
         cat.insert(
             MessageId::new("ai.token_variable"),
             LocalizedMessage::Simple("Token variable".to_string()),
-        );
-        cat.insert(
-            MessageId::new("ai.token_placeholder"),
-            LocalizedMessage::Simple("SUBTITLE_RUST_AI_API_KEY".to_string()),
         );
         cat.insert(
             MessageId::new("ai.languages"),
@@ -1323,6 +1458,10 @@ impl Localization {
         cat.insert(
             MessageId::new("ai.running"),
             LocalizedMessage::Simple("A translation run is in progress…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.already_running"),
+            LocalizedMessage::Simple("A translation run is already in progress".to_string()),
         );
         cat.insert(
             MessageId::new("ai.credential_status"),
@@ -1505,6 +1644,10 @@ impl Localization {
             LocalizedMessage::Simple("Restore defaults".to_string()),
         );
         cat.insert(MessageId::new("prefs.shortcut_note"), LocalizedMessage::Simple("Each binding is Cmd/Ctrl, Shift and Alt in any order plus one letter or digit, for example Cmd+Shift+S. Cmd+Y stays a redo alias. Nothing is written until you press Save preferences.".to_string()));
+        cat.insert(
+            MessageId::new("prefs.shortcut_placeholder"),
+            LocalizedMessage::Simple("Cmd+S".to_string()),
+        );
         cat.insert(
             MessageId::new("prefs.saved"),
             LocalizedMessage::Simple("Preferences saved to {path}".to_string()),
@@ -1905,6 +2048,10 @@ impl Localization {
             ),
         );
         cat.insert(
+            MessageId::new("sync.failed"),
+            LocalizedMessage::Simple("Sync analysis failed: {error}".to_string()),
+        );
+        cat.insert(
             MessageId::new("sync.suggestion"),
             LocalizedMessage::Simple("Audio suggests shifting every cue by {offset}".to_string()),
         );
@@ -1991,6 +2138,18 @@ impl Localization {
                 other: "{skipped} cues changed during the run, so nothing was applied".to_string(),
             },
         );
+        cat.insert(
+            MessageId::new("translation.running"),
+            LocalizedMessage::Simple("Translating {scope} to {target}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.failed"),
+            LocalizedMessage::Simple("Translation failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.not_started"),
+            LocalizedMessage::Simple("Translation not started: {error}".to_string()),
+        );
 
         // Media loaded status
         cat.insert(
@@ -2010,6 +2169,10 @@ impl Localization {
         cat.insert(
             MessageId::new("recent.open_failed"),
             LocalizedMessage::Simple("Could not open {path}: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("recent.save_failed"),
+            LocalizedMessage::Simple("the recent list could not be saved: {error}".to_string()),
         );
 
         // Media track extraction
@@ -2291,6 +2454,14 @@ impl Localization {
         cat.insert(
             MessageId::new("editor.all_plus_100ms"),
             LocalizedMessage::Simple("الكل +100 ميللي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.text_placeholder"),
+            LocalizedMessage::Simple("اكتب نص الترجمة هنا…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.time_placeholder"),
+            LocalizedMessage::Simple("hh:mm:ss,fff".to_string()),
         );
 
         // Issues panel
@@ -2585,6 +2756,10 @@ impl Localization {
             LocalizedMessage::Simple("جاري تحليل الوسائط…".to_string()),
         );
         cat.insert(
+            MessageId::new("media.analysing_path"),
+            LocalizedMessage::Simple("جاري تحليل {path}…".to_string()),
+        );
+        cat.insert(
             MessageId::new("media.error"),
             LocalizedMessage::Simple("تعذر فتح الوسائط: {error}".to_string()),
         );
@@ -2686,6 +2861,18 @@ impl Localization {
             ),
         );
         cat.insert(MessageId::new("media.sync.result_details"), LocalizedMessage::Simple("خطوة تراجع واحدة. تم مقارنة {cues} إشارة، تم تجاهل {ignored}.{ignored_note}{truncated_note}".to_string()));
+        // Each note is appended verbatim after "ignored." in
+        // `media.sync.result_details`, so each carries its own leading space.
+        cat.insert(
+            MessageId::new("media.sync.ignored_note"),
+            LocalizedMessage::Simple(
+                " الإشارات المتجاهلة غير صالحة أو خارج الصوت أو تجاوزت حد 5,000 إشارة.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("media.sync.truncated_note"),
+            LocalizedMessage::Simple(" تم فك ترميز الصوت حتى حد 12 ساعة فقط.".to_string()),
+        );
         cat.insert(
             MessageId::new("media.frame_here"),
             LocalizedMessage::Simple("إطار هنا".to_string()),
@@ -2703,6 +2890,10 @@ impl Localization {
         cat.insert(
             MessageId::new("burn.exporting"),
             LocalizedMessage::Simple("جاري حرق الترجمة في فيديو جديد…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.exporting_path"),
+            LocalizedMessage::Simple("جاري حرق الترجمة في {path}…".to_string()),
         );
         cat.insert(
             MessageId::new("burn.exported"),
@@ -2743,6 +2934,10 @@ impl Localization {
             LocalizedMessage::Simple("لم يتم اختيار صورة".to_string()),
         );
         cat.insert(
+            MessageId::new("ocr.image_loaded"),
+            LocalizedMessage::Simple("صورة OCR: {path}".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.open_image"),
             LocalizedMessage::Simple("فتح صورة…".to_string()),
         );
@@ -2763,6 +2958,10 @@ impl Localization {
             LocalizedMessage::Simple("جاري تشغيل Tesseract…".to_string()),
         );
         cat.insert(
+            MessageId::new("ocr.recognising_path"),
+            LocalizedMessage::Simple("جاري التعرف على {path}…".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.error"),
             LocalizedMessage::Simple("فشل OCR: {error}".to_string()),
         );
@@ -2773,6 +2972,16 @@ impl Localization {
         cat.insert(
             MessageId::new("ocr.no_text"),
             LocalizedMessage::Simple("لم يتم التعرف على نص في هذه الصورة.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.result"),
+            LocalizedMessage::Simple("OCR: {name} — {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.result_no_text"),
+            LocalizedMessage::Simple(
+                "OCR: {name} — {summary}; لم يتم التعرف على نص في هذه الصورة.".to_string(),
+            ),
         );
         cat.insert(
             MessageId::new("ocr.recognised_text"),
@@ -2803,6 +3012,13 @@ impl Localization {
             LocalizedMessage::Simple("استبدال المحدد".to_string()),
         );
         cat.insert(MessageId::new("ocr.description"), LocalizedMessage::Simple("إشارة واحدة لكل سطر متعرف عليه؛ بحد أقصى {max_cues} سطر و {max_chars} حرف لكل سطر. لا يتم كتابة أي شيء للمستند حتى تضغط إدراج أو استبدال.".to_string()));
+        cat.insert(
+            MessageId::new("ocr.panel_hint"),
+            LocalizedMessage::Simple(
+                "افتح صورة عليها ترجمات محروقة، ثم اضبط لغة Tesseract وشغّل التعرف. تبقى الصورة والنص على هذا الجهاز."
+                    .to_string(),
+            ),
+        );
         cat.insert(
             MessageId::new("ocr.needs_image"),
             LocalizedMessage::Simple("اختر صورة أولاً".to_string()),
@@ -2844,6 +3060,10 @@ impl Localization {
             LocalizedMessage::Simple("شغل OCR قبل استبدال النص".to_string()),
         );
         cat.insert(
+            MessageId::new("ocr.run_first_insert"),
+            LocalizedMessage::Simple("شغل OCR قبل إدراج إشارات".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.no_text_to_use"),
             LocalizedMessage::Simple("نتيجة OCR لا تحتوي على نص للاستخدام".to_string()),
         );
@@ -2862,6 +3082,10 @@ impl Localization {
             LocalizedMessage::Simple("جاري أخذ عينة إطار لكل إشارة…".to_string()),
         );
         cat.insert(
+            MessageId::new("ocr.video.reading_path"),
+            LocalizedMessage::Simple("جاري قراءة الترجمات من {path}…".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.video.error"),
             LocalizedMessage::Simple("فشل OCR الفيديو: {error}".to_string()),
         );
@@ -2874,6 +3098,13 @@ impl Localization {
             LocalizedMessage::Simple("قراءة الإشارات من الفيديو".to_string()),
         );
         cat.insert(MessageId::new("ocr.video.description"), LocalizedMessage::Simple("يأخذ عينات من الفيديو المحمل في منتصف كل إشارة ويستبدل نص تلك الإشارة، بحد أقصى {max_cues} إشارة و {max_chars} حرف لكل إشارة. خطوة تراجع واحدة؛ القراءة الفارغة تمسح نص تلك الإشارة.".to_string()));
+        cat.insert(
+            MessageId::new("ocr.video.panel_hint"),
+            LocalizedMessage::Simple(
+                "افتح فيديو في لوحة الوسائط لقراءة ترجماته المحروقة في أوقات إشارات المستند."
+                    .to_string(),
+            ),
+        );
         cat.insert(
             MessageId::new("ocr.video.needs_video"),
             LocalizedMessage::Simple("افتح فيديو في لوحة الوسائط قبل قراءة ترجماته".to_string()),
@@ -2923,10 +3154,6 @@ impl Localization {
         cat.insert(
             MessageId::new("ai.token_variable"),
             LocalizedMessage::Simple("متغير الرمز".to_string()),
-        );
-        cat.insert(
-            MessageId::new("ai.token_placeholder"),
-            LocalizedMessage::Simple("SUBTITLE_RUST_AI_API_KEY".to_string()),
         );
         cat.insert(
             MessageId::new("ai.languages"),
@@ -3009,6 +3236,10 @@ impl Localization {
         cat.insert(
             MessageId::new("ai.running"),
             LocalizedMessage::Simple("عملية ترجمة قيد التقدم…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.already_running"),
+            LocalizedMessage::Simple("عملية ترجمة قيد التقدم بالفعل".to_string()),
         );
         cat.insert(
             MessageId::new("ai.credential_status"),
@@ -3189,6 +3420,10 @@ impl Localization {
             LocalizedMessage::Simple("استعادة الافتراضيات".to_string()),
         );
         cat.insert(MessageId::new("prefs.shortcut_note"), LocalizedMessage::Simple("كل ربط هو Cmd/Ctrl، Shift و Alt بأي ترتيب بالإضافة لحرف أو رقم، مثال Cmd+Shift+S. Cmd+Y يبقى اختصاراً بديلاً للإعادة. لا شيء يُكتب حتى تضغط حفظ التفضيلات.".to_string()));
+        cat.insert(
+            MessageId::new("prefs.shortcut_placeholder"),
+            LocalizedMessage::Simple("Cmd+S".to_string()),
+        );
         cat.insert(
             MessageId::new("prefs.saved"),
             LocalizedMessage::Simple("تم حفظ التفضيلات في {path}".to_string()),
@@ -3587,6 +3822,10 @@ impl Localization {
             ),
         );
         cat.insert(
+            MessageId::new("sync.failed"),
+            LocalizedMessage::Simple("فشل تحليل المزامنة: {error}".to_string()),
+        );
+        cat.insert(
             MessageId::new("sync.suggestion"),
             LocalizedMessage::Simple("الصوت يقترح إزاحة كل إشارة بـ {offset}".to_string()),
         );
@@ -3662,6 +3901,18 @@ impl Localization {
                 other: "{skipped} إشارة تغيرت أثناء التشغيل، لذا لم يُطبق شيء".to_string(),
             },
         );
+        cat.insert(
+            MessageId::new("translation.running"),
+            LocalizedMessage::Simple("جاري ترجمة {scope} إلى {target}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.failed"),
+            LocalizedMessage::Simple("فشل الترجمة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.not_started"),
+            LocalizedMessage::Simple("لم تبدأ الترجمة: {error}".to_string()),
+        );
 
         // Media loaded status
         cat.insert(
@@ -3681,6 +3932,10 @@ impl Localization {
         cat.insert(
             MessageId::new("recent.open_failed"),
             LocalizedMessage::Simple("تعذر فتح {path}: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("recent.save_failed"),
+            LocalizedMessage::Simple("تعذر حفظ القائمة الأخيرة: {error}".to_string()),
         );
 
         // Media track extraction
@@ -3991,5 +4246,162 @@ mod tests {
         );
         // Nothing is defined without a caller referencing it.
         assert!(loc.find_unused_ids(&english).is_empty());
+    }
+
+    /// The message IDs the wave-8 catalogue slice adds.
+    fn wave8_message_ids() -> Vec<MessageId> {
+        [
+            "editor.text_placeholder",
+            "editor.time_placeholder",
+            "media.analysing_path",
+            "media.sync.ignored_note",
+            "media.sync.truncated_note",
+            "burn.exporting_path",
+            "ocr.image_loaded",
+            "ocr.recognising_path",
+            "ocr.result",
+            "ocr.result_no_text",
+            "ocr.panel_hint",
+            "ocr.run_first_insert",
+            "ocr.video.reading_path",
+            "ocr.video.panel_hint",
+            "ai.already_running",
+            "prefs.shortcut_placeholder",
+            "sync.failed",
+            "translation.running",
+            "translation.failed",
+            "translation.not_started",
+            "recent.save_failed",
+        ]
+        .into_iter()
+        .map(MessageId::new)
+        .collect()
+    }
+
+    #[test]
+    fn wave8_messages_render_in_both_languages() {
+        let loc = Localization::new();
+        // A superset of every placeholder the wave-8 templates reference;
+        // `format` ignores parameters a template does not use.
+        let params = [
+            ("path", "media/video.mp4"),
+            ("error", "device busy"),
+            ("name", "clip"),
+            ("summary", "12 cues"),
+            ("scope", "selection"),
+            ("target", "ar"),
+        ];
+        for id in wave8_message_ids() {
+            for lang in Language::ALL {
+                let rendered = loc.t_for(*lang, &id, &params);
+                assert!(!rendered.is_empty(), "{id} renders empty in {lang}");
+                assert!(
+                    !rendered.contains('{') && !rendered.contains('}'),
+                    "{id} left a placeholder unsubstituted in {lang}: {rendered}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_message_keeps_placeholder_parity_across_languages() {
+        let loc = Localization::new();
+        let english = loc.catalogue(Language::En).unwrap();
+        let arabic = loc.catalogue(Language::Ar).unwrap();
+        for id in english.ids() {
+            let english_message = english.get(&id).expect("id came from this catalogue");
+            let arabic_message = arabic
+                .get(&id)
+                .unwrap_or_else(|| panic!("the arabic catalogue is missing {id}"));
+            assert_eq!(
+                english_message.placeholders(),
+                arabic_message.placeholders(),
+                "placeholder mismatch for {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn sync_result_notes_keep_their_leading_space() {
+        let loc = Localization::new();
+        for lang in Language::ALL {
+            for id in ["media.sync.ignored_note", "media.sync.truncated_note"] {
+                let message = loc
+                    .catalogue(*lang)
+                    .unwrap()
+                    .get(&MessageId::new(id))
+                    .unwrap_or_else(|| panic!("{lang} is missing {id}"));
+                match message {
+                    LocalizedMessage::Simple(template) => assert!(
+                        template.starts_with(' '),
+                        "{id} must carry its own leading space in {lang}"
+                    ),
+                    LocalizedMessage::Plural { .. } => {
+                        panic!("{id} must stay a simple message in {lang}")
+                    }
+                }
+            }
+        }
+        // `media.sync.result_details` appends both notes verbatim after
+        // "ignored.", so the composed line must join them with single spaces.
+        let ignored_note = loc.t_for(
+            Language::En,
+            &MessageId::new("media.sync.ignored_note"),
+            &[],
+        );
+        let truncated_note = loc.t_for(
+            Language::En,
+            &MessageId::new("media.sync.truncated_note"),
+            &[],
+        );
+        let details = loc.t_for(
+            Language::En,
+            &MessageId::new("media.sync.result_details"),
+            &[
+                ("cues", "3"),
+                ("ignored", "1"),
+                ("ignored_note", ignored_note.as_str()),
+                ("truncated_note", truncated_note.as_str()),
+            ],
+        );
+        assert!(details.contains("1 ignored. Ignored cues are invalid"));
+        assert!(details.ends_with("only up to its 12-hour cap."));
+    }
+
+    #[test]
+    fn catalogue_source_defines_no_duplicate_ids() {
+        let source = include_str!("locale.rs");
+        // Only the two catalogue constructors are scanned: this test module
+        // spells MessageId::new itself, and counting those occurrences would
+        // be a false positive.
+        let english_start = source
+            .find("fn english_catalogue()")
+            .expect("english_catalogue in source");
+        let arabic_start = source
+            .find("fn arabic_catalogue()")
+            .expect("arabic_catalogue in source");
+        let catalogue_end = source
+            .find("impl Default for Localization")
+            .expect("Default impl after the catalogues");
+        assert!(english_start < arabic_start && arabic_start < catalogue_end);
+
+        for (language, region) in [
+            ("english", &source[english_start..arabic_start]),
+            ("arabic", &source[arabic_start..catalogue_end]),
+        ] {
+            let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+            let needle = "MessageId::new(\"";
+            let mut rest = region;
+            while let Some(hit) = rest.find(needle) {
+                rest = &rest[hit + needle.len()..];
+                let end = rest.find('"').expect("closed id literal");
+                let id = &rest[..end];
+                assert!(
+                    seen.insert(id),
+                    "the {language} catalogue source defines {id} twice"
+                );
+                rest = &rest[end + 1..];
+            }
+        }
     }
 }
