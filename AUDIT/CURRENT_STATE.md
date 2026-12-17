@@ -54,6 +54,29 @@ pushed before this wave, so the failure was never seen on the branch head. The
 green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 `e11e96b` and `ff7d84c`, and none of them is a green run at `fdf512c`.
 
+## Wave 3 snapshot — 2026-12-17 (coordinator, branch `engineering/wave3-main`)
+
+Baseline re-measured, not carried forward: `main` at `54361ae` measured
+**1047 passed, 0 failed, 0 ignored over 63 result lines**. After merging
+PR #23 (`engineering/formats-high-value`, PAC/UniPac, with the coordinator
+repairs D-090–D-092) into the integration branch, the same command
+measures **1058 passed, 0 failed, 0 ignored over 63 result lines**.
+Format registrations: **72 (66 text, 6 binary)** covering **70 distinct C#
+identifiers; 359 of the 429 remain** — generated from
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json`, which the anti-drift test keeps in
+step with the registries. PR #23's hosted CI is **12/12 green** (fmt,
+check, clippy, test on Ubuntu/Windows/macOS, desktop, media-ocr;
+SonarCloud is cancelled and is not a required gate).
+
+Open on this branch at this snapshot: D-016 (format parity, 359
+identifiers), D-017 (ASR/TTS runtimes — the whisper.cpp-compatible
+runtime, VAD and diarization are on `engineering/wave3-asr` in progress,
+D-094), D-018 (no playback engine or audio output — verified: no audio
+output stack exists in the workspace), D-019/D-033 (installers and
+tag-gated publication — both need an authorized release action), D-022,
+D-024, D-025, D-030, D-055. Everything else in this register is FIXED or
+PARTIAL with its evidence chain.
+
 ## Wave 7 verification — 2026-12-15 (test integrity, capability matrix, Matroska chapters)
 
 Code head `b1804f1` (the documentation commit that contains this page changes
@@ -399,7 +422,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    licensed runtime and model are available.
 3. Add media playback and audio output and a combined AI workspace to the
    desktop shell.
-4. Take the text formats with the widest C# fixture coverage, then the
+4. Update (2026-12-17): PAC and PacUnicode landed in PR #23. Remaining: the
    remaining P0 broadcast rows: `DvbTeletext`, `Pac`/`PacUnicode` and the P0
    aliases still unstarted.
 5. Produce installers and signing when certificates and platform packaging

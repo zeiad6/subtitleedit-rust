@@ -80,7 +80,7 @@ is retained as history.
 | Matroska chapters | Done, verified | the `Chapters`/`ChapterAtom` document `mkvmerge --chapters` reads and `mkvextract` writes: next-start derived ends, last chapter +4 s, first display title, ignored `ChapterTimeEnd`/UID/language, sequential UIDs and `HH:MM:SS.mmm000000` on write, nested atoms flattened as the C# `ToText` does; bounded XML subset with DTDs refused (D-085) |
 | Legacy encodings | Done, verified | `chardetng` + `encoding_rs` detect and decode windows-1251 Cyrillic and windows-1256 Arabic fixtures; UTF-8/UTF-16 BOM paths unchanged |
 | Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests; all pass locally and the doctests pass |
-| Remaining formats | **Not started** | Fifty-six families cover 68 of the 429 C# identifiers, so 361 remain; counted from `AUDIT/FEATURE_PARITY.md` |
+| Remaining formats | **Not started** | Fifty-seven module families cover 70 of the 429 C# identifiers, so 359 remain; counted from `AUDIT/FEATURE_PARITY.md` |
 | Parity matrix | Done | 429 identifiers listed; the 67 shipped registrations are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
 
 ## Engine

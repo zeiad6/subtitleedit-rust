@@ -21,7 +21,7 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **1047 tests** pass in hosted CI; the gate record
+  edition 2024, toolchain 1.100.0. **1058 tests** pass in hosted CI; the gate record
   is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — seventy registrations over fifty-six format
   families covering sixty-eight C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
@@ -46,7 +46,7 @@ What exists today:
   `mkvmerge --chapters` reads.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **361 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **359 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.

@@ -23,7 +23,7 @@ and this page says why in numbers rather than adjectives.
 | **Code signing** | **NOT READY** | no certificate, no signed artifact | certificates and a signing step |
 | **Update path** | **NOT READY** | no updater, no channel, no rollback | a designed update mechanism |
 | User documentation | **PARTIAL** | README plus AUDIT/ reconcile at this head; there is no user guide | a user guide |
-| Feature completeness | **NOT READY** | 68 of 429 C# format identifiers; no local ASR/TTS; no playback; `AUDIT/CURRENT_STATE_REPORT.md` §C | the roadmap in `AUDIT/UPDATED_ROADMAP.md` |
+| Feature completeness | **NOT READY** | 70 of 429 C# format identifiers; no local ASR/TTS; no playback; `AUDIT/CURRENT_STATE_REPORT.md` §C | the roadmap in `AUDIT/UPDATED_ROADMAP.md` |
 
 ## Definition of done, against the mission's twelve requirements
 
