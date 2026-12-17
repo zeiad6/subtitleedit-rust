@@ -1425,7 +1425,9 @@ mod tests {
     ///
     /// `#[cfg(unix)]` because every test that constructs one publishes a fake
     /// tool script with `PermissionsExt`, which only exists on unix. On Windows
-    /// the sink would have no caller, and `-D dead_code` denies it.
+    /// the sink would have no caller, and `-D dead_code` denies it. The two
+    /// `impl` blocks carry the same gate: gating only the struct left them
+    /// naming a type that does not exist on Windows (E0425).
     #[cfg(unix)]
     #[derive(Default)]
     struct RecordingSink {
@@ -1434,12 +1436,14 @@ mod tests {
         drained: std::sync::atomic::AtomicBool,
     }
 
+    #[cfg(unix)]
     impl RecordingSink {
         fn written(&self) -> Vec<f32> {
             self.samples.lock().unwrap().clone()
         }
     }
 
+    #[cfg(unix)]
     impl sink::AudioSink for RecordingSink {
         fn write_pcm(&self, samples: &[f32], sample_rate: u32) -> Result<(), audio_error::Error> {
             self.samples.lock().unwrap().extend_from_slice(samples);
