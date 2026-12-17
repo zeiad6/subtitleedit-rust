@@ -289,11 +289,49 @@ pub fn decode_waveform_with(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        // Lead a private Unix process group so cancellation can signal any
+        // helper ffmpeg spawned together with the direct child.
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     let child = command
         .spawn()
         .map_err(|error| spawn_error(ffmpeg, &error))?;
 
     decode_stream(child, sample_rate, options.max_duration_ms, cancel)
+}
+
+/// Signal an entire Unix process group, ignoring failures.
+///
+/// The standard library has no signal API and the workspace adds no `libc`
+/// dependency, so the group signal goes through the `kill` command. A failed
+/// spawn or signal is harmless here: [`terminate_ffmpeg`] still kills and reaps
+/// the direct child afterwards.
+#[cfg(unix)]
+fn kill_process_group(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-9", &format!("-{pid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Kill and reap an ffmpeg child that will not be awaited normally.
+///
+/// On Unix the whole process group is signalled first: an ffmpeg child that
+/// spawned helpers leaves them holding the inherited stdout/stderr pipes, and
+/// reader threads would stay blocked past the deadline until those helpers
+/// exit. The child leads its own group by construction, so signalling the group
+/// also reaches the direct child; the direct kill below stays as the fallback
+/// for a missing `kill` command and for non-Unix platforms.
+fn terminate_ffmpeg(child: &mut Child) {
+    #[cfg(unix)]
+    kill_process_group(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn spawn_error(ffmpeg: &Path, error: &std::io::Error) -> audio_error::Error {

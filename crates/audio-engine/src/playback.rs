@@ -13,7 +13,7 @@
 use core::Cancel;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Condvar, Mutex, mpsc};
 use std::thread;
 
@@ -783,6 +783,35 @@ impl AudioSink for FakeAudioSink {
     }
 }
 
+/// Signal an entire Unix process group, ignoring failures.
+///
+/// The standard library has no signal API and the workspace adds no `libc`
+/// dependency, so the group signal goes through the `kill` command. A failed
+/// spawn or signal is harmless here: [`terminate_ffmpeg`] still kills and reaps
+/// the direct child afterwards.
+#[cfg(unix)]
+fn kill_process_group(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-9", &format!("-{pid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Kill and reap an ffmpeg child that will not be awaited normally.
+///
+/// On Unix the whole process group is signalled first so helper processes cannot
+/// outlive a cancelled or stale-generation decode while holding its pipes. The
+/// child leads its own group by construction; the direct kill below remains as
+/// the fallback for a missing `kill` command and non-Unix platforms.
+fn terminate_ffmpeg(child: &mut Child) {
+    #[cfg(unix)]
+    kill_process_group(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Decode a media file to raw PCM samples (f32le mono) via ffmpeg, pushing into a `PcmQueue`.
 ///
 /// This is the playback counterpart to `decode_waveform`: instead of computing
@@ -854,6 +883,13 @@ pub fn decode_pcm_stream_with(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        // Lead a private Unix process group so cancellation/stale-generation
+        // cleanup can signal helper processes together with ffmpeg itself.
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
 
     let mut child = command.spawn().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
@@ -897,14 +933,12 @@ pub fn decode_pcm_stream_with(
     let mut stdout_done = false;
     while !stdout_done {
         if cancel.is_some_and(Cancel::is_cancelled) {
-            let _ = child.kill();
-            let _ = child.wait();
+            terminate_ffmpeg(&mut child);
             let _ = reader.join();
             return Err(PlaybackError::Cancelled);
         }
         if !queue.generation().matches(generation) {
-            let _ = child.kill();
-            let _ = child.wait();
+            terminate_ffmpeg(&mut child);
             let _ = reader.join();
             return Err(PlaybackError::StaleGeneration {
                 expected: generation.value(),
@@ -950,8 +984,7 @@ pub fn decode_pcm_stream_with(
                 }
             }
             Ok(Err(error)) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                terminate_ffmpeg(&mut child);
                 let _ = reader.join();
                 return Err(PlaybackError::Decode(format!("reading ffmpeg: {error}")));
             }
