@@ -367,10 +367,6 @@ fn decode_stream(
     let frames_per_bucket = frames_per_bucket.max(1);
     let max_buckets = (max_duration_ms / WAVEFORM_BUCKET_MS) as usize;
     let capped = Arc::new(AtomicBool::new(false));
-    // A failed kill can mean the child already exited, which the wait below
-    // resolves; keep the error so a wait failure can report both causes.
-    let mut kill_error: Option<std::io::Error> = None;
-
     thread::scope(|scope| -> Result<Waveform, audio_error::Error> {
         // Peak collection reads on a thread of its own: a quiet ffmpeg blocks
         // that read, and the loop below has to poll the cancel flag and the
@@ -384,10 +380,11 @@ fn decode_stream(
         loop {
             if capped.load(Ordering::Relaxed) {
                 // The duration cap ended the decode: stop the child that would
-                // otherwise block writing into a pipe nobody reads. A failed
-                // kill can mean the child already exited, which the wait below
+                // otherwise block writing into a pipe nobody reads. The helper
+                // signals any Unix helper group before reaping the direct child;
+                // a failed kill can mean it already exited, which the wait below
                 // resolves.
-                kill_error = child.kill().err();
+                terminate_ffmpeg(&mut child);
                 break;
             }
             match child.try_wait() {
@@ -400,17 +397,12 @@ fn decode_stream(
                 }
             }
             if cancel.is_some_and(Cancel::is_cancelled) {
-                let kill_error = child.kill().err();
+                terminate_ffmpeg(&mut child);
                 return match child.wait() {
                     Ok(_) => Err(audio_error::Error::Cancelled),
-                    Err(error) => Err(audio_error::Error::Decode(match kill_error {
-                        Some(kill) => {
-                            format!(
-                                "cancelling ffmpeg: kill failed ({kill}); wait failed ({error})"
-                            )
-                        }
-                        None => format!("cancelling ffmpeg: {error}"),
-                    })),
+                    Err(error) => Err(audio_error::Error::Decode(format!(
+                        "cancelling ffmpeg: {error}"
+                    ))),
                 };
             }
             thread::sleep(DECODE_POLL_INTERVAL);
@@ -419,12 +411,9 @@ fn decode_stream(
         let (peaks, truncated) = reader
             .join()
             .map_err(|_| audio_error::Error::Decode("the peak reader panicked".to_string()))??;
-        let status = child.wait().map_err(|error| {
-            audio_error::Error::Decode(match kill_error {
-                Some(kill) => format!("waiting for ffmpeg after a failed kill ({kill}): {error}"),
-                None => format!("waiting for ffmpeg: {error}"),
-            })
-        })?;
+        let status = child
+            .wait()
+            .map_err(|error| audio_error::Error::Decode(format!("waiting for ffmpeg: {error}")))?;
         let stderr = stderr
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();
