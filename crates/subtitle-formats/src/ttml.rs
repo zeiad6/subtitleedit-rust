@@ -114,7 +114,7 @@ impl Ttml {
     }
 
     /// `hh:mm:ss.mmm` or `hh:mm:ss:frames`.
-    fn parse_clock_time(text: &str, frame_rate: f64) -> Option<f64> {
+    pub(crate) fn parse_clock_time(text: &str, frame_rate: f64) -> Option<f64> {
         let fields: Vec<&str> = text.split(':').collect();
         if !(3..=4).contains(&fields.len()) {
             return None;
@@ -149,7 +149,7 @@ impl Ttml {
     }
 
     /// `1.5s`, `500ms`, `2m`, `1h`, `12f` and the like.
-    fn parse_offset_time(text: &str, frame_rate: f64) -> Option<f64> {
+    pub(crate) fn parse_offset_time(text: &str, frame_rate: f64) -> Option<f64> {
         let split = text
             .find(|c: char| !(c.is_ascii_digit() || c == '.'))
             .unwrap_or(text.len());
