@@ -312,3 +312,20 @@ Carried blockers, unchanged: D-024 (paid providers, GPU), D-025 (Arabic ASR
 benchmark on this build), D-011 fixtures (upstream permission), D-019/D-033
 (installers and tag-gated publication — a tag push is a release publication and
 stays unauthorized), D-022 (Windows/macOS behaviour unmeasured locally).
+
+### Wave 3 — coordinator-executed integration, 2026-12-17
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| PR #23 (`engineering/formats-high-value`, PAC/UniPac) review and repair | coordinator `nvidia/stepfun-ai/step-5-preview` | CI green at `05a6689` (fmt, clippy, check, test, desktop, media-ocr all SUCCESS on ubuntu/windows; macOS in flight; SonarCloud cancelled, not a required gate) | Defects found and fixed locally with the C# reference (`src/libse/SubtitleFormats/Pac.cs`, upstream master): (1) the writer never emitted the `0x60` header marker at byte 23 that `Pac.SaveWithCodePage` writes; (2) the UniPac detector subtracted without a lower bound (`(*b as i32 - 0x60) <= 7`), so byte 3 = 0 passed as a record introducer and any `.fpc` file of 4+ bytes was claimed; (3) the cross-registry round-trip probes every binary format under a foreign `.stl` name, which the C#-faithful extension-gated PAC detector can never satisfy — the probe now uses the format's own extension. The reader's `{\an}` anchor emission was verified correct against `Pac.LoadSubtitle` and left as is; the module header's writer/reader description was wrong and is corrected. `cargo test --workspace --locked` on the branch: 1058 passed, 0 failed, 63 result lines (baseline 1047). |
+
+Register allocation for the re-launched agents after the 2026-12-16 host restart (child
+sessions do not survive a restart, and follow-up delivery kept truncating the session id,
+so each agent starts a fresh session from its worktree state on disk):
+
+| Task | Owner / model | Worktree | State |
+|---|---|---|---|
+| W3-FMT — IMSC family (`TimedTextImsc11`, `TimedTextImscRosetta`, `TimedTextNoNs`) as new module files | relaunched `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | `se-rust-wave3-formats` | IN_PROGRESS |
+| W3-ASR — real local ASR/TTS/diarization execution (D-017 half) | relaunched `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | `se-rust-wave3-asr` | IN_PROGRESS |
+| W3-UI — Arabic/English localization; prior session left `crates/ui-components/src/locale.rs` plus desktop preferences/app edits UNCOMMITTED with Arabic plural-form compile errors | relaunched `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | `se-rust-wave3-ui` | IN_PROGRESS |
+| W3-SEC — security audit; prior session left `AUDIT/SECURITY_ASSESSMENT_WAVE3.md` uncommitted and partial | relaunched `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | `se-rust-wave3-sec` | IN_PROGRESS |
