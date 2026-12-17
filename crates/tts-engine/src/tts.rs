@@ -612,6 +612,7 @@ mod tests {
         }
         String::from_utf8(buffer).expect("utf-8 output")
     }
+
     fn tmp_dir() -> PathBuf {
         std::env::temp_dir().join(format!(
             "subtitle-rust-tts-{}-{}",
