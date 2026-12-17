@@ -651,10 +651,14 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 72;
-    const ASSERTED_TEXT: usize = 66;
+    //
+    // 2026-12-17: Timed Text IMSC 1.1 registered, so total 72 -> 73,
+    // text 66 -> 67 and writable 68 -> 69. Binary and read-only are unchanged:
+    // IMSC 1.1 is a text format with a working writer.
+    const ASSERTED_TOTAL: usize = 73;
+    const ASSERTED_TEXT: usize = 67;
     const ASSERTED_BINARY: usize = 6;
-    const ASSERTED_WRITABLE: usize = 68;
+    const ASSERTED_WRITABLE: usize = 69;
     const ASSERTED_READ_ONLY: usize = 4;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),

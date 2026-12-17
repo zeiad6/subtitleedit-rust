@@ -61,8 +61,8 @@ Baseline re-measured, not carried forward: `main` at `54361ae` measured
 PR #23 (`engineering/formats-high-value`, PAC/UniPac, with the coordinator
 repairs D-090–D-092) into the integration branch, the same command
 measures **1058 passed, 0 failed, 0 ignored over 63 result lines**.
-Format registrations: **72 (66 text, 6 binary)** covering **70 distinct C#
-identifiers; 359 of the 429 remain** — generated from
+Format registrations: **73 (67 text, 6 binary)** covering **71 distinct C#
+identifiers; 358 of the 429 remain** — generated from
 `AUDIT/FORMAT_CAPABILITY_MATRIX.json`, which the anti-drift test keeps in
 step with the registries. PR #23's hosted CI is **12/12 green** (fmt,
 check, clippy, test on Ubuntu/Windows/macOS, desktop, media-ocr;
@@ -98,8 +98,8 @@ localization merge (`engineering/wave3-ui`, `b10b691`). Re-measured
 locally, not carried forward: `cargo test --workspace --locked` reports
 **1124 passed, 0 failed, 0 ignored over 63 result lines**, and
 `cargo build --workspace --locked` finishes in 2m33s on this aarch64 host.
-Format registrations are unchanged at **72 (66 text, 6 binary)** covering
-**70 distinct C# identifiers; 359 of the 429 remain**.
+Format registrations are now **73 (67 text, 6 binary)** covering
+**71 distinct C# identifiers; 358 of the 429 remain**.
 
 The localization landing is the first Arabic/RTL work in the workspace:
 `crates/ui-components/src/locale.rs` (3,995 lines) carries one

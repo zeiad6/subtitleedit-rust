@@ -23,7 +23,7 @@ What exists today:
 - **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
   edition 2024, toolchain 1.100.0. **1058 tests** pass in hosted CI; the gate record
   is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — seventy registrations over fifty-six format
+- **Subtitle formats** — seventy-three registrations over fifty-seven format
   families covering sixty-eight C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
@@ -46,7 +46,7 @@ What exists today:
   `mkvmerge --chapters` reads.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **359 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **358 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
