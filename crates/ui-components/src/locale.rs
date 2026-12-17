@@ -170,6 +170,44 @@ impl LocalizedMessage {
         }
     }
 
+    /// The placeholder names every template of this message uses, sorted and
+    /// deduplicated.
+    ///
+    /// Parity between languages is the property this supports: for one message
+    /// ID, every language catalogue must list the same placeholder names, so a
+    /// translation can never silently drop or rename a parameter.
+    pub fn placeholders(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        match self {
+            LocalizedMessage::Simple(template) => collect_placeholders(template, &mut names),
+            LocalizedMessage::Plural {
+                zero,
+                one,
+                two,
+                few,
+                many,
+                other,
+            } => {
+                for template in [
+                    zero.as_ref(),
+                    Some(one),
+                    two.as_ref(),
+                    few.as_ref(),
+                    many.as_ref(),
+                    Some(other),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    collect_placeholders(template, &mut names);
+                }
+            }
+        }
+        names.sort();
+        names.dedup();
+        names
+    }
+
     /// Select the appropriate plural form for a count.
     ///
     /// Follows CLDR plural rules for Arabic and English.
@@ -196,6 +234,23 @@ impl LocalizedMessage {
             many.as_ref().unwrap_or(other)
         } else {
             other
+        }
+    }
+}
+
+/// Collect every `{name}` placeholder token in `template` into `names`.
+///
+/// An unterminated brace is not a placeholder and is ignored.
+fn collect_placeholders(template: &str, names: &mut Vec<String>) {
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        match after.find('}') {
+            Some(close) if close > 0 => {
+                names.push(after[..close].to_string());
+                rest = &after[close + 1..];
+            }
+            _ => break,
         }
     }
 }
@@ -246,6 +301,14 @@ impl MessageCatalogue {
     /// Insert a message.
     pub fn insert(&mut self, id: MessageId, message: LocalizedMessage) {
         self.messages.insert(id.0.clone(), message);
+    }
+
+    /// Every message ID this catalogue holds, sorted (BTreeMap order).
+    pub fn ids(&self) -> Vec<MessageId> {
+        self.messages
+            .keys()
+            .map(|key| MessageId::from_string(key.clone()))
+            .collect()
     }
 
     /// Check if all required message IDs are present.
@@ -311,6 +374,11 @@ impl Localization {
         catalogue
             .get_or_panic(id, self.catalogues.get(&Language::En))
             .format(params)
+    }
+
+    /// The catalogue for one language, when this manager holds one.
+    pub fn catalogue(&self, language: Language) -> Option<&MessageCatalogue> {
+        self.catalogues.get(&language)
     }
 
     /// Check if all languages have all required message IDs.
