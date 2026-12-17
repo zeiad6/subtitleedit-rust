@@ -24,13 +24,20 @@
 //!   line. Non-empty words with confidence `>= 0` are joined with single
 //!   spaces; the bounding box is the union of the word boxes; confidence is
 //!   the mean word confidence divided by 100 and clamped to `[0.0, 1.0]`.
+//!   Invisible bidi marks that Tesseract emits around mixed-script words
+//!   (measured: U+200E after an Arabic word in an `eng+ara` run) are removed;
+//!   Arabic shaping, diacritics and ligatures are preserved byte for byte.
+//!   Tesseract's TSV carries Arabic words in logical reading order, so the
+//!   join reproduces the logical sentence, not its visual mirror.
 //! - **Size limits:** images are capped at 64 MiB, TSV stdout at 16 MiB and
 //!   stderr excerpts at 8 KiB. A normal OCR run is killed and reaped after 120
 //!   seconds; runtime probes have a 10 second deadline.
 //! - **Languages:** language arguments must be Tesseract codes (`eng`, `ara`,
 //!   `chi_sim`, or `+`-joined combinations such as `eng+ara`). The matching
 //!   `traineddata` files must already be installed where the local Tesseract
-//!   finds them; this crate does not download models.
+//!   finds them; this crate does not download models. [`TesseractOcr::has_language`]
+//!   answers true for a `+`-joined argument only when every segment is
+//!   installed, matching what recognition accepts.
 //! - **Image formats:** PNG, JPEG, TIFF, BMP, WebP and the other formats the
 //!   installed Tesseract/Leptonica build supports. This crate does not decode
 //!   images itself.
@@ -256,5 +263,29 @@ mod tests {
             .ocr_bytes(b"not an image", Some("eng"), None)
             .expect_err("missing binary must fail");
         assert!(matches!(error, ocr_error::Error::EngineUnavailable(_)));
+    }
+
+    #[test]
+    fn arabic_and_mixed_regions_are_joined_top_to_bottom_without_reordering() {
+        // Tesseract's TSV already carries each line in logical order (Arabic
+        // words rightmost-first). The region joiners must not re-mirror or
+        // re-sort the words inside a line: they only order regions.
+        let regions = vec![
+            OcrRegion {
+                text: "سطر ثاني هنا".to_string(),
+                bounding_box: (61, 170, 300, 40),
+                confidence: 0.92,
+            },
+            OcrRegion {
+                text: "Hello مرحبا world".to_string(),
+                bounding_box: (65, 40, 550, 40),
+                confidence: 0.9,
+            },
+        ];
+
+        assert_eq!(regions_to_text(&regions), "Hello مرحبا world\nسطر ثاني هنا");
+        let subtitle = regions_to_subtitle(&regions);
+        assert_eq!(subtitle.paragraphs[0].text, "Hello مرحبا world");
+        assert_eq!(subtitle.paragraphs[1].text, "سطر ثاني هنا");
     }
 }
