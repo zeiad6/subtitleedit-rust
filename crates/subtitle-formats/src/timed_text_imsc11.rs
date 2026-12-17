@@ -30,7 +30,7 @@
 //!   the same by copying attribute values and the raw `<style>`/`<region>`
 //!   tags of the loaded document: a tag whose `xml:id` matches one in the
 //!   template replaces it, an unknown id is appended (bounded by
-//!   [`MAX_COPIED_HEAD_NODES`]).
+//!   `MAX_COPIED_HEAD_NODES`).
 //! - The C# region-to-ASS snapping reads every region node the head index
 //!   knows. This port indexes the `<style>` and `<region>` tags it finds in
 //!   the document (bounded, below) and applies the same name map and the same
@@ -42,8 +42,8 @@
 //! - The C# `Lrc`-style exclusion of `UnknownSubtitle33/36` has no Rust
 //!   counterpart because those formats are not registered here.
 //! - Bounds for hostile input: the joined document must not exceed
-//!   [`MAX_DOCUMENT_BYTES`], tag scanning is capped at [`MAX_TAGS`] tags,
-//!   paragraph-text nesting at [`MAX_DEPTH`] spans, and parsed times must
+//!   `MAX_DOCUMENT_BYTES`, tag scanning is capped at `MAX_TAGS` tags,
+//!   paragraph-text nesting at `MAX_DEPTH` spans, and parsed times must
 //!   stay inside [`TimeCode::MAX_SUPPORTED_TOTAL_MILLIS`]. The TTML paragraph
 //!   scan itself is [`crate::ttml`]'s bounded scan.
 //!

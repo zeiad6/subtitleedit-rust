@@ -593,11 +593,18 @@ fn truncate_chars(text: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::fs::File;
 
     /// Read a file the way the workspace lint demands: bounded, never
     /// `fs::read`/`read_to_string`, which clippy.toml disallows for untrusted
     /// inputs. Test outputs here are tiny; the cap keeps the shape honest.
+    ///
+    /// Gated to `#[cfg(unix)]` for the same reason the tests that call it are:
+    /// every caller publishes a fake tool script with `PermissionsExt`, which
+    /// only exists on unix. On Windows the helper has no caller, and
+    /// `-D unused-imports` denies a dead import.
+    #[cfg(unix)]
     fn read_output(path: &Path) -> String {
         use std::io::Read as _;
         let mut file = fs::File::open(path).expect("the output file opens");
@@ -752,6 +759,35 @@ mod tests {
         )
     }
 
+    /// Re-run a synthesis only while the child fails to start with `ETXTBSY`.
+    ///
+    /// A test stages an executable script and execs it moments later. On a
+    /// hosted runner's overlay filesystem that exec can still be refused as
+    /// text-busy even after the staged file was synced and renamed, which reads
+    /// as a spawn error rather than the behaviour the test came to prove. That
+    /// is a filesystem transient, not a product defect: the product reports the
+    /// refusal as a typed error. Only this predicate classifies it as exactly
+    /// that, every other error passes through untouched, and the bound is small
+    /// so a genuine refusal is still surfaced as one.
+    #[cfg(unix)]
+    fn is_text_busy_spawn(error: &Error) -> bool {
+        matches!(error, Error::Synthesis(message) if message.contains("Text file busy"))
+    }
+
+    /// Synthesize through a fake `piper`, retrying the text-busy transient a
+    /// hosted runner's overlay filesystem can produce.
+    #[cfg(unix)]
+    fn synthesize_retrying(
+        synthesizer: &Synthesizer,
+        text: &str,
+        output: &Path,
+    ) -> Result<(), Error> {
+        test_support::retry_while_text_busy(
+            || synthesizer.synthesize_file(text, output, None),
+            is_text_busy_spawn,
+        )
+    }
+
     #[cfg(unix)]
     #[test]
     fn fake_piper_writes_text_verbatim_to_wav() {
@@ -762,9 +798,12 @@ mod tests {
 
         let text = "مرحبا العالم";
         let output = directory.join("out.wav");
-        Synthesizer::new(&tool, SynthesiserKind::Piper)
-            .synthesize_file(text, &output, None)
-            .expect("the fake piper synthesizes");
+        synthesize_retrying(
+            &Synthesizer::new(&tool, SynthesiserKind::Piper),
+            text,
+            &output,
+        )
+        .expect("the fake piper synthesizes");
         assert!(output.is_file());
         let written = read_output(&output);
         assert_eq!(written, text);
@@ -780,9 +819,12 @@ mod tests {
 
         let text = "العربية كلغة مصدر";
         let output = directory.join("out.wav");
-        Synthesizer::new(&tool, SynthesiserKind::Piper)
-            .synthesize_file(text, &output, None)
-            .expect("the fake piper synthesizes Arabic");
+        synthesize_retrying(
+            &Synthesizer::new(&tool, SynthesiserKind::Piper),
+            text,
+            &output,
+        )
+        .expect("the fake piper synthesizes Arabic");
         let written = read_output(&output);
         assert_eq!(written, text);
         assert!(written.chars().any(|c| c.is_alphabetic()));

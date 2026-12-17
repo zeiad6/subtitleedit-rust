@@ -1,6 +1,6 @@
 //! Voice activity detection over an already-decoded [`Waveform`].
 //!
-//! The audio engine decodes media into a [`crate::audio_engine::Waveform`]
+//! The audio engine decodes media into a [`audio_engine::Waveform`]
 //! (one peak bucket per 10 ms at 8 kHz). This module turns that waveform into
 //! speech intervals in milliseconds without invoking ffmpeg again, so unit
 //! tests run on synthetic audio and the ffmpeg path stays covered by the
