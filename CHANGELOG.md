@@ -5,6 +5,49 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Subtitle comparison — 2026-12-17
+
+#### Added
+
+- `subtitle-engine::compare` ports the comparison core of the C#
+  `Features/Files/Compare/` feature (`CompareAligner.cs` and the counting and
+  row-classification half of `CompareViewModel.cs`). Lines anchor on unique
+  text (weight 2) and unique start/end timing (weight 1) through a Fenwick-tree
+  heaviest increasing chain, as patience diff; the stretches between anchors
+  run a scored dynamic program (Dice over letter bigrams squared, interval
+  overlap timing similarity, gap -1.0, pair weight 3.0, offset 1.5) capped at
+  250,000 cells, above which time-overlap pairing takes over. `compare`
+  returns the aligned rows, per-cell difference flags, row kinds
+  (`same`/`changed`/`number-only`/`only-left`/`only-right`), sync-point flags,
+  difference counts and the C# word statistics
+  (`GetTotalAndChangedWords`/`GetChangesAdvanced`). 14 module tests cover
+  identical, inserted, typo-paired and repeated-text timing-anchor documents,
+  timing-only changes, visual filters, ignore-numbering/whitespace/formatting,
+  time tolerance, empty sides, sync-point ordering and crossing, the
+  250,000-cell fallback and word statistics.
+- `subtitle-edit-cli compare LEFT RIGHT` prints one line per aligned row with
+  its kind and differing cells, then the aligned/difference/text-difference
+  totals and changed-word count, or `--json` for the row data and counts.
+  Options: `--ignore-whitespace`, `--ignore-formatting`, `--ignore-numbering`,
+  `--ignore-time-ms MS`, `--show all|differences|text`, `--letters` and
+  `--json`. Three library tests and three spawned-binary tests cover the
+  report, JSON, whitespace/show filters and a missing file. The exit code is 0
+  when the comparison completes; differences are reported in the output.
+
+#### Limits
+
+- The C# compare window itself is not ported: no in-cell character
+  highlighting (`TextDiffHighlighter`), no merge actions and no cue-id sync
+  point picker (the engine `align`/`compare` functions accept sync-point index
+  pairs, the CLI does not expose them).
+- The C# `UseTimeFormatHHMMSSFF` display-equality mode is not modelled; times
+  compare as milliseconds with the C# 0.1 ms tolerance. Formatting removal
+  uses the workspace's `remove_ssa_tags`/`strip_html_tags`, which drops any
+  `<...>` sequence where C# `HtmlUtil.RemoveHtmlTags` keeps a `<` that does not
+  start a known tag. Where one side is empty the C# view returns early with
+  zero differences; this port still aligns the other side and reports every
+  cue as a one-file-only row.
+
 ### Machine-readable format capability matrix — 2026-12-15
 
 #### Added
