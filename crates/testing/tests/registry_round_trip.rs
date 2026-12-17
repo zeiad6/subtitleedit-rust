@@ -146,16 +146,22 @@ fn every_binary_writer_round_trips_its_own_output() {
     let mut read_only = Vec::new();
     for format in BinaryFormatRegistry::all() {
         let name = format.name().to_string();
+        let probe_name = format!("round-trip.{}", format.extension());
         let Ok(bytes) = format.to_bytes(&original) else {
             read_only.push(name);
             continue;
         };
-        if !format.is_mine_bytes(&bytes, "round-trip.stl") {
+        // The probe carries the format's own extension: several binary
+        // detectors (PAC's 21-byte header, the C# `Pac.IsMine` it mirrors)
+        // are extension-gated by design, and a foreign extension would test a
+        // deviation no shipped format claims rather than the property under
+        // test — that a writer's own output is claimed by its own detector.
+        if !format.is_mine_bytes(&bytes, &probe_name) {
             failures.push(format!("{name}: its own bytes are not detected as its own"));
             continue;
         }
         let mut read_back = FormatSubtitle::empty();
-        if let Err(error) = format.load_subtitle_bytes(&mut read_back, &bytes, "round-trip.stl") {
+        if let Err(error) = format.load_subtitle_bytes(&mut read_back, &bytes, &probe_name) {
             failures.push(report(&name, &error));
             continue;
         }

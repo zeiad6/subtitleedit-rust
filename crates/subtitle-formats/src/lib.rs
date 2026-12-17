@@ -28,6 +28,7 @@ pub mod matroska_chapters;
 pub mod microdvd;
 pub mod mpl2;
 pub mod netflix_tt;
+pub mod pac;
 pub mod premiere_markers;
 pub mod premiere_prproj;
 pub mod realtime;
@@ -183,6 +184,10 @@ pub mod formats {
     /// [`crate::matroska_chapters`].
     pub use crate::matroska_chapters::{Chapter, MatroskaChaptersXml};
 
+    /// PAC (Screen Electronics) and UniPac / PAC Unicode — the real
+    /// implementation lives in [`crate::pac`].
+    pub use crate::pac::{Pac, PacUnicode};
+
     /// The two Netflix TTML profiles — the real implementations live in [`crate::netflix_tt`].
     pub use crate::netflix_tt::{NetflixImsc11Japanese, NetflixTimedText};
 
@@ -314,9 +319,14 @@ impl BinaryFormatRegistry {
         vec![
             Box::new(binary_formats::AvidStl),
             Box::new(binary_formats::EbuStl),
+            // PAC (Screen Electronics) carries its own `.pac` / `.fpc`
+            // extension and 21-byte header, so it cannot collide with the STL
+            // pair above and is listed before the Softiture formats.
+            Box::new(pac::Pac),
+            Box::new(pac::PacUnicode),
             // The two Softiture/DVD Studio Pro records carry their own
             // extension and their own byte shape, so they cannot collide with
-            // the STL pair above.
+            // the formats above.
             Box::new(spt::Spt),
             Box::new(spt::Sptx),
         ]
@@ -618,6 +628,8 @@ mod tests {
             vec![
                 FormatId::new("Avid STL".to_string(), "stl".to_string()),
                 FormatId::new("EBU STL".to_string(), "stl".to_string()),
+                FormatId::new("PAC (Screen Electronics)".to_string(), "pac".to_string()),
+                FormatId::new("PAC Unicode (UniPac)".to_string(), "fpc".to_string()),
                 FormatId::new("spt".to_string(), "spt".to_string()),
                 FormatId::new("sptx".to_string(), "sptx".to_string()),
             ]
