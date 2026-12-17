@@ -3243,6 +3243,7 @@ dependencies = [
  "test-support",
  "thiserror 2.0.21",
  "tokio",
+ "ui-components",
  "video-engine",
 ]
 
@@ -3689,6 +3690,7 @@ name = "ui-components"
 version = "0.1.0"
 dependencies = [
  "core",
+ "serde",
 ]
 
 [[package]]
