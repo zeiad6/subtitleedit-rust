@@ -17,6 +17,18 @@
 | W8-00 | Fresh local baseline | COMPLETED | `AUDIT/WAVE8_BASELINE.md`; `/tmp/opencode/subtitleedit-baseline/summary.txt` |
 | W8-01 | Restore rustdoc gate | COMPLETED | `d8e1d91`; full `cargo doc --workspace --no-deps --locked` exit 0 |
 
+### Final coordinator gate on `engineering/wave8-master`
+
+Authoritative logs:
+- `/tmp/opencode/final-integration-gate3/all-output.log` — stage exits: `fmt=0`, `clippy=0`, `test=0`, `doc=0`, `audit=0`, `deny=0`, `gitleaks=0`.
+- `/tmp/opencode/final-integration-gate3-fixed/full-test-rerun.log` — full rerun after the final process-group fix.
+
+Final test totals: **1176 passed, 0 failed, 0 ignored across 64 `test result:` lines**. The panic messages in the log are intentional `boom in the media pool` regression payloads used by `a_panicking_blocking_task_carries_its_payload_into_the_error`; the suites report `ok`.
+
+Legitimate environment skips (not passed silently, not counted as coverage):
+- `skipping the whisper.cpp test: whisper-cli is not installed`.
+- Real audio/video playback hardware was not exercised.
+
 ## Implementation wave A
 
 | ID | Task | Owner/model | State | Exact write ownership | Acceptance |
@@ -34,7 +46,7 @@
 
 | ID | Task | Owner | State |
 |---|---|---|---|
-| W8-10 | Central integration, conflict resolution, full local gate, documentation reconciliation | Coordinator `nvidia/stepfun-ai/step-5-preview` | IN_PROGRESS |
+| W8-10 | Central integration, conflict resolution, full local gate, documentation reconciliation | Coordinator `nvidia/stepfun-ai/step-5-preview` | COMPLETED locally; hosted CI remains UNVERIFIED |
 
 ## Deliberate exclusions and blockers
 
