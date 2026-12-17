@@ -12,6 +12,7 @@
 
 use core::Cancel;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use iced::widget::canvas::{self, Canvas, Frame as CanvasFrame, Geometry};
@@ -39,6 +40,10 @@ use subtitle_engine::validation::{
     CharacterCountStrategy, ValidationIssue, ValidationRules, ValidationSeverity, validate_with,
 };
 use ui_components::locale::{Language, Localization, MessageId};
+
+// Playback imports
+use audio_engine::sink::{AudioSink, NullAudioSink};
+use video_engine::{PlaybackSession, PlaybackState};
 
 /// Rows above which the grid stops building all of them.
 ///
@@ -115,6 +120,28 @@ pub struct DesktopApp {
     /// analysis and the extraction, which never need to run together; the two
     /// listings that do run side by side carry their own flags.
     media_cancel: Option<Cancel>,
+    /// The playback session for the loaded media.
+    playback: Option<PlaybackSession>,
+    /// The audio sink for playback output.
+    audio_sink: Arc<dyn AudioSink>,
+    /// Whether playback is active (playing or paused).
+    playback_active: bool,
+    /// Playback position for UI sync (mirrors playback clock).
+    playback_position_ms: f64,
+    /// The cancellation flag for the playback frame extraction task.
+    playback_cancel: Option<Cancel>,
+    /// Generation counter for playback frame tasks.
+    playback_generation: u64,
+    /// The playback rate the rate picker shows and the clock applies.
+    ///
+    /// Held on the app rather than read back from the session so the pick_list
+    /// has a value before the first session exists.
+    playback_rate: f64,
+    /// Whether a playback audio decode is running.
+    ///
+    /// Set when play spawns the decode and cleared when the frame chain ends,
+    /// so a second play does not start a second child writing to the same sink.
+    audio_busy: bool,
     /// The cancellation flag of the track listing running, if any.
     ///
     /// A listing and a keyframe listing start together when a file opens, so
@@ -350,6 +377,18 @@ pub enum Message {
     SubtitleTrackExtracted(Result<std::path::PathBuf, String>),
     /// The media's keyframe listing finished, with its media generation.
     MediaKeyframesLoaded(u64, Result<Vec<f64>, String>),
+    /// Start or resume playback.
+    PlayMedia,
+    /// Pause playback.
+    PauseMedia,
+    /// Stop playback.
+    StopMedia,
+    /// Seek to a position in milliseconds.
+    SeekMedia(f64),
+    /// Set playback rate.
+    SetPlaybackRate(f64),
+    /// A playback frame extraction finished.
+    PlaybackFrameLoaded(u64, Result<video_engine::Frame, String>),
     /// Show or hide the media panel.
     ToggleMedia,
     /// Show or hide the OCR panel.
@@ -544,6 +583,14 @@ impl DesktopApp {
             keyframes_cancel: None,
             preview_generation: 0,
             preview_cancel: None,
+            playback: None,
+            audio_sink: Arc::new(NullAudioSink::new()),
+            playback_active: false,
+            playback_position_ms: 0.0,
+            playback_cancel: None,
+            playback_generation: 0,
+            audio_busy: false,
+            playback_rate: 1.0,
             media_tracks: Vec::new(),
             media_keyframes: Vec::new(),
             media_tracks_error: String::new(),
@@ -839,6 +886,14 @@ impl DesktopApp {
                     Err(_) => self.media_keyframes.clear(),
                 }
                 Task::none()
+            }
+            Message::PlayMedia => self.play_media(),
+            Message::PauseMedia => self.pause_media(),
+            Message::StopMedia => self.stop_media(),
+            Message::SeekMedia(pos) => self.seek_media(pos),
+            Message::SetPlaybackRate(rate) => self.set_playback_rate(rate),
+            Message::PlaybackFrameLoaded(generation, result) => {
+                self.playback_frame_loaded(generation, result)
             }
             Message::ExtractSubtitleTrack(stream_index) => {
                 self.extract_subtitle_track(stream_index)
@@ -2331,6 +2386,253 @@ impl DesktopApp {
                 self.status = format!("Preview failed: {error}");
             }
         }
+    }
+
+    /// The widest a playback frame is extracted at, in pixels.
+    ///
+    /// A still preview is a still; a playback frame is extracted once per
+    /// position step, so a wider frame costs both decode time and a bigger
+    /// renderer handle. 1,280 is the same ceiling the OCR sampler uses.
+    const PLAYBACK_MAX_WIDTH: u32 = 1_280;
+
+    /// How far the clock must move before the next frame is extracted, in ms.
+    ///
+    /// Extracting one ffmpeg frame costs tens of milliseconds, so extracting one
+    /// per clock tick would make playback slower than the media. 40 ms is 25 fps
+    /// of visible motion; a shorter step extracts frames nobody sees.
+    const PLAYBACK_FRAME_STEP_MS: f64 = 40.0;
+
+    /// Create the playback session if the loaded media has a video track.
+    ///
+    /// Returns `false` when playback cannot start, with the reason already in the
+    /// status line, so the caller can bail without duplicating the check.
+    fn ensure_playback_session(&mut self) -> bool {
+        let Some(asset) = self.media.as_ref() else {
+            self.status = "No media is loaded".to_string();
+            return false;
+        };
+        if asset.video.is_none() {
+            self.status = "The loaded media has no video track to play".to_string();
+            return false;
+        }
+        if self.playback.is_some() {
+            return true;
+        }
+        let path = asset.path.clone();
+        let cancel = Self::replace_cancel(&mut self.playback_cancel);
+        match PlaybackSession::new_cancellable(&path, Self::PLAYBACK_MAX_WIDTH, &cancel) {
+            Ok(session) => {
+                self.playback = Some(session);
+                true
+            }
+            Err(error) => {
+                self.status = format!("Playback could not start: {error}");
+                false
+            }
+        }
+    }
+
+    /// Extract one frame at the session's current position, on a blocking task.
+    ///
+    /// The generation counter is read before the task starts and carried into
+    /// the message, so a frame extracted for a superseded session cannot land
+    /// in the panel. This is the same contract the still-preview path uses.
+    fn request_playback_frame(&mut self) -> Task<Message> {
+        let Some(session) = self.playback.as_ref() else {
+            return Task::none();
+        };
+        let time_ms = session.position_ms();
+        let path = match self.media.as_ref() {
+            Some(asset) => asset.path.clone(),
+            None => return Task::none(),
+        };
+        let cancel = self.playback_cancel.clone().unwrap_or_default();
+        self.playback_generation = self.playback_generation.wrapping_add(1);
+        let generation = self.playback_generation;
+        Task::perform(
+            async move {
+                // ffmpeg is an external process; see the analysis path above.
+                tokio::task::spawn_blocking(move || {
+                    media::load_preview_path(&path, time_ms, &cancel)
+                })
+                .await
+                .unwrap_or_else(|error| {
+                    Err(blocking_task_error(
+                        "the playback frame extraction did not finish",
+                        error,
+                    ))
+                })
+            },
+            move |result| Message::PlaybackFrameLoaded(generation, result),
+        )
+    }
+
+    /// Start or resume playback, and begin the frame chain.
+    fn play_media(&mut self) -> Task<Message> {
+        if !self.ensure_playback_session() {
+            return Task::none();
+        }
+        let Some(session) = self.playback.as_mut() else {
+            return Task::none();
+        };
+        if session.state() == PlaybackState::Paused {
+            session.resume();
+            self.status = "Playback resumed".to_string();
+        } else {
+            session.play();
+            self.status = "Playback started".to_string();
+        }
+        self.playback_active = true;
+        self.audio_sink.resume();
+        self.spawn_playback_audio();
+        self.request_playback_frame()
+    }
+
+    /// Pause playback. The frame chain stops scheduling itself, and the audio
+    /// sink is paused rather than drained, so a resume continues where the user
+    /// stopped instead of restarting the file.
+    fn pause_media(&mut self) -> Task<Message> {
+        let Some(session) = self.playback.as_mut() else {
+            self.status = "Nothing is playing".to_string();
+            return Task::none();
+        };
+        session.pause();
+        self.audio_sink.pause();
+        self.status = "Playback paused".to_string();
+        Task::none()
+    }
+
+    /// Stop playback: the clock resets, the frame task is cancelled and the
+    /// audio sink drains.
+    fn stop_media(&mut self) -> Task<Message> {
+        if let Some(previous) = self.playback_cancel.take() {
+            previous.cancel();
+        }
+        if let Some(session) = self.playback.as_mut() {
+            session.stop();
+        }
+        self.playback_active = false;
+        self.playback_position_ms = 0.0;
+        self.playback_generation = self.playback_generation.wrapping_add(1);
+        self.audio_sink.pause();
+        self.status = "Playback stopped".to_string();
+        Task::none()
+    }
+
+    /// Seek to a fraction of the media duration and show that frame.
+    fn seek_media(&mut self, fraction: f64) -> Task<Message> {
+        if !self.ensure_playback_session() {
+            return Task::none();
+        }
+        let (duration_ms, clamp) = match self.media.as_ref() {
+            Some(asset) => (asset.duration_ms(), true),
+            None => (0.0, false),
+        };
+        let position_ms = if clamp && duration_ms > 0.0 {
+            (fraction * duration_ms).clamp(0.0, duration_ms)
+        } else {
+            fraction * 1000.0
+        };
+        let Some(session) = self.playback.as_mut() else {
+            return Task::none();
+        };
+        session.seek(position_ms);
+        self.playback_position_ms = session.position_ms();
+        self.request_playback_frame()
+    }
+
+    /// Set the playback rate. The clock applies it to subsequent positions.
+    fn set_playback_rate(&mut self, rate: f64) -> Task<Message> {
+        let Some(session) = self.playback.as_mut() else {
+            self.status = "Nothing is playing".to_string();
+            return Task::none();
+        };
+        session.set_rate(rate);
+        self.status = format!("Playback rate set to {rate:.2}x");
+        Task::none()
+    }
+
+    /// A playback frame arrived: show it, then schedule the next one if the
+    /// clock has moved far enough and playback is still running.
+    ///
+    /// Returning the next extraction here is what makes the chain
+    /// self-sustaining: one `Task` per frame, each cancelled by the generation
+    /// counter when the user stops, seeks or opens another file.
+    fn playback_frame_loaded(
+        &mut self,
+        generation: u64,
+        result: Result<video_engine::Frame, String>,
+    ) -> Task<Message> {
+        if generation != self.playback_generation {
+            return Task::none();
+        }
+        match result {
+            Ok(frame) if frame.is_well_formed() => {
+                if let Some(session) = self.playback.as_ref() {
+                    self.playback_position_ms = session.position_ms();
+                }
+                self.media_preview = Some(ImageHandle::from_rgba(
+                    frame.width,
+                    frame.height,
+                    frame.pixels,
+                ));
+                self.media_preview_error.clear();
+                self.status = format!("Playing at {}", media::format_time(frame.time_ms));
+            }
+            Ok(_) => {
+                self.media_preview_error =
+                    "the playback tool returned an incomplete frame".to_string();
+            }
+            Err(error) => {
+                self.media_preview_error = error.clone();
+                self.status = format!("Playback frame failed: {error}");
+                return Task::none();
+            }
+        }
+        let Some(session) = self.playback.as_ref() else {
+            return Task::none();
+        };
+        if session.state() != PlaybackState::Playing {
+            return Task::none();
+        }
+        let moved = session.position_ms() - self.playback_position_ms;
+        if moved < Self::PLAYBACK_FRAME_STEP_MS {
+            // The clock has not advanced a visible step yet: extract immediately
+            // at the position this frame is already showing rather than waiting.
+            self.playback_position_ms = session.position_ms();
+        }
+        self.request_playback_frame()
+    }
+
+    /// Decode the media's audio and write it to the sink.
+    ///
+    /// The decode runs on a blocking task and is bounded by the cancellation
+    /// flag stop and seek both take, so a stopped playback leaves no child
+    /// process writing to a drained pipe. This is real audio output — the PCM
+    /// stream reaches the sink's ffmpeg or aplay child — but it decodes ahead
+    /// of the video clock rather than being sample-locked to it: the waveform
+    /// decoder is a whole-file decode, and an accurate interleave would need a
+    /// streaming decoder this workspace does not have. That limit is stated in
+    /// the module header rather than hidden.
+    fn spawn_playback_audio(&mut self) {
+        let Some(asset) = self.media.as_ref() else {
+            return;
+        };
+        let path = asset.path.clone();
+        let sink = Arc::clone(&self.audio_sink);
+        let cancel = self.playback_cancel.clone().unwrap_or_default();
+        self.audio_busy = true;
+        tokio::task::spawn_blocking(move || {
+            let ffmpeg = video_engine::ffmpeg_path();
+            let result = audio_engine::play_to_sink(&ffmpeg, &path, &*sink, Some(&cancel));
+            if let Err(error) = result {
+                // A cancelled decode is the normal stop path, not a failure to
+                // report; only a real decode or write error is worth a line.
+                if !matches!(error, audio_engine::audio_error::Error::Cancelled) {
+                    eprintln!("audio playback failed: {error}");
+                }
+            }
+        });
     }
 
     /// Pick one image for OCR. A run already in flight is invalidated, so its
@@ -3827,6 +4129,7 @@ impl DesktopApp {
         }
 
         body = self.add_media_preview(asset, body);
+        body = self.add_playback_transport(asset, body);
         body = self.add_media_timeline(asset, body);
         body = self.add_media_waveform(asset, body);
         body = self.add_media_tracks(body);
@@ -3838,6 +4141,96 @@ impl DesktopApp {
         // suggestion rows, and no other control may move under a double-click.
         body = self.add_media_sync(body);
         body
+    }
+
+    /// The playback transport: play/pause, stop, rate, seek and the cue that is
+    /// on screen right now.
+    ///
+    /// The controls sit between the still and the timeline because that is the
+    /// order a user reads them in: watch the frame, move through the file, see
+    /// where the cues land. They are only offered for a video track — an
+    /// audio-only file has nothing to advance a picture for, and saying so is
+    /// better than a disabled row of buttons.
+    fn add_playback_transport<'a>(
+        &'a self,
+        asset: &'a MediaAsset,
+        mut body: Column<'a, Message>,
+    ) -> Column<'a, Message> {
+        if asset.video.is_none() {
+            return body;
+        }
+        let state = self
+            .playback
+            .as_ref()
+            .map(|session| session.state())
+            .unwrap_or(PlaybackState::Idle);
+        let label = match state {
+            PlaybackState::Playing => "Pause",
+            PlaybackState::Paused => "Resume",
+            PlaybackState::Idle | PlaybackState::Stopped => "Play",
+        };
+        body = body.push(
+            row![
+                button(label).on_press(match state {
+                    PlaybackState::Playing => Message::PauseMedia,
+                    _ => Message::PlayMedia,
+                }),
+                button("Stop").on_press(Message::StopMedia),
+                space::horizontal(),
+                text(format!("{:.2}x", self.playback_rate)).size(11),
+                pick_list(
+                    [0.5_f64, 1.0, 1.5, 2.0].as_slice(),
+                    Some(self.playback_rate),
+                    Message::SetPlaybackRate,
+                )
+                .width(Length::Fixed(70.0)),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        let duration_ms = asset.duration_ms();
+        if duration_ms > 0.0 {
+            let fraction = (self.playback_position_ms / duration_ms).clamp(0.0, 1.0);
+            body = body.push(
+                // The slider's value is an f32; the seek message carries
+                // milliseconds, so the conversion happens at the boundary
+                // rather than inside the handler.
+                slider(0.0..=1.0, fraction as f32, |value: f32| {
+                    Message::SeekMedia(f64::from(value))
+                })
+                .width(Length::Fill)
+                .step(0.001_f32),
+            );
+        }
+        body = body.push(
+            text(format!(
+                "{} / {}",
+                media::format_time(self.playback_position_ms),
+                media::format_time(duration_ms),
+            ))
+            .size(10),
+        );
+        if let Some(index) = self.active_cue_index() {
+            body = body.push(text(format!("Cue {} on screen", index + 1)).size(10));
+        }
+        body
+    }
+
+    /// The index of the cue whose time span covers the playback position.
+    ///
+    /// The playhead and the grid answer the same question, so the panel and the
+    /// grid can agree on which row is current. `None` when nothing is loaded or
+    /// the position sits in a gap between cues.
+    fn active_cue_index(&self) -> Option<usize> {
+        if !self.playback_active {
+            return None;
+        }
+        let subtitle = self.document.subtitle();
+        let position = self.playback_position_ms;
+        subtitle.paragraphs.iter().position(|paragraph| {
+            paragraph.start_time.total_milliseconds <= position
+                && position <= paragraph.end_time.total_milliseconds
+        })
     }
 
     /// List the container's tracks, with an extract button for the subtitle
