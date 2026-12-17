@@ -11,8 +11,9 @@
 //!
 //! Acoustic-change segmentation over voice-activity intervals:
 //!
-//! 1. Decode the audio to a [`Waveform`] and run voice-activity detection
-//!    ([`asr_engine::vad::Vad`]) to obtain speech intervals.
+//! 1. Decode the audio to a [`Waveform`](audio_engine::Waveform) and run
+//!    voice-activity detection ([`asr_engine::vad::Vad`]) to obtain speech
+//!    intervals.
 //! 2. For each speech interval, compute its mean peak energy.
 //! 3. Walk the intervals in time order. The first interval opens `speaker 1`.
 //!    When the mean energy of the next interval differs from the current

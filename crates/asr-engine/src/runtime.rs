@@ -786,6 +786,12 @@ fn parse_transcript(bytes: &[u8]) -> Result<Vec<WordSegment>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The only uses are inside `#[cfg(unix)]` helpers and tests: the fake
+    // whisper script is published with `PermissionsExt::set_mode`, and the
+    // liveness probe runs `kill -0`. On Windows both compile out, so the
+    // import has to be gated the same way or `-D unused-imports` fails the
+    // Windows clippy job.
+    #[cfg(unix)]
     use std::fs::File;
 
     #[test]
