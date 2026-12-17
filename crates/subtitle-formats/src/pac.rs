@@ -13,7 +13,8 @@
 //! * A text field is bounded at 500 bytes; a longer cue is refused instead of
 //!   being truncated into a malformed file.
 //! * Detection never reads past 21 bytes and never touches the filesystem, so a
-//!   crafted buffer cannot panic the loader.
+//!   crafted buffer cannot panic the loader; a claim needs the 21-byte zero
+//!   header and the format's own extension, so a foreign-shaped file is refused.
 //! * Every code-page table entry is looked up by exact byte value; unknown bytes
 //!   become the replacement character instead of panicking.
 //!
@@ -25,12 +26,19 @@
 //!   clean-up, its story-block (`STORY:`) / `LANG:` header handling, its
 //!   secondary-code-page detection across mixed-script files, and its
 //!   `{\anN}` vertical-position tags are not reproduced. This port keeps the
-//!   `{\an1..9}` start-of-text tags the writer emits and the reader strips.
+//!   `{\an1..9}` anchor tags: the reader emits one from the alignment byte,
+//!   exactly as the C# reader prefixes `p.Text` (Pac.cs `LoadSubtitle`), and
+//!   the writer consumes the whole `an1..an9` set when deriving the alignment
+//!   byte, so a read–write–read cycle is stable (Pac.cs `WriteSubtitle`).
 //! * The C# writer's `.rac` recovery-file path and its per-instance `CodePage` /
 //!   `SecondaryCodePage` settings are not ported; the writer derives Latin from
 //!   the text at save time.
 //! * The C# frame rate is the configured one; this port uses the shared default
 //!   23.976 rate, the same rate every other format in the crate falls back to.
+//! * Detection mirrors the C# `Pac.IsMine`: the 21-byte zero header plus the
+//!   format's own extension. The 65..1,024,000-byte size window C# also requires
+//!   is not reproduced, and the `0x60` header marker at byte 23 is written but,
+//!   as in C#, never read for detection.
 
 use core::{Paragraph, Subtitle, TimeCode};
 
@@ -97,14 +105,14 @@ impl Pac {
         bytes[0] == 1 && bytes[1..21].iter().all(|b| *b == 0)
     }
 
-    /// Detect UniPac by its `.fpc` extension and a plausible first record.
+    /// Detect UniPac the way the C# `Pac.IsMine` does: the `.fpc` extension and
+    /// the same 21-byte zero header PAC uses. C# reads 21 bytes only, so the
+    /// `0x60` marker at byte 23 is part of the writer, never of detection.
     fn is_fpc(bytes: &[u8], file_name: &str) -> bool {
         if !file_name.to_ascii_lowercase().ends_with(".fpc") {
             return false;
         }
-        // A `.fpc` file is either empty (nothing to claim) or starts with a
-        // record whose time-code introducer sits in `0x60..=0x67`.
-        bytes.len() >= 4 && matches!(bytes.get(3), Some(b) if (*b as i32 - 0x60) <= 7)
+        bytes.len() >= 21 && bytes[0] == 1 && bytes[1..21].iter().all(|b| *b == 0)
     }
 }
 
@@ -197,7 +205,7 @@ impl Pac {
             }
             let text_length =
                 *bytes.get(cursor - 3)? as usize + (*bytes.get(cursor - 2)? as usize) * 256;
-            if text_length < 4 || text_length > MAX_TEXT_BYTES + 4 {
+            if !(4..=MAX_TEXT_BYTES + 4).contains(&text_length) {
                 cursor += 1;
                 continue;
             }
@@ -323,9 +331,11 @@ impl Pac {
 
     /// Encode a subtitle into PAC bytes (Latin mode) or UniPac bytes (UTF-8).
     fn encode(subtitle: &Subtitle, is_fpc: bool) -> Result<Vec<u8>, FormatError> {
-        // Header: byte 0 is `1`, bytes 1..23 are zero, byte 23 is `0x60`.
+        // Header, exactly as `Pac.SaveWithCodePage` writes it: byte 0 is `1`,
+        // bytes 1..23 are zero, byte 23 is the `0x60` record marker.
         let mut bytes = vec![0u8; 24];
         bytes[0] = 1;
+        bytes[23] = 0x60;
 
         for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
             let is_last = index + 1 == subtitle.paragraphs.len();
@@ -412,6 +422,13 @@ impl Pac {
             .or_else(|| text.strip_prefix("{\\an9}"))
         {
             return (0, rest);
+        }
+        if let Some(rest) = text
+            .strip_prefix("{\\an2}")
+            .or_else(|| text.strip_prefix("{\\an5}"))
+            .or_else(|| text.strip_prefix("{\\an8}"))
+        {
+            return (2, rest);
         }
         (2, text)
     }
@@ -515,12 +532,49 @@ mod tests {
         Pac.load_subtitle_bytes(&mut loaded, &bytes, "sample.pac")
             .expect("the written bytes load");
         assert_eq!(loaded.paragraphs.len(), 2);
-        assert_eq!(loaded.paragraphs[0].text, "Hello");
+        // The C# reader prefixes the vertical anchor the alignment byte
+        // describes, so a centered cue reads back with `{\an8}`.
+        assert_eq!(loaded.paragraphs[0].text, "{\\an8}Hello");
         assert_eq!(
             loaded.paragraphs[0].start_time.total_milliseconds(),
             1_042.0
         );
-        assert_eq!(loaded.paragraphs[1].text, "Line two");
+        assert_eq!(loaded.paragraphs[1].text, "{\\an8}Line two");
+        // The writer consumes the anchor again, so a second cycle is stable.
+        let rewritten = Pac.to_bytes(&loaded).expect("the loaded sample writes");
+        let mut reloaded = Subtitle::empty();
+        Pac.load_subtitle_bytes(&mut reloaded, &rewritten, "sample.pac")
+            .expect("the rewritten bytes load");
+        assert_eq!(reloaded.paragraphs[0].text, "{\\an8}Hello");
+        assert_eq!(reloaded.paragraphs[1].text, "{\\an8}Line two");
+    }
+
+    #[test]
+    fn the_written_header_carries_the_csharp_marker() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(cue("Hello", 1_042.0, 3_042.0));
+        let bytes = Pac.to_bytes(&subtitle).expect("the sample writes");
+        // Pac.SaveWithCodePage: 1, twenty-two zeros, then 0x60.
+        assert_eq!(bytes.len(), 74);
+        assert_eq!(bytes[0], 1);
+        assert!(bytes[1..23].iter().all(|b| *b == 0));
+        assert_eq!(bytes[23], 0x60);
+    }
+
+    #[test]
+    fn a_zero_byte_three_is_not_a_fpc_record_introducer() {
+        // The old detector subtracted without a lower bound, so byte 3 = 0
+        // passed as a 0x60..=0x67 record introducer and claimed any `.fpc`.
+        let mut header_only = vec![0u8; 24];
+        header_only[0] = 1;
+        header_only[23] = 0x60;
+        assert!(PacUnicode.is_mine_bytes(&header_only, "sample.fpc"));
+        let mut padding = vec![0u8; 24];
+        padding[3] = 0x00;
+        assert!(!PacUnicode.is_mine_bytes(&padding, "sample.fpc"));
+        let mut short = vec![0u8; 12];
+        short[0] = 1;
+        assert!(!PacUnicode.is_mine_bytes(&short, "sample.fpc"));
     }
 
     #[test]
@@ -593,10 +647,16 @@ mod tests {
         let bytes = PacUnicode.to_bytes(&subtitle).expect("utf-8 writes");
         assert!(bytes.starts_with(&[1, 0, 0, 0]));
         assert!(bytes.windows(4).any(|w| w == MARKER_START_OF_UNICODE));
+        // The writer consumes the anchor, so the raw field never contains one.
+        assert!(
+            !bytes.windows(5).any(|w| w == b"{\\an8"),
+            "the written field must not carry the anchor tag"
+        );
         let mut loaded = Subtitle::empty();
         PacUnicode
             .load_subtitle_bytes(&mut loaded, &bytes, "sample.fpc")
             .expect("utf-8 reads");
-        assert_eq!(loaded.paragraphs[0].text, "مرحبا");
+        // The reader re-emits the anchor, exactly as the C# reader does.
+        assert_eq!(loaded.paragraphs[0].text, "{\\an8}مرحبا");
     }
 }
