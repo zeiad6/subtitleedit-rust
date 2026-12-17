@@ -15,6 +15,7 @@ use std::path::Path;
 pub mod migration;
 pub mod profiles;
 pub mod runtime;
+pub mod vad;
 
 /// A word-level segment returned by an ASR system.
 #[derive(Clone, Debug, PartialEq)]
