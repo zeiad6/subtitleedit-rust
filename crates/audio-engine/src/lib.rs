@@ -45,7 +45,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+pub mod playback;
 mod sync;
+
+pub use playback::{
+    AudioSink, FakeAudioSink, PcmQueue, PlaybackClock, PlaybackError, PlaybackState,
+    decode_pcm_stream, decode_pcm_stream_cancellable,
+};
 pub use sync::{
     MAX_SYNC_CUES, MAX_SYNC_OFFSET_MS, SyncAnalysis, analyze_sync_waveform,
     analyze_sync_waveform_cancellable, detect_sync_offset, detect_sync_offset_cancellable,

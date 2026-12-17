@@ -29,6 +29,7 @@
 
 use core::{Cancel, Paragraph};
 use std::ffi::OsString;
+pub mod playback;
 pub mod tracks;
 
 use std::fmt;
@@ -877,6 +878,11 @@ pub fn parse_resolution(s: &str) -> Option<Resolution> {
         None
     }
 }
+
+pub use playback::{
+    DecodedFrame, FakeVideoSink, FrameQueue, VideoSink, VideoSinkError, decode_frame_stream,
+    decode_frame_stream_cancellable,
+};
 
 /// Share of the frame height the default subtitle band sits at.
 const DEFAULT_BOTTOM_RATIO: f64 = 0.9;
