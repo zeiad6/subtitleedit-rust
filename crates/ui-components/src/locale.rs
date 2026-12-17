@@ -1,0 +1,3995 @@
+//! Localization catalogue for the desktop application.
+//!
+//! This module provides a dependency-free localization system with Arabic (`ar`)
+//! and English (`en`) message catalogues. All user-visible strings are referenced
+//! by message ID with optional placeholders (e.g., `{count}`).
+//!
+//! Arabic plural forms follow CLDR rules: zero, one, two, few, many, other.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// Supported UI languages.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    /// English (default, LTR)
+    #[default]
+    En,
+    /// Arabic (RTL)
+    Ar,
+}
+
+impl Language {
+    /// All supported languages.
+    pub const ALL: &[Language] = &[Language::En, Language::Ar];
+
+    /// Language code for file names and serialization.
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::En => "en",
+            Language::Ar => "ar",
+        }
+    }
+
+    /// Human-readable name in the language itself.
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Language::En => "English",
+            Language::Ar => "العربية",
+        }
+    }
+
+    /// Human-readable name in English.
+    pub fn english_name(self) -> &'static str {
+        match self {
+            Language::En => "English",
+            Language::Ar => "Arabic",
+        }
+    }
+
+    /// Whether this language uses right-to-left layout.
+    pub fn is_rtl(self) -> bool {
+        matches!(self, Language::Ar)
+    }
+
+    /// Parse a language code (e.g., "en", "ar", "en-US").
+    pub fn parse(code: &str) -> Option<Self> {
+        let code = code.to_ascii_lowercase();
+        if code.starts_with("ar") {
+            Some(Language::Ar)
+        } else if code.starts_with("en") {
+            Some(Language::En)
+        } else {
+            None
+        }
+    }
+}
+
+impl fmt::Display for Language {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.code())
+    }
+}
+
+/// A message ID with optional parameter names for compile-time checking.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MessageId(String);
+
+impl MessageId {
+    /// Create a new message ID from a static string (preferred for compile-time constants).
+    pub fn new(id: &'static str) -> Self {
+        Self(id.to_string())
+    }
+
+    /// Create a new message ID from an owned string (for runtime keys).
+    pub fn from_string(id: String) -> Self {
+        Self(id)
+    }
+
+    /// Get the underlying string.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for MessageId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl<'a> From<&'a str> for MessageId {
+    fn from(s: &'a str) -> Self {
+        Self(s.to_string())
+    }
+}
+
+impl From<String> for MessageId {
+    fn from(s: String) -> Self {
+        Self(s)
+    }
+}
+
+/// A localized message with optional plural forms.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LocalizedMessage {
+    /// Simple message without plural variants.
+    Simple(String),
+    /// Message with plural variants for languages that need them.
+    Plural {
+        zero: Option<String>,
+        one: String,
+        two: Option<String>,
+        few: Option<String>,
+        many: Option<String>,
+        other: String,
+    },
+}
+
+impl LocalizedMessage {
+    /// Format this message with the given parameters.
+    ///
+    /// For simple messages, this replaces `{key}` placeholders.
+    /// For plural messages, `count` determines which form to use.
+    pub fn format(&self, params: &[(&str, &str)]) -> String {
+        match self {
+            LocalizedMessage::Simple(template) => {
+                let mut result = template.clone();
+                for (key, value) in params {
+                    result = result.replace(&format!("{{{key}}}"), value);
+                }
+                result
+            }
+            LocalizedMessage::Plural {
+                zero,
+                one,
+                two,
+                few,
+                many,
+                other,
+            } => {
+                // Find the count parameter
+                let count: i64 = params
+                    .iter()
+                    .find(|(k, _)| *k == "count")
+                    .and_then(|(_, v)| v.parse().ok())
+                    .unwrap_or(0);
+
+                let template = Self::select_plural_form(count, zero, one, two, few, many, other);
+                let mut result = template.clone();
+                for (key, value) in params {
+                    result = result.replace(&format!("{{{key}}}"), value);
+                }
+                result
+            }
+        }
+    }
+
+    /// Select the appropriate plural form for a count.
+    ///
+    /// Follows CLDR plural rules for Arabic and English.
+    fn select_plural_form<'a>(
+        count: i64,
+        zero: &'a Option<String>,
+        one: &'a String,
+        two: &'a Option<String>,
+        few: &'a Option<String>,
+        many: &'a Option<String>,
+        other: &'a String,
+    ) -> &'a String {
+        // English: one (1), other (everything else)
+        // Arabic: zero (0), one (1), two (2), few (3-10), many (11-99), other (100+)
+        if count == 0 {
+            zero.as_ref().unwrap_or(other)
+        } else if count == 1 {
+            one
+        } else if count == 2 {
+            two.as_ref().unwrap_or(other)
+        } else if (3..=10).contains(&count) {
+            few.as_ref().unwrap_or(other)
+        } else if (11..=99).contains(&count) {
+            many.as_ref().unwrap_or(other)
+        } else {
+            other
+        }
+    }
+}
+
+/// The complete message catalogue for one language.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct MessageCatalogue {
+    messages: BTreeMap<String, LocalizedMessage>,
+}
+
+impl MessageCatalogue {
+    /// Create an empty catalogue.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Get a message by ID, returning None if not found.
+    pub fn get(&self, id: &MessageId) -> Option<&LocalizedMessage> {
+        self.messages.get(id.as_str())
+    }
+
+    /// Get a message by ID, panicking in test builds if missing.
+    ///
+    /// In test builds (debug assertions enabled), this panics on missing keys
+    /// to catch incomplete localization during development. In release builds,
+    /// it returns the English fallback.
+    pub fn get_or_panic<'a>(
+        &'a self,
+        id: &MessageId,
+        fallback: Option<&'a MessageCatalogue>,
+    ) -> &'a LocalizedMessage {
+        if let Some(msg) = self.messages.get(id.as_str()) {
+            msg
+        } else if cfg!(debug_assertions) {
+            panic!("Missing localization for message ID: {}", id.as_str());
+        } else if let Some(fallback_cat) = fallback {
+            fallback_cat
+                .get(id)
+                .expect("Fallback catalogue also missing message")
+        } else {
+            panic!(
+                "Missing localization for message ID: {} (no fallback)",
+                id.as_str()
+            );
+        }
+    }
+
+    /// Insert a message.
+    pub fn insert(&mut self, id: MessageId, message: LocalizedMessage) {
+        self.messages.insert(id.0.clone(), message);
+    }
+
+    /// Check if all required message IDs are present.
+    pub fn validate_completeness(&self, required_ids: &[MessageId]) -> Vec<MessageId> {
+        required_ids
+            .iter()
+            .filter(|id| !self.messages.contains_key(id.as_str()))
+            .cloned()
+            .collect()
+    }
+}
+
+/// The localization manager that holds catalogues for all languages.
+#[derive(Clone, Debug)]
+pub struct Localization {
+    catalogues: BTreeMap<Language, MessageCatalogue>,
+    current: Language,
+}
+
+impl Localization {
+    /// Create a new localization manager with built-in catalogues.
+    pub fn new() -> Self {
+        let mut loc = Self {
+            catalogues: BTreeMap::new(),
+            current: Language::En,
+        };
+        loc.catalogues
+            .insert(Language::En, Self::english_catalogue());
+        loc.catalogues
+            .insert(Language::Ar, Self::arabic_catalogue());
+        loc
+    }
+
+    /// Get the current language.
+    pub fn current_language(&self) -> Language {
+        self.current
+    }
+
+    /// Set the current language.
+    pub fn set_language(&mut self, lang: Language) {
+        self.current = lang;
+    }
+
+    /// Get a localized message for the current language.
+    pub fn t(&self, id: &MessageId) -> String {
+        self.t_with(id, &[])
+    }
+
+    /// Get a localized message with parameters.
+    pub fn t_with(&self, id: &MessageId, params: &[(&str, &str)]) -> String {
+        let catalogue = self
+            .catalogues
+            .get(&self.current)
+            .expect("current language catalogue");
+        catalogue
+            .get_or_panic(id, self.catalogues.get(&Language::En))
+            .format(params)
+    }
+
+    /// Get a localized message for a specific language (for testing).
+    pub fn t_for(&self, lang: Language, id: &MessageId, params: &[(&str, &str)]) -> String {
+        let catalogue = self.catalogues.get(&lang).expect("language catalogue");
+        catalogue
+            .get_or_panic(id, self.catalogues.get(&Language::En))
+            .format(params)
+    }
+
+    /// Check if all languages have all required message IDs.
+    pub fn validate_all_languages(
+        &self,
+        required_ids: &[MessageId],
+    ) -> BTreeMap<Language, Vec<MessageId>> {
+        let mut result = BTreeMap::new();
+        for lang in Language::ALL {
+            let catalogue = self.catalogues.get(lang).unwrap();
+            let missing = catalogue.validate_completeness(required_ids);
+            if !missing.is_empty() {
+                result.insert(*lang, missing);
+            }
+        }
+        result
+    }
+
+    /// Check if any message IDs are unused (present in catalogue but not in required_ids).
+    pub fn find_unused_ids(
+        &self,
+        required_ids: &[MessageId],
+    ) -> BTreeMap<Language, Vec<MessageId>> {
+        let required_set: std::collections::HashSet<&str> =
+            required_ids.iter().map(|id| id.as_str()).collect();
+        let mut result = BTreeMap::new();
+        for lang in Language::ALL {
+            let catalogue = self.catalogues.get(lang).unwrap();
+            let unused: Vec<_> = catalogue
+                .messages
+                .keys()
+                .filter(|k| !required_set.contains(k.as_str()))
+                .map(|k| MessageId::from_string(k.clone()))
+                .collect();
+            if !unused.is_empty() {
+                result.insert(*lang, unused);
+            }
+        }
+        result
+    }
+
+    /// The built-in English catalogue.
+    fn english_catalogue() -> MessageCatalogue {
+        let mut cat = MessageCatalogue::new();
+
+        // Menu bar
+        cat.insert(
+            MessageId::new("menu.file"),
+            LocalizedMessage::Simple("File".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.edit"),
+            LocalizedMessage::Simple("Edit".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.view"),
+            LocalizedMessage::Simple("View".to_string()),
+        );
+
+        // File menu
+        cat.insert(
+            MessageId::new("file.open"),
+            LocalizedMessage::Simple("Open".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.save"),
+            LocalizedMessage::Simple("Save".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.save_as"),
+            LocalizedMessage::Simple("Save as".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.new"),
+            LocalizedMessage::Simple("New".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.burn"),
+            LocalizedMessage::Simple("Burn subtitles…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.restore_draft"),
+            LocalizedMessage::Simple("Restore draft".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.discard_draft"),
+            LocalizedMessage::Simple("Discard draft".to_string()),
+        );
+
+        // Edit menu
+        cat.insert(
+            MessageId::new("edit.undo"),
+            LocalizedMessage::Simple("Undo".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.redo"),
+            LocalizedMessage::Simple("Redo".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.insert"),
+            LocalizedMessage::Simple("Insert".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.delete"),
+            LocalizedMessage::Simple("Delete".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.split"),
+            LocalizedMessage::Simple("Split".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.merge"),
+            LocalizedMessage::Simple("Merge".to_string()),
+        );
+
+        // View menu
+        cat.insert(
+            MessageId::new("view.toggle_theme"),
+            LocalizedMessage::Simple("Toggle theme".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.light_theme"),
+            LocalizedMessage::Simple("Light theme".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.dark_theme"),
+            LocalizedMessage::Simple("Dark theme".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.show_media"),
+            LocalizedMessage::Simple("Show media".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_media"),
+            LocalizedMessage::Simple("Hide media".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.ocr_panel"),
+            LocalizedMessage::Simple("OCR panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_ocr"),
+            LocalizedMessage::Simple("Hide OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.preferences"),
+            LocalizedMessage::Simple("Preferences".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_preferences"),
+            LocalizedMessage::Simple("Hide preferences".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.ai_panel"),
+            LocalizedMessage::Simple("AI panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_ai"),
+            LocalizedMessage::Simple("Hide AI".to_string()),
+        );
+
+        // Toolbar
+        cat.insert(
+            MessageId::new("toolbar.paragraphs"),
+            LocalizedMessage::Plural {
+                zero: Some("0 paragraphs".to_string()),
+                one: "1 paragraph".to_string(),
+                two: Some("2 paragraphs".to_string()),
+                few: Some("{count} paragraphs".to_string()),
+                many: Some("{count} paragraphs".to_string()),
+                other: "{count} paragraphs".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("toolbar.checks"),
+            LocalizedMessage::Simple("Checks: {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.ocr"),
+            LocalizedMessage::Simple("OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.ai"),
+            LocalizedMessage::Simple("AI".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.preferences"),
+            LocalizedMessage::Simple("Preferences".to_string()),
+        );
+
+        // Search bar
+        cat.insert(
+            MessageId::new("search.find_placeholder"),
+            LocalizedMessage::Simple("Find text (case-sensitive)…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("search.replace_placeholder"),
+            LocalizedMessage::Simple("Replace with…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("search.find_next"),
+            LocalizedMessage::Simple("Find next".to_string()),
+        );
+        cat.insert(
+            MessageId::new("search.replace"),
+            LocalizedMessage::Simple("Replace".to_string()),
+        );
+        cat.insert(
+            MessageId::new("search.replace_all"),
+            LocalizedMessage::Simple("Replace all".to_string()),
+        );
+
+        // Grid
+        cat.insert(
+            MessageId::new("grid.arabic_sample"),
+            LocalizedMessage::Simple("Arabic sample (shaping and direction):".to_string()),
+        );
+
+        // Editor panel
+        cat.insert(
+            MessageId::new("editor.row_label"),
+            LocalizedMessage::Simple("Row {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.no_row_selected"),
+            LocalizedMessage::Simple("No row selected".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.char_count"),
+            LocalizedMessage::Plural {
+                zero: Some("0 characters".to_string()),
+                one: "1 character".to_string(),
+                two: Some("2 characters".to_string()),
+                few: Some("{count} characters".to_string()),
+                many: Some("{count} characters".to_string()),
+                other: "{count} characters".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("editor.start"),
+            LocalizedMessage::Simple("Start".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.end"),
+            LocalizedMessage::Simple("End".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.apply_timing"),
+            LocalizedMessage::Simple("Apply timing".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.minus_100ms"),
+            LocalizedMessage::Simple("-100 ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.plus_100ms"),
+            LocalizedMessage::Simple("+100 ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.all_minus_100ms"),
+            LocalizedMessage::Simple("All -100 ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.all_plus_100ms"),
+            LocalizedMessage::Simple("All +100 ms".to_string()),
+        );
+
+        // Issues panel
+        cat.insert(
+            MessageId::new("issues.title"),
+            LocalizedMessage::Simple("Timing and text checks".to_string()),
+        );
+        cat.insert(MessageId::new("issues.no_findings"), LocalizedMessage::Simple("No overlaps, negative or out-of-range durations, long lines, extra lines, empty cues, repeats or fast reading speeds with the default rules.".to_string()));
+        cat.insert(
+            MessageId::new("issues.select_finding"),
+            LocalizedMessage::Simple("Select a finding to open its row.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.fix_all"),
+            LocalizedMessage::Simple("Fix all".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.error"),
+            LocalizedMessage::Simple("Error".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.warning"),
+            LocalizedMessage::Simple("Warning".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.and_more"),
+            LocalizedMessage::Simple("… and {count} more".to_string()),
+        );
+
+        // Validation summary
+        cat.insert(MessageId::new("validation.summary"), LocalizedMessage::Simple("{strategy}: {cps} cps, {line} per line, {lines} lines, {min}–{max} ms, {gap} ms gap, overlaps and repeats.".to_string()));
+
+        // Status bar
+        cat.insert(
+            MessageId::new("status.ready"),
+            LocalizedMessage::Simple("Ready — open a subtitle file to begin".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.opened"),
+            LocalizedMessage::Simple("Opened {path} — {count} paragraphs, {format}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.saved"),
+            LocalizedMessage::Simple("Saved".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.saved_as"),
+            LocalizedMessage::Simple("Saved {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.new_document"),
+            LocalizedMessage::Simple("New document".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.edited_row"),
+            LocalizedMessage::Simple("Edited row {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.inserted_first"),
+            LocalizedMessage::Simple("Inserted the first paragraph".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.inserted"),
+            LocalizedMessage::Simple("Inserted a paragraph".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.inserted_end"),
+            LocalizedMessage::Simple("Inserted a paragraph at the end".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.deleted"),
+            LocalizedMessage::Simple("Deleted a paragraph".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.select_row"),
+            LocalizedMessage::Simple("Select a row first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.split"),
+            LocalizedMessage::Simple("Split the paragraph".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.nothing_to_split"),
+            LocalizedMessage::Simple("The row has nothing to split".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.merged"),
+            LocalizedMessage::Simple("Merged row {number} into the next row".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.last_row_no_merge"),
+            LocalizedMessage::Simple("The last row has nothing below it to merge".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.undid"),
+            LocalizedMessage::Simple("Undid the last edit".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.redid"),
+            LocalizedMessage::Simple("Redid the edit".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.nothing_to_undo"),
+            LocalizedMessage::Simple("Nothing to undo".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.nothing_to_redo"),
+            LocalizedMessage::Simple("Nothing to redo".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.find_enter_text"),
+            LocalizedMessage::Simple("Type something to find".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.found_in_row"),
+            LocalizedMessage::Simple("Found in row {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.no_match"),
+            LocalizedMessage::Simple("No match for {search}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.replaced_in_row"),
+            LocalizedMessage::Simple("Replaced in row {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.no_match_in_row"),
+            LocalizedMessage::Simple("The selected row has no match".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.replace_enter_text"),
+            LocalizedMessage::Simple("Type something to replace".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.replaced_count"),
+            LocalizedMessage::Plural {
+                zero: Some("No match to replace".to_string()),
+                one: "Replaced 1 occurrence".to_string(),
+                two: Some("Replaced 2 occurrences".to_string()),
+                few: Some("Replaced {count} occurrences".to_string()),
+                many: Some("Replaced {count} occurrences".to_string()),
+                other: "Replaced {count} occurrences".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("status.time_format"),
+            LocalizedMessage::Simple(
+                "The time must read hh:mm:ss,fff, mm:ss.fff or milliseconds".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.timing_set"),
+            LocalizedMessage::Simple("Set the times of row {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.shifted_row"),
+            LocalizedMessage::Simple("Shifted row {number} by {delta} ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.shift_out_of_range"),
+            LocalizedMessage::Simple("The shift would leave the supported time range".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.shifted_all"),
+            LocalizedMessage::Simple("Shifted every row by {delta} ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.no_rows_to_shift"),
+            LocalizedMessage::Simple("There are no rows to shift".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.open_cancelled"),
+            LocalizedMessage::Simple("Open cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.could_not_open"),
+            LocalizedMessage::Simple("Could not open {path}: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.recent_cleared"),
+            LocalizedMessage::Simple("Cleared the recent list".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.recent_removed"),
+            LocalizedMessage::Simple(
+                "{path} no longer exists — removed from the recent list".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.draft_available"),
+            LocalizedMessage::Plural {
+                zero: Some("No autosaved drafts available".to_string()),
+                one: "A recovered draft is available (1). File → Restore draft opens it."
+                    .to_string(),
+                two: Some(
+                    "A recovered draft is available (2). File → Restore draft opens it."
+                        .to_string(),
+                ),
+                few: Some(
+                    "A recovered draft is available ({count}). File → Restore draft opens it."
+                        .to_string(),
+                ),
+                many: Some(
+                    "A recovered draft is available ({count}). File → Restore draft opens it."
+                        .to_string(),
+                ),
+                other: "A recovered draft is available ({count}). File → Restore draft opens it."
+                    .to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("status.draft_restored"),
+            LocalizedMessage::Simple(
+                "Restored the autosaved draft of {name} — save it to keep the changes".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.no_draft"),
+            LocalizedMessage::Simple("There is no autosaved draft to restore".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.draft_read_error"),
+            LocalizedMessage::Simple("The autosaved draft could not be read: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.draft_restore_error"),
+            LocalizedMessage::Simple(
+                "The autosaved draft could not be restored: {error}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.drafts_discarded"),
+            LocalizedMessage::Plural {
+                zero: Some("No recovery files to discard".to_string()),
+                one: "Discarded 1 recovery file".to_string(),
+                two: Some("Discarded 2 recovery files".to_string()),
+                few: Some("Discarded {count} recovery files".to_string()),
+                many: Some("Discarded {count} recovery files".to_string()),
+                other: "Discarded {count} recovery files".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("status.draft_discard_error"),
+            LocalizedMessage::Simple(
+                "The recovery drafts could not be discarded: {error}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.autosave_draft"),
+            LocalizedMessage::Simple("draft autosaved".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.autosave_failed"),
+            LocalizedMessage::Simple("draft not saved".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.autosave_error"),
+            LocalizedMessage::Simple("Could not autosave a recovery draft: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.issues_repaired"),
+            LocalizedMessage::Plural {
+                zero: Some("No findings to repair".to_string()),
+                one: "Repaired 1 finding".to_string(),
+                two: Some("Repaired 2 findings".to_string()),
+                few: Some("Repaired {count} findings".to_string()),
+                many: Some("Repaired {count} findings".to_string()),
+                other: "Repaired {count} findings".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("status.issues_unrepaired"),
+            LocalizedMessage::Simple(
+                "{unresolved} could not be repaired automatically".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.issues_nothing_repairable"),
+            LocalizedMessage::Simple(
+                "{count} finding(s) stayed: nothing could be repaired".to_string(),
+            ),
+        );
+
+        // Media panel
+        cat.insert(
+            MessageId::new("media.title"),
+            LocalizedMessage::Simple("Media preview".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.open"),
+            LocalizedMessage::Simple("Open…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.burn"),
+            LocalizedMessage::Simple("Burn…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.hide"),
+            LocalizedMessage::Simple("Hide".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.analysing"),
+            LocalizedMessage::Simple("Analysing media…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.error"),
+            LocalizedMessage::Simple("Could not open media: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.choose_another"),
+            LocalizedMessage::Simple("Choose another…".to_string()),
+        );
+        cat.insert(MessageId::new("media.no_media"), LocalizedMessage::Simple("No media loaded. Open a video or audio file to see a still frame at the selected cue and its waveform.".to_string()));
+        cat.insert(
+            MessageId::new("media.open_media"),
+            LocalizedMessage::Simple("Open media…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.audio_only"),
+            LocalizedMessage::Simple("Audio only — no video stream to preview".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.no_frame"),
+            LocalizedMessage::Simple("No still frame yet".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.preview_error"),
+            LocalizedMessage::Simple("Preview failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.waveform"),
+            LocalizedMessage::Simple("Waveform and cue starts".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.no_waveform"),
+            LocalizedMessage::Simple("No waveform was decoded".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.tracks"),
+            LocalizedMessage::Simple("Tracks".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.tracks_error"),
+            LocalizedMessage::Simple("Tracks: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.keyframes"),
+            LocalizedMessage::Simple("{count} keyframe(s) — seeking lands on these".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.extract"),
+            LocalizedMessage::Simple("Extract".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.extract_status"),
+            LocalizedMessage::Simple("Extracted to {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.extraction_failed"),
+            LocalizedMessage::Simple("Extraction failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.note"),
+            LocalizedMessage::Simple("Note: {note}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.title"),
+            LocalizedMessage::Simple("Sync from audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.detect"),
+            LocalizedMessage::Simple("Detect sync offset".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.analysing"),
+            LocalizedMessage::Simple("Comparing cue times with detected speech…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.cancel"),
+            LocalizedMessage::Simple("Cancel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.error"),
+            LocalizedMessage::Simple("Sync analysis: {error}".to_string()),
+        );
+        cat.insert(MessageId::new("media.sync.suggestion"), LocalizedMessage::Simple("Suggested shift {offset} — {coverage}% of cue time on speech (baseline {baseline}%, margin {margin}%)".to_string()));
+        cat.insert(
+            MessageId::new("media.sync.shift_all"),
+            LocalizedMessage::Simple("Shift all cues".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.changed_reanalyse"),
+            LocalizedMessage::Simple(
+                "The cue times changed; analyse again before shifting.".to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("media.sync.description"), LocalizedMessage::Simple("Finds one constant shift that puts the most cue time on speech. It is a global offset, not a word-level alignment.".to_string()));
+        cat.insert(
+            MessageId::new("media.sync.already_aligned"),
+            LocalizedMessage::Simple("The cues are already aligned with the audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.shift_out_of_range"),
+            LocalizedMessage::Simple(
+                "Sync analysis: the shift would move a cue outside the supported time range"
+                    .to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("media.sync.result_details"), LocalizedMessage::Simple("One undo step. {cues} cue(s) compared, {ignored} ignored.{ignored_note}{truncated_note}".to_string()));
+        cat.insert(
+            MessageId::new("media.frame_here"),
+            LocalizedMessage::Simple("Frame here".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.frame_at_cue"),
+            LocalizedMessage::Simple("Frame at selected cue".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.seek_to_cue"),
+            LocalizedMessage::Simple("Seek to selected cue".to_string()),
+        );
+
+        // Burn panel
+        cat.insert(
+            MessageId::new("burn.exporting"),
+            LocalizedMessage::Simple("Burning subtitles into a new video…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.exported"),
+            LocalizedMessage::Simple("Burned {count} cue(s) into {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.failed"),
+            LocalizedMessage::Simple("Burn failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.cancelled"),
+            LocalizedMessage::Simple("Burn cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.needs_video"),
+            LocalizedMessage::Simple(
+                "open a video in the media panel before burning subtitles".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("burn.needs_video_stream"),
+            LocalizedMessage::Simple(
+                "the loaded media has no video stream to burn into".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("burn.needs_cues"),
+            LocalizedMessage::Simple("the document has no cues to burn".to_string()),
+        );
+
+        // OCR panel
+        cat.insert(
+            MessageId::new("ocr.title"),
+            LocalizedMessage::Simple("OCR — Tesseract".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.no_image"),
+            LocalizedMessage::Simple("No image selected".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.open_image"),
+            LocalizedMessage::Simple("Open image…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.language"),
+            LocalizedMessage::Simple("Language".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.language_placeholder"),
+            LocalizedMessage::Simple("eng or ara".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.recognise"),
+            LocalizedMessage::Simple("Recognise".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.running"),
+            LocalizedMessage::Simple("Running Tesseract…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.error"),
+            LocalizedMessage::Simple("OCR failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.summary"),
+            LocalizedMessage::Simple("{summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.no_text"),
+            LocalizedMessage::Simple("No text was recognised in this image.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.recognised_text"),
+            LocalizedMessage::Simple("Recognised text".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.start"),
+            LocalizedMessage::Simple("Start".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.start_placeholder"),
+            LocalizedMessage::Simple("00:00:00,000".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.cue_ms"),
+            LocalizedMessage::Simple("Cue ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.cue_ms_placeholder"),
+            LocalizedMessage::Simple("2500".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.insert_cues"),
+            LocalizedMessage::Simple("Insert cues".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.replace_selected"),
+            LocalizedMessage::Simple("Replace selected".to_string()),
+        );
+        cat.insert(MessageId::new("ocr.description"), LocalizedMessage::Simple("One cue per recognised line; at most {max_cues} lines and {max_chars} characters per line. Nothing is written to the document until you press Insert or Replace.".to_string()));
+        cat.insert(
+            MessageId::new("ocr.needs_image"),
+            LocalizedMessage::Simple("choose an image first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.needs_language"),
+            LocalizedMessage::Simple(
+                "enter a Tesseract language code such as eng or ara".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.invalid_start"),
+            LocalizedMessage::Simple(
+                "The OCR start must be a time such as 00:00:05,000".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.invalid_duration"),
+            LocalizedMessage::Simple(
+                "The OCR cue duration must be a positive number of milliseconds".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.no_text_to_insert"),
+            LocalizedMessage::Simple("The OCR result has no text to insert".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.inserted_some"),
+            LocalizedMessage::Simple(
+                "Inserted the first {inserted} of {total} OCR line(s) at {time}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.inserted_all"),
+            LocalizedMessage::Simple("Inserted {count} OCR cue(s) at {time}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.select_row"),
+            LocalizedMessage::Simple("Select a row before replacing its text".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.run_first"),
+            LocalizedMessage::Simple("Run OCR before replacing text".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.no_text_to_use"),
+            LocalizedMessage::Simple("The OCR result has no text to use".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.replaced"),
+            LocalizedMessage::Simple("Replaced row {number} with {lines} OCR line(s)".to_string()),
+        );
+
+        // Video OCR
+        cat.insert(
+            MessageId::new("ocr.video.title"),
+            LocalizedMessage::Simple("Loaded video".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.sampling"),
+            LocalizedMessage::Simple("Sampling one frame per cue…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.error"),
+            LocalizedMessage::Simple("Video OCR failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.result"),
+            LocalizedMessage::Simple("{summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.read_cues"),
+            LocalizedMessage::Simple("Read cues from video".to_string()),
+        );
+        cat.insert(MessageId::new("ocr.video.description"), LocalizedMessage::Simple("Samples the loaded video at each cue's midpoint and replaces that cue's text, at most {max_cues} cues and {max_chars} characters per cue. One undo step; an empty read clears that cue's text.".to_string()));
+        cat.insert(
+            MessageId::new("ocr.video.needs_video"),
+            LocalizedMessage::Simple(
+                "open a video in the media panel before reading its captions".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.needs_video_stream"),
+            LocalizedMessage::Simple(
+                "the loaded media has no video stream to read captions from".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.needs_cues"),
+            LocalizedMessage::Simple(
+                "the document has no timed cues to sample from the video".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.already_running"),
+            LocalizedMessage::Simple("A video OCR pass is already in progress".to_string()),
+        );
+
+        // AI panel
+        cat.insert(
+            MessageId::new("ai.title"),
+            LocalizedMessage::Simple("AI translation".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.endpoint"),
+            LocalizedMessage::Simple("Endpoint".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.endpoint_placeholder"),
+            LocalizedMessage::Simple("http://127.0.0.1:8080/v1".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.model"),
+            LocalizedMessage::Simple("Model".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.model_placeholder"),
+            LocalizedMessage::Simple("gpt-4o-mini".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.token_variable"),
+            LocalizedMessage::Simple("Token variable".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.token_placeholder"),
+            LocalizedMessage::Simple("SUBTITLE_RUST_AI_API_KEY".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.languages"),
+            LocalizedMessage::Simple("Languages".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.source_placeholder"),
+            LocalizedMessage::Simple("auto".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.target_placeholder"),
+            LocalizedMessage::Simple("ar".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cloud_consent"),
+            LocalizedMessage::Simple(
+                "This endpoint is remote; I allow cue text to leave this machine".to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("ai.disclosure"), LocalizedMessage::Simple("I have read this provider's data-handling disclosure: it may send cue text and its metadata outside this machine".to_string()));
+        cat.insert(
+            MessageId::new("ai.offline_mode"),
+            LocalizedMessage::Simple("Stay offline: no cue text leaves this machine".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.credential_source"),
+            LocalizedMessage::Simple("Credential source".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.token"),
+            LocalizedMessage::Simple("Token".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.token_placeholder"),
+            LocalizedMessage::Simple("paste the token".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.save_token"),
+            LocalizedMessage::Simple("Save token".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.remove_token"),
+            LocalizedMessage::Simple("Remove token".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.env_description"),
+            LocalizedMessage::Simple(
+                "The token is read from the {env} environment variable when a call is made."
+                    .to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("ai.keyring_description"), LocalizedMessage::Simple("The token is read from this machine's OS credential store under the \"{env}\" account.".to_string()));
+        cat.insert(
+            MessageId::new("ai.translate_document"),
+            LocalizedMessage::Simple("Translate document".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.translate_selected"),
+            LocalizedMessage::Simple("Translate selected".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cancel"),
+            LocalizedMessage::Simple("Cancel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.save_settings"),
+            LocalizedMessage::Simple("Save AI settings".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.selection"),
+            LocalizedMessage::Simple("Selection: {selection}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.no_selection"),
+            LocalizedMessage::Simple("no cue selected".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cue_selection"),
+            LocalizedMessage::Simple("cue {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.running"),
+            LocalizedMessage::Simple("A translation run is in progress…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.credential_status"),
+            LocalizedMessage::Simple("{status}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.error"),
+            LocalizedMessage::Simple("{error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.last_run_changed"),
+            LocalizedMessage::Plural {
+                zero: Some("The last run changed no cues.".to_string()),
+                one: "The last run changed 1 cue.".to_string(),
+                two: Some("The last run changed 2 cues.".to_string()),
+                few: Some("The last run changed {count} cues.".to_string()),
+                many: Some("The last run changed {count} cues.".to_string()),
+                other: "The last run changed {count} cues.".to_string(),
+            },
+        );
+        cat.insert(MessageId::new("ai.description"), LocalizedMessage::Simple("A loopback endpoint such as 127.0.0.1 runs under Local Only and sends nothing off this machine. A remote endpoint needs the box above. The token variable is a name, never a token: its value is read when a call is made and is not stored. Leave it empty for a local server that needs no token. One run translates at most 200 non-empty cues, and a failed run applies nothing.".to_string()));
+        cat.insert(
+            MessageId::new("ai.needs_selection"),
+            LocalizedMessage::Simple("select a cue before translating one".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.needs_endpoint"),
+            LocalizedMessage::Simple(
+                "enter an OpenAI-compatible endpoint such as http://127.0.0.1:8080/v1".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.no_cues"),
+            LocalizedMessage::Simple("the document has no cues to translate".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.too_many_cues"),
+            LocalizedMessage::Simple(
+                "this run would translate {count} cues; select a cue or use at most 200"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.cue_too_long"),
+            LocalizedMessage::Simple("cue {cue} is longer than 20000 characters".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.consent_required"),
+            LocalizedMessage::Simple(
+                "a remote endpoint needs the consent checkbox in the AI panel".to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("ai.disclosure_required"), LocalizedMessage::Simple("acknowledge the provider's data-handling disclosure in the AI panel before cue text leaves this machine".to_string()));
+        cat.insert(
+            MessageId::new("ai.provider_refused"),
+            LocalizedMessage::Simple("the provider cannot be used: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cancelled"),
+            LocalizedMessage::Simple(
+                "Translation cancelled; the in-flight result will be ignored".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.saved"),
+            LocalizedMessage::Simple("AI settings saved to {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.save_error"),
+            LocalizedMessage::Simple("the AI settings could not be saved: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.config_dir_unknown"),
+            LocalizedMessage::Simple(
+                "the configuration directory is unknown, so AI settings cannot be saved"
+                    .to_string(),
+            ),
+        );
+
+        // Preferences panel
+        cat.insert(
+            MessageId::new("prefs.title"),
+            LocalizedMessage::Simple("Preferences".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.theme"),
+            LocalizedMessage::Simple("Theme".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.use_light"),
+            LocalizedMessage::Simple("Use light theme".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.use_dark"),
+            LocalizedMessage::Simple("Use dark theme".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.autosave_seconds"),
+            LocalizedMessage::Simple("Autosave seconds".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.autosave_placeholder"),
+            LocalizedMessage::Simple("60".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.timing_text_checks"),
+            LocalizedMessage::Simple("Timing and text checks".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.counting"),
+            LocalizedMessage::Simple("Counting".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.cps"),
+            LocalizedMessage::Simple("CPS".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.cps_placeholder"),
+            LocalizedMessage::Simple("25".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.line"),
+            LocalizedMessage::Simple("Line".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.line_placeholder"),
+            LocalizedMessage::Simple("43".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.lines"),
+            LocalizedMessage::Simple("Lines".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.lines_placeholder"),
+            LocalizedMessage::Simple("2".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.min_ms"),
+            LocalizedMessage::Simple("Min ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.min_ms_placeholder"),
+            LocalizedMessage::Simple("1000".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.max_ms"),
+            LocalizedMessage::Simple("Max ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.max_ms_placeholder"),
+            LocalizedMessage::Simple("8000".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.gap"),
+            LocalizedMessage::Simple("Gap".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.gap_placeholder"),
+            LocalizedMessage::Simple("0".to_string()),
+        );
+        cat.insert(MessageId::new("prefs.validation_note"), LocalizedMessage::Simple("The counting strategy applies to line length and reading speed. A CJK character weighs one and other characters a half. Every field is checked before anything is written.".to_string()));
+        cat.insert(
+            MessageId::new("prefs.shortcuts"),
+            LocalizedMessage::Simple("Shortcuts".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.error"),
+            LocalizedMessage::Simple("{error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.save"),
+            LocalizedMessage::Simple("Save preferences".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.reset"),
+            LocalizedMessage::Simple("Restore defaults".to_string()),
+        );
+        cat.insert(MessageId::new("prefs.shortcut_note"), LocalizedMessage::Simple("Each binding is Cmd/Ctrl, Shift and Alt in any order plus one letter or digit, for example Cmd+Shift+S. Cmd+Y stays a redo alias. Nothing is written until you press Save preferences.".to_string()));
+        cat.insert(
+            MessageId::new("prefs.saved"),
+            LocalizedMessage::Simple("Preferences saved to {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.defaults_restored"),
+            LocalizedMessage::Simple("Preferences restored to their defaults".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.defaults_session_only"),
+            LocalizedMessage::Simple(
+                "Preferences restored for this session; the configuration directory is unknown"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.save_error"),
+            LocalizedMessage::Simple("the preferences could not be saved: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.autosave_range"),
+            LocalizedMessage::Simple(
+                "the autosave interval must be between 10 and 3600 seconds".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.autosave_whole_number"),
+            LocalizedMessage::Simple(
+                "the autosave interval must be a whole number of seconds".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.validation_error"),
+            LocalizedMessage::Simple("{error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_format"),
+            LocalizedMessage::Simple("enter a shortcut such as Cmd+Shift+S".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_no_key"),
+            LocalizedMessage::Simple("the shortcut has no key".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_one_key"),
+            LocalizedMessage::Simple(
+                "\"{token}\" must be one letter or digit, not a key name".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_duplicate_mod"),
+            LocalizedMessage::Simple("the command modifier is repeated".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_duplicate_shift"),
+            LocalizedMessage::Simple("Shift is repeated".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_duplicate_alt"),
+            LocalizedMessage::Simple("Alt is repeated".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_invalid_mod"),
+            LocalizedMessage::Simple("\"{token}\" is not a modifier".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_needs_mod"),
+            LocalizedMessage::Simple(
+                "include Cmd or Alt so a plain letter never triggers an action".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.duplicate_shortcut"),
+            LocalizedMessage::Simple("{label1} and {label2} both use {shortcut}".to_string()),
+        );
+
+        // Credential status messages
+        cat.insert(
+            MessageId::new("credential.stored"),
+            LocalizedMessage::Simple(
+                "The token is stored in the OS credential store under this account.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("credential.removed"),
+            LocalizedMessage::Simple(
+                "The stored token was removed from the OS credential store.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("credential.missing_reference"),
+            LocalizedMessage::Simple(
+                "Name the credential reference before storing a token in the OS store.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("credential.missing_token"),
+            LocalizedMessage::Simple("Type the token before storing it.".to_string()),
+        );
+        cat.insert(MessageId::new("credential.unavailable"), LocalizedMessage::Simple("The OS credential store is unavailable on this machine, so the token was not stored.".to_string()));
+
+        // Error messages
+        cat.insert(
+            MessageId::new("error.save_failed"),
+            LocalizedMessage::Simple("the file could not be written: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.load_failed"),
+            LocalizedMessage::Simple("the file could not be read: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.format_not_detected"),
+            LocalizedMessage::Simple("no registered format recognises this file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.load_format_failed"),
+            LocalizedMessage::Simple("{format} could not load the file: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.save_format_failed"),
+            LocalizedMessage::Simple("{format} could not write the file: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.recovery_unavailable"),
+            LocalizedMessage::Simple(
+                "Recovery is unavailable: the configuration directory is unknown".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("error.preferences_unknown_dir"),
+            LocalizedMessage::Simple(
+                "the configuration directory is unknown, so preferences cannot be saved"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("error.disclosure_unknown_dir"),
+            LocalizedMessage::Simple(
+                "the configuration directory is unknown, so the acknowledgement cannot be saved"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("error.drop_folder"),
+            LocalizedMessage::Simple(
+                "Drop a subtitle, image or media file, not a folder".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("error.ocr_image_cancelled"),
+            LocalizedMessage::Simple("OCR image open cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.media_cancelled"),
+            LocalizedMessage::Simple("Media open cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.burn_cancelled"),
+            LocalizedMessage::Simple("Burn cancelled".to_string()),
+        );
+
+        // Status bar
+        cat.insert(
+            MessageId::new("statusbar.unsaved"),
+            LocalizedMessage::Simple("unsaved changes".to_string()),
+        );
+        cat.insert(
+            MessageId::new("statusbar.saved"),
+            LocalizedMessage::Simple("saved".to_string()),
+        );
+        cat.insert(
+            MessageId::new("statusbar.recovery_files"),
+            LocalizedMessage::Plural {
+                zero: Some("0 recovery file(s)".to_string()),
+                one: "1 recovery file(s)".to_string(),
+                two: Some("2 recovery file(s)".to_string()),
+                few: Some("{count} recovery file(s)".to_string()),
+                many: Some("{count} recovery file(s)".to_string()),
+                other: "{count} recovery file(s)".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("statusbar.autosave_status"),
+            LocalizedMessage::Simple("{status}".to_string()),
+        );
+
+        // Issue summary
+        cat.insert(
+            MessageId::new("issues.no_issues"),
+            LocalizedMessage::Simple("no issues".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.warnings"),
+            LocalizedMessage::Plural {
+                zero: Some("0 warnings".to_string()),
+                one: "1 warning".to_string(),
+                two: Some("2 warnings".to_string()),
+                few: Some("{count} warnings".to_string()),
+                many: Some("{count} warnings".to_string()),
+                other: "{count} warnings".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("issues.errors"),
+            LocalizedMessage::Plural {
+                zero: Some("0 errors".to_string()),
+                one: "1 error".to_string(),
+                two: Some("2 errors".to_string()),
+                few: Some("{count} errors".to_string()),
+                many: Some("{count} errors".to_string()),
+                other: "{count} errors".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("issues.errors_warnings"),
+            LocalizedMessage::Simple("{errors}, {warnings}".to_string()),
+        );
+
+        // Time formatting
+        cat.insert(
+            MessageId::new("time.format"),
+            LocalizedMessage::Simple("{time}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("time.format_offset"),
+            LocalizedMessage::Simple("{offset}".to_string()),
+        );
+
+        // Shortcut action labels
+        cat.insert(
+            MessageId::new("shortcut.new"),
+            LocalizedMessage::Simple("New document".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.open"),
+            LocalizedMessage::Simple("Open".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.save"),
+            LocalizedMessage::Simple("Save".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.save_as"),
+            LocalizedMessage::Simple("Save as".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.undo"),
+            LocalizedMessage::Simple("Undo".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.redo"),
+            LocalizedMessage::Simple("Redo".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.find"),
+            LocalizedMessage::Simple("Find next".to_string()),
+        );
+
+        // Validation strategies
+        cat.insert(
+            MessageId::new("validation.strategy.all"),
+            LocalizedMessage::Simple("All characters".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.cjk"),
+            LocalizedMessage::Simple("CJK (no space)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space"),
+            LocalizedMessage::Simple("No space (CPS only)".to_string()),
+        );
+
+        // Recent bar
+        cat.insert(
+            MessageId::new("recent.label"),
+            LocalizedMessage::Simple("Recent".to_string()),
+        );
+        cat.insert(
+            MessageId::new("recent.clear"),
+            LocalizedMessage::Simple("Clear".to_string()),
+        );
+
+        // Document title
+        cat.insert(
+            MessageId::new("app.title"),
+            LocalizedMessage::Simple("ZeidexSoft Subtitle Edit — {name}{dirty}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("app.untitled"),
+            LocalizedMessage::Simple("untitled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("app.dirty_marker"),
+            LocalizedMessage::Simple(" •".to_string()),
+        );
+
+        // History label
+        cat.insert(
+            MessageId::new("history.undo_redo"),
+            LocalizedMessage::Simple("undo and redo available".to_string()),
+        );
+        cat.insert(
+            MessageId::new("history.undo"),
+            LocalizedMessage::Simple("undo available".to_string()),
+        );
+        cat.insert(
+            MessageId::new("history.redo"),
+            LocalizedMessage::Simple("redo available".to_string()),
+        );
+
+        // Format time code in grid
+        cat.insert(
+            MessageId::new("grid.time_format"),
+            LocalizedMessage::Simple("{start} --> {end}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("grid.row_text"),
+            LocalizedMessage::Simple("{number}  {timing}  {text}".to_string()),
+        );
+
+        // Video OCR summary details
+        cat.insert(
+            MessageId::new("ocr.video.sampled"),
+            LocalizedMessage::Plural {
+                zero: Some("0 of {total} cue(s) sampled".to_string()),
+                one: "1 of {total} cue(s) sampled".to_string(),
+                two: Some("2 of {total} cue(s) sampled".to_string()),
+                few: Some("{sampled} of {total} cue(s) sampled".to_string()),
+                many: Some("{sampled} of {total} cue(s) sampled".to_string()),
+                other: "{sampled} of {total} cue(s) sampled".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("ocr.video.with_text"),
+            LocalizedMessage::Plural {
+                zero: Some("{count} with text".to_string()),
+                one: "1 with text".to_string(),
+                two: Some("2 with text".to_string()),
+                few: Some("{count} with text".to_string()),
+                many: Some("{count} with text".to_string()),
+                other: "{count} with text".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("ocr.video.empty"),
+            LocalizedMessage::Plural {
+                zero: Some("{count} empty".to_string()),
+                one: "1 empty".to_string(),
+                two: Some("2 empty".to_string()),
+                few: Some("{count} empty".to_string()),
+                many: Some("{count} empty".to_string()),
+                other: "{count} empty".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("ocr.video.skipped"),
+            LocalizedMessage::Plural {
+                zero: Some("{count} skipped".to_string()),
+                one: "1 skipped".to_string(),
+                two: Some("2 skipped".to_string()),
+                few: Some("{count} skipped".to_string()),
+                many: Some("{count} skipped".to_string()),
+                other: "{count} skipped".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("ocr.video.no_cue_in_video"),
+            LocalizedMessage::Simple("Video OCR: {text}; no cue fell inside the video".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.edited_during_run"),
+            LocalizedMessage::Simple(
+                "Video OCR: {text}; {edited} cue(s) changed during the run, so nothing was applied"
+                    .to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("ocr.video.replaced_with_edits"), LocalizedMessage::Simple("Video OCR: {text}; {changed} cue text(s) replaced, {edited} edited during the run kept its text".to_string()));
+        cat.insert(
+            MessageId::new("ocr.video.already_matched"),
+            LocalizedMessage::Simple("Video OCR: {text}; the document already matched".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.replaced_all"),
+            LocalizedMessage::Simple(
+                "Video OCR: {text}; {changed} cue text(s) replaced as one undo step".to_string(),
+            ),
+        );
+
+        // Sync analysis status
+        cat.insert(
+            MessageId::new("sync.running"),
+            LocalizedMessage::Simple("Comparing the cue times with the audio…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.cancelled"),
+            LocalizedMessage::Simple(
+                "Sync analysis cancelled; the in-flight result will be ignored".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sync.suggestion"),
+            LocalizedMessage::Simple("Audio suggests shifting every cue by {offset}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.needs_media"),
+            LocalizedMessage::Simple(
+                "open a video or audio file before detecting a sync offset".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sync.needs_cues"),
+            LocalizedMessage::Simple(
+                "at least two timed cues are needed to detect an offset".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sync.already_running"),
+            LocalizedMessage::Simple("A sync analysis is already running".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.wait_for_finish"),
+            LocalizedMessage::Simple("Wait for the sync analysis to finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.run_first"),
+            LocalizedMessage::Simple(
+                "Run an audio sync analysis before applying a shift".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sync.cues_changed"),
+            LocalizedMessage::Simple(
+                "the cue times changed since the analysis; run it again before applying a shift"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sync.already_aligned"),
+            LocalizedMessage::Simple("The cues are already aligned with the audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.shift_applied"),
+            LocalizedMessage::Simple(
+                "Shifted every cue by {offset} to match the audio".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sync.shift_out_of_range"),
+            LocalizedMessage::Simple(
+                "the shift would move a cue outside the supported time range".to_string(),
+            ),
+        );
+
+        // Burn report
+        cat.insert(
+            MessageId::new("burn.report"),
+            LocalizedMessage::Simple("Burned {cues} cue(s) into {output}".to_string()),
+        );
+
+        // Translation report
+        cat.insert(
+            MessageId::new("translation.report"),
+            LocalizedMessage::Simple("Translated {changed} cue(s) with {model}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.no_changes"),
+            LocalizedMessage::Simple("The provider returned no changed text".to_string()),
+        );
+        cat.insert(MessageId::new("translation.edited_during_run"), LocalizedMessage::Simple("Translated {changed} cue(s) with {model}; {skipped} edited during the run kept its text".to_string()));
+        cat.insert(
+            MessageId::new("translation.changed_during_run"),
+            LocalizedMessage::Plural {
+                zero: Some(
+                    "{skipped} cue(s) changed during the run, so nothing was applied".to_string(),
+                ),
+                one: "1 cue changed during the run, so nothing was applied".to_string(),
+                two: Some("2 cues changed during the run, so nothing was applied".to_string()),
+                few: Some(
+                    "{skipped} cues changed during the run, so nothing was applied".to_string(),
+                ),
+                many: Some(
+                    "{skipped} cues changed during the run, so nothing was applied".to_string(),
+                ),
+                other: "{skipped} cues changed during the run, so nothing was applied".to_string(),
+            },
+        );
+
+        // Media loaded status
+        cat.insert(
+            MessageId::new("media.loaded"),
+            LocalizedMessage::Simple("Media: {name} — {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.loaded_with_note"),
+            LocalizedMessage::Simple("Media: {name} — {summary} ({note})".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.preview_at"),
+            LocalizedMessage::Simple("Preview at {time}".to_string()),
+        );
+
+        // Open recent
+        cat.insert(
+            MessageId::new("recent.open_failed"),
+            LocalizedMessage::Simple("Could not open {path}: {error}".to_string()),
+        );
+
+        // Media track extraction
+        cat.insert(
+            MessageId::new("media.extracting"),
+            LocalizedMessage::Simple("Extracting track #{index}…".to_string()),
+        );
+
+        // Time formatting (h:mm:ss.mmm for media panel)
+        cat.insert(
+            MessageId::new("media.time.zero"),
+            LocalizedMessage::Simple("00:00.000".to_string()),
+        );
+
+        // File dialog titles
+        cat.insert(
+            MessageId::new("dialog.open_subtitle"),
+            LocalizedMessage::Simple("Open a subtitle file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.save_as"),
+            LocalizedMessage::Simple("Save as".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.open_media"),
+            LocalizedMessage::Simple("Open a video or audio file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.open_ocr_image"),
+            LocalizedMessage::Simple("Open an image with burned-in subtitles".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.burn_subtitles"),
+            LocalizedMessage::Simple("Export video with burned-in subtitles".to_string()),
+        );
+
+        // File filter names
+        cat.insert(
+            MessageId::new("filter.subtitles"),
+            LocalizedMessage::Simple("Subtitles".to_string()),
+        );
+        cat.insert(
+            MessageId::new("filter.media"),
+            LocalizedMessage::Simple("Media".to_string()),
+        );
+        cat.insert(
+            MessageId::new("filter.images"),
+            LocalizedMessage::Simple("Images".to_string()),
+        );
+        cat.insert(
+            MessageId::new("filter.video"),
+            LocalizedMessage::Simple("Video".to_string()),
+        );
+
+        cat
+    }
+
+    /// The built-in Arabic catalogue.
+    fn arabic_catalogue() -> MessageCatalogue {
+        let mut cat = MessageCatalogue::new();
+
+        // Menu bar
+        cat.insert(
+            MessageId::new("menu.file"),
+            LocalizedMessage::Simple("ملف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.edit"),
+            LocalizedMessage::Simple("تحرير".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.view"),
+            LocalizedMessage::Simple("عرض".to_string()),
+        );
+
+        // File menu
+        cat.insert(
+            MessageId::new("file.open"),
+            LocalizedMessage::Simple("فتح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.save"),
+            LocalizedMessage::Simple("حفظ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.save_as"),
+            LocalizedMessage::Simple("حفظ باسم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.new"),
+            LocalizedMessage::Simple("جديد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.burn"),
+            LocalizedMessage::Simple("حرق الترجمة…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.restore_draft"),
+            LocalizedMessage::Simple("استعادة المسودة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("file.discard_draft"),
+            LocalizedMessage::Simple("التخلص من المسودة".to_string()),
+        );
+
+        // Edit menu
+        cat.insert(
+            MessageId::new("edit.undo"),
+            LocalizedMessage::Simple("تراجع".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.redo"),
+            LocalizedMessage::Simple("إعادة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.insert"),
+            LocalizedMessage::Simple("إدراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.delete"),
+            LocalizedMessage::Simple("حذف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.split"),
+            LocalizedMessage::Simple("تقسيم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("edit.merge"),
+            LocalizedMessage::Simple("دمج".to_string()),
+        );
+
+        // View menu
+        cat.insert(
+            MessageId::new("view.toggle_theme"),
+            LocalizedMessage::Simple("تبديل المظهر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.light_theme"),
+            LocalizedMessage::Simple("مظهر فاتح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.dark_theme"),
+            LocalizedMessage::Simple("مظهر داكن".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.show_media"),
+            LocalizedMessage::Simple("إظهار الوسائط".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_media"),
+            LocalizedMessage::Simple("إخفاء الوسائط".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.ocr_panel"),
+            LocalizedMessage::Simple("لوحة OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_ocr"),
+            LocalizedMessage::Simple("إخفاء OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.preferences"),
+            LocalizedMessage::Simple("التفضيلات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_preferences"),
+            LocalizedMessage::Simple("إخفاء التفضيلات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.ai_panel"),
+            LocalizedMessage::Simple("لوحة الذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_ai"),
+            LocalizedMessage::Simple("إخفاء الذكاء الاصطناعي".to_string()),
+        );
+
+        // Toolbar
+        cat.insert(
+            MessageId::new("toolbar.paragraphs"),
+            LocalizedMessage::Plural {
+                zero: Some("0 فقرات".to_string()),
+                one: "فقرة واحدة".to_string(),
+                two: Some("فقراتان".to_string()),
+                few: Some("{count} فقرات".to_string()),
+                many: Some("{count} فقرة".to_string()),
+                other: "{count} فقرة".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("toolbar.checks"),
+            LocalizedMessage::Simple("التدقيق: {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.ocr"),
+            LocalizedMessage::Simple("OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.ai"),
+            LocalizedMessage::Simple("الذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.preferences"),
+            LocalizedMessage::Simple("التفضيلات".to_string()),
+        );
+
+        // Search bar
+        cat.insert(
+            MessageId::new("search.find_placeholder"),
+            LocalizedMessage::Simple("نص البحث (حساس لحالة الحروف)…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("search.replace_placeholder"),
+            LocalizedMessage::Simple("استبدال بـ…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("search.find_next"),
+            LocalizedMessage::Simple("البحث التالي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("search.replace"),
+            LocalizedMessage::Simple("استبدال".to_string()),
+        );
+        cat.insert(
+            MessageId::new("search.replace_all"),
+            LocalizedMessage::Simple("استبدال الكل".to_string()),
+        );
+
+        // Grid
+        cat.insert(
+            MessageId::new("grid.arabic_sample"),
+            LocalizedMessage::Simple("نموذج عربي (التشكيل والاتجاه):".to_string()),
+        );
+
+        // Editor panel
+        cat.insert(
+            MessageId::new("editor.row_label"),
+            LocalizedMessage::Simple("الصف {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.no_row_selected"),
+            LocalizedMessage::Simple("لم يتم تحديد صف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.char_count"),
+            LocalizedMessage::Plural {
+                zero: Some("0 أحرف".to_string()),
+                one: "حرف واحد".to_string(),
+                two: Some("حرفان".to_string()),
+                few: Some("{count} أحرف".to_string()),
+                many: Some("{count} حرفاً".to_string()),
+                other: "{count} حرفاً".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("editor.start"),
+            LocalizedMessage::Simple("البداية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.end"),
+            LocalizedMessage::Simple("النهاية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.apply_timing"),
+            LocalizedMessage::Simple("تطبيق التوقيت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.minus_100ms"),
+            LocalizedMessage::Simple("-100 ميللي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.plus_100ms"),
+            LocalizedMessage::Simple("+100 ميللي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.all_minus_100ms"),
+            LocalizedMessage::Simple("الكل -100 ميللي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("editor.all_plus_100ms"),
+            LocalizedMessage::Simple("الكل +100 ميللي".to_string()),
+        );
+
+        // Issues panel
+        cat.insert(
+            MessageId::new("issues.title"),
+            LocalizedMessage::Simple("تدقيق التوقيت والنص".to_string()),
+        );
+        cat.insert(MessageId::new("issues.no_findings"), LocalizedMessage::Simple("لا توجد تداخلات، أو مدد سالبة أو خارج النطاق، أو أسطر طويلة، أو أسطر إضافية، أو إشارات فارغة، أو تكرارات، أو سرعات قراءة سريعة مع القواعد الافتراضية.".to_string()));
+        cat.insert(
+            MessageId::new("issues.select_finding"),
+            LocalizedMessage::Simple("اختر نتيجة لفتح صفها.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.fix_all"),
+            LocalizedMessage::Simple("إصلاح الكل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.error"),
+            LocalizedMessage::Simple("خطأ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.warning"),
+            LocalizedMessage::Simple("تحذير".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.and_more"),
+            LocalizedMessage::Simple("… و {count} المزيد".to_string()),
+        );
+
+        // Validation summary
+        cat.insert(MessageId::new("validation.summary"), LocalizedMessage::Simple("{strategy}: {cps} حرف/ث، {line} حرف/سطر، {lines} أسطر، {min}–{max} ميللي، {gap} ميللي فاصل، تداخلات وتكرارات.".to_string()));
+
+        // Status bar
+        cat.insert(
+            MessageId::new("status.ready"),
+            LocalizedMessage::Simple("جاهز — افتح ملف ترجمة للبدء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.opened"),
+            LocalizedMessage::Simple("تم فتح {path} — {count} فقرة، {format}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.saved"),
+            LocalizedMessage::Simple("تم الحفظ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.saved_as"),
+            LocalizedMessage::Simple("تم الحفظ في {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.new_document"),
+            LocalizedMessage::Simple("مستند جديد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.edited_row"),
+            LocalizedMessage::Simple("تم تعديل الصف {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.inserted_first"),
+            LocalizedMessage::Simple("تم إدراج الفقرة الأولى".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.inserted"),
+            LocalizedMessage::Simple("تم إدراج فقرة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.inserted_end"),
+            LocalizedMessage::Simple("تم إدراج فقرة في النهاية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.deleted"),
+            LocalizedMessage::Simple("تم حذف فقرة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.select_row"),
+            LocalizedMessage::Simple("اختر صفاً أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.split"),
+            LocalizedMessage::Simple("تم تقسيم الفقرة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.nothing_to_split"),
+            LocalizedMessage::Simple("الصف لا يحتوي على ما يمكن تقسيمه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.merged"),
+            LocalizedMessage::Simple("تم دمج الصف {number} في الصف التالي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.last_row_no_merge"),
+            LocalizedMessage::Simple("الصف الأخير لا يوجد تحته صف للدمج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.undid"),
+            LocalizedMessage::Simple("تم التراجع عن آخر تعديل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.redid"),
+            LocalizedMessage::Simple("تم إعادة التعديل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.nothing_to_undo"),
+            LocalizedMessage::Simple("لا يوجد ما يمكن التراجع عنه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.nothing_to_redo"),
+            LocalizedMessage::Simple("لا يوجد ما يمكن إعادة تنفيذه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.find_enter_text"),
+            LocalizedMessage::Simple("اكتب نصاً للبحث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.found_in_row"),
+            LocalizedMessage::Simple("تم العثور عليه في الصف {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.no_match"),
+            LocalizedMessage::Simple("لا يوجد تطابق لـ {search}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.replaced_in_row"),
+            LocalizedMessage::Simple("تم الاستبدال في الصف {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.no_match_in_row"),
+            LocalizedMessage::Simple("الصف المحدد لا يحتوي على تطابق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.replace_enter_text"),
+            LocalizedMessage::Simple("اكتب نصاً للاستبدال".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.replaced_count"),
+            LocalizedMessage::Plural {
+                zero: Some("لا يوجد تطابق للاستبدال".to_string()),
+                one: "تم استبدال تطابق واحد".to_string(),
+                two: Some("تم استبدال تطابقين".to_string()),
+                few: Some("تم استبدال {count} تطابقات".to_string()),
+                many: Some("تم استبدال {count} تطابقاً".to_string()),
+                other: "تم استبدال {count} تطابقاً".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("status.time_format"),
+            LocalizedMessage::Simple(
+                "يجب أن يكون الوقت بالصيغة hh:mm:ss,fff أو mm:ss.fff أو بالمللي ثانية".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.timing_set"),
+            LocalizedMessage::Simple("تم تعيين أوقات الصف {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.shifted_row"),
+            LocalizedMessage::Simple("تم إزاحة الصف {number} بـ {delta} ميللي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.shift_out_of_range"),
+            LocalizedMessage::Simple("الإزاحة ستخرج عن النطاق الزمني المدعوم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.shifted_all"),
+            LocalizedMessage::Simple("تم إزاحة كل الصفوف بـ {delta} ميللي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.no_rows_to_shift"),
+            LocalizedMessage::Simple("لا توجد صفوف لإزاحتها".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.open_cancelled"),
+            LocalizedMessage::Simple("تم إلغاء الفتح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.could_not_open"),
+            LocalizedMessage::Simple("تعذر فتح {path}: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.recent_cleared"),
+            LocalizedMessage::Simple("تم مسح قائمة الملفات الأخيرة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.recent_removed"),
+            LocalizedMessage::Simple(
+                "{path} لم يعد موجوداً — تمت إزالته من القائمة الأخيرة".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.draft_available"),
+            LocalizedMessage::Plural {
+                zero: Some("لا توجد مسودات مستردة".to_string()),
+                one: "مسودة مستردة متاحة (1). ملف → استعادة المسودة يفتحها.".to_string(),
+                two: Some("مسودة مستردة متاحة (2). ملف → استعادة المسودة يفتحها.".to_string()),
+                few: Some(
+                    "مسودة مستردة متاحة ({count}). ملف → استعادة المسودة يفتحها.".to_string(),
+                ),
+                many: Some(
+                    "مسودة مستردة متاحة ({count}). ملف → استعادة المسودة يفتحها.".to_string(),
+                ),
+                other: "مسودة مستردة متاحة ({count}). ملف → استعادة المسودة يفتحها.".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("status.draft_restored"),
+            LocalizedMessage::Simple(
+                "تم استعادة المسودة المستردة لـ {name} — احفظها للاحتفاظ بالتغييرات".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("status.no_draft"),
+            LocalizedMessage::Simple("لا توجد مسودة مستردة للاستعادة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.draft_read_error"),
+            LocalizedMessage::Simple("تعذر قراءة المسودة المستردة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.draft_restore_error"),
+            LocalizedMessage::Simple("تعذر استعادة المسودة المستردة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.drafts_discarded"),
+            LocalizedMessage::Plural {
+                zero: Some("لا توجد ملفات استرداد للمسح".to_string()),
+                one: "تم مسح ملف استرداد واحد".to_string(),
+                two: Some("تم مسح ملفين للاسترداد".to_string()),
+                few: Some("تم مسح {count} ملفات استرداد".to_string()),
+                many: Some("تم مسح {count} ملف استرداد".to_string()),
+                other: "تم مسح {count} ملف استرداد".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("status.draft_discard_error"),
+            LocalizedMessage::Simple("تعذر مسح مسودات الاسترداد: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.autosave_draft"),
+            LocalizedMessage::Simple("تم حفظ المسودة تلقائياً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.autosave_failed"),
+            LocalizedMessage::Simple("فشل حفظ المسودة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.autosave_error"),
+            LocalizedMessage::Simple("تعذر الحفظ التلقائي لمسودة الاسترداد: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.issues_repaired"),
+            LocalizedMessage::Plural {
+                zero: Some("لا توجد نتائج لإصلاحها".to_string()),
+                one: "تم إصلاح نتيجة واحدة".to_string(),
+                two: Some("تم إصلاح نتيجتين".to_string()),
+                few: Some("تم إصلاح {count} نتائج".to_string()),
+                many: Some("تم إصلاح {count} نتيجة".to_string()),
+                other: "تم إصلاح {count} نتيجة".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("status.issues_unrepaired"),
+            LocalizedMessage::Simple("{unresolved} لم يمكن إصلاحها تلقائياً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.issues_nothing_repairable"),
+            LocalizedMessage::Simple("{count} نتيجة بقيت: لا يمكن إصلاح أي منها".to_string()),
+        );
+
+        // Media panel
+        cat.insert(
+            MessageId::new("media.title"),
+            LocalizedMessage::Simple("معاينة الوسائط".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.open"),
+            LocalizedMessage::Simple("فتح…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.burn"),
+            LocalizedMessage::Simple("حرق…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.hide"),
+            LocalizedMessage::Simple("إخفاء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.analysing"),
+            LocalizedMessage::Simple("جاري تحليل الوسائط…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.error"),
+            LocalizedMessage::Simple("تعذر فتح الوسائط: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.choose_another"),
+            LocalizedMessage::Simple("اختر ملفاً آخر…".to_string()),
+        );
+        cat.insert(MessageId::new("media.no_media"), LocalizedMessage::Simple("لم يتم تحميل وسائط. افتح ملف فيديو أو صوت لرؤية إطار ثابت عند الإشارة المحددة وموجته.".to_string()));
+        cat.insert(
+            MessageId::new("media.open_media"),
+            LocalizedMessage::Simple("فتح وسائط…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.audio_only"),
+            LocalizedMessage::Simple("صوت فقط — لا يوجد دفق فيديو للمعاينة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.no_frame"),
+            LocalizedMessage::Simple("لا يوجد إطار ثابت بعد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.preview_error"),
+            LocalizedMessage::Simple("فشلت المعاينة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.waveform"),
+            LocalizedMessage::Simple("الموجة والإشارات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.no_waveform"),
+            LocalizedMessage::Simple("لم يتم فك ترميز موجة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.tracks"),
+            LocalizedMessage::Simple("المسارات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.tracks_error"),
+            LocalizedMessage::Simple("المسارات: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.keyframes"),
+            LocalizedMessage::Simple("{count} إطار(ات) مفتاحية — البحث يهبط عليها".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.extract"),
+            LocalizedMessage::Simple("استخراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.extract_status"),
+            LocalizedMessage::Simple("تم الاستخراج إلى {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.extraction_failed"),
+            LocalizedMessage::Simple("فشل الاستخراج: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.note"),
+            LocalizedMessage::Simple("ملاحظة: {note}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.title"),
+            LocalizedMessage::Simple("المزامنة من الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.detect"),
+            LocalizedMessage::Simple("اكتشاف إزاحة المزامنة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.analysing"),
+            LocalizedMessage::Simple("جاري مقارنة أوقات الإشارات مع الكلام المكتشف…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.cancel"),
+            LocalizedMessage::Simple("إلغاء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.error"),
+            LocalizedMessage::Simple("تحليل المزامنة: {error}".to_string()),
+        );
+        cat.insert(MessageId::new("media.sync.suggestion"), LocalizedMessage::Simple("إزاحة مقترحة {offset} — {coverage}% من وقت الإشارة على الكلام (الأساس {baseline}%، الهامش {margin}%)".to_string()));
+        cat.insert(
+            MessageId::new("media.sync.shift_all"),
+            LocalizedMessage::Simple("إزاحة كل الإشارات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.changed_reanalyse"),
+            LocalizedMessage::Simple("أوقات الإشارات تغيرت؛ حلل مرة أخرى قبل الإزاحة.".to_string()),
+        );
+        cat.insert(MessageId::new("media.sync.description"), LocalizedMessage::Simple("يجد إزاحة ثابتة واحدة تضع أكبر وقت إشارة على الكلام. إنها إزاحة شاملة، ليست محاذاة لكل كلمة.".to_string()));
+        cat.insert(
+            MessageId::new("media.sync.already_aligned"),
+            LocalizedMessage::Simple("الإشارات متزامنة بالفعل مع الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync.shift_out_of_range"),
+            LocalizedMessage::Simple(
+                "تحليل المزامنة: الإزاحة ستحرك إشارة خارج النطاق الزمني المدعوم".to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("media.sync.result_details"), LocalizedMessage::Simple("خطوة تراجع واحدة. تم مقارنة {cues} إشارة، تم تجاهل {ignored}.{ignored_note}{truncated_note}".to_string()));
+        cat.insert(
+            MessageId::new("media.frame_here"),
+            LocalizedMessage::Simple("إطار هنا".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.frame_at_cue"),
+            LocalizedMessage::Simple("إطار عند الإشارة المحددة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.seek_to_cue"),
+            LocalizedMessage::Simple("البحث إلى الإشارة المحددة".to_string()),
+        );
+
+        // Burn panel
+        cat.insert(
+            MessageId::new("burn.exporting"),
+            LocalizedMessage::Simple("جاري حرق الترجمة في فيديو جديد…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.exported"),
+            LocalizedMessage::Simple("تم حرق {count} إشارة في {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.failed"),
+            LocalizedMessage::Simple("فشل الحرق: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.cancelled"),
+            LocalizedMessage::Simple("تم إلغاء الحرق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.needs_video"),
+            LocalizedMessage::Simple("افتح فيديو في لوحة الوسائط قبل حرق الترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.needs_video_stream"),
+            LocalizedMessage::Simple("الوسائط المحملة لا تحتوي على دفق فيديو للحرق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.needs_cues"),
+            LocalizedMessage::Simple("المستند لا يحتوي على إشارات للحرق".to_string()),
+        );
+
+        // OCR panel
+        cat.insert(
+            MessageId::new("ocr.title"),
+            LocalizedMessage::Simple("OCR — Tesseract".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.no_image"),
+            LocalizedMessage::Simple("لم يتم اختيار صورة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.open_image"),
+            LocalizedMessage::Simple("فتح صورة…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.language"),
+            LocalizedMessage::Simple("اللغة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.language_placeholder"),
+            LocalizedMessage::Simple("eng أو ara".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.recognise"),
+            LocalizedMessage::Simple("التعرف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.running"),
+            LocalizedMessage::Simple("جاري تشغيل Tesseract…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.error"),
+            LocalizedMessage::Simple("فشل OCR: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.summary"),
+            LocalizedMessage::Simple("{summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.no_text"),
+            LocalizedMessage::Simple("لم يتم التعرف على نص في هذه الصورة.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.recognised_text"),
+            LocalizedMessage::Simple("النص المتعرف عليه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.start"),
+            LocalizedMessage::Simple("البداية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.start_placeholder"),
+            LocalizedMessage::Simple("00:00:00,000".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.cue_ms"),
+            LocalizedMessage::Simple("ميللي الإشارة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.cue_ms_placeholder"),
+            LocalizedMessage::Simple("2500".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.insert_cues"),
+            LocalizedMessage::Simple("إدراج إشارات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.replace_selected"),
+            LocalizedMessage::Simple("استبدال المحدد".to_string()),
+        );
+        cat.insert(MessageId::new("ocr.description"), LocalizedMessage::Simple("إشارة واحدة لكل سطر متعرف عليه؛ بحد أقصى {max_cues} سطر و {max_chars} حرف لكل سطر. لا يتم كتابة أي شيء للمستند حتى تضغط إدراج أو استبدال.".to_string()));
+        cat.insert(
+            MessageId::new("ocr.needs_image"),
+            LocalizedMessage::Simple("اختر صورة أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.needs_language"),
+            LocalizedMessage::Simple("أدخل رمز لغة Tesseract مثل eng أو ara".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.invalid_start"),
+            LocalizedMessage::Simple("يجب أن يكون بداية OCR وقتاً مثل 00:00:05,000".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.invalid_duration"),
+            LocalizedMessage::Simple(
+                "مدة إشارة OCR يجب أن تكون عدداً موجباً من المللي ثانية".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.no_text_to_insert"),
+            LocalizedMessage::Simple("نتيجة OCR لا تحتوي على نص للإدراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.inserted_some"),
+            LocalizedMessage::Simple(
+                "تم إدراج أول {inserted} من {total} سطر OCR عند {time}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.inserted_all"),
+            LocalizedMessage::Simple("تم إدراج {count} إشارة OCR عند {time}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.select_row"),
+            LocalizedMessage::Simple("اختر صفاً قبل استبدال نصه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.run_first"),
+            LocalizedMessage::Simple("شغل OCR قبل استبدال النص".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.no_text_to_use"),
+            LocalizedMessage::Simple("نتيجة OCR لا تحتوي على نص للاستخدام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.replaced"),
+            LocalizedMessage::Simple("تم استبدال الصف {number} بـ {lines} سطر OCR".to_string()),
+        );
+
+        // Video OCR
+        cat.insert(
+            MessageId::new("ocr.video.title"),
+            LocalizedMessage::Simple("الفيديو المحمل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.sampling"),
+            LocalizedMessage::Simple("جاري أخذ عينة إطار لكل إشارة…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.error"),
+            LocalizedMessage::Simple("فشل OCR الفيديو: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.result"),
+            LocalizedMessage::Simple("{summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.read_cues"),
+            LocalizedMessage::Simple("قراءة الإشارات من الفيديو".to_string()),
+        );
+        cat.insert(MessageId::new("ocr.video.description"), LocalizedMessage::Simple("يأخذ عينات من الفيديو المحمل في منتصف كل إشارة ويستبدل نص تلك الإشارة، بحد أقصى {max_cues} إشارة و {max_chars} حرف لكل إشارة. خطوة تراجع واحدة؛ القراءة الفارغة تمسح نص تلك الإشارة.".to_string()));
+        cat.insert(
+            MessageId::new("ocr.video.needs_video"),
+            LocalizedMessage::Simple("افتح فيديو في لوحة الوسائط قبل قراءة ترجماته".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.needs_video_stream"),
+            LocalizedMessage::Simple(
+                "الوسائط المحملة لا تحتوي على دفق فيديو لقراءة الترجمات منه".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.needs_cues"),
+            LocalizedMessage::Simple(
+                "المستند لا يحتوي على إشارات مؤقتة لأخذ عينات من الفيديو".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.already_running"),
+            LocalizedMessage::Simple("تمريرة OCR فيديو قيد التشغيل بالفعل".to_string()),
+        );
+
+        // AI panel
+        cat.insert(
+            MessageId::new("ai.title"),
+            LocalizedMessage::Simple("الترجمة بالذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.endpoint"),
+            LocalizedMessage::Simple("نقطة النهاية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.endpoint_placeholder"),
+            LocalizedMessage::Simple("http://127.0.0.1:8080/v1".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.model"),
+            LocalizedMessage::Simple("النموذج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.model_placeholder"),
+            LocalizedMessage::Simple("gpt-4o-mini".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.token_variable"),
+            LocalizedMessage::Simple("متغير الرمز".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.token_placeholder"),
+            LocalizedMessage::Simple("SUBTITLE_RUST_AI_API_KEY".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.languages"),
+            LocalizedMessage::Simple("اللغات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.source_placeholder"),
+            LocalizedMessage::Simple("auto".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.target_placeholder"),
+            LocalizedMessage::Simple("ar".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cloud_consent"),
+            LocalizedMessage::Simple(
+                "نقطة النهاية هذه بعيدة؛ أسمح بنص الإشارة بمغادرة هذا الجهاز".to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("ai.disclosure"), LocalizedMessage::Simple("قرأت إفصاح مزود الخدمة عن معالجة البيانات: قد يرسل نص الإشارة وبياناته الوصفية خارج هذا الجهاز".to_string()));
+        cat.insert(
+            MessageId::new("ai.offline_mode"),
+            LocalizedMessage::Simple("البقاء دون اتصال: لا يغادر نص الإشارة هذا الجهاز".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.credential_source"),
+            LocalizedMessage::Simple("مصدر بيانات الاعتماد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.token"),
+            LocalizedMessage::Simple("الرمز".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.token_placeholder"),
+            LocalizedMessage::Simple("الصق الرمز".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.save_token"),
+            LocalizedMessage::Simple("حفظ الرمز".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.remove_token"),
+            LocalizedMessage::Simple("إزالة الرمز".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.env_description"),
+            LocalizedMessage::Simple(
+                "يتم قراءة الرمز من متغير البيئة {env} عند إجراء المكالمة.".to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("ai.keyring_description"), LocalizedMessage::Simple("يتم قراءة الرمز من مخزن بيانات اعتماد نظام التشغيل لهذا الجهاز تحت حساب \"{env}\".".to_string()));
+        cat.insert(
+            MessageId::new("ai.translate_document"),
+            LocalizedMessage::Simple("ترجمة المستند".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.translate_selected"),
+            LocalizedMessage::Simple("ترجمة المحدد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cancel"),
+            LocalizedMessage::Simple("إلغاء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.save_settings"),
+            LocalizedMessage::Simple("حفظ إعدادات الذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.selection"),
+            LocalizedMessage::Simple("التحديد: {selection}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.no_selection"),
+            LocalizedMessage::Simple("لم يتم تحديد إشارة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cue_selection"),
+            LocalizedMessage::Simple("إشارة {number}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.running"),
+            LocalizedMessage::Simple("عملية ترجمة قيد التقدم…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.credential_status"),
+            LocalizedMessage::Simple("{status}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.error"),
+            LocalizedMessage::Simple("{error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.last_run_changed"),
+            LocalizedMessage::Plural {
+                zero: Some("آخر عملية لم تغير أي إشارة.".to_string()),
+                one: "آخر عملية غيّرت إشارة واحدة.".to_string(),
+                two: Some("آخر عملية غيّرت إشارتين.".to_string()),
+                few: Some("آخر عملية غيّرت {count} إشارات.".to_string()),
+                many: Some("آخر عملية غيّرت {count} إشارة.".to_string()),
+                other: "آخر عملية غيّرت {count} إشارة.".to_string(),
+            },
+        );
+        cat.insert(MessageId::new("ai.description"), LocalizedMessage::Simple("نقطة نهاية محلية مثل 127.0.0.1 تعمل تحت \"محلي فقط\" ولا ترسل شيئاً خارج هذا الجهاز. نقطة نهاية بعيدة تحتاج للمربع أعلاه. متغير الرمز هو اسم، وليس رمزاً أبداً: تتم قراءة قيمته عند إجراء مكالمة ولا يتم تخزينها. اتركه فارغاً لخادم محلي لا يحتاج لرمز. عملية واحدة تترجم 200 إشارة غير فارغة كحد أقصى، وعملية فاشلة لا تطبق شيئاً.".to_string()));
+        cat.insert(
+            MessageId::new("ai.needs_selection"),
+            LocalizedMessage::Simple("اختر إشارة قبل ترجمتها".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.needs_endpoint"),
+            LocalizedMessage::Simple(
+                "أدخل نقطة نهاية متوافقة مع OpenAI مثل http://127.0.0.1:8080/v1".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.no_cues"),
+            LocalizedMessage::Simple("المستند لا يحتوي على إشارات للترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.too_many_cues"),
+            LocalizedMessage::Simple(
+                "هذه العملية ستترجم {count} إشارة؛ اختر إشارة أو استخدم 200 كحد أقصى".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.cue_too_long"),
+            LocalizedMessage::Simple("الإشارة {cue} أطول من 20000 حرف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.consent_required"),
+            LocalizedMessage::Simple(
+                "نقطة نهاية بعيدة تحتاج لمربع الموافقة في لوحة الذكاء الاصطناعي".to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("ai.disclosure_required"), LocalizedMessage::Simple("أقر إفصاح مزود الخدمة عن معالجة البيانات في لوحة الذكاء الاصطناعي قبل مغادرة نص الإشارة للجهاز".to_string()));
+        cat.insert(
+            MessageId::new("ai.provider_refused"),
+            LocalizedMessage::Simple("لا يمكن استخدام المزود: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cancelled"),
+            LocalizedMessage::Simple(
+                "تم إلغاء الترجمة؛ سيتم تجاهل النتيجة قيد التنفيذ".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.saved"),
+            LocalizedMessage::Simple("تم حفظ إعدادات الذكاء الاصطناعي في {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.save_error"),
+            LocalizedMessage::Simple("تعذر حفظ إعدادات الذكاء الاصطناعي: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.config_dir_unknown"),
+            LocalizedMessage::Simple(
+                "مجلد الإعدادات غير معروف، لذا لا يمكن حفظ إعدادات الذكاء الاصطناعي".to_string(),
+            ),
+        );
+
+        // Preferences panel
+        cat.insert(
+            MessageId::new("prefs.title"),
+            LocalizedMessage::Simple("التفضيلات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.theme"),
+            LocalizedMessage::Simple("المظهر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.use_light"),
+            LocalizedMessage::Simple("استخدام المظهر الفاتح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.use_dark"),
+            LocalizedMessage::Simple("استخدام المظهر الداكن".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.autosave_seconds"),
+            LocalizedMessage::Simple("ثواني الحفظ التلقائي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.autosave_placeholder"),
+            LocalizedMessage::Simple("60".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.timing_text_checks"),
+            LocalizedMessage::Simple("تدقيق التوقيت والنص".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.counting"),
+            LocalizedMessage::Simple("العد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.cps"),
+            LocalizedMessage::Simple("حرف/ث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.cps_placeholder"),
+            LocalizedMessage::Simple("25".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.line"),
+            LocalizedMessage::Simple("السطر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.line_placeholder"),
+            LocalizedMessage::Simple("43".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.lines"),
+            LocalizedMessage::Simple("الأسطر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.lines_placeholder"),
+            LocalizedMessage::Simple("2".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.min_ms"),
+            LocalizedMessage::Simple("أدنى ميللي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.min_ms_placeholder"),
+            LocalizedMessage::Simple("1000".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.max_ms"),
+            LocalizedMessage::Simple("أقصى ميللي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.max_ms_placeholder"),
+            LocalizedMessage::Simple("8000".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.gap"),
+            LocalizedMessage::Simple("الفاصل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.gap_placeholder"),
+            LocalizedMessage::Simple("0".to_string()),
+        );
+        cat.insert(MessageId::new("prefs.validation_note"), LocalizedMessage::Simple("استراتيجية العد تنطبق على طول السطر وسرعة القراءة. الحرف الصيني/الياباني/الكوري يزن واحد وباقي الأحرف نصف. كل حقل يتم التحقق منه قبل الكتابة.".to_string()));
+        cat.insert(
+            MessageId::new("prefs.shortcuts"),
+            LocalizedMessage::Simple("اختصارات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.error"),
+            LocalizedMessage::Simple("{error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.save"),
+            LocalizedMessage::Simple("حفظ التفضيلات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.reset"),
+            LocalizedMessage::Simple("استعادة الافتراضيات".to_string()),
+        );
+        cat.insert(MessageId::new("prefs.shortcut_note"), LocalizedMessage::Simple("كل ربط هو Cmd/Ctrl، Shift و Alt بأي ترتيب بالإضافة لحرف أو رقم، مثال Cmd+Shift+S. Cmd+Y يبقى اختصاراً بديلاً للإعادة. لا شيء يُكتب حتى تضغط حفظ التفضيلات.".to_string()));
+        cat.insert(
+            MessageId::new("prefs.saved"),
+            LocalizedMessage::Simple("تم حفظ التفضيلات في {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.defaults_restored"),
+            LocalizedMessage::Simple("تم استعادة التفضيلات لقيمها الافتراضية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.defaults_session_only"),
+            LocalizedMessage::Simple(
+                "تم استعادة التفضيلات لهذه الجلسة فقط؛ مجلد الإعدادات غير معروف".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.save_error"),
+            LocalizedMessage::Simple("تعذر حفظ التفضيلات: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.autosave_range"),
+            LocalizedMessage::Simple(
+                "فاصل الحفظ التلقائي يجب أن يكون بين 10 و 3600 ثانية".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.autosave_whole_number"),
+            LocalizedMessage::Simple(
+                "فاصل الحفظ التلقائي يجب أن يكون عدداً صحيحاً من الثواني".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.validation_error"),
+            LocalizedMessage::Simple("{error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_format"),
+            LocalizedMessage::Simple("أدخل اختصاراً مثل Cmd+Shift+S".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_no_key"),
+            LocalizedMessage::Simple("الاختصار لا يحتوي على مفتاح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_one_key"),
+            LocalizedMessage::Simple(
+                "\"{token}\" يجب أن يكون حرفاً أو رقماً واحداً، وليس اسماً لمفتاح".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_duplicate_mod"),
+            LocalizedMessage::Simple("معدّل الأمر مكرر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_duplicate_shift"),
+            LocalizedMessage::Simple("Shift مكرر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_duplicate_alt"),
+            LocalizedMessage::Simple("Alt مكرر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_invalid_mod"),
+            LocalizedMessage::Simple("\"{token}\" ليس معدّلاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_needs_mod"),
+            LocalizedMessage::Simple("تضمن Cmd أو Alt حتى لا يُشغّل حرف عادي إجراء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.duplicate_shortcut"),
+            LocalizedMessage::Simple("{label1} و {label2} يستخدمان {shortcut}".to_string()),
+        );
+
+        // Credential status messages
+        cat.insert(
+            MessageId::new("credential.stored"),
+            LocalizedMessage::Simple(
+                "تم تخزين الرمز في مخزن بيانات اعتماد نظام التشغيل تحت هذا الحساب.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("credential.removed"),
+            LocalizedMessage::Simple(
+                "تمت إزالة الرمز المخزن من مخزن بيانات اعتماد نظام التشغيل.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("credential.missing_reference"),
+            LocalizedMessage::Simple(
+                "سمّ مرجع بيانات الاعتماد قبل تخزين رمز في مخزن نظام التشغيل.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("credential.missing_token"),
+            LocalizedMessage::Simple("اكتب الرمز قبل تخزينه.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("credential.unavailable"),
+            LocalizedMessage::Simple(
+                "مخزن بيانات اعتماد نظام التشغيل غير متاح على هذا الجهاز، لذا لم يتم تخزين الرمز."
+                    .to_string(),
+            ),
+        );
+
+        // Error messages
+        cat.insert(
+            MessageId::new("error.save_failed"),
+            LocalizedMessage::Simple("تعذر كتابة الملف: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.load_failed"),
+            LocalizedMessage::Simple("تعذر قراءة الملف: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.format_not_detected"),
+            LocalizedMessage::Simple("لا يوجد تنسيق مسجل يتعرف على هذا الملف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.load_format_failed"),
+            LocalizedMessage::Simple("{format} تعذر تحميل الملف: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.save_format_failed"),
+            LocalizedMessage::Simple("{format} تعذر كتابة الملف: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.recovery_unavailable"),
+            LocalizedMessage::Simple("الاسترداد غير متاح: مجلد الإعدادات غير معروف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.preferences_unknown_dir"),
+            LocalizedMessage::Simple(
+                "مجلد الإعدادات غير معروف، لذا لا يمكن حفظ التفضيلات".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("error.disclosure_unknown_dir"),
+            LocalizedMessage::Simple("مجلد الإعدادات غير معروف، لذا لا يمكن حفظ الإقرار".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.drop_folder"),
+            LocalizedMessage::Simple("أفلِت ملف ترجمة أو صورة أو وسائط، ليس مجلداً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.ocr_image_cancelled"),
+            LocalizedMessage::Simple("تم إلغاء فتح صورة OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.media_cancelled"),
+            LocalizedMessage::Simple("تم إلغاء فتح الوسائط".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.burn_cancelled"),
+            LocalizedMessage::Simple("تم إلغاء الحرق".to_string()),
+        );
+
+        // Status bar
+        cat.insert(
+            MessageId::new("statusbar.unsaved"),
+            LocalizedMessage::Simple("تغييرات غير محفوظة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("statusbar.saved"),
+            LocalizedMessage::Simple("محفوظ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("statusbar.recovery_files"),
+            LocalizedMessage::Plural {
+                zero: Some("0 ملف(ات) استرداد".to_string()),
+                one: "ملف استرداد واحد".to_string(),
+                two: Some("ملفا استرداد".to_string()),
+                few: Some("{count} ملفات استرداد".to_string()),
+                many: Some("{count} ملف استرداد".to_string()),
+                other: "{count} ملف استرداد".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("statusbar.autosave_status"),
+            LocalizedMessage::Simple("{status}".to_string()),
+        );
+
+        // Issue summary
+        cat.insert(
+            MessageId::new("issues.no_issues"),
+            LocalizedMessage::Simple("لا مشاكل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.warnings"),
+            LocalizedMessage::Plural {
+                zero: Some("0 تحذيرات".to_string()),
+                one: "تحذير واحد".to_string(),
+                two: Some("تحذيران".to_string()),
+                few: Some("{count} تحذيرات".to_string()),
+                many: Some("{count} تحذيراً".to_string()),
+                other: "{count} تحذيراً".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("issues.errors"),
+            LocalizedMessage::Plural {
+                zero: Some("0 أخطاء".to_string()),
+                one: "خطأ واحد".to_string(),
+                two: Some("خطآن".to_string()),
+                few: Some("{count} أخطاء".to_string()),
+                many: Some("{count} خطأ".to_string()),
+                other: "{count} خطأ".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("issues.errors_warnings"),
+            LocalizedMessage::Simple("{errors}, {warnings}".to_string()),
+        );
+
+        // Time formatting
+        cat.insert(
+            MessageId::new("time.format"),
+            LocalizedMessage::Simple("{time}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("time.format_offset"),
+            LocalizedMessage::Simple("{offset}".to_string()),
+        );
+
+        // Shortcut action labels
+        cat.insert(
+            MessageId::new("shortcut.new"),
+            LocalizedMessage::Simple("مستند جديد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.open"),
+            LocalizedMessage::Simple("فتح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.save"),
+            LocalizedMessage::Simple("حفظ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.save_as"),
+            LocalizedMessage::Simple("حفظ باسم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.undo"),
+            LocalizedMessage::Simple("تراجع".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.redo"),
+            LocalizedMessage::Simple("إعادة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.find"),
+            LocalizedMessage::Simple("البحث التالي".to_string()),
+        );
+
+        // Validation strategies
+        cat.insert(
+            MessageId::new("validation.strategy.all"),
+            LocalizedMessage::Simple("جميع الأحرف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.cjk"),
+            LocalizedMessage::Simple("صيني/ياباني/كوري (بدون مسافات)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space"),
+            LocalizedMessage::Simple("بدون مسافات (حرف/ث فقط)".to_string()),
+        );
+
+        // Recent bar
+        cat.insert(
+            MessageId::new("recent.label"),
+            LocalizedMessage::Simple("الأخيرة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("recent.clear"),
+            LocalizedMessage::Simple("مسح".to_string()),
+        );
+
+        // Document title
+        cat.insert(
+            MessageId::new("app.title"),
+            LocalizedMessage::Simple("ZeidexSoft Subtitle Edit — {name}{dirty}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("app.untitled"),
+            LocalizedMessage::Simple("بدون عنوان".to_string()),
+        );
+        cat.insert(
+            MessageId::new("app.dirty_marker"),
+            LocalizedMessage::Simple(" •".to_string()),
+        );
+
+        // History label
+        cat.insert(
+            MessageId::new("history.undo_redo"),
+            LocalizedMessage::Simple("تراجع وإعادة متاحان".to_string()),
+        );
+        cat.insert(
+            MessageId::new("history.undo"),
+            LocalizedMessage::Simple("تراجع متاح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("history.redo"),
+            LocalizedMessage::Simple("إعادة متاحة".to_string()),
+        );
+
+        // Format time code in grid
+        cat.insert(
+            MessageId::new("grid.time_format"),
+            LocalizedMessage::Simple("{start} --> {end}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("grid.row_text"),
+            LocalizedMessage::Simple("{number}  {timing}  {text}".to_string()),
+        );
+
+        // Video OCR summary details
+        cat.insert(
+            MessageId::new("ocr.video.sampled"),
+            LocalizedMessage::Plural {
+                zero: Some("0 من {total} إشارة(ات) تم أخذ عينة منها".to_string()),
+                one: "1 من {total} إشارة(ات) تم أخذ عينة منها".to_string(),
+                two: Some("2 من {total} إشارة(ات) تم أخذ عينة منها".to_string()),
+                few: Some("{sampled} من {total} إشارة(ات) تم أخذ عينة منها".to_string()),
+                many: Some("{sampled} من {total} إشارة(ات) تم أخذ عينة منها".to_string()),
+                other: "{sampled} من {total} إشارة(ات) تم أخذ عينة منها".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("ocr.video.with_text"),
+            LocalizedMessage::Plural {
+                zero: Some("{count} بنص".to_string()),
+                one: "1 بنص".to_string(),
+                two: Some("2 بنص".to_string()),
+                few: Some("{count} بنص".to_string()),
+                many: Some("{count} بنصاً".to_string()),
+                other: "{count} بنصاً".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("ocr.video.empty"),
+            LocalizedMessage::Plural {
+                zero: Some("{count} فارغة".to_string()),
+                one: "1 فارغة".to_string(),
+                two: Some("2 فارغتين".to_string()),
+                few: Some("{count} فارغات".to_string()),
+                many: Some("{count} فارغة".to_string()),
+                other: "{count} فارغة".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("ocr.video.skipped"),
+            LocalizedMessage::Plural {
+                zero: Some("{count} متخطاة".to_string()),
+                one: "1 متخطاة".to_string(),
+                two: Some("2 متخطاتين".to_string()),
+                few: Some("{count} متخطيات".to_string()),
+                many: Some("{count} متخطاة".to_string()),
+                other: "{count} متخطاة".to_string(),
+            },
+        );
+        cat.insert(
+            MessageId::new("ocr.video.no_cue_in_video"),
+            LocalizedMessage::Simple(
+                "OCR الفيديو: {text}; لم تقع أي إشارة داخل الفيديو".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.edited_during_run"),
+            LocalizedMessage::Simple(
+                "OCR الفيديو: {text}; {edited} إشارة(ات) تغيرت أثناء التشغيل، لذا لم يُطبق شيء"
+                    .to_string(),
+            ),
+        );
+        cat.insert(MessageId::new("ocr.video.replaced_with_edits"), LocalizedMessage::Simple("OCR الفيديو: {text}; تم استبدال {changed} نص إشارة، {edited} تحرير أثناء التشغيل احتفظ بنصه".to_string()));
+        cat.insert(
+            MessageId::new("ocr.video.already_matched"),
+            LocalizedMessage::Simple("OCR الفيديو: {text}; المستند متطابق بالفعل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.video.replaced_all"),
+            LocalizedMessage::Simple(
+                "OCR الفيديو: {text}; تم استبدال {changed} نص(نصوص) إشارة كخطوة تراجع واحدة"
+                    .to_string(),
+            ),
+        );
+
+        // Sync analysis status
+        cat.insert(
+            MessageId::new("sync.running"),
+            LocalizedMessage::Simple("جاري مقارنة أوقات الإشارات مع الصوت…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.cancelled"),
+            LocalizedMessage::Simple(
+                "تم إلغاء تحليل المزامنة؛ سيتم تجاهل النتيجة قيد التنفيذ".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sync.suggestion"),
+            LocalizedMessage::Simple("الصوت يقترح إزاحة كل إشارة بـ {offset}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.needs_media"),
+            LocalizedMessage::Simple("افتح ملف فيديو أو صوت قبل اكتشاف إزاحة المزامنة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.needs_cues"),
+            LocalizedMessage::Simple("هناك حاجة لإشارتين مؤقتتين على الأقل لاكتشاف إزاحة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.already_running"),
+            LocalizedMessage::Simple("تحليل مزامنة قيد التشغيل بالفعل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.wait_for_finish"),
+            LocalizedMessage::Simple("انتظر انتهاء تحليل المزامنة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.run_first"),
+            LocalizedMessage::Simple("أجرِ تحليل مزامنة صوتي قبل تطبيق إزاحة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.cues_changed"),
+            LocalizedMessage::Simple(
+                "أوقات الإشارات تغيرت منذ التحليل؛ أجرِه مرة أخرى قبل تطبيق إزاحة".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sync.already_aligned"),
+            LocalizedMessage::Simple("الإشارات متزامنة بالفعل مع الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.shift_applied"),
+            LocalizedMessage::Simple("تم إزاحة كل إشارة بـ {offset} لمطابقة الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sync.shift_out_of_range"),
+            LocalizedMessage::Simple("الإزاحة ستحرك إشارة خارج النطاق الزمني المدعوم".to_string()),
+        );
+
+        // Burn report
+        cat.insert(
+            MessageId::new("burn.report"),
+            LocalizedMessage::Simple("تم حرق {cues} إشارة(ات) في {output}".to_string()),
+        );
+
+        // Translation report
+        cat.insert(
+            MessageId::new("translation.report"),
+            LocalizedMessage::Simple("تم ترجمة {changed} إشارة(ات) بـ {model}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.no_changes"),
+            LocalizedMessage::Simple("المزود لم يُرجع نصاً معدلاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.edited_during_run"),
+            LocalizedMessage::Simple(
+                "تم ترجمة {changed} إشارة(ات) بـ {model}; {skipped} تحرير أثناء التشغيل احتفظ بنصه"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("translation.changed_during_run"),
+            LocalizedMessage::Plural {
+                zero: Some("{skipped} إشارة(ات) تغيرت أثناء التشغيل، لذا لم يُطبق شيء".to_string()),
+                one: "إشارة واحدة تغيرت أثناء التشغيل، لذا لم يُطبق شيء".to_string(),
+                two: Some("إشارتان تغيرتا أثناء التشغيل، لذا لم يُطبق شيء".to_string()),
+                few: Some("{skipped} إشارات تغيرت أثناء التشغيل، لذا لم يُطبق شيء".to_string()),
+                many: Some("{skipped} إشارة تغيرت أثناء التشغيل، لذا لم يُطبق شيء".to_string()),
+                other: "{skipped} إشارة تغيرت أثناء التشغيل، لذا لم يُطبق شيء".to_string(),
+            },
+        );
+
+        // Media loaded status
+        cat.insert(
+            MessageId::new("media.loaded"),
+            LocalizedMessage::Simple("الوسائط: {name} — {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.loaded_with_note"),
+            LocalizedMessage::Simple("الوسائط: {name} — {summary} ({note})".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.preview_at"),
+            LocalizedMessage::Simple("معاينة في {time}".to_string()),
+        );
+
+        // Open recent
+        cat.insert(
+            MessageId::new("recent.open_failed"),
+            LocalizedMessage::Simple("تعذر فتح {path}: {error}".to_string()),
+        );
+
+        // Media track extraction
+        cat.insert(
+            MessageId::new("media.extracting"),
+            LocalizedMessage::Simple("جاري استخراج المسار #{index}…".to_string()),
+        );
+
+        // Time formatting (h:mm:ss.mmm for media panel)
+        cat.insert(
+            MessageId::new("media.time.zero"),
+            LocalizedMessage::Simple("00:00.000".to_string()),
+        );
+
+        // File dialog titles
+        cat.insert(
+            MessageId::new("dialog.open_subtitle"),
+            LocalizedMessage::Simple("افتح ملف ترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.save_as"),
+            LocalizedMessage::Simple("احفظ باسم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.open_media"),
+            LocalizedMessage::Simple("افتح ملف فيديو أو صوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.open_ocr_image"),
+            LocalizedMessage::Simple("افتح صورة بها ترجمة محروقة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.burn_subtitles"),
+            LocalizedMessage::Simple("تصدير فيديو مع ترجمة محروقة".to_string()),
+        );
+
+        // File filter names
+        cat.insert(
+            MessageId::new("filter.subtitles"),
+            LocalizedMessage::Simple("الترجمات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("filter.media"),
+            LocalizedMessage::Simple("الوسائط".to_string()),
+        );
+        cat.insert(
+            MessageId::new("filter.images"),
+            LocalizedMessage::Simple("الصور".to_string()),
+        );
+        cat.insert(
+            MessageId::new("filter.video"),
+            LocalizedMessage::Simple("فيديو".to_string()),
+        );
+
+        cat
+    }
+}
+
+impl Default for Localization {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A convenience macro for getting localized messages.
+///
+/// Usage: `t!("message.id")` or `t!("message.id", ("key", "value"))`
+#[macro_export]
+macro_rules! t {
+    ($id:expr) => {
+        $crate::locale::Localization::new().t(&$crate::locale::MessageId::new($id))
+    };
+    ($id:expr, $($key:expr => $value:expr),+ $(,)?) => {
+        $crate::locale::Localization::new().t_with(&$crate::locale::MessageId::new($id), &[$(($key, $value)),+])
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn english_catalogue_has_all_required_messages() {
+        let loc = Localization::new();
+        let required = vec![
+            MessageId::new("menu.file"),
+            MessageId::new("status.ready"),
+            MessageId::new("toolbar.paragraphs"),
+        ];
+        let missing = loc
+            .catalogues
+            .get(&Language::En)
+            .unwrap()
+            .validate_completeness(&required);
+        assert!(
+            missing.is_empty(),
+            "Missing English messages: {:?}",
+            missing
+        );
+    }
+
+    #[test]
+    fn arabic_catalogue_has_all_required_messages() {
+        let loc = Localization::new();
+        let required = vec![
+            MessageId::new("menu.file"),
+            MessageId::new("status.ready"),
+            MessageId::new("toolbar.paragraphs"),
+        ];
+        let missing = loc
+            .catalogues
+            .get(&Language::Ar)
+            .unwrap()
+            .validate_completeness(&required);
+        assert!(missing.is_empty(), "Missing Arabic messages: {:?}", missing);
+    }
+
+    #[test]
+    fn english_plural_forms_work() {
+        let loc = Localization::new();
+        // zero
+        assert_eq!(
+            loc.t_for(
+                Language::En,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "0")]
+            ),
+            "0 paragraphs"
+        );
+        // one
+        assert_eq!(
+            loc.t_for(
+                Language::En,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "1")]
+            ),
+            "1 paragraph"
+        );
+        // other
+        assert_eq!(
+            loc.t_for(
+                Language::En,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "5")]
+            ),
+            "5 paragraphs"
+        );
+    }
+
+    #[test]
+    fn arabic_plural_forms_work() {
+        let loc = Localization::new();
+        // zero
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "0")]
+            ),
+            "0 فقرات"
+        );
+        // one
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "1")]
+            ),
+            "فقرة واحدة"
+        );
+        // two
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "2")]
+            ),
+            "فقراتان"
+        );
+        // few (3-10)
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "3")]
+            ),
+            "3 فقرات"
+        );
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "10")]
+            ),
+            "10 فقرات"
+        );
+        // many (11-99)
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "11")]
+            ),
+            "11 فقرة"
+        );
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "99")]
+            ),
+            "99 فقرة"
+        );
+        // other (100+)
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("toolbar.paragraphs"),
+                &[("count", "100")]
+            ),
+            "100 فقرة"
+        );
+    }
+
+    #[test]
+    fn parameter_substitution_works() {
+        let loc = Localization::new();
+        let result = loc.t_for(
+            Language::En,
+            &MessageId::new("status.opened"),
+            &[
+                ("path", "/test/file.srt"),
+                ("count", "42"),
+                ("format", "SubRip"),
+            ],
+        );
+        assert_eq!(result, "Opened /test/file.srt — 42 paragraphs, SubRip");
+    }
+
+    #[test]
+    fn language_is_rtl() {
+        assert!(Language::Ar.is_rtl());
+        assert!(!Language::En.is_rtl());
+    }
+
+    #[test]
+    fn language_parsing() {
+        assert_eq!(Language::parse("en"), Some(Language::En));
+        assert_eq!(Language::parse("en-US"), Some(Language::En));
+        assert_eq!(Language::parse("ar"), Some(Language::Ar));
+        assert_eq!(Language::parse("ar-SA"), Some(Language::Ar));
+        assert_eq!(Language::parse("fr"), None);
+    }
+
+    #[test]
+    fn validation_strategies_translated() {
+        let loc = Localization::new();
+        assert_eq!(
+            loc.t_for(
+                Language::En,
+                &MessageId::new("validation.strategy.all"),
+                &[]
+            ),
+            "All characters"
+        );
+        assert_eq!(
+            loc.t_for(
+                Language::Ar,
+                &MessageId::new("validation.strategy.all"),
+                &[]
+            ),
+            "جميع الأحرف"
+        );
+    }
+
+    #[test]
+    fn no_unused_message_ids() {
+        let loc = Localization::new();
+        // Every id either catalogue defines must be reachable from the other,
+        // and neither may define an id the other leaves out.
+        let english: Vec<MessageId> = {
+            let catalogue = loc.catalogues.get(&Language::En).unwrap();
+            catalogue
+                .messages
+                .keys()
+                .map(|k| MessageId::from_string(k.clone()))
+                .collect()
+        };
+        let arabic: Vec<MessageId> = {
+            let catalogue = loc.catalogues.get(&Language::Ar).unwrap();
+            catalogue
+                .messages
+                .keys()
+                .map(|k| MessageId::from_string(k.clone()))
+                .collect()
+        };
+        // `validate_all_languages` only reports a language when it is missing
+        // an id, so an empty result means both catalogues are complete.
+        assert!(
+            loc.validate_all_languages(&english).is_empty(),
+            "Arabic is missing an English id: {:?}",
+            loc.validate_all_languages(&english)
+        );
+        assert!(
+            loc.validate_all_languages(&arabic).is_empty(),
+            "English is missing an Arabic id: {:?}",
+            loc.validate_all_languages(&arabic)
+        );
+        // Nothing is defined without a caller referencing it.
+        assert!(loc.find_unused_ids(&english).is_empty());
+    }
+}

@@ -351,6 +351,8 @@ pub struct Preferences {
     /// Action id to shortcut text. Unknown actions and invalid specs are
     /// dropped on load.
     pub shortcuts: BTreeMap<String, String>,
+    /// UI language (en or ar).
+    pub language: String,
     /// OpenAI-compatible base URL for the AI panel.
     pub ai_endpoint: String,
     /// Chat model used by the AI panel.
@@ -420,6 +422,7 @@ impl Default for Preferences {
                         .map(|shortcut| (action.to_string(), shortcut.to_spec()))
                 })
                 .collect(),
+            language: "en".to_string(),
             ai_endpoint: String::new(),
             ai_model: "gpt-4o-mini".to_string(),
             ai_credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
@@ -475,6 +478,11 @@ impl Preferences {
                     .expect("every action has a default")
                     .to_spec()
             });
+        }
+        // Language: validate it's a supported code, default to English
+        self.language = self.language.trim().to_ascii_lowercase();
+        if self.language != "en" && self.language != "ar" {
+            self.language = "en".to_string();
         }
         self.ai_endpoint = self.ai_endpoint.trim().to_string();
         if !self.ai_endpoint.is_empty() && !valid_endpoint(&self.ai_endpoint) {
@@ -573,6 +581,7 @@ impl Preferences {
             dark,
             autosave_secs,
             shortcuts,
+            language: "en".to_string(),
             ai_endpoint: String::new(),
             ai_model: "gpt-4o-mini".to_string(),
             ai_credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
@@ -772,6 +781,31 @@ mod tests {
 
         specs.insert("save".to_string(), "not a shortcut".to_string());
         assert!(Preferences::build(true, 120, &specs).is_err());
+    }
+
+    /// The UI language round-trips through disk, and an unknown or padded
+    /// code is coerced to English rather than trusted.
+    #[test]
+    fn the_ui_language_round_trips_and_an_unknown_code_falls_back() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let preferences = Preferences {
+            language: " AR ".to_string(),
+            ..Preferences::default()
+        };
+        assert_eq!(preferences.clone().sanitized().language, "ar");
+
+        preferences
+            .sanitized()
+            .save(&path)
+            .expect("the preferences save");
+        assert_eq!(Preferences::load(&path).language, "ar");
+
+        let unknown = Preferences {
+            language: "fr".to_string(),
+            ..Preferences::default()
+        };
+        assert_eq!(unknown.sanitized().language, "en");
     }
 
     #[test]

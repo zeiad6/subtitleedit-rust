@@ -90,6 +90,8 @@ impl fmt::Display for TimeCodeDisplay {
     }
 }
 
+pub mod locale;
+
 /// A file filter for subtitle format selection in file open/save dialogs.
 #[derive(Clone, Debug)]
 pub struct SubtitleFormatFilter {

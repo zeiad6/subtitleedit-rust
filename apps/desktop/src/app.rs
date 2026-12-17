@@ -38,6 +38,7 @@ use subtitle_engine::repair::RepairReport;
 use subtitle_engine::validation::{
     CharacterCountStrategy, ValidationIssue, ValidationRules, ValidationSeverity, validate_with,
 };
+use ui_components::locale::{Language, Localization, MessageId};
 
 /// Rows above which the grid stops building all of them.
 ///
@@ -195,6 +196,8 @@ pub struct DesktopApp {
     /// The loaded preferences and their on-disk location.
     preferences: Preferences,
     preferences_path: Option<PathBuf>,
+    /// Localization manager for UI strings.
+    localization: Localization,
     /// The autosave field while the preferences panel is open.
     preferences_autosave: String,
     /// The shortcut fields while the preferences panel is open.
@@ -407,6 +410,8 @@ pub enum Message {
     SavePreferences,
     /// Restore every default preference.
     ResetPreferences,
+    /// The UI language changed.
+    PreferenceLanguageChanged(Language),
     /// Choose an image with burned-in subtitles.
     OpenOcrImage,
     /// The Tesseract language field changed.
@@ -501,12 +506,18 @@ impl DesktopApp {
             .as_ref()
             .map(RecoveryStore::list)
             .unwrap_or_default();
+        // Initialize localization from preferences
+        let mut localization = Localization::new();
+        let lang = Language::parse(&preferences.language).unwrap_or(Language::En);
+        localization.set_language(lang);
+        let status = localized_ready_status(&localization);
         Self {
+            localization,
             document: Document::new(),
             selected: None,
             editing: String::new(),
             dark,
-            status: "Ready — open a subtitle file to begin".to_string(),
+            status,
             offset_y: 0.0,
             viewport_h: 0.0,
             search: String::new(),
@@ -1024,6 +1035,16 @@ impl DesktopApp {
                 self.reset_preferences();
                 Task::none()
             }
+            Message::PreferenceLanguageChanged(lang) => {
+                self.localization.set_language(lang);
+                self.preferences.language = lang.code().to_string();
+                // The status line is the one string the shell resolves through
+                // the catalogue, so it is the one that must change immediately:
+                // otherwise the picker looks inert until the next status write.
+                self.status = localized_ready_status(&self.localization);
+                self.persist_preferences();
+                Task::none()
+            }
             Message::OpenOcrImage => self.open_ocr_image(),
             Message::OcrLanguageChanged(value) => {
                 self.ocr_language = value;
@@ -1538,6 +1559,7 @@ impl DesktopApp {
         built.ai_disclosure_policy_version = self.preferences.ai_disclosure_policy_version;
         built.offline_mode = self.preferences.offline_mode;
         built.credential_source = self.preferences.credential_source;
+        built.language = self.localization.current_language().code().to_string();
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error =
                 "the configuration directory is unknown, so preferences cannot be saved"
@@ -1578,6 +1600,8 @@ impl DesktopApp {
             .disclosure_acknowledged_for(&self.preferences.ai_endpoint);
         self.offline_mode = self.preferences.offline_mode;
         self.credential_source = self.preferences.credential_source;
+        // Reset localization to English (default)
+        self.localization.set_language(Language::En);
         self.reload_validation_fields();
         self.preferences_error.clear();
         match self.preferences_path.clone() {
@@ -3523,6 +3547,20 @@ impl DesktopApp {
         );
         body = body.push(
             row![
+                text("Language").size(12),
+                space::horizontal(),
+                pick_list(
+                    [Language::En, Language::Ar].as_slice(),
+                    Some(self.localization.current_language()),
+                    Message::PreferenceLanguageChanged,
+                )
+                .width(Length::Fixed(120.0))
+                .text_size(11),
+            ]
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
                 text("Autosave seconds").size(12),
                 space::horizontal(),
                 text_input("60", &self.preferences_autosave)
@@ -4351,6 +4389,11 @@ const MEDIA_EXTENSIONS: &[&str] = &[
     "mp4", "m4v", "mkv", "mov", "webm", "avi", "wmv", "flv", "m4a", "mp3", "wav", "flac", "ogg",
     "opus", "aac",
 ];
+
+/// Get the localized "ready" status message.
+fn localized_ready_status(localization: &Localization) -> String {
+    localization.t(&MessageId::new("status.ready"))
+}
 
 /// Classify a dropped path by its lower-cased extension.
 ///
@@ -6281,6 +6324,48 @@ mod tests {
             first.is_cancelled(),
             "the superseded analysis is still running"
         );
+    }
+
+    /// Switching the UI language re-localizes the string the shell resolves
+    /// through the catalogue and persists the code, without touching the
+    /// loaded document.
+    #[test]
+    fn switching_the_ui_language_localizes_the_status_and_persists_the_code() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        assert_eq!(app.localization.current_language(), Language::En);
+        let english_status = app.status.clone();
+        assert!(app.document.paragraph(0).is_none());
+
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+
+        assert_eq!(app.localization.current_language(), Language::Ar);
+        assert_eq!(app.preferences.language, "ar");
+        assert_ne!(
+            app.status, english_status,
+            "the picker must change the visible status, not only the catalogue"
+        );
+        assert!(app.preferences_error.is_empty());
+        assert_eq!(preferences::Preferences::load(&path).language, "ar");
+    }
+
+    /// Restoring the defaults returns the interface to English.
+    #[test]
+    fn restoring_the_defaults_returns_the_interface_to_english() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+        assert_eq!(app.preferences.language, "ar");
+
+        let _ = app.update(Message::ResetPreferences);
+
+        assert_eq!(app.localization.current_language(), Language::En);
+        assert_eq!(app.preferences.language, "en");
+        assert_eq!(preferences::Preferences::load(&path).language, "en");
     }
 
     /// A panic inside a blocking task must survive as its payload in the error
