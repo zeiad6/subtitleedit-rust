@@ -878,6 +878,427 @@ pub fn parse_resolution(s: &str) -> Option<Resolution> {
     }
 }
 
+/// Playback state machine.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlaybackState {
+    /// Not started or stopped.
+    #[default]
+    Idle,
+    /// Actively playing.
+    Playing,
+    /// Paused at a position.
+    Paused,
+    /// Stopped after playing; position is 0.
+    Stopped,
+}
+
+/// A monotonically increasing playback clock that survives pause/resume.
+#[derive(Clone, Debug)]
+pub struct PlaybackClock {
+    /// The last known position in milliseconds when paused or stopped.
+    base_ms: f64,
+    /// The instant when playback last started, if playing.
+    start_instant: Option<std::time::Instant>,
+    /// Current state.
+    state: PlaybackState,
+    /// Playback rate (1.0 = normal).
+    rate: f64,
+}
+
+impl Default for PlaybackClock {
+    fn default() -> Self {
+        Self {
+            base_ms: 0.0,
+            start_instant: None,
+            state: PlaybackState::Idle,
+            rate: 1.0,
+        }
+    }
+}
+
+impl PlaybackClock {
+    /// Create a new clock at zero.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Current position in milliseconds.
+    pub fn position_ms(&self) -> f64 {
+        match (self.state, self.start_instant) {
+            (PlaybackState::Playing, Some(start)) => {
+                let elapsed = start.elapsed().as_secs_f64() * 1000.0 * self.rate;
+                self.base_ms + elapsed
+            }
+            _ => self.base_ms,
+        }
+    }
+
+    /// Current state.
+    pub fn state(&self) -> PlaybackState {
+        self.state
+    }
+
+    /// Current playback rate.
+    pub fn rate(&self) -> f64 {
+        self.rate
+    }
+
+    /// Set playback rate (must be > 0).
+    pub fn set_rate(&mut self, rate: f64) {
+        if rate > 0.0 && rate.is_finite() {
+            // Update base to current position before changing rate
+            self.base_ms = self.position_ms();
+            self.start_instant = if self.state == PlaybackState::Playing {
+                Some(std::time::Instant::now())
+            } else {
+                None
+            };
+            self.rate = rate;
+        }
+    }
+
+    /// Start or resume playback from current position.
+    pub fn play(&mut self) {
+        if self.state == PlaybackState::Playing {
+            return;
+        }
+        // If stopped, reset to zero
+        if self.state == PlaybackState::Stopped {
+            self.base_ms = 0.0;
+        }
+        self.start_instant = Some(std::time::Instant::now());
+        self.state = PlaybackState::Playing;
+    }
+
+    /// Pause playback, keeping the current position.
+    pub fn pause(&mut self) {
+        if self.state != PlaybackState::Playing {
+            return;
+        }
+        self.base_ms = self.position_ms();
+        self.start_instant = None;
+        self.state = PlaybackState::Paused;
+    }
+
+    /// Resume from paused position.
+    pub fn resume(&mut self) {
+        if self.state != PlaybackState::Paused {
+            return;
+        }
+        self.start_instant = Some(std::time::Instant::now());
+        self.state = PlaybackState::Playing;
+    }
+
+    /// Seek to an absolute position in milliseconds.
+    pub fn seek(&mut self, ms: f64) {
+        if !ms.is_finite() || ms < 0.0 {
+            return;
+        }
+        self.base_ms = ms;
+        self.start_instant = if self.state == PlaybackState::Playing {
+            Some(std::time::Instant::now())
+        } else {
+            None
+        };
+        self.state = PlaybackState::Playing;
+    }
+
+    /// Stop playback and reset position to zero.
+    pub fn stop(&mut self) {
+        self.base_ms = 0.0;
+        self.start_instant = None;
+        self.state = PlaybackState::Stopped;
+    }
+
+    /// Set position directly (for synchronization with audio).
+    pub fn set_position(&mut self, ms: f64) {
+        if !ms.is_finite() || ms < 0.0 {
+            return;
+        }
+        self.base_ms = ms;
+        self.start_instant = if self.state == PlaybackState::Playing {
+            Some(std::time::Instant::now())
+        } else {
+            None
+        };
+    }
+}
+
+/// A playback session that coordinates video frame extraction with a clock.
+pub struct PlaybackSession {
+    /// The video file path.
+    path: std::path::PathBuf,
+    /// Video metadata.
+    info: VideoInfo,
+    /// The playback clock.
+    clock: PlaybackClock,
+    /// Cancellation flag.
+    cancel: Cancel,
+    /// Maximum frame width for extraction.
+    max_width: u32,
+    /// FFmpeg binary path.
+    ffmpeg: std::path::PathBuf,
+}
+
+impl std::fmt::Debug for PlaybackSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PlaybackSession")
+            .field("path", &self.path)
+            .field("info", &self.info)
+            .field("clock", &self.clock)
+            .field("max_width", &self.max_width)
+            .field("ffmpeg", &self.ffmpeg)
+            .finish()
+    }
+}
+
+impl PlaybackSession {
+    /// Create a new playback session for `path`.
+    pub fn new(path: &std::path::Path, max_width: u32) -> Result<Self, video_error::Error> {
+        let ffmpeg = tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg");
+        let info = probe_video_with(&ffmpeg, path, None)?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            info,
+            clock: PlaybackClock::new(),
+            cancel: Cancel::new(),
+            max_width,
+            ffmpeg,
+        })
+    }
+
+    /// Create a new cancellable playback session.
+    pub fn new_cancellable(
+        path: &std::path::Path,
+        max_width: u32,
+        cancel: &Cancel,
+    ) -> Result<Self, video_error::Error> {
+        let ffmpeg = tool_path("SUBTITLE_RUST_FFMPEG", "ffmpeg");
+        let info = probe_video_with(&ffmpeg, path, Some(cancel))?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            info,
+            clock: PlaybackClock::new(),
+            cancel: cancel.clone(),
+            max_width,
+            ffmpeg,
+        })
+    }
+
+    /// Get the video info.
+    pub fn info(&self) -> &VideoInfo {
+        &self.info
+    }
+
+    /// Get the current playback state.
+    pub fn state(&self) -> PlaybackState {
+        self.clock.state()
+    }
+
+    /// Get the current position in milliseconds.
+    pub fn position_ms(&self) -> f64 {
+        self.clock.position_ms()
+    }
+
+    /// Get the playback rate.
+    pub fn rate(&self) -> f64 {
+        self.clock.rate()
+    }
+
+    /// Set the playback rate.
+    pub fn set_rate(&mut self, rate: f64) {
+        self.clock.set_rate(rate);
+    }
+
+    /// Start or resume playback.
+    pub fn play(&mut self) {
+        self.clock.play();
+    }
+
+    /// Pause playback.
+    pub fn pause(&mut self) {
+        self.clock.pause();
+    }
+
+    /// Resume from pause.
+    pub fn resume(&mut self) {
+        self.clock.resume();
+    }
+
+    /// Seek to a position in milliseconds.
+    pub fn seek(&mut self, ms: f64) {
+        self.clock.seek(ms);
+    }
+
+    /// Stop playback.
+    pub fn stop(&mut self) {
+        self.clock.stop();
+    }
+
+    /// Extract the frame at the current playback position.
+    pub fn frame_at_position(&self) -> Result<Frame, video_error::Error> {
+        let time_ms = self.clock.position_ms();
+        extract_frame_with(
+            &self.ffmpeg,
+            &self.path,
+            &self.info,
+            time_ms,
+            self.max_width,
+            Some(&self.cancel),
+        )
+    }
+
+    /// Extract the frame at a specific time in milliseconds.
+    pub fn frame_at(&self, time_ms: f64) -> Result<Frame, video_error::Error> {
+        extract_frame_with(
+            &self.ffmpeg,
+            &self.path,
+            &self.info,
+            time_ms,
+            self.max_width,
+            Some(&self.cancel),
+        )
+    }
+
+    /// Extract the frame at the current position as PNG.
+    pub fn frame_png_at_position(&self) -> Result<Vec<u8>, video_error::Error> {
+        let time_ms = self.clock.position_ms();
+        extract_frame_png_with(
+            &self.ffmpeg,
+            &self.path,
+            &self.info,
+            time_ms,
+            self.max_width,
+            Some(&self.cancel),
+        )
+    }
+
+    /// Extract the frame at a specific time as PNG.
+    pub fn frame_png_at(&self, time_ms: f64) -> Result<Vec<u8>, video_error::Error> {
+        extract_frame_png_with(
+            &self.ffmpeg,
+            &self.path,
+            &self.info,
+            time_ms,
+            self.max_width,
+            Some(&self.cancel),
+        )
+    }
+
+    /// Get the cancellation flag.
+    pub fn cancel(&self) -> &Cancel {
+        &self.cancel
+    }
+
+    /// Cancel the session and reap any running child.
+    pub fn cancel_session(&self) {
+        self.cancel.cancel();
+    }
+
+    /// Duration in milliseconds if known.
+    pub fn duration_ms(&self) -> Option<f64> {
+        self.info.duration_ms
+    }
+
+    /// Frame rate if known.
+    pub fn frame_rate(&self) -> Option<f64> {
+        self.info.frame_rate
+    }
+
+    /// Get the frame at the nearest keyframe before or at the current position.
+    /// This is faster for seeking but may not be exactly at the requested time.
+    pub fn keyframe_at_position(&self) -> Result<Frame, video_error::Error> {
+        // For now, just use the regular frame extraction
+        // A future optimization could use ffmpeg's -noaccurate_seek
+        self.frame_at_position()
+    }
+}
+
+impl Drop for PlaybackSession {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
+
+#[cfg(test)]
+mod playback_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn playback_clock_starts_at_zero() {
+        let clock = PlaybackClock::new();
+        assert_eq!(clock.position_ms(), 0.0);
+        assert_eq!(clock.state(), PlaybackState::Idle);
+    }
+
+    #[test]
+    fn playback_clock_play_pause_resume() {
+        let mut clock = PlaybackClock::new();
+        clock.play();
+        assert_eq!(clock.state(), PlaybackState::Playing);
+        std::thread::sleep(Duration::from_millis(50));
+        let pos1 = clock.position_ms();
+        assert!(pos1 > 0.0);
+        clock.pause();
+        assert_eq!(clock.state(), PlaybackState::Paused);
+        let paused_pos = clock.position_ms();
+        std::thread::sleep(Duration::from_millis(50));
+        let pos2 = clock.position_ms();
+        assert!((pos2 - paused_pos).abs() < 1.0); // Position should not advance while paused
+        clock.resume();
+        assert_eq!(clock.state(), PlaybackState::Playing);
+        std::thread::sleep(Duration::from_millis(50));
+        let pos3 = clock.position_ms();
+        assert!(pos3 > paused_pos);
+    }
+
+    #[test]
+    fn playback_clock_seek() {
+        let mut clock = PlaybackClock::new();
+        clock.play();
+        std::thread::sleep(Duration::from_millis(20));
+        clock.seek(5000.0);
+        assert!((clock.position_ms() - 5000.0).abs() < 50.0);
+        clock.seek(10000.0);
+        assert!((clock.position_ms() - 10000.0).abs() < 50.0);
+    }
+
+    #[test]
+    fn playback_clock_stop() {
+        let mut clock = PlaybackClock::new();
+        clock.play();
+        std::thread::sleep(Duration::from_millis(20));
+        clock.stop();
+        assert_eq!(clock.state(), PlaybackState::Stopped);
+        assert_eq!(clock.position_ms(), 0.0);
+    }
+
+    #[test]
+    fn playback_clock_rate() {
+        let mut clock = PlaybackClock::new();
+        clock.set_rate(2.0);
+        assert_eq!(clock.rate(), 2.0);
+        clock.play();
+        std::thread::sleep(Duration::from_millis(100));
+        let pos1 = clock.position_ms();
+        clock.set_rate(0.5);
+        std::thread::sleep(Duration::from_millis(100));
+        let pos2 = clock.position_ms();
+        // At 2x for 100ms + 0.5x for 100ms = 200 + 50 = 250ms equivalent
+        assert!(pos2 > pos1);
+    }
+
+    #[test]
+    fn playback_clock_negative_time_refused() {
+        let mut clock = PlaybackClock::new();
+        clock.seek(-100.0);
+        assert_eq!(clock.position_ms(), 0.0);
+        clock.set_position(-50.0);
+        assert_eq!(clock.position_ms(), 0.0);
+    }
+}
+
 /// Share of the frame height the default subtitle band sits at.
 const DEFAULT_BOTTOM_RATIO: f64 = 0.9;
 

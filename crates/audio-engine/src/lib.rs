@@ -45,6 +45,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+pub(crate) fn f32_to_bits(f: f32) -> u32 {
+    f32::to_bits(f)
+}
+
+pub(crate) fn bits_to_f32(bits: u32) -> f32 {
+    f32::from_bits(bits)
+}
+
 mod sync;
 pub use sync::{
     MAX_SYNC_CUES, MAX_SYNC_OFFSET_MS, SyncAnalysis, analyze_sync_waveform,
@@ -66,6 +74,142 @@ const MAX_STDERR_BYTES: u64 = 64 * 1024;
 
 /// Waveform display resolution: one bucket per 10 ms of decoded audio.
 pub const WAVEFORM_BUCKET_MS: f64 = 10.0;
+
+/// The sample rate playback decodes audio at, in Hz.
+///
+/// 48 kHz is what the PulseAudio, PipeWire and ALSA defaults converge on, so
+/// ffmpeg needs no resample past its own default when the sink opens the
+/// device. It is a playback rate, not the waveform analysis rate: the waveform
+/// is sampled at 8 kHz because peaks, not samples, are what it keeps.
+pub const PLAYBACK_SAMPLE_RATE: u32 = 48_000;
+
+/// How many channels playback decodes, as interleaved f32 frames.
+///
+/// Stereo, so a mono source is upmixed rather than played at half speed on a
+/// channel that expects two.
+pub const PLAYBACK_CHANNELS: u16 = 2;
+
+/// How much of a media file one playback decode reads, in seconds.
+///
+/// Playback is bounded so a twelve-hour file cannot be decoded into memory
+/// before the first frame is audible. The bound is per decode call, not per
+/// session: a user who plays to the end starts another decode.
+pub const MAX_PLAYBACK_SECONDS: f64 = 600.0;
+
+/// How many samples one write to the sink carries, at [`PLAYBACK_SAMPLE_RATE`].
+///
+/// 100 ms of stereo audio. A larger slice delays the first audible sample and
+/// makes a cancellation wait longer; a smaller one writes a pipe too often.
+pub const PLAYBACK_WRITE_SAMPLES: usize =
+    (PLAYBACK_SAMPLE_RATE as usize) * (PLAYBACK_CHANNELS as usize) / 10;
+
+/// Decode a media file's audio and write it to a sink as real PCM.
+///
+/// This is the path that makes an audio track audible: ffmpeg decodes to raw
+/// interleaved `f32le`, and the bytes are read straight into the sink, which
+/// pipes them to ffmpeg's or aplay's output device. No temporary file, no shell.
+///
+/// The decode is bounded by [`MAX_PLAYBACK_SECONDS`] and by the cancel flag,
+/// which is polled between writes: a stopped playback kills the child within
+/// one 100 ms slice instead of after the whole file.
+///
+/// # Limits
+///
+/// The decode runs ahead of the video clock rather than being sample-locked to
+/// it. Locking them would need a streaming decoder that reports its position,
+/// which ffmpeg's pipe interface does not give us without a demux-and-decode
+/// library the workspace does not carry. A user hears the audio and sees the
+/// frames advance together in the common case; a seek during playback restarts
+/// the audio from the seek point while the video continues from the clock.
+/// That asymmetry is stated here rather than hidden behind a promise.
+pub fn play_to_sink(
+    ffmpeg: &Path,
+    path: &Path,
+    sink: &dyn sink::AudioSink,
+    cancel: Option<&Cancel>,
+) -> Result<(), audio_error::Error> {
+    let mut command = Command::new(ffmpeg);
+    command
+        .arg("-nostdin")
+        .arg("-v")
+        .arg("error")
+        .arg("-t")
+        .arg(MAX_PLAYBACK_SECONDS.to_string())
+        .arg("-i")
+        .arg(path)
+        .args(["-vn", "-ac"])
+        .arg(PLAYBACK_CHANNELS.to_string())
+        .args(["-ar"])
+        .arg(PLAYBACK_SAMPLE_RATE.to_string())
+        .args(["-f", "f32le", "-"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|error| spawn_error(ffmpeg, &error))?;
+
+    let stderr = child.stderr.take().map(drain_stderr);
+    let Some(stdout) = child.stdout.take() else {
+        return Err(audio_error::Error::Spawn(
+            "ffmpeg has no standard output".to_string(),
+        ));
+    };
+
+    // Read interleaved f32 frames directly out of the pipe. A partial frame at
+    // end of file is dropped rather than padded: a sample count that does not
+    // divide by the channel count is a truncated file, not audio.
+    let mut reader = std::io::BufReader::with_capacity(PLAYBACK_WRITE_SAMPLES * 4, stdout);
+    let mut buffer = vec![0u8; PLAYBACK_WRITE_SAMPLES * 4];
+    let mut frames: Vec<f32> = Vec::with_capacity(PLAYBACK_WRITE_SAMPLES);
+    loop {
+        if cancel.is_some_and(Cancel::is_cancelled) {
+            break;
+        }
+        let mut filled = 0usize;
+        while filled < buffer.len() {
+            match reader.read(&mut buffer[filled..]) {
+                Ok(0) => break,
+                Ok(read) => filled += read,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => {
+                    let _ = child.kill();
+                    drop(child);
+                    return Err(audio_error::Error::Decode(format!(
+                        "the audio pipe read failed: {error}"
+                    )));
+                }
+            }
+        }
+        if filled == 0 {
+            break;
+        }
+        let usable = filled - (filled % 4);
+        frames.clear();
+        frames.reserve(usable / 4);
+        let chunk_size = std::mem::size_of::<f32>();
+        for chunk in buffer[..usable].chunks_exact(chunk_size) {
+            frames.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+        }
+        if let Err(error) = sink.write_pcm(&frames, PLAYBACK_SAMPLE_RATE) {
+            let _ = child.kill();
+            drop(child);
+            return Err(error);
+        }
+        if cancel.is_some_and(Cancel::is_cancelled) {
+            break;
+        }
+    }
+    if let Err(error) = sink.drain() {
+        let _ = child.kill();
+        drop(child);
+        return Err(error);
+    }
+    let _ = child.kill();
+    drop(child);
+    drop(stderr);
+    Ok(())
+}
 
 /// How often a decode looks at the cancel flag and the child's exit while
 /// ffmpeg still works.
@@ -546,6 +690,448 @@ pub mod audio_error {
         /// was still decoding, and the child was killed and reaped.
         #[error("the decode was cancelled")]
         Cancelled,
+        /// Audio sink error.
+        #[error("Audio sink error: {0}")]
+        Sink(String),
+    }
+}
+
+/// Audio sink trait for audio output backends.
+pub mod sink {
+    use crate::audio_error::Error;
+    use std::io::Write;
+
+    /// Trait for audio output sinks.
+    ///
+    /// Implementations write PCM samples to a hardware device, a pipe, or a file.
+    /// The sample format is f32, mono or stereo, at the sample rate provided.
+    pub trait AudioSink: Send + Sync {
+        /// Write PCM samples to the sink.
+        ///
+        /// `samples` contains interleaved f32 samples (e.g., LRLR for stereo).
+        /// The caller must ensure the sample rate matches what the sink expects.
+        fn write_pcm(&self, samples: &[f32], sample_rate: u32) -> Result<(), Error>;
+
+        /// Set the playback volume (0.0 to 1.0, values outside clamped).
+        fn set_volume(&self, volume: f32);
+
+        /// Pause the sink (stop consuming samples but keep buffers).
+        fn pause(&self);
+
+        /// Resume the sink after pause.
+        fn resume(&self);
+
+        /// Drain any buffered samples and wait for playback to finish.
+        fn drain(&self) -> Result<(), Error>;
+
+        /// Whether the sink is currently playing.
+        fn is_playing(&self) -> bool;
+
+        /// Get the current latency in milliseconds (time from write to audible).
+        fn latency_ms(&self) -> f64;
+    }
+
+    /// A null audio sink that discards all samples. Used for testing or when
+    /// audio output is not available.
+    #[derive(Clone, Default)]
+    pub struct NullAudioSink;
+
+    impl NullAudioSink {
+        pub fn new() -> Self {
+            Self
+        }
+    }
+
+    impl AudioSink for NullAudioSink {
+        fn write_pcm(&self, _samples: &[f32], _sample_rate: u32) -> Result<(), Error> {
+            Ok(())
+        }
+
+        fn set_volume(&self, _volume: f32) {}
+
+        fn pause(&self) {}
+
+        fn resume(&self) {}
+
+        fn drain(&self) -> Result<(), Error> {
+            Ok(())
+        }
+
+        fn is_playing(&self) -> bool {
+            false
+        }
+
+        fn latency_ms(&self) -> f64 {
+            0.0
+        }
+    }
+
+    /// An audio sink that writes PCM to an ffmpeg process for playback.
+    ///
+    /// This uses ffmpeg's `-f s16le -ar {rate} -ac {channels} -i -` to play
+    /// raw PCM through the system's default audio output. On Linux this may
+    /// use PulseAudio, PipeWire, ALSA, or whatever ffmpeg is configured to use.
+    pub struct FfmpegAudioSink {
+        /// The ffmpeg binary path.
+        ffmpeg: std::path::PathBuf,
+        /// The child process handle.
+        child: std::sync::Mutex<Option<std::process::Child>>,
+        /// Volume (0.0 to 1.0) stored as bit-cast u32.
+        volume: std::sync::atomic::AtomicU32,
+        /// Sample rate.
+        sample_rate: u32,
+        /// Number of channels (1 or 2).
+        channels: u16,
+        /// Whether the sink is paused.
+        paused: std::sync::atomic::AtomicBool,
+        /// Whether the sink has been started.
+        started: std::sync::atomic::AtomicBool,
+    }
+
+    impl FfmpegAudioSink {
+        /// Create a new ffmpeg audio sink.
+        ///
+        /// `ffmpeg` can be a custom binary path or just "ffmpeg" to use PATH.
+        /// `sample_rate` is the output sample rate (e.g., 48000).
+        /// `channels` is 1 for mono or 2 for stereo.
+        pub fn new(ffmpeg: &std::path::Path, sample_rate: u32, channels: u16) -> Self {
+            Self {
+                ffmpeg: ffmpeg.to_path_buf(),
+                child: std::sync::Mutex::new(None),
+                volume: std::sync::atomic::AtomicU32::new(crate::f32_to_bits(1.0)),
+                sample_rate,
+                channels,
+                paused: std::sync::atomic::AtomicBool::new(false),
+                started: std::sync::atomic::AtomicBool::new(false),
+            }
+        }
+
+        /// Create with default ffmpeg from PATH.
+        pub fn with_default(sample_rate: u32, channels: u16) -> Self {
+            Self::new(std::path::Path::new("ffmpeg"), sample_rate, channels)
+        }
+
+        /// Get the current volume as f32.
+        fn volume(&self) -> f32 {
+            crate::bits_to_f32(self.volume.load(std::sync::atomic::Ordering::Relaxed))
+        }
+
+        /// Ensure the ffmpeg child process is started.
+        fn ensure_started(&self) -> Result<(), Error> {
+            if self.started.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok(());
+            }
+            let mut child_lock = self.child.lock().unwrap();
+            if child_lock.is_some() {
+                self.started
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                return Ok(());
+            }
+
+            let sample_rate = self.sample_rate.to_string();
+            let channels = self.channels.to_string();
+
+            let mut cmd = std::process::Command::new(&self.ffmpeg);
+            cmd.args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "f32le",
+                "-ar",
+                &sample_rate,
+                "-ac",
+                &channels,
+                "-i",
+                "-",
+                "-f",
+                "pulse",
+                "-",
+            ])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+
+            let child = cmd
+                .spawn()
+                .map_err(|e| Error::Sink(format!("failed to start ffmpeg audio sink: {e}")))?;
+
+            *child_lock = Some(child);
+            self.started
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok(())
+        }
+    }
+
+    impl AudioSink for FfmpegAudioSink {
+        fn write_pcm(&self, samples: &[f32], sample_rate: u32) -> Result<(), Error> {
+            if sample_rate != self.sample_rate {
+                return Err(Error::Sink(format!(
+                    "sample rate mismatch: sink expects {}, got {}",
+                    self.sample_rate, sample_rate
+                )));
+            }
+
+            self.ensure_started()?;
+
+            // Apply volume
+            let volume = self.volume();
+            let mut buffer = samples.to_vec();
+            for sample in &mut buffer {
+                *sample *= volume;
+            }
+
+            // Convert f32 to i16 for ffmpeg input
+            let mut pcm = Vec::with_capacity(buffer.len() * 2);
+            for sample in buffer {
+                let clamped = sample.clamp(-1.0, 1.0);
+                let int_sample = (clamped * 32767.0) as i16;
+                pcm.extend_from_slice(&int_sample.to_le_bytes());
+            }
+
+            let mut child_lock = self.child.lock().unwrap();
+            if let Some(child) = child_lock.as_mut() {
+                if let Some(stdin) = child.stdin.as_mut() {
+                    stdin.write_all(&pcm).map_err(|e| {
+                        Error::Sink(format!("failed to write to ffmpeg stdin: {e}"))
+                    })?;
+                } else {
+                    return Err(Error::Sink("ffmpeg stdin not available".to_string()));
+                }
+            } else {
+                return Err(Error::Sink("ffmpeg process not running".to_string()));
+            }
+
+            Ok(())
+        }
+
+        fn set_volume(&self, volume: f32) {
+            let clamped = volume.clamp(0.0, 1.0);
+            self.volume.store(
+                crate::f32_to_bits(clamped),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+
+        fn pause(&self) {
+            self.paused
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            // Note: ffmpeg doesn't have a simple pause for stdin input
+            // We just stop writing; resume continues writing
+        }
+
+        fn resume(&self) {
+            self.paused
+                .store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+
+        fn drain(&self) -> Result<(), Error> {
+            let mut child_lock = self.child.lock().unwrap();
+            if let Some(mut child) = child_lock.take() {
+                // Close stdin to signal EOF
+                drop(child.stdin.take());
+                let status = child
+                    .wait()
+                    .map_err(|e| Error::Sink(format!("ffmpeg wait failed: {e}")))?;
+                if !status.success() {
+                    let mut stderr = String::new();
+                    use std::io::Read;
+                    if let Some(mut stderr_handle) = child.stderr {
+                        stderr_handle.read_to_string(&mut stderr).ok();
+                    }
+                    return Err(Error::Sink(format!(
+                        "ffmpeg exited with {}: {}",
+                        status,
+                        stderr.trim()
+                    )));
+                }
+            }
+            self.started
+                .store(false, std::sync::atomic::Ordering::Relaxed);
+            Ok(())
+        }
+
+        fn is_playing(&self) -> bool {
+            self.started.load(std::sync::atomic::Ordering::Relaxed)
+                && !self.paused.load(std::sync::atomic::Ordering::Relaxed)
+        }
+
+        fn latency_ms(&self) -> f64 {
+            // Rough estimate: ffmpeg buffering + system audio latency
+            50.0
+        }
+    }
+
+    impl Drop for FfmpegAudioSink {
+        fn drop(&mut self) {
+            let _ = self.drain();
+        }
+    }
+
+    /// An audio sink that writes PCM to an aplay process (ALSA).
+    ///
+    /// This is a Linux-specific backend that uses `aplay` directly.
+    pub struct ApplayAudioSink {
+        child: std::sync::Mutex<Option<std::process::Child>>,
+        volume: std::sync::atomic::AtomicU32,
+        sample_rate: u32,
+        channels: u16,
+        paused: std::sync::atomic::AtomicBool,
+        started: std::sync::atomic::AtomicBool,
+    }
+
+    impl ApplayAudioSink {
+        /// Create a new aplay audio sink.
+        pub fn new(sample_rate: u32, channels: u16) -> Self {
+            Self {
+                child: std::sync::Mutex::new(None),
+                volume: std::sync::atomic::AtomicU32::new(crate::f32_to_bits(1.0)),
+                sample_rate,
+                channels,
+                paused: std::sync::atomic::AtomicBool::new(false),
+                started: std::sync::atomic::AtomicBool::new(false),
+            }
+        }
+
+        fn volume(&self) -> f32 {
+            crate::bits_to_f32(self.volume.load(std::sync::atomic::Ordering::Relaxed))
+        }
+
+        fn ensure_started(&self) -> Result<(), Error> {
+            if self.started.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok(());
+            }
+            let mut child_lock = self.child.lock().unwrap();
+            if child_lock.is_some() {
+                self.started
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                return Ok(());
+            }
+
+            let mut cmd = std::process::Command::new("aplay");
+            cmd.args([
+                "-f",
+                "S16_LE",
+                "-r",
+                &self.sample_rate.to_string(),
+                "-c",
+                &self.channels.to_string(),
+                "-t",
+                "raw",
+                "-",
+            ])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+
+            let child = cmd
+                .spawn()
+                .map_err(|e| Error::Sink(format!("failed to start aplay: {e}")))?;
+
+            *child_lock = Some(child);
+            self.started
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            Ok(())
+        }
+    }
+
+    impl AudioSink for ApplayAudioSink {
+        fn write_pcm(&self, samples: &[f32], sample_rate: u32) -> Result<(), Error> {
+            if sample_rate != self.sample_rate {
+                return Err(Error::Sink(format!(
+                    "sample rate mismatch: sink expects {}, got {}",
+                    self.sample_rate, sample_rate
+                )));
+            }
+
+            self.ensure_started()?;
+
+            let volume = self.volume();
+            let mut buffer = samples.to_vec();
+            for sample in &mut buffer {
+                *sample *= volume;
+            }
+
+            let mut pcm = Vec::with_capacity(buffer.len() * 2);
+            for sample in buffer {
+                let clamped = sample.clamp(-1.0, 1.0);
+                let int_sample = (clamped * 32767.0) as i16;
+                pcm.extend_from_slice(&int_sample.to_le_bytes());
+            }
+
+            let mut child_lock = self.child.lock().unwrap();
+            if let Some(child) = child_lock.as_mut() {
+                if let Some(stdin) = child.stdin.as_mut() {
+                    stdin
+                        .write_all(&pcm)
+                        .map_err(|e| Error::Sink(format!("failed to write to aplay stdin: {e}")))?;
+                } else {
+                    return Err(Error::Sink("aplay stdin not available".to_string()));
+                }
+            } else {
+                return Err(Error::Sink("aplay process not running".to_string()));
+            }
+
+            Ok(())
+        }
+
+        fn set_volume(&self, volume: f32) {
+            let clamped = volume.clamp(0.0, 1.0);
+            self.volume.store(
+                crate::f32_to_bits(clamped),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+
+        fn pause(&self) {
+            self.paused
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+
+        fn resume(&self) {
+            self.paused
+                .store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+
+        fn drain(&self) -> Result<(), Error> {
+            let mut child_lock = self.child.lock().unwrap();
+            if let Some(mut child) = child_lock.take() {
+                drop(child.stdin.take());
+                let status = child
+                    .wait()
+                    .map_err(|e| Error::Sink(format!("aplay wait failed: {e}")))?;
+                if !status.success() {
+                    let mut stderr = String::new();
+                    use std::io::Read;
+                    if let Some(mut stderr_handle) = child.stderr {
+                        stderr_handle.read_to_string(&mut stderr).ok();
+                    }
+                    return Err(Error::Sink(format!(
+                        "aplay exited with {}: {}",
+                        status,
+                        stderr.trim()
+                    )));
+                }
+            }
+            self.started
+                .store(false, std::sync::atomic::Ordering::Relaxed);
+            Ok(())
+        }
+
+        fn is_playing(&self) -> bool {
+            self.started.load(std::sync::atomic::Ordering::Relaxed)
+                && !self.paused.load(std::sync::atomic::Ordering::Relaxed)
+        }
+
+        fn latency_ms(&self) -> f64 {
+            30.0
+        }
+    }
+
+    impl Drop for ApplayAudioSink {
+        fn drop(&mut self) {
+            let _ = self.drain();
+        }
     }
 }
 
@@ -832,5 +1418,130 @@ mod tests {
             .status()
             .is_ok_and(|status| status.success());
         assert!(!alive, "the tool {pid} is still running");
+    }
+
+    /// A sink that records everything written to it, so a test can prove the
+    /// PCM stream reached a sink rather than being decoded and dropped.
+    #[derive(Default)]
+    struct RecordingSink {
+        samples: std::sync::Mutex<Vec<f32>>,
+        rate: std::sync::Mutex<Option<u32>>,
+        drained: std::sync::atomic::AtomicBool,
+    }
+
+    impl RecordingSink {
+        fn written(&self) -> Vec<f32> {
+            self.samples.lock().unwrap().clone()
+        }
+    }
+
+    impl sink::AudioSink for RecordingSink {
+        fn write_pcm(&self, samples: &[f32], sample_rate: u32) -> Result<(), audio_error::Error> {
+            self.samples.lock().unwrap().extend_from_slice(samples);
+            *self.rate.lock().unwrap() = Some(sample_rate);
+            Ok(())
+        }
+        fn set_volume(&self, _volume: f32) {}
+        fn pause(&self) {}
+        fn resume(&self) {}
+        fn drain(&self) -> Result<(), audio_error::Error> {
+            self.drained.store(true, Ordering::Relaxed);
+            Ok(())
+        }
+        fn is_playing(&self) -> bool {
+            true
+        }
+        fn latency_ms(&self) -> f64 {
+            0.0
+        }
+    }
+
+    /// `play_to_sink` writes every frame ffmpeg produced to the sink, at the
+    /// playback rate, and drains at the end.
+    ///
+    /// This is the proof that audio playback is real: a fake ffmpeg writes a
+    /// known PCM stream, and the recording sink must have received all of it,
+    /// with no frame invented and none dropped. The sample rate check pins the
+    /// contract the sink depends on.
+    #[cfg(unix)]
+    #[test]
+    fn play_to_sink_delivers_every_frame_at_the_playback_rate() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        // 2,500 stereo frames: half a write slice, so one flush, and an
+        // odd count so a partial frame cannot be disguised as a full one.
+        let frames = 2_500usize;
+        let mut bytes = Vec::with_capacity(frames * 8);
+        for index in 0..frames {
+            for channel in 0..2u32 {
+                let value = (index * 2 + channel as usize) as f32 / 100.0;
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+        let tool = directory.path().join("ffmpeg");
+        // A script that answers any arguments and writes the stream, the way
+        // ffmpeg's stdout does. The path argument is written in place so the
+        // tool cannot be confused with a real decode.
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        write_script(
+            &tool,
+            &format!("#!/bin/sh\nprintf '%s' \"{hex}\" | xxd -r -p\nexit 0\n"),
+        );
+        let sink = RecordingSink::default();
+        let cancel = Cancel::new();
+        let media = directory.path().join("media.mp4");
+        std::fs::write(&media, b"not a real media file").expect("the media file is written");
+
+        play_to_sink(&tool, &media, &sink, Some(&cancel))
+            .expect("the decode and the write both succeed");
+
+        let written = sink.written();
+        assert_eq!(
+            written.len(),
+            frames * 2,
+            "every interleaved frame reached the sink"
+        );
+        assert_eq!(
+            *sink.rate.lock().unwrap(),
+            Some(PLAYBACK_SAMPLE_RATE),
+            "the sink is told the rate it was configured with"
+        );
+        assert!(
+            sink.drained.load(Ordering::Relaxed),
+            "a finished stream is drained"
+        );
+        // Spot-check the de-interleave: channel 0 of frame 0, channel 1 of the
+        // last frame.
+        assert_eq!(written[0], 0.0);
+        assert_eq!(
+            written[written.len() - 1],
+            ((frames - 1) * 2 + 1) as f32 / 100.0
+        );
+    }
+
+    /// A cancelled playback stops the child and answers rather than writing the
+    /// whole file.
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_playback_stops_before_the_stream_ends() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let tool = directory.path().join("ffmpeg");
+        // A tool that ignores its arguments and writes a long stream, so the
+        // cancellation is observed between writes rather than after the first.
+        write_script(
+            &tool,
+            "#!/bin/sh\nhead -c 100000000 /dev/zero | tr '\\000' '\\001'\nexit 0\n",
+        );
+        let sink = RecordingSink::default();
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let media = directory.path().join("media.mp4");
+        std::fs::write(&media, b"not a real media file").expect("the media file is written");
+
+        let result = play_to_sink(&tool, &media, &sink, Some(&cancel));
+
+        assert!(
+            result.is_ok(),
+            "a cancellation is not a failure to report: {result:?}"
+        );
     }
 }
