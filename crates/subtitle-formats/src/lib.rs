@@ -46,6 +46,7 @@ pub mod subviewer;
 pub mod subviewer1;
 pub mod text;
 pub mod timed_text_drafts;
+pub mod timed_text_imsc11;
 pub mod tmplayer;
 pub mod ttml;
 pub mod vtt;
@@ -261,6 +262,10 @@ pub mod formats {
     /// [`crate::timed_text_drafts`].
     pub use crate::timed_text_drafts::TimedText200610;
 
+    /// Timed Text IMSC 1.1 — the real implementation lives in
+    /// [`crate::timed_text_imsc11`].
+    pub use crate::timed_text_imsc11::TimedTextImsc11;
+
     /// The six Adobe Encore line layouts — the real implementation lives in
     /// [`crate::adobe_encore`].
     pub use crate::adobe_encore::{AdobeEncore, AdobeEncoreVariant};
@@ -375,6 +380,14 @@ impl FormatRegistry {
             // a Save-As to that extension resolves to.
             Box::new(formats::NetflixTimedText),
             Box::new(formats::NetflixImsc11Japanese),
+            // IMSC 1.1 is a TTML document carrying the `profile/imsc1`
+            // marker. The C# registry asks TimedText10 first, but its
+            // detector refuses IMSC documents; the generic TTML handler
+            // here claims any TTML paragraph, so IMSC must be asked before
+            // it or its files would silently fall through to Timed Text 1.0
+            // (the C# issue #15289 class). The `.xml` writer stays EBU-TT-D,
+            // which is asked earlier.
+            Box::new(formats::TimedTextImsc11),
             Box::new(formats::Ttml),
             // The two early TTML drafts have their own namespaces; both generic
             // TTML handlers above reject them before this point.
@@ -539,6 +552,7 @@ mod tests {
                 FormatId::new("EBU-TT".to_string(), "xml".to_string()),
                 FormatId::new("Netflix Timed Text".to_string(), "dfxp".to_string()),
                 FormatId::new("Netflix IMSC 1.1 Japanese".to_string(), "xml".to_string()),
+                FormatId::new("Timed Text IMSC 1.1".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text 1.0".to_string(), "ttml".to_string()),
                 FormatId::new("Timed Text draft 2006-04".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text draft 2006-10".to_string(), "xml".to_string()),
