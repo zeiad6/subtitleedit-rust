@@ -148,8 +148,11 @@ name = "asr-engine"
 version = "0.1.0"
 dependencies = [
  "ai-orchestrator",
+ "audio-engine",
  "core",
  "model-manager",
+ "tempfile",
+ "test-support",
  "thiserror 2.0.21",
 ]
 
