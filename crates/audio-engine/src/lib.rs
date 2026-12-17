@@ -1537,7 +1537,10 @@ mod tests {
         let media = directory.path().join("media.mp4");
         std::fs::write(&media, b"not a real media file").expect("the media file is written");
 
-        let result = play_to_sink(&tool, &media, &sink, Some(&cancel));
+        let result = test_support::retry_while_text_busy(
+            || play_to_sink(&tool, &media, &sink, Some(&cancel)),
+            is_text_busy_spawn,
+        );
 
         assert!(
             result.is_ok(),

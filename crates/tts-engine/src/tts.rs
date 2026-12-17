@@ -593,17 +593,16 @@ fn truncate_chars(text: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     use std::fs::File;
 
     /// Read a file the way the workspace lint demands: bounded, never
     /// `fs::read`/`read_to_string`, which clippy.toml disallows for untrusted
     /// inputs. Test outputs here are tiny; the cap keeps the shape honest.
     ///
-    /// Gated to `#[cfg(unix)]` for the same reason the tests that call it are:
-    /// every caller publishes a fake tool script with `PermissionsExt`, which
-    /// only exists on unix. On Windows the helper has no caller, and
-    /// `-D unused-imports` denies a dead import.
+    /// Every caller publishes a fake tool script with `PermissionsExt`, which
+    /// only exists on unix, so all of them are `#[cfg(unix)]`. `File` itself
+    /// is not: `an_existing_output_file_is_refused` creates the file it then
+    /// expects to be refused, and it runs on Windows too.
     #[cfg(unix)]
     fn read_output(path: &Path) -> String {
         use std::io::Read as _;
