@@ -214,16 +214,17 @@ impl WhisperCli {
         let transcript_path = audio_path.with_extension("json");
         let _ = fs::remove_file(&transcript_path);
 
-        let mut args = Vec::new();
-        args.push("-m".to_string());
-        args.push(model.to_string_lossy().to_string());
-        args.push("-f".to_string());
-        args.push(audio_path.to_string_lossy().to_string());
-        args.push(WORD_TIMESTAMPS_FLAG.to_string());
-        args.push(WORD_TIMESTAMPS_VALUE.to_string());
-        args.push(OUTPUT_JSON_FLAG.to_string());
-        args.push("-t".to_string());
-        args.push(MAX_THREADS.to_string());
+        let mut args = vec![
+            "-m".to_string(),
+            model.to_string_lossy().to_string(),
+            "-f".to_string(),
+            audio_path.to_string_lossy().to_string(),
+            WORD_TIMESTAMPS_FLAG.to_string(),
+            WORD_TIMESTAMPS_VALUE.to_string(),
+            OUTPUT_JSON_FLAG.to_string(),
+            "-t".to_string(),
+            MAX_THREADS.to_string(),
+        ];
         if let Some(language) = &language {
             args.push("-l".to_string());
             args.push(language.clone());
@@ -704,14 +705,14 @@ fn parse_transcript(bytes: &[u8]) -> Result<Vec<WordSegment>, Error> {
             }
             '}' => {
                 if depth == 3 && in_word {
-                    if let (Some(start), Some(end)) = (start_ms, end_ms) {
-                        if !word.trim().is_empty() {
-                            segments.push(WordSegment {
-                                start_ms: start,
-                                end_ms: end,
-                                word: word.trim().to_string(),
-                            });
-                        }
+                    if let (Some(start), Some(end)) = (start_ms, end_ms)
+                        && !word.trim().is_empty()
+                    {
+                        segments.push(WordSegment {
+                            start_ms: start,
+                            end_ms: end,
+                            word: word.trim().to_string(),
+                        });
                     }
                     in_word = false;
                 }
@@ -731,7 +732,7 @@ fn parse_transcript(bytes: &[u8]) -> Result<Vec<WordSegment>, Error> {
                     let _ = chars.next();
                 }
                 let _ = chars.next(); // the key's closing quote
-                while let Some(c) = chars.next() {
+                for c in chars.by_ref() {
                     if c == ':' {
                         break;
                     }
