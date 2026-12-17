@@ -1422,6 +1422,11 @@ mod tests {
 
     /// A sink that records everything written to it, so a test can prove the
     /// PCM stream reached a sink rather than being decoded and dropped.
+    ///
+    /// `#[cfg(unix)]` because every test that constructs one publishes a fake
+    /// tool script with `PermissionsExt`, which only exists on unix. On Windows
+    /// the sink would have no caller, and `-D dead_code` denies it.
+    #[cfg(unix)]
     #[derive(Default)]
     struct RecordingSink {
         samples: std::sync::Mutex<Vec<f32>>,
