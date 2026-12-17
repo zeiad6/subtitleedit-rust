@@ -115,11 +115,47 @@ to the rest of the shell, and there is no right-to-left layout or
 bidirectional text handling in the desktop. Those are the wave-4 UI
 assignment, not a claim made here.
 
-Parallel wave-4 agents run in isolated worktrees on
+Parallel wave-4 agents ran in isolated worktrees on
 `engineering/wave4-media` (playback engine and audio output, D-018) and
 `engineering/wave4-formats` (format parity batch, D-016). Their owned
-crate scopes are disjoint: `crates/video-engine/**`, `crates/audio-engine/**`
+crate scopes were disjoint: `crates/video-engine/**`, `crates/audio-engine/**`
 and the desktop media panel against `crates/subtitle-formats/**` only.
+
+### Wave-4 landing — 2026-12-17 (integrated onto this branch)
+
+Two agent branches were integrated and the whole workspace re-measured:
+`cargo test --workspace --locked` reports **1138 passed, 0 failed,
+0 ignored over 63 result lines**, up from the 1124 at `619b0dc`.
+
+- **Formats (D-016).** `crates/subtitle-formats/src/timed_text_imsc11.rs`
+  implements Timed Text IMSC 1.1, the one genuine P0 gap left in the
+  429-handler table. Registrations are now **73 (67 text, 6 binary)**
+  covering **71 distinct C# identifiers; 358 of the 429 remain**. The
+  registration is placed before the generic TTML handler because the
+  Rust generic handler claims any TTML paragraph where the C# TimedText10
+  detector refuses IMSC documents. The zero-plus-one JSON family batch was
+  **not** delivered: three of ten dialects reached disk on the shared
+  worktree and were not integrated, and the nine simple text formats
+  (AudacityLabels, EDL, BDN Xml, ffmpeg metadata chapters, OGM chapters,
+  LRC variants, TSV, InqScribe) were not started. D-016 stays open at 358.
+- **Media (D-018).** `crates/video-engine` gains `PlaybackState`,
+  `PlaybackClock` and `PlaybackSession`; `crates/audio-engine` gains the
+  `AudioSink` trait, `play_to_sink`, and the Null/Ffmpeg/aplay sinks;
+  `apps/desktop` gains a play/pause/resume/stop/rate/seek transport with
+  the on-screen cue. This is the first real playback in the project and
+  the first real audio output. Documented limit, in the module header
+  rather than hidden: the audio decode runs ahead of the video clock
+  instead of being sample-locked to it.
+
+Because the media work was integrated from a worktree, it surfaced three
+cross-platform defects the ASR merge had carried: a Windows-only unused
+import in the whisper runtime, a broken intra-doc link in `diarization`,
+and a `media-ocr` job that could never go green because it demanded a
+`whisper-cli` binary no hosted runner has. All three are fixed in
+`2798820` with the reasoning in its message; the third is a workflow
+restructure, not a weakening — the strict run keeps its skip grep and now
+excludes exactly the two crates whose tools it does not install, and a new
+step runs them ungated and publishes the skip reasons.
 
 ## Wave 7 verification — 2026-12-15 (test integrity, capability matrix, Matroska chapters)
 
