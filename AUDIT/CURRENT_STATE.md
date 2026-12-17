@@ -70,12 +70,56 @@ SonarCloud is cancelled and is not a required gate).
 
 Open on this branch at this snapshot: D-016 (format parity, 359
 identifiers), D-017 (ASR/TTS runtimes — the whisper.cpp-compatible
-runtime, VAD and diarization are on `engineering/wave3-asr` in progress,
-D-094), D-018 (no playback engine or audio output — verified: no audio
-output stack exists in the workspace), D-019/D-033 (installers and
+runtime, VAD, diarization and the piper/espeak-ng TTS adapter are merged
+into wave 3 at `35ae5ec`/`93d9e02`/`bf0744a`; what remains is execution
+on real binaries, which is D-094 and D-025), D-018 (no playback engine
+or audio output — verified: no audio output stack exists in the
+workspace), D-019/D-033 (installers and
 tag-gated publication — both need an authorized release action), D-022,
 D-024, D-025, D-030, D-055. Everything else in this register is FIXED or
 PARTIAL with its evidence chain.
+
+Wave-4 coordinator correction, 2026-12-17: three rows carried a stale
+status. D-086, D-088 and D-089 read `OPEN` while their evidence chains
+name merged PRs (#16, #17, #19). Each was re-verified in the tree at
+`619b0dc` before the status was changed: `PrivacyDenial::UnverifiedHostname`
+exists at `crates/ai-orchestrator/src/privacy.rs:149,313` with its
+regression test at `:857`, and `blocking_task_error` exists at
+`apps/desktop/src/app.rs:455` and is used at 13 sites with
+`every_blocking_operation_carries_a_panic_payload` at `:6415`. The rows
+now read `FIXED`. `engineering/wave3-asr` (`d15cea2`) was inspected and
+deliberately not integrated: it deletes `crates/subtitle-formats/src/pac.rs`
+(662 lines), which would regress the PAC/UniPac work PR #23 landed.
+
+## Wave 4 snapshot — 2026-12-17 (coordinator, branch `engineering/wave4-integration`)
+
+Branch head `619b0dc` = wave 3 at `35ae5ec` plus the Arabic/English
+localization merge (`engineering/wave3-ui`, `b10b691`). Re-measured
+locally, not carried forward: `cargo test --workspace --locked` reports
+**1124 passed, 0 failed, 0 ignored over 63 result lines**, and
+`cargo build --workspace --locked` finishes in 2m33s on this aarch64 host.
+Format registrations are unchanged at **72 (66 text, 6 binary)** covering
+**70 distinct C# identifiers; 359 of the 429 remain**.
+
+The localization landing is the first Arabic/RTL work in the workspace:
+`crates/ui-components/src/locale.rs` (3,995 lines) carries one
+`MessageId`-keyed catalogue for `Language::En` and `Language::Ar`, Arabic
+carrying the full CLDR plural set (`zero, one, two, few, many, other`)
+with `select_plural_form` implementing the Arabic rules rather than the
+English two-form ones, and `Language::parse` accepting a BCP-47 shaped
+code so `en-US` and `ar-SA` do not reset the UI. `apps/desktop` gains the
+language pick_list in the preferences panel, persistence through the
+existing preferences file, and an immediate re-localization of the status
+line. What the merge does **not** yet do: the catalogue is not yet applied
+to the rest of the shell, and there is no right-to-left layout or
+bidirectional text handling in the desktop. Those are the wave-4 UI
+assignment, not a claim made here.
+
+Parallel wave-4 agents run in isolated worktrees on
+`engineering/wave4-media` (playback engine and audio output, D-018) and
+`engineering/wave4-formats` (format parity batch, D-016). Their owned
+crate scopes are disjoint: `crates/video-engine/**`, `crates/audio-engine/**`
+and the desktop media panel against `crates/subtitle-formats/**` only.
 
 ## Wave 7 verification — 2026-12-15 (test integrity, capability matrix, Matroska chapters)
 
