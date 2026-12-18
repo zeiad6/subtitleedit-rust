@@ -243,3 +243,34 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   lines, strict media-ocr-equivalent 1262 passed / 0 failed / 0 ignored over
   61 lines with no skip; hosted results are recorded in the final report.
 - No merge to `main`, no tag, no release publication.
+
+### Wave 10 — DVB Teletext and desktop localization, 2026-12-18
+
+- Prior baseline unchanged: Wave 9 on `engineering/wave9-drift-sync` at
+  `06deee8`, draft PR #34 open, not merged.
+- W10-01 — DVB Teletext, committed at `891d480` on
+  `engineering/wave10-teletext-l10n` (from the Wave 9 head `06deee8`):
+  `crates/subtitle-formats/src/dvb_teletext/` (`hamming`, `tables`,
+  `tables_data`, `teletext`, `parser`, `writer`, `mod`), three fixtures,
+  registered `DvbTeletext` / `DVB Teletext` (`.dvbttx`), read and write.
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json` updated to 76 total registrations
+  (69 text, 7 binary), 72 writable, 4 read-only (Adobe Premiere PrProj Xml,
+  Final Cut Pro Image, `spt`, `sptx`); 74 of 429 C# identifiers covered, 355
+  remain (previously 73 of 429, 356 remaining).
+- Verification at `891d480` is crate-scoped and local only: `cargo fmt`
+  check OK;
+  `cargo clippy -p subtitle-formats --all-targets --locked -- -D warnings`
+  OK; `cargo test -p subtitle-formats --locked` passed 549 unit + 28 + 11
+  fixture + 2 matrix tests; `cargo test -p testing --locked` passed 5 + 4;
+  rustdoc with `-D warnings` clean. No full workspace gate was run for
+  Wave 10.
+- W10-02 — desktop Arabic/English localization, on the separate branch
+  `engineering/wave10-l10n` (not merged, not pushed, CI pending):
+  `crates/ui-components/src/locale.rs` expands from 429 to 477 message IDs
+  per language (48 new); all desktop panels and the status/error boundaries
+  are wired through the localization helpers and the language switch
+  persists. Recorded as implemented with integration verification pending;
+  no workspace test run, CI job or PR is claimed for it.
+- Documentation reconciliation for this wave is on
+  `engineering/wave10-docs`, based on `891d480`. No Wave 10 push, CI run,
+  PR, tag or merge exists yet.

@@ -17,11 +17,11 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   national-option pages.
 - Capability matrix regenerated: 76 registrations (69 text, 7 binary), 72
   writable, 4 read-only, covering 74 of 429 C# identifiers (355 remain).
-- Desktop localization (W10-02, companion branch `engineering/wave10-l10n`):
-  `crates/ui-components/src/locale.rs` grows from 429 to 477 message IDs; the
-  AI, preferences, OCR, media, sync/drift, issues, validation and status-bar
-  panels and the module-boundary status/error messages resolve through the
-  localization helpers, and the language switch persists in preferences.
+- Desktop localization (W10-02, companion branch `engineering/wave10-l10n`, not
+  merged here): `crates/ui-components/src/locale.rs` grows from 429 to 477
+  message IDs per language (48 new); all desktop panels and the status/error
+  boundaries are wired through the localization helpers, and the language
+  switch persists in preferences.
 
 #### Limits
 

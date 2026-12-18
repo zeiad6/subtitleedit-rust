@@ -2,9 +2,9 @@
 
 ## Wave 10 snapshot — 2026-12-18 (`engineering/wave10-teletext-l10n`)
 
-Branch `engineering/wave10-teletext-l10n` starts at the Wave 9 head `06deee8`
-and carries two slices. W10-01 is committed here; W10-02 is implemented on a
-companion branch and is **not merged**.
+Branch `engineering/wave10-teletext-l10n` starts at the Wave 9 head `06deee8`.
+W10-01 is committed here; W10-02 is implemented on the companion branch
+`engineering/wave10-l10n` and is **not merged** into this branch.
 
 - **W10-01 — DVB Teletext** (`891d480`):
   `crates/subtitle-formats/src/dvb_teletext/` (`hamming`, `tables`,
@@ -20,10 +20,9 @@ companion branch and is **not merged**.
   Image, `spt` and `sptx`.
 - **W10-02 — desktop Arabic/English localization** (`engineering/wave10-l10n`,
   not merged): `crates/ui-components/src/locale.rs` grows from 429 to **477
-  message IDs (48 new)**. The AI, preferences (including the language
-  selector), OCR, media, sync/drift, issues, validation and status-bar panels
-  and the module-boundary status/error messages resolve through the
-  localization helpers, and the language switch persists in preferences. This
+  message IDs (48 new)** per language. All desktop panels and the
+  status/error boundaries are wired through the localization helpers, and the
+  language switch persists in preferences. This
   slice is **implemented; integration and verification are pending** — no
   workspace-wide test run, CI job, push or PR exists for it yet.
 

@@ -40,7 +40,7 @@ The rows below still cite the Wave 9 full run as the last complete measurement.
 | Requirement | State |
 |---|---|
 | Stable Rust workspace | MET |
-| Professional desktop UI | PARTIAL — working editor; shell localized; W10-02 wires the panel bodies and module-boundary messages on a companion branch, integration pending |
+| Professional desktop UI | PARTIAL — working editor; shell localized; all desktop panels and the status/error boundaries are wired through the localization helpers by W10-02 on a companion branch (implemented, integration pending, not merged) |
 | Core subtitle editing functionality | MET for the shipped formats |
 | Broad and verified subtitle-format compatibility | NOT MET — 74/429 |
 | Cross-platform application builds | MET for archives; hosted CI re-run pending at this head |

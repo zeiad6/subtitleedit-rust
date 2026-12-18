@@ -69,14 +69,16 @@ What exists today:
   extension, virtualized grid, text editor, search and replace, exact timing,
   per-row and whole-document shifts, insert/delete/split/merge, bounded
   undo/redo, configurable command shortcuts, light/dark themes, and a brand
-  window icon. The interface resolves through an English/Arabic catalogue with
-  a persisted language switch; Wave 10's panel-body wiring is on a companion
-  branch and not yet integrated. A preferences panel persists the theme, the
-  autosave interval and every shortcut in `preferences.json`, validating the
-  whole panel before writing. Dirty documents are autosaved to a recovery store in their own
-  format and can be restored or discarded. Timing and text checks report
-  overlaps, out-of-range durations, long or too many lines, empty cues,
-  repeated text and fast reading speeds, and a finding opens its row. All
+  window icon. The shell resolves through an English/Arabic catalogue with a
+  persisted language switch; Wave 10's wiring of all desktop panels and the
+  status/error boundaries through that catalogue (W10-02) is implemented on a
+  companion branch and not yet integrated. A preferences panel persists the
+  theme, the autosave interval and every shortcut in `preferences.json`,
+  validating the whole panel before writing. Dirty documents are autosaved
+  to a recovery store in their own format and can be restored or discarded.
+  Timing and text checks report overlaps, out-of-range durations, long or too
+  many lines, empty cues, repeated text and fast reading speeds, and a finding
+  opens its row. All
   eleven C# character counters are selectable, every threshold is editable, an
   ASSA/SSA brace comment is ignored only in that format, and the panel repairs
   its findings as one undo step, saying which ones stayed unfixed.
