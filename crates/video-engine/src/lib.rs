@@ -5,6 +5,7 @@
 //! ## Interface contract
 //! - Metadata extraction through ffprobe
 //! - Still-frame extraction through ffmpeg, for the editor's video preview
+//! - Continuous frame streaming through ffmpeg, for playback
 //! - Subtitle overlay positioning
 //! - Frame-rate conversion utilities matching the C# engine
 //!
@@ -24,8 +25,9 @@
 //! - No codec is bundled. The format must be one the installed ffmpeg decodes.
 //! - Frames are returned as raw RGBA at the requested width, capped so a frame
 //!   cannot exhaust memory.
-//! - There is no playback engine here. The editor extracts a still at a time;
-//!   audio playback and A/V sync are separate workstreams.
+//! - Continuous decode feeds a bounded [`playback::FrameQueue`] one raw RGBA
+//!   frame at a time with ffmpeg-reported timestamps; audio playback and A/V
+//!   sync are separate workstreams.
 
 use core::{Cancel, Paragraph};
 use std::ffi::OsString;
