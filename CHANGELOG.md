@@ -17,20 +17,26 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   national-option pages.
 - Capability matrix regenerated: 76 registrations (69 text, 7 binary), 72
   writable, 4 read-only, covering 74 of 429 C# identifiers (355 remain).
-- Desktop localization (W10-02, companion branch `engineering/wave10-l10n`, not
-  merged here): `crates/ui-components/src/locale.rs` grows from 429 to 477
-  message IDs per language (48 new); all desktop panels and the status/error
-  boundaries are wired through the localization helpers, and the language
-  switch persists in preferences.
+- Desktop localization (W10-02, merged at `0b2ce33` from `7a07ba2`):
+  `crates/ui-components/src/locale.rs` grows from 429 to 478 message IDs per
+  language (49 new); all desktop panels and the status/error boundaries are
+  wired through the localization helpers, and the language switch persists in
+  preferences.
+
+#### Fixed
+
+- Desktop open/save dialog filter now offers `.dvbttx` (`221d2f7`); the full
+  workspace test caught its absence from `DIALOG_SUBTITLE_EXTENSIONS`.
 
 #### Limits
 
-- Wave 10 verification is crate-scoped: fmt, clippy and rustdoc for
-  `subtitle-formats`, `cargo test -p subtitle-formats --locked` (549 unit +
-  28 SCC parity + 11 fixture-parity + 2 capability-matrix) and
-  `cargo test -p testing --locked` (5 + 4). No full workspace gate, CI run,
-  push or PR exists for this wave.
-- W10-02 is implemented but not integrated or verified workspace-wide.
+- Wave 10 verification is local on the integration branch after `221d2f7`:
+  fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` clean;
+  `cargo test --workspace --locked` 1375 passed / 0 failed / 0 ignored over 65
+  result lines; strict media-ocr-equivalent 1301 passed / 0 failed / 0 ignored
+  over 61 lines with no skip; `cargo audit` exit 0 with 2 allowed warnings,
+  `cargo deny check` exit 0, gitleaks no leaks. Hosted CI, push and PR are not
+  yet recorded.
 
 ### Wave 9 — audio drift correction — 2026-12-18
 

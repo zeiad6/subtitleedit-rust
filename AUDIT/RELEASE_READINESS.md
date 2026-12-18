@@ -10,37 +10,42 @@ was re-measured or re-run on the Wave 9 code unless it says otherwise.
 **Wave 10 update (2026-12-18).** DVB Teletext is implemented at `891d480` on
 `engineering/wave10-teletext-l10n`; the registry now measures 76 registrations
 (69 text, 7 binary), 72 writable, 4 read-only, covering 74 of 429 C# identifiers
-(355 remain). Only crate-scoped gates have run for it (`subtitle-formats` and
-`testing`); the full workspace gate, CI, push and PR are pending. W10-02 desktop
-localization is implemented on `engineering/wave10-l10n` and is not integrated.
-The rows below still cite the Wave 9 full run as the last complete measurement.
+(355 remain). W10-02 desktop localization is merged at `0b2ce33` (from
+`7a07ba2` on `engineering/wave10-l10n`; 478 message IDs per language, 49 new).
+The Wave 10 integration branch passes the local workspace gate after the
+`.dvbttx` dialog fix `221d2f7`: fmt, workspace clippy `-D warnings`, rustdoc
+`-D warnings`; `cargo test --workspace --locked` 1375 passed / 0 failed / 0
+ignored over 65 result lines; strict media-ocr-equivalent 1301 passed / 0
+failed / 0 ignored over 61 lines with no skip; `cargo audit` exit 0 with 2
+allowed warnings; `cargo deny check` exit 0; gitleaks 301 commits / 6.81 MB,
+no leaks. Hosted CI, push and PR are pending.
 
 ## Readiness matrix
 
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
-| Workspace builds | **READY** | fmt, clippy `-D warnings`, rustdoc `-D warnings` and `cargo check` exit 0 on Wave 9 code | — |
-| Test suite green | **READY** locally | 1336 passed, 0 failed, 0 ignored over 65 result lines at `dc4c430`, including 8 drift engine tests (one real ffmpeg WAV), 2 document drift tests, 7 desktop drift wiring tests, 3 PCM queue cancellation tests and 2 frame queue cancellation tests; strict media-ocr-equivalent 1262 passed, 0 failed, 0 ignored over 61 lines with no skip | hosted CI at this head |
+| Workspace builds | **READY** | fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` exit 0 on the Wave 10 integration branch after `221d2f7` | — |
+| Test suite green | **READY** locally | 1375 passed, 0 failed, 0 ignored over 65 result lines at `221d2f7` (Wave 10 includes 39 `ui-components` tests and 194 desktop tests); strict media-ocr-equivalent 1301 passed, 0 failed, 0 ignored over 61 lines with no skip | hosted CI at this head |
 | Cross-platform compile + test | **PARTIAL** | wave-4 fixes restored at `1e330a8`; hosted CI at `6c796c4` exposed the D-095 `media-ocr` hang fixed at `ae3ee52`, and CI at `d941c5b` exposed the D-096 Windows/macOS `test` hang fixed at `dc4c430`; hosted re-run recorded in the final report | verify the fix head on Ubuntu, Windows and macOS |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
 | Fuzz smoke | **PARTIAL** | earlier wave fuzz green (`49153295310`); not re-run at `2881327` | re-run |
-| Dependency advisories | **PARTIAL** | `cargo audit` exit 0, 2 allowed warnings (`ttf-parser`, `lru 0.16.4`; D-055) | upstream fixes |
+| Dependency advisories | **PARTIAL** | `cargo audit` at `221d2f7` exit 0, 2 allowed warnings (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253; D-055) | upstream fixes |
 | Licence/bans/sources | **READY** | `cargo deny check` exit 0 | — |
-| Secret scanning | **READY** for the tree | gitleaks 8.30.1 over 296 commits, 6,575,586 bytes at `740099f`: no leaks | owner rotation for upstream credential |
+| Secret scanning | **READY** for the tree | gitleaks 8.30.1 over the Wave 10 integration ancestry (301 commits, 6.81 MB at `221d2f7`): no leaks | owner rotation for upstream credential |
 | Portable release archives | **PARTIAL** (recorded) | tagless dry runs validated archives and SBOMs at earlier heads | re-run at this head |
 | **Tag-gated publication** | **NOT VERIFIED** | the release job is tag-gated and was skipped on every dry run | a tagged dispatch |
 | **Installers** | **NOT READY** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm | per-platform packaging toolchains |
 | **Code signing** | **NOT READY** | no certificate, no signed artifact | certificates and a signing step |
 | **Update path** | **NOT READY** | no updater, no channel, no rollback | a designed update mechanism |
 | User documentation | **PARTIAL** | README plus AUDIT/ reconcile at this head; no user guide | a user guide |
-| Feature completeness | **NOT READY** | 74 of 429 C# identifiers (355 remain); 76 registrations (69 text, 7 binary), 72 writable, 4 read-only, with DVB Teletext at `891d480` crate-gate verified only; W10-02 localization is not integrated; real ASR/TTS binaries not exercised; playback engine has fake sinks only | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
+| Feature completeness | **NOT READY** | 74 of 429 C# identifiers (355 remain); 76 registrations (69 text, 7 binary), 72 writable, 4 read-only, with DVB Teletext at `891d480`; W10-02 localization merged at `0b2ce33`, local workspace gate green at `221d2f7`; real ASR/TTS binaries not exercised; playback engine has fake sinks only | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
 
 ## Definition of done
 
 | Requirement | State |
 |---|---|
 | Stable Rust workspace | MET |
-| Professional desktop UI | PARTIAL — working editor; shell localized; all desktop panels and the status/error boundaries are wired through the localization helpers by W10-02 on a companion branch (implemented, integration pending, not merged) |
+| Professional desktop UI | PARTIAL — working editor; shell localized; all desktop panels and the status/error boundaries are wired through the localization helpers by W10-02 (merged at `0b2ce33`) |
 | Core subtitle editing functionality | MET for the shipped formats |
 | Broad and verified subtitle-format compatibility | NOT MET — 74/429 |
 | Cross-platform application builds | MET for archives; hosted CI re-run pending at this head |

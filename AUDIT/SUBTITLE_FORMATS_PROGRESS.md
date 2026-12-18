@@ -190,8 +190,11 @@ The registry now measures **76 registrations (69 text, 7 binary), 72 writable,
 verification at `891d480` is crate-scoped: fmt, clippy `-D warnings`, rustdoc
 `-D warnings`, `cargo test -p subtitle-formats --locked` (549 unit + 28 SCC
 parity + 11 fixture-parity + 2 capability-matrix) and `cargo test -p testing
---locked` (5 + 4). The full workspace gate, CI, push and PR have not run for
-this wave.
+--locked` (5 + 4). The integration branch's local workspace gate after
+`221d2f7` passes: `cargo test --workspace --locked` 1375 passed / 0 failed /
+0 ignored over 65 result lines (strict media-ocr-equivalent 1301 over 61
+lines, no skip), fmt/clippy/rustdoc clean, audit/deny exit 0, gitleaks no
+leaks. Hosted CI, push and PR have not run yet.
 
 ## Next batches (from FEATURE_PARITY.md)
 

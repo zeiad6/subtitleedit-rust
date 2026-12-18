@@ -262,15 +262,29 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `cargo clippy -p subtitle-formats --all-targets --locked -- -D warnings`
   OK; `cargo test -p subtitle-formats --locked` passed 549 unit + 28 + 11
   fixture + 2 matrix tests; `cargo test -p testing --locked` passed 5 + 4;
-  rustdoc with `-D warnings` clean. No full workspace gate was run for
-  Wave 10.
-- W10-02 — desktop Arabic/English localization, on the separate branch
-  `engineering/wave10-l10n` (not merged, not pushed, CI pending):
-  `crates/ui-components/src/locale.rs` expands from 429 to 477 message IDs
-  per language (48 new); all desktop panels and the status/error boundaries
-  are wired through the localization helpers and the language switch
-  persists. Recorded as implemented with integration verification pending;
-  no workspace test run, CI job or PR is claimed for it.
+  rustdoc with `-D warnings` clean.
+- W10-02 — desktop Arabic/English localization, committed at `7a07ba2` on
+  `engineering/wave10-l10n` and merged into `engineering/wave10-teletext-l10n`
+  at `0b2ce33`: `crates/ui-components/src/locale.rs` expands from 429 to 478
+  message IDs per language (49 new); all desktop panels and the status/error
+  boundaries are wired through the localization helpers and the language
+  switch persists. Crate-scoped checks pass locally on `7a07ba2` (fmt, 39
+  `ui-components` tests, desktop clippy `-D warnings`, 194 desktop tests).
+- Integration fix at `221d2f7`: the first workspace test run failed
+  `app::tests::the_dialogs_offer_every_extension_the_registry_answers_for`
+  because `.dvbttx` was missing from `DIALOG_SUBTITLE_EXTENSIONS` in
+  `apps/desktop/src/app.rs`; the filter now offers it and the root cause was
+  saved to the error-memory database.
+- Full local workspace gate after `221d2f7` (integration branch):
+  `cargo fmt --all -- --check` OK; workspace clippy `-D warnings` OK; rustdoc
+  `-D warnings` OK; `cargo test --workspace --locked` 1375 passed / 0 failed /
+  0 ignored over 65 result lines; strict media-ocr-equivalent run
+  (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, excluding `asr-engine` and
+  `tts-engine`) 1301 passed / 0 failed / 0 ignored over 61 lines with no skip;
+  `cargo audit --file Cargo.lock` exit 0 with 2 allowed warnings
+  (`ttf-parser`, `lru 0.16.4`); `cargo deny check` exit 0; gitleaks 301
+  commits / 6.81 MB, no leaks.
 - Documentation reconciliation for this wave is on
-  `engineering/wave10-docs`, based on `891d480`. No Wave 10 push, CI run,
-  PR, tag or merge exists yet.
+  `engineering/wave10-docs` (merged into the integration branch before the
+  final doc update). No Wave 10 push, CI run, PR, tag or merge to `main`
+  exists yet.

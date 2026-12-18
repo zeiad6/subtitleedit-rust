@@ -10,8 +10,11 @@ SUPERSEDED.
 >
 > **Wave 10 (2026-12-18).** DVB Teletext lands at `891d480`: 76 registrations
 > (69 text, 7 binary), 72 writable, 4 read-only, 74 of 429 identifiers (355
-> remain). Desktop localization W10-02 is implemented on a companion branch and
-> not integrated. No full workspace gate, CI run, push or PR exists for Wave 10.
+> remain). Desktop localization W10-02 is merged into
+> `engineering/wave10-teletext-l10n` at `0b2ce33` (from `7a07ba2`, 478 IDs per
+> language, 49 new) and passes the local workspace gate after `221d2f7`
+> (1375 tests; strict media-ocr-equivalent 1301; audit/deny exit 0; gitleaks
+> no leaks). No CI run, push or PR exists for Wave 10 yet.
 
 Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by

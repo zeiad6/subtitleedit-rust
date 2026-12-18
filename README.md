@@ -21,12 +21,11 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The last complete workspace run is
-  **1336 tests** at the wave-9 head (strict media-ocr-equivalent run:
-  **1262**). Wave 10's DVB Teletext slice passes its crate-scoped gates
-  (`subtitle-formats`: 549 + 28 + 11 + 2 tests; `testing`: 5 + 4); the full
-  workspace gate is pending integration. The gate record is
-  `AUDIT/CURRENT_STATE.md`.
+  edition 2024, toolchain 1.100.0. The Wave 10 integration branch passes the
+  local workspace gate: **1375 tests** (strict media-ocr-equivalent run:
+  **1301**), fmt, workspace clippy and rustdoc clean, `cargo audit` and
+  `cargo deny` exit 0, and gitleaks reports no leaks. Hosted CI, push and PR
+  are pending. The gate record is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — 76 registrations (69 text, 7 binary) covering
   seventy-four C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
@@ -71,8 +70,8 @@ What exists today:
   undo/redo, configurable command shortcuts, light/dark themes, and a brand
   window icon. The shell resolves through an English/Arabic catalogue with a
   persisted language switch; Wave 10's wiring of all desktop panels and the
-  status/error boundaries through that catalogue (W10-02) is implemented on a
-  companion branch and not yet integrated. A preferences panel persists the
+  status/error boundaries through that catalogue (W10-02) is merged on
+  `engineering/wave10-teletext-l10n` at `0b2ce33`. A preferences panel persists the
   theme, the autosave interval and every shortcut in `preferences.json`,
   validating the whole panel before writing. Dirty documents are autosaved
   to a recovery store in their own format and can be restored or discarded.

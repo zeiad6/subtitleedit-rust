@@ -23,9 +23,12 @@ is retained as history.
 
 > **Later waves.** Wave 10 (2026-12-18) adds DVB Teletext at `891d480`:
 > **76 registrations (69 text, 7 binary), 72 writable, 4 read-only, covering
-> 74 of the 429 C# identifiers (355 remain)**. Only crate-scoped gates have run
-> for it; the snapshot below remains the wave-7 record except where a row says
-> otherwise.
+> 74 of the 429 C# identifiers (355 remain)**. W10-02 desktop localization is
+> merged at `0b2ce33` (478 message IDs per language, 49 new). The local
+> workspace gate passes after the `.dvbttx` dialog fix `221d2f7`: 1375 tests
+> (strict media-ocr-equivalent 1301), fmt/clippy/rustdoc clean, audit/deny
+> exit 0, gitleaks no leaks. Hosted CI, push and PR are pending; the snapshot
+> below remains the wave-7 record except where a row says otherwise.
 
 ## Workspace
 

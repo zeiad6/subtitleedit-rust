@@ -3,8 +3,9 @@
 ## Wave 10 snapshot — 2026-12-18 (`engineering/wave10-teletext-l10n`)
 
 Branch `engineering/wave10-teletext-l10n` starts at the Wave 9 head `06deee8`.
-W10-01 is committed here; W10-02 is implemented on the companion branch
-`engineering/wave10-l10n` and is **not merged** into this branch.
+W10-01 is committed here, and W10-02 was merged into this branch at `0b2ce33`
+(from `engineering/wave10-l10n` at `7a07ba2`); the documentation commits
+`fcfff73` and `d0c98a2` are included before that merge.
 
 - **W10-01 — DVB Teletext** (`891d480`):
   `crates/subtitle-formats/src/dvb_teletext/` (`hamming`, `tables`,
@@ -19,25 +20,40 @@ W10-01 is committed here; W10-02 is implemented on the companion branch
   read-only registrations remain Adobe Premiere PrProj Xml, Final Cut Pro
   Image, `spt` and `sptx`.
 - **W10-02 — desktop Arabic/English localization** (`engineering/wave10-l10n`,
-  not merged): `crates/ui-components/src/locale.rs` grows from 429 to **477
-  message IDs (48 new)** per language. All desktop panels and the
-  status/error boundaries are wired through the localization helpers, and the
-  language switch persists in preferences. This
-  slice is **implemented; integration and verification are pending** — no
-  workspace-wide test run, CI job, push or PR exists for it yet.
+  merged at `0b2ce33` from `7a07ba2`): `crates/ui-components/src/locale.rs`
+  grows from 429 to **478 message IDs (49 new)** per language. All desktop
+  panels and the status/error boundaries are wired through the localization
+  helpers, and the language switch persists in preferences. The integration
+  fix `221d2f7` adds `.dvbttx` to the desktop open/save dialog filter.
+- **Integration fix** (`221d2f7`): the full desktop test
+  `the_dialogs_offer_every_extension_the_registry_answers_for` caught that the
+  new `.dvbttx` extension was missing from `DIALOG_SUBTITLE_EXTENSIONS`; the
+  filter now offers it (recorded in the error-memory database).
 
-Verification on `891d480`, crate-scoped only:
+Local verification on the Wave 10 integration branch after `221d2f7`:
 
 - `cargo fmt --all -- --check` exits 0;
-- `cargo clippy -p subtitle-formats --all-targets --locked -- -D warnings` exits 0;
-- `cargo test -p subtitle-formats --locked` passes **549 unit + 28 SCC parity +
-  11 fixture-parity + 2 capability-matrix** tests;
-- `cargo test -p testing --locked` passes 5 + 4;
-- `RUSTDOCFLAGS="-D warnings" cargo doc -p subtitle-formats --no-deps --locked`
-  is clean.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings` exits 0;
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` is clean;
+- `cargo test --workspace --locked` passes **1375 tests over 65 result lines
+  (0 failed, 0 ignored)**;
+- the strict media-ocr-equivalent run
+  (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked
+  --exclude asr-engine --exclude tts-engine -- --nocapture`) passes **1301
+  tests over 61 result lines (0 failed, 0 ignored, no skip)**;
+- `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings
+  (`ttf-parser`, `lru 0.16.4`); `cargo deny check` exits 0 (`advisories ok,
+  bans ok, licenses ok, sources ok`); `gitleaks` scans 301 commits / 6.81 MB
+  at `221d2f7` with no leaks.
+- Crate-scoped W10-01 checks at `891d480` pass: fmt; clippy
+  `-p subtitle-formats --all-targets --locked -- -D warnings`;
+  `cargo test -p subtitle-formats --locked` 549 unit + 28 SCC parity + 11
+  fixture-parity + 2 capability-matrix; `cargo test -p testing --locked` 5 + 4.
+- W10-02 checks: `ui-components` 39 passed and `subtitle-edit-desktop` 194
+  passed on `7a07ba2`; post-merge desktop clippy clean.
 
-**The full workspace gate, CI, push and PR for Wave 10 have not run**; the last
-complete workspace measurement is the Wave 9 record below (1336 passed).
+**Hosted CI, push and PR for Wave 10 have not run yet**; the last complete
+hosted measurement is the Wave 9 record below (1336 passed).
 
 This supersedes the Wave 9 "still open" line: DVB Teletext has landed on this
 branch. The format long tail, installers/signing, Windows/macOS runtime

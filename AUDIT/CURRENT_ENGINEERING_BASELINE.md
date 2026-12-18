@@ -4,9 +4,12 @@
 > (2026-12-18, branch `engineering/wave10-teletext-l10n`): 76 registrations
 > (69 text, 7 binary), 72 writable, 4 read-only, covering 74 of 429 C#
 > identifiers (355 remain), from `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. The
-> Wave 9 full-workspace record (1336 tests) remains the last complete run;
-> Wave 10 has crate-scoped gates only. The sections below remain the
-> 2026-12-14 record.
+> Wave 9 hosted measurement (1336 tests). On the Wave 10 integration branch
+> the local workspace gate after `221d2f7` passes (1375 tests; strict
+> media-ocr-equivalent 1301; fmt/clippy/rustdoc clean; audit/deny exit 0;
+> gitleaks no leaks); W10-02 localization is merged at `0b2ce33` (478 message
+> IDs per language, 49 new). Hosted CI, push and PR are pending. The sections
+> below remain the 2026-12-14 record.
 
 The one authoritative current-state report. Where another document disagrees
 with this one, this file is the measurement; the other document is history

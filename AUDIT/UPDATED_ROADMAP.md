@@ -12,10 +12,12 @@ evidence column names the command or file.
 
 **Wave 10 update (2026-12-18).** DVB Teletext is implemented at `891d480` on
 `engineering/wave10-teletext-l10n`: 76 registrations (69 text, 7 binary), 72
-writable, 4 read-only, 74 of 429 identifiers (355 remain). Only crate-scoped
-gates have run; the full workspace gate, CI, push and PR are pending. Desktop
-localization W10-02 is implemented on `engineering/wave10-l10n` and not
-integrated. Rows 1.5, 1.7, P1.1, P2.3 and P3.1 carry the updated state below.
+writable, 4 read-only, 74 of 429 identifiers (355 remain). The integration
+branch passes the local workspace gate after `221d2f7` (1375 tests; strict
+media-ocr-equivalent 1301; fmt/clippy/rustdoc clean; audit/deny exit 0;
+gitleaks no leaks); hosted CI, push and PR are pending. Desktop localization
+W10-02 is merged at `0b2ce33` (from `7a07ba2`, 478 message IDs per language,
+49 new). Rows 1.5, 1.7, P1.1, P2.3 and P3.1 carry the updated state below.
 
 Phases are the mission's phases. A phase is closed when its acceptance command
 passes on GitHub Actions, not when an agent reports it.
@@ -127,7 +129,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 |---|---|---|---|---|---|---|---|
 | P2.1 | Drift correction and word-level timing | Wave 9 adds two-point linear drift measurement (`detect_drift` / `analyze_drift_waveform`) and an undoable desktop "Measure drift" / "Correct drift" flow, proven on a real ffmpeg-decoded WAV; word-level timing remains unbuilt | long films whose subtitle drift changes over time stay misaligned without a correction; word timing is still missing | P1.3 for word timing | High | a two-point drift correction is undoable and a measured fixture improves (met for linear drift); word timing remains | algorithm engineer |
 | P2.2 | Large-file and conversion benchmarks | `BENCHMARK_RESULTS.md` has no measured run | no regression threshold for large subtitles | a benchmark fixture set | Medium | repeatable numbers for open, edit, save and convert, with a threshold | performance engineer |
-| P2.3 | Arabic RTL UI, localization and accessibility | the shell resolves strings through the Arabic/English catalogue with a persisted language switch; W10-02 wires all desktop panels and the status/error boundaries through the localization helpers on the companion branch `engineering/wave10-l10n` (implemented, integration pending, not merged); no keyboard-only audit | non-English and keyboard users are underserved | translation review | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
+| P2.3 | Arabic RTL UI, localization and accessibility | the shell resolves strings through the Arabic/English catalogue with a persisted language switch; W10-02 wires all desktop panels and the status/error boundaries through the localization helpers (merged at `0b2ce33`); no keyboard-only audit | non-English and keyboard users are underserved | translation review | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
 | P2.4 | Batch converter and settings screens | the CLI has batch conversion; the desktop has no batch or settings screen | desktop users fall back to the CLI | none | Medium | a batch run reports per-file outcomes and settings persist | desktop engineer |
 | P2.5 | Keyframe sweep and keyframe-driven cue discovery | keyframes are listed, but no sweep proposes times and no keyframe pass creates cues | manual timing work remains | none | Medium | a bounded sweep proposes times and a user accepts them as one undo step | media engineer |
 
