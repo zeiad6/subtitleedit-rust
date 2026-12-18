@@ -102,9 +102,12 @@ What exists today:
   through ffmpeg's real
   `subtitles` filter; the source is never replaced and the subtitle is copied
   to a neutral temporary name. Missing tools are reported by name; no codec is
-  bundled. A playback clock/queue engine and audio/video sink traits exist
-  with fake-sink tests; no real audio device output, continuous video decode
-  or desktop transport is wired yet (D-018).
+  bundled. A playback clock/queue engine and audio/video sink traits exist;
+  `video-engine` decodes a real continuous RGBA frame stream through ffmpeg
+  with `ffprobe`/`showinfo` timestamps, a bounded queue and cancellation, and
+  `PlaybackEngine::start_video_decode` feeds the frame queue and presentation
+  thread. There is still no real audio device output and no desktop playback
+  transport wired yet (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
   line-level regions. The desktop has an OCR panel: choose an image, set a

@@ -5,6 +5,40 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 11 — continuous video decode (playback slice) — 2026-12-18
+
+#### Added
+
+- `video-engine::playback::decode_frame_stream` and
+  `decode_frame_stream_cancellable` now decode a real continuous RGBA frame
+  stream through ffmpeg instead of returning a stub error. The first video
+  stream is probed once, scaled to at most the requested width without
+  upscaling, decoded with `-fps_mode passthrough`, and each frame carries the
+  presentation timestamp parsed from ffmpeg's `showinfo` filter. A bounded
+  frame queue and bounded chunk/PTS channels provide backpressure; frames at
+  or past `max_duration_ms` are not pushed and the completed cap signals end of
+  stream. Cancellation and queue-generation changes terminate the ffmpeg
+  process group and return typed errors. `decode_frame_stream_with` exposes an
+  explicit ffmpeg/ffprobe path seam, and `VideoSinkError` gains `ToolNotFound`
+  and `Decode` variants plus a conversion from `video_error::Error`.
+- `media-pipeline`: `PlaybackEngine::start_video_decode` starts real
+  continuous decode on a worker thread into the engine's video queue and
+  presentation path; `start_video_decode_fake` remains the deterministic test
+  driver.
+- Tests: 9 new `video-engine` playback tests (real RGBA/PTS/EOS on generated
+  clips, no upscaling, duration cap, missing ffprobe, missing ffmpeg after
+  probing, cancellation unblocking a full queue, generation invalidation,
+  invalid cap and pre-cancelled decode) and 2 new `media-pipeline` tests
+  (sink requirement and real decoded frames reaching the sink through the
+  presentation thread). Real-tool tests follow the external-tool skip/strict
+  policy.
+
+#### Limits
+
+- Desktop playback transport, audio device output, seeking and A/V
+  synchronization are not wired in this slice (D-018). Hardware decode is not
+  used; this is a software pipe path with no real-time performance claim.
+
 ### Wave 10 — DVB Teletext and desktop localization — 2026-12-18
 
 #### Added

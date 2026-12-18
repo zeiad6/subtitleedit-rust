@@ -293,3 +293,57 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `50382473724` four target builds + SBOM + dry-run release green after a
   rerun (first attempt cancelled `aarch64-apple-darwin` before any step while
   no runner was assigned). No tag, release publication or merge to `main`.
+
+### Wave 11 — continuous video decode (playback slice), 2026-12-18
+
+- Prior baseline unchanged: Wave 10 on `engineering/wave10-teletext-l10n` at
+  `50aca8f`, draft PR #35, not merged. Wave 11 integration branch
+  `engineering/wave11-integration` is at `04e9580` (one commit after it,
+  enabling automatic compaction); no Wave 11 PR existed before this slice.
+- Coordinator model: `opencode/deepseek-v4.1-flash-free`; no subagents were
+  started and no paid inference was used. Worktree
+  `/tmp/opencode/subtitleedit-w11-playback` on branch
+  `engineering/wave11-playback`. Other Wave 11 worktrees
+  (`/tmp/opencode/subtitleedit-w11-csv`, `-chapters`, `-sony`) were not
+  modified.
+- W11-PLAYBACK — real continuous video decode, commit `5142d93`:
+  `crates/video-engine/src/playback.rs` replaces the stub
+  `decode_frame_stream`/`decode_frame_stream_cancellable` with a bounded
+  ffmpeg rawvideo pipe. `ffprobe` probes the first video stream
+  (`probe_video_with`); ffmpeg scales to at most `max_width` without
+  upscaling, runs `showinfo` with `-fps_mode passthrough`, and writes RGBA
+  frames; PTS in milliseconds is parsed from `showinfo` lines (with one-frame
+  fallback for `NOPTS`). The duration cap must be finite and positive, is
+  checked before probing, and frames with `pts_ms >= max_duration_ms` are not
+  pushed; reaching the cap terminates ffmpeg and signals EOS. Cancellation and
+  queue-generation changes are polled while waiting on pipes and the queue,
+  kill the ffmpeg process group (`kill -9 -<pid>` on Unix, `Child::kill`
+  fallback), and return typed errors. `VideoSinkError` gains `ToolNotFound`
+  and `Decode`; `From<video_error::Error>` preserves the missing-tool error
+  and maps cancellation. `decode_frame_stream_with` is the explicit-tool
+  seam. `crates/media-pipeline/src/lib.rs` adds
+  `PlaybackEngine::start_video_decode`, which requires a video sink and runs
+  `decode_frame_stream_cancellable` on a worker thread into the existing
+  queue and presentation path; `start_video_decode_fake` is explicitly the
+  deterministic test driver.
+- Tests at `5142d93`: `video-engine` 55 passed, including 24 in
+  `playback::tests` (9 new decode tests for real RGBA/PTS/EOS, no upscaling,
+  duration cap, missing ffprobe, missing ffmpeg after probing, invalid cap,
+  pre-cancelled public decode, cancellation unblocking a full queue and
+  generation invalidation); `media-pipeline` 19 passed, including the sink
+  requirement and a real decoded-frame presentation test. Platform: Linux aarch64 (Ubuntu 26.04.1 PRoot on Android/Termux), `rustc 1.100.0` / `cargo 1.100.0`, `ffmpeg`/`ffprobe` 8.0.1-3ubuntu2.
+  Local full workspace gate: `cargo fmt --check --all` OK; workspace clippy `-D warnings` OK;
+  rustdoc `-D warnings` OK; `cargo test --workspace --locked --no-fail-fast`
+  1385 passed / 0 failed / 0 ignored over 65 result lines (was 1375 before,
+  +10 tests).
+- Strict media-ocr-equivalent run (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked --exclude asr-engine --exclude tts-engine -- --nocapture`) at `5142d93`: 1311 passed / 0 failed / 0 ignored over 61 result lines with no skip.
+- Security scans at `5142d93`: `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings (`ttf-parser 0.25.1`, `lru 0.16.4`); `cargo deny check` exits 0 (`advisories ok, bans ok, licenses ok, sources ok`); gitleaks scans 306 commits / 6.86 MB, no leaks.
+- Hosted runs at `5142d93` on draft PR #42: CI `50407154283` 12/12 green
+  (fmt; clippy, check and test on Ubuntu, Windows and macOS; desktop;
+  media-ocr); Security `50407393492` 5/5 green (gitleaks, CodeQL, audit,
+  deny, SBOM); Fuzz `50407409053` green; Release dry run `50407420359` four
+  target builds, SBOM and dry-run release green.
+- Limits: desktop playback transport, seeking, audio device output and A/V
+  sync are not in this slice; no hardware decode or real-time performance
+  claim is made. The branch is pushed as draft PR #42; no merge to `main`
+  and no tag exist.

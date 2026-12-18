@@ -1,5 +1,60 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 11 playback slice — 2026-12-18 (`engineering/wave11-playback`)
+
+Branch `engineering/wave11-playback` starts at the Wave 11 integration base
+`04e9580` (one commit after `origin/engineering/wave10-teletext-l10n` at
+`50aca8f`, the draft PR #35 head). The code commit is `5142d93`.
+
+- **W11-PLAYBACK — real continuous video decode** (`5142d93`):
+  `crates/video-engine/src/playback.rs` replaces the `decode_frame_stream`
+  stub with an ffmpeg rawvideo pipe. `ffprobe` probes the first video stream
+  once; ffmpeg scales to at most `max_width` without upscaling, runs
+  `showinfo` with `-fps_mode passthrough`, and emits raw RGBA frames whose
+  `pts_ms` comes from the `showinfo` `pts_time` lines. A bounded `FrameQueue`
+  plus bounded chunk and PTS channels provide backpressure; frames at or past
+  `max_duration_ms` are not pushed, and a clean cap signals EOS. Cancellation
+  and generation changes terminate the ffmpeg process group and return typed
+  errors. `VideoSinkError` gains `ToolNotFound` and `Decode` plus a conversion
+  from `video_error::Error`; `decode_frame_stream_with` is the explicit-tool
+  seam used by tests.
+  `crates/media-pipeline/src/lib.rs` adds
+  `PlaybackEngine::start_video_decode`, which starts the real decoder on a
+  worker thread into the existing video queue and presentation path;
+  `start_video_decode_fake` remains the deterministic test driver.
+- **Tests:** 9 new `video-engine` playback tests and 2 new `media-pipeline`
+  tests cover real RGBA frames and PTS/EOS, no upscaling, the duration cap,
+  missing ffprobe, missing ffmpeg after probing, invalid cap pre-probe,
+  pre-cancellation, cancellation unblocking a full queue, generation
+  invalidation, the sink requirement, and real decoded frames reaching a sink
+  through the presentation thread. `video-engine` has 55 tests (24 in
+  `playback::tests`) and `media-pipeline` has 19.
+
+Local verification at `5142d93` on Linux aarch64 (Ubuntu 26.04.1 PRoot on Android/Termux), `rustc 1.100.0` / `cargo 1.100.0`, `ffmpeg`/`ffprobe` 8.0.1-3ubuntu2:
+
+- `cargo fmt --check --all` exits 0;
+- `cargo clippy --workspace --all-targets --locked -- -D warnings` exits 0;
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` is
+  clean;
+- `cargo test --workspace --locked --no-fail-fast` passes **1385 tests over
+  65 result lines (0 failed, 0 ignored)** (was 1375 before this slice);
+- `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked --exclude asr-engine --exclude tts-engine -- --nocapture` passes **1311 tests over 61 result lines (0 failed, 0 ignored, no skip)**;
+- `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings (`ttf-parser 0.25.1` unmaintained, `lru 0.16.4` unsound); `cargo deny check` exits 0 (`advisories ok, bans ok, licenses ok, sources ok`); `gitleaks git --no-banner --redact --log-opts="HEAD" .` scans 306 commits / 6.86 MB with no leaks.
+
+Hosted runs at `5142d93` on draft PR #42
+(https://github.com/zeiad6/subtitleedit-rust/pull/42):
+
+- CI `50407154283`: 12/12 green (fmt; clippy, check and test on Ubuntu,
+  Windows and macOS; desktop; media-ocr);
+- Security `50407393492`: 5/5 green (gitleaks, CodeQL, audit, deny, SBOM);
+- Fuzz `50407409053`: `fuzz-smoke` green;
+- Release dry run `50407420359`: four target builds, SBOM and dry-run release
+  green. No merge to `main`, no tag and no release publication.
+
+The branch is pushed as draft PR #42; no merge to `main` and no tag exist.
+The desktop media panel still has no playback transport, seeking or audio
+output; those remain open under D-018 and are outside this slice.
+
 ## Wave 10 snapshot — 2026-12-18 (`engineering/wave10-teletext-l10n`)
 
 Branch `engineering/wave10-teletext-l10n` starts at the Wave 9 head `06deee8`.

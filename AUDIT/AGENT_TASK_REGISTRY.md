@@ -358,3 +358,15 @@ in this slice). Branch `engineering/wave9-drift-sync` starts at Wave 8 head
 Historical Wave 8 task records remain in `AUDIT/WAVE8_TASK_REGISTRY.md`; the
 Wave 9 branch is a separate integration branch and no merge to `main` or tag
 publication was performed.
+
+### Wave 11 — continuous video decode (coordinator-executed, 2026-12-18)
+
+Coordinator model: `opencode/deepseek-v4.1-flash-free` (no paid model, no
+subagent). Branch `engineering/wave11-playback` starts at the Wave 11
+integration base `04e9580` in worktree
+`/tmp/opencode/subtitleedit-w11-playback`.
+
+| Task | Owner | State | Scope and evidence |
+|---|---|---|---|
+| W11-PLAYBACK — real continuous video decode and engine start path | coordinator | DONE | `5142d93`: `crates/video-engine/src/playback.rs` replaces the stub with an ffmpeg rawvideo pipe carrying `showinfo` PTS; bounded queue/chunk/PTS channels; width cap without upscaling; validated duration cap and EOS; cancellation and generation invalidation terminate the process group; `VideoSinkError::{ToolNotFound, Decode}` and `From<video_error::Error>`; `decode_frame_stream_with` explicit-tool seam. `crates/media-pipeline/src/lib.rs` adds `PlaybackEngine::start_video_decode` on a worker thread (sink required) while `start_video_decode_fake` stays for tests. 9 new video-engine playback tests and 2 new media-pipeline tests; workspace 1385 passed at `5142d93` over 65 result lines; strict and security gates recorded in `AGENT_EXECUTION_LOG.md` and `INTEGRATION_STATE.md`; hosted CI `50407154283` 12/12, Security `50407393492` 5/5, Fuzz `50407409053`, Release dry run `50407420359` green at `5142d93` |
+| W11-PLAYBACK-DOCS — audit records, README, CHANGELOG, draft PR | coordinator | DONE | `AUDIT/ENGINEERING_DECISIONS.md`, `AUDIT/SESSION_CONTINUITY.md`, `AUDIT/INTEGRATION_STATE.md`, `CURRENT_STATE.md`, `AGENT_EXECUTION_LOG.md`, `AGENT_TASK_REGISTRY.md`, `IMPLEMENTATION_STATUS.md`, `DEFECT_REGISTER.md`, `TECHNICAL_DEBT.md`, README and CHANGELOG updated truthfully; draft PR #42 opened from `engineering/wave11-playback` to `main`; no merge, tag or release publication |
