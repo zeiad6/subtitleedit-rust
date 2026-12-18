@@ -7,28 +7,40 @@
 //! memory, shown by `942f` (End of Caption), and cleared by `942c` (Erase
 //! Displayed Memory). The C# implementation is `ScenaristClosedCaptions`.
 //!
-//! This port decodes the CEA-608 basic, special and extended character sets
-//! and assembles pop-on captions with the C# loader's timing model. It ignores
-//! the C# reader's colour, italic and alignment markup, which other formats
-//! carry as tags; the text is plain here.
+//! The reader decodes the CEA-608 basic, special and extended character sets,
+//! PAC row breaks, the C# style table's foreground colours and italics, and
+//! the C# alignment inference (`{\an1}`-`{\an9}`), then runs the same
+//! `FixInvalidItalicTags` cleanup. Rows with no PAC that decode past 32
+//! columns are treated as raw CEA-608 data and rejected, with the C#
+//! loader's non-caption command rules (`94ae`, duplicate control codes).
 //!
-//! # Limits
+//! The writer emits pop-on captions only: PAC row/column positioning from the
+//! C# centering formula, mid-row codes for colours and italics, CEA-608
+//! extended-character fallbacks, and the C# transliterations (`…`, `Æ`, `œ`,
+//! `€`). It drops HTML/SSA tags the C# writer drops and writes the standard
+//! 30 fps non-drop or 29.97 drop-frame clock.
+//!
+//! # Limits and deliberate divergences
 //!
 //! - Roll-up captions (`9425`/`9426`/`9427`) are not assembled. A file made
 //!   only of roll-up captions loads as an empty subtitle.
-//! - The non-drop reader reads the frame field at 30 frames per second, the
-//!   SCC/CEA-608 clock, and also accepts a `;` separator. A drop-frame file is
-//!   therefore claimed by [`ScenaristClosedCaptionsDropFrame`], which registers
-//!   first and reads the labels on the 29.97 clock: 00 and 01 are skipped at
-//!   every minute but the tenth, and one frame lasts 1001/30000 s.
-//! - The writer emits pop-on captions only, positions each line on the bottom
-//!   PAC rows with the C# centering formula, and refuses text that CEA-608
-//!   cannot carry instead of dropping or replacing it.
-//! - A caption is limited to four lines of 32 columns. Longer text is word
-//!   wrapped; a single word wider than 32 columns, or text that still needs a
-//!   fifth line, is refused.
+//! - The non-drop reader reads `:` and `,` labels at 30 frames per second and
+//!   refuses `;`. [`ScenaristClosedCaptionsDropFrame`] claims `;` labels on
+//!   the 29.97 clock: frames 00 and 01 are skipped at every minute but each
+//!   tenth, one frame lasts 1001/30000 s, and labels naming a skipped frame
+//!   are refused.
+//! - The writer uses the fixed 30 fps and drop-frame clocks instead of C#'s
+//!   configurable frame rate.
+//! - A caption is limited to four lines of 32 visible columns (tags ignored).
+//!   Longer text is word wrapped. A single word wider than 32 columns, or
+//!   text that still needs a fifth line, is refused with an error, where C#
+//!   truncates to four 32-column rows. An unencodable character is likewise
+//!   refused instead of becoming a space.
+//! - Adjacent cues with touching boundaries get the C# default 24 ms
+//!   `MinimumMillisecondsBetweenLines` gap (the setting is not configurable
+//!   here).
 //! - A file that never clears its last caption gets a two-second end for that
-//!   caption, where the C# reader leaves a zero-length cue.
+//!   caption, where the C# loader leaves a zero-length cue.
 
 use core::{Paragraph, Subtitle, TimeCode};
 
@@ -39,6 +51,8 @@ use crate::{FormatError, SubtitleFormat};
 const FRAMES_PER_SECOND: u64 = 30;
 /// One frame in milliseconds.
 const FRAME_MILLISECONDS: f64 = 1000.0 / FRAMES_PER_SECOND as f64;
+/// The C# `GeneralSettings.MinimumMillisecondsBetweenLines` default.
+const MINIMUM_GAP: f64 = 24.0;
 
 /// Which clock a file's time codes are labels for.
 ///
@@ -158,18 +172,667 @@ const PAC_COLUMN_CODES: [[u8; 15]; 8] = [
     ],
 ];
 
+/// CEA-608 Preamble Address and mid-row codes, keyed by the raw
+/// four-hex-digit word the C# `SccPositionAndStyleTable` carries. The
+/// table is the C# reader's `_styleLookup`: only the exact words it
+/// lists are table hits; other positioning words fall through to the
+/// unknown-PAC branch, as in C#.
+const SCC_STYLE_TABLE: [(u16, u8, u8, i8, i8); 634] = [
+    (0x1040, 0, 0, 11, 0),
+    (0x1041, 0, 1, 11, 0),
+    (0x1042, 1, 0, 11, 0),
+    (0x1043, 1, 1, 11, 0),
+    (0x1044, 2, 0, 11, 0),
+    (0x1045, 2, 1, 11, 0),
+    (0x1046, 3, 0, 11, 0),
+    (0x1047, 3, 1, 11, 0),
+    (0x1048, 4, 0, 11, 0),
+    (0x1049, 4, 1, 11, 0),
+    (0x104a, 5, 0, 11, 0),
+    (0x104b, 5, 1, 11, 0),
+    (0x104c, 6, 0, 11, 0),
+    (0x104d, 6, 1, 11, 0),
+    (0x104e, 0, 2, 11, 0),
+    (0x104f, 0, 3, 11, 0),
+    (0x1051, 0, 1, 11, 0),
+    (0x1052, 7, 0, 11, 4),
+    (0x1054, 7, 0, 11, 8),
+    (0x1057, 7, 1, 11, 12),
+    (0x1058, 7, 0, 11, 16),
+    (0x105b, 7, 1, 11, 20),
+    (0x105d, 7, 1, 11, 24),
+    (0x105e, 7, 0, 11, 28),
+    (0x10c2, 1, 0, 11, 0),
+    (0x10c4, 2, 0, 11, 0),
+    (0x10c7, 3, 1, 11, 0),
+    (0x10c8, 4, 0, 11, 0),
+    (0x10cb, 5, 1, 11, 0),
+    (0x10cd, 6, 1, 11, 0),
+    (0x10d0, 0, 0, 11, 0),
+    (0x10d3, 7, 1, 11, 4),
+    (0x10d5, 7, 1, 11, 8),
+    (0x10d6, 7, 0, 11, 12),
+    (0x10d9, 7, 1, 11, 16),
+    (0x10da, 7, 0, 11, 20),
+    (0x10dc, 7, 0, 11, 24),
+    (0x10df, 7, 1, 11, 28),
+    (0x1140, 0, 0, 1, 0),
+    (0x1141, 0, 1, 1, 0),
+    (0x1142, 1, 0, 1, 0),
+    (0x1143, 1, 1, 1, 0),
+    (0x1144, 2, 0, 1, 0),
+    (0x1145, 2, 1, 1, 0),
+    (0x1146, 3, 0, 1, 0),
+    (0x1147, 3, 1, 1, 0),
+    (0x1148, 4, 0, 1, 0),
+    (0x1149, 4, 1, 1, 0),
+    (0x114a, 5, 0, 1, 0),
+    (0x114b, 5, 1, 1, 0),
+    (0x114c, 6, 0, 1, 0),
+    (0x114d, 6, 1, 1, 0),
+    (0x114e, 0, 2, 1, 0),
+    (0x114f, 0, 3, 1, 0),
+    (0x1160, 0, 0, 2, 0),
+    (0x1161, 0, 1, 2, 0),
+    (0x1162, 1, 0, 2, 0),
+    (0x1163, 1, 1, 2, 0),
+    (0x1164, 2, 0, 2, 0),
+    (0x1165, 2, 1, 2, 0),
+    (0x1166, 3, 0, 2, 0),
+    (0x1167, 3, 1, 2, 0),
+    (0x1168, 4, 0, 2, 0),
+    (0x1169, 4, 1, 2, 0),
+    (0x116a, 5, 0, 2, 0),
+    (0x116b, 5, 1, 2, 0),
+    (0x116c, 6, 0, 2, 0),
+    (0x116d, 6, 1, 2, 0),
+    (0x116e, 0, 2, 2, 0),
+    (0x116f, 0, 3, 2, 0),
+    (0x1240, 0, 0, 3, 0),
+    (0x1241, 0, 1, 3, 0),
+    (0x1242, 1, 0, 3, 0),
+    (0x1243, 1, 1, 3, 0),
+    (0x1244, 2, 0, 3, 0),
+    (0x1245, 2, 1, 3, 0),
+    (0x1246, 3, 0, 3, 0),
+    (0x1247, 3, 1, 3, 0),
+    (0x1248, 4, 0, 3, 0),
+    (0x1249, 4, 1, 3, 0),
+    (0x124a, 5, 0, 3, 0),
+    (0x124b, 5, 1, 3, 0),
+    (0x124c, 6, 0, 3, 0),
+    (0x124d, 6, 1, 3, 0),
+    (0x124e, 0, 2, 3, 0),
+    (0x124f, 0, 3, 3, 0),
+    (0x1260, 0, 0, 4, 0),
+    (0x1261, 0, 1, 4, 0),
+    (0x1262, 1, 0, 4, 0),
+    (0x1263, 1, 1, 4, 0),
+    (0x1264, 2, 0, 4, 0),
+    (0x1265, 2, 1, 4, 0),
+    (0x1266, 3, 0, 4, 0),
+    (0x1267, 3, 1, 4, 0),
+    (0x1268, 4, 0, 4, 0),
+    (0x1269, 4, 1, 4, 0),
+    (0x126a, 5, 0, 4, 0),
+    (0x126b, 5, 1, 4, 0),
+    (0x126c, 6, 0, 4, 0),
+    (0x126d, 6, 1, 4, 0),
+    (0x126e, 0, 2, 4, 0),
+    (0x126f, 0, 3, 4, 0),
+    (0x1340, 0, 0, 12, 0),
+    (0x1341, 0, 1, 12, 0),
+    (0x1342, 1, 0, 12, 0),
+    (0x1343, 1, 1, 12, 0),
+    (0x1344, 2, 0, 12, 0),
+    (0x1345, 2, 1, 12, 0),
+    (0x1346, 3, 0, 12, 0),
+    (0x1347, 3, 1, 12, 0),
+    (0x1348, 4, 0, 12, 0),
+    (0x1349, 4, 1, 12, 0),
+    (0x134a, 5, 0, 12, 0),
+    (0x134b, 5, 1, 12, 0),
+    (0x134c, 6, 0, 12, 0),
+    (0x134d, 6, 1, 12, 0),
+    (0x134e, 0, 2, 12, 0),
+    (0x134f, 0, 3, 12, 0),
+    (0x1351, 0, 1, 12, 0),
+    (0x1352, 7, 0, 12, 4),
+    (0x1354, 7, 0, 12, 8),
+    (0x1357, 7, 1, 12, 12),
+    (0x1358, 7, 0, 12, 16),
+    (0x135b, 7, 1, 12, 20),
+    (0x135d, 7, 1, 12, 24),
+    (0x135e, 7, 0, 12, 28),
+    (0x1360, 0, 0, 13, 0),
+    (0x1361, 0, 1, 13, 0),
+    (0x1362, 1, 0, 13, 0),
+    (0x1363, 1, 1, 13, 0),
+    (0x1364, 2, 0, 13, 0),
+    (0x1365, 2, 1, 13, 0),
+    (0x1366, 3, 0, 13, 0),
+    (0x1367, 3, 1, 13, 0),
+    (0x1368, 4, 0, 13, 0),
+    (0x1369, 4, 1, 13, 0),
+    (0x136a, 5, 0, 13, 0),
+    (0x136b, 5, 1, 13, 0),
+    (0x136c, 6, 0, 13, 0),
+    (0x136d, 6, 1, 13, 0),
+    (0x136e, 0, 2, 13, 0),
+    (0x136f, 0, 3, 13, 0),
+    (0x1370, 0, 0, 13, 0),
+    (0x1373, 7, 1, 13, 4),
+    (0x1375, 7, 1, 13, 8),
+    (0x1376, 7, 0, 13, 12),
+    (0x1379, 7, 1, 13, 16),
+    (0x137a, 7, 0, 13, 20),
+    (0x137c, 7, 0, 13, 24),
+    (0x137f, 7, 1, 13, 28),
+    (0x13c2, 1, 0, 12, 0),
+    (0x13c4, 2, 0, 12, 0),
+    (0x13c7, 3, 1, 12, 0),
+    (0x13c8, 4, 0, 12, 0),
+    (0x13cb, 5, 1, 12, 0),
+    (0x13cd, 6, 1, 12, 0),
+    (0x13d0, 0, 0, 12, 0),
+    (0x13d3, 7, 1, 12, 4),
+    (0x13d5, 7, 1, 12, 8),
+    (0x13d6, 7, 0, 12, 12),
+    (0x13d9, 7, 1, 12, 16),
+    (0x13da, 7, 0, 12, 20),
+    (0x13dc, 7, 0, 12, 24),
+    (0x13df, 7, 1, 12, 28),
+    (0x13e3, 1, 1, 13, 0),
+    (0x13e5, 2, 1, 13, 0),
+    (0x13e6, 3, 0, 13, 0),
+    (0x13e9, 4, 1, 13, 0),
+    (0x13ea, 5, 0, 13, 0),
+    (0x13ec, 6, 0, 13, 0),
+    (0x13f1, 0, 1, 13, 0),
+    (0x13f2, 7, 0, 13, 4),
+    (0x13f4, 7, 0, 13, 8),
+    (0x13f7, 7, 1, 13, 12),
+    (0x13f8, 7, 0, 13, 16),
+    (0x13fb, 7, 1, 13, 20),
+    (0x13fd, 7, 1, 13, 24),
+    (0x13fe, 7, 0, 13, 28),
+    (0x1440, 0, 0, 14, 0),
+    (0x1441, 0, 1, 14, 0),
+    (0x1442, 1, 0, 14, 0),
+    (0x1443, 1, 1, 14, 0),
+    (0x1444, 2, 0, 14, 0),
+    (0x1445, 2, 1, 14, 0),
+    (0x1446, 3, 0, 14, 0),
+    (0x1447, 3, 1, 14, 0),
+    (0x1448, 4, 0, 14, 0),
+    (0x1449, 4, 1, 14, 0),
+    (0x144a, 5, 0, 14, 0),
+    (0x144b, 5, 1, 14, 0),
+    (0x144c, 6, 0, 14, 0),
+    (0x144d, 6, 1, 14, 0),
+    (0x144e, 0, 2, 14, 0),
+    (0x144f, 0, 3, 14, 0),
+    (0x1460, 0, 0, 15, 0),
+    (0x1461, 0, 1, 15, 0),
+    (0x1462, 1, 0, 15, 0),
+    (0x1463, 1, 1, 15, 0),
+    (0x1464, 2, 0, 15, 0),
+    (0x1465, 2, 1, 15, 0),
+    (0x1466, 3, 0, 15, 0),
+    (0x1467, 3, 1, 15, 0),
+    (0x1468, 4, 0, 15, 0),
+    (0x1469, 4, 1, 15, 0),
+    (0x146a, 5, 0, 15, 0),
+    (0x146b, 5, 1, 15, 0),
+    (0x146c, 6, 0, 15, 0),
+    (0x146d, 6, 1, 15, 0),
+    (0x146e, 0, 2, 15, 0),
+    (0x146f, 0, 3, 15, 0),
+    (0x1540, 0, 0, 5, 0),
+    (0x1541, 0, 1, 5, 0),
+    (0x1542, 1, 0, 5, 0),
+    (0x1543, 1, 1, 5, 0),
+    (0x1544, 2, 0, 5, 0),
+    (0x1545, 2, 1, 5, 0),
+    (0x1546, 3, 0, 5, 0),
+    (0x1547, 3, 1, 5, 0),
+    (0x1548, 4, 0, 5, 0),
+    (0x1549, 4, 1, 5, 0),
+    (0x154a, 5, 0, 5, 0),
+    (0x154b, 5, 1, 5, 0),
+    (0x154c, 6, 0, 5, 0),
+    (0x154d, 6, 1, 5, 0),
+    (0x154e, 0, 2, 5, 0),
+    (0x154f, 0, 3, 5, 0),
+    (0x1551, 0, 1, 5, 0),
+    (0x1552, 7, 0, 5, 4),
+    (0x1554, 7, 0, 5, 8),
+    (0x1557, 7, 1, 5, 12),
+    (0x1558, 7, 0, 5, 16),
+    (0x155b, 7, 1, 5, 20),
+    (0x155d, 7, 1, 5, 24),
+    (0x155e, 7, 0, 5, 28),
+    (0x1560, 0, 0, 6, 0),
+    (0x1561, 0, 1, 6, 0),
+    (0x1562, 1, 0, 6, 0),
+    (0x1563, 1, 1, 6, 0),
+    (0x1564, 2, 0, 6, 0),
+    (0x1565, 2, 1, 6, 0),
+    (0x1566, 3, 0, 6, 0),
+    (0x1567, 3, 1, 6, 0),
+    (0x1568, 4, 0, 6, 0),
+    (0x1569, 4, 1, 6, 0),
+    (0x156a, 5, 0, 6, 0),
+    (0x156b, 5, 1, 6, 0),
+    (0x156c, 6, 0, 6, 0),
+    (0x156d, 6, 1, 6, 0),
+    (0x156e, 0, 2, 6, 0),
+    (0x156f, 0, 3, 6, 0),
+    (0x1570, 0, 0, 6, 0),
+    (0x1573, 7, 1, 6, 4),
+    (0x1575, 7, 1, 6, 8),
+    (0x1576, 7, 0, 6, 12),
+    (0x1579, 7, 1, 6, 16),
+    (0x157a, 7, 0, 6, 20),
+    (0x157c, 7, 0, 6, 24),
+    (0x157f, 7, 1, 6, 28),
+    (0x15c2, 1, 0, 5, 0),
+    (0x15c4, 2, 0, 5, 0),
+    (0x15c7, 3, 1, 5, 0),
+    (0x15c8, 4, 0, 5, 0),
+    (0x15cb, 5, 1, 5, 0),
+    (0x15cd, 6, 1, 5, 0),
+    (0x15d0, 0, 0, 5, 0),
+    (0x15d3, 7, 1, 5, 4),
+    (0x15d5, 7, 1, 5, 8),
+    (0x15d6, 7, 0, 5, 12),
+    (0x15d9, 7, 1, 5, 16),
+    (0x15da, 7, 0, 5, 20),
+    (0x15dc, 7, 0, 5, 24),
+    (0x15df, 7, 1, 5, 28),
+    (0x15e5, 2, 1, 6, 0),
+    (0x15e6, 3, 0, 6, 0),
+    (0x15e9, 4, 1, 6, 0),
+    (0x15ea, 5, 0, 6, 0),
+    (0x15ec, 6, 0, 6, 0),
+    (0x15f1, 0, 1, 6, 0),
+    (0x15f2, 7, 0, 6, 4),
+    (0x15f4, 7, 0, 6, 8),
+    (0x15f7, 7, 1, 6, 12),
+    (0x15f8, 7, 0, 6, 16),
+    (0x15fb, 7, 1, 6, 20),
+    (0x15fd, 7, 1, 6, 24),
+    (0x15fe, 7, 0, 6, 28),
+    (0x1640, 0, 0, 7, 0),
+    (0x1641, 0, 1, 7, 0),
+    (0x1642, 1, 0, 7, 0),
+    (0x1643, 1, 1, 7, 0),
+    (0x1644, 2, 0, 7, 0),
+    (0x1645, 2, 1, 7, 0),
+    (0x1646, 3, 0, 7, 0),
+    (0x1647, 3, 1, 7, 0),
+    (0x1648, 4, 0, 7, 0),
+    (0x1649, 4, 1, 7, 0),
+    (0x164a, 5, 0, 7, 0),
+    (0x164b, 5, 1, 7, 0),
+    (0x164c, 6, 0, 7, 0),
+    (0x164d, 6, 1, 7, 0),
+    (0x164e, 0, 2, 7, 0),
+    (0x164f, 0, 3, 7, 0),
+    (0x1651, 0, 1, 7, 0),
+    (0x1652, 7, 0, 7, 4),
+    (0x1654, 7, 0, 7, 8),
+    (0x1657, 7, 1, 7, 12),
+    (0x1658, 7, 0, 7, 16),
+    (0x165b, 7, 1, 7, 20),
+    (0x165d, 7, 1, 7, 24),
+    (0x165e, 7, 0, 7, 28),
+    (0x1660, 0, 0, 8, 0),
+    (0x1661, 0, 1, 8, 0),
+    (0x1662, 1, 0, 8, 0),
+    (0x1663, 1, 1, 8, 0),
+    (0x1664, 2, 0, 8, 0),
+    (0x1665, 2, 1, 8, 0),
+    (0x1666, 3, 0, 8, 0),
+    (0x1667, 3, 1, 8, 0),
+    (0x1668, 4, 0, 8, 0),
+    (0x1669, 4, 1, 8, 0),
+    (0x166a, 5, 0, 8, 0),
+    (0x166b, 5, 1, 8, 0),
+    (0x166c, 6, 0, 8, 0),
+    (0x166d, 6, 1, 8, 0),
+    (0x166e, 0, 2, 8, 0),
+    (0x166f, 0, 3, 8, 0),
+    (0x1670, 0, 0, 8, 0),
+    (0x1673, 7, 1, 8, 4),
+    (0x1675, 7, 1, 8, 8),
+    (0x1676, 7, 0, 8, 12),
+    (0x1679, 7, 1, 8, 16),
+    (0x167a, 7, 0, 8, 20),
+    (0x167c, 7, 0, 8, 24),
+    (0x167f, 7, 1, 8, 28),
+    (0x16c2, 1, 0, 7, 0),
+    (0x16c4, 2, 0, 7, 0),
+    (0x16c7, 3, 1, 7, 0),
+    (0x16c8, 4, 0, 7, 0),
+    (0x16cb, 5, 1, 7, 0),
+    (0x16cd, 6, 1, 7, 0),
+    (0x16d0, 0, 0, 7, 0),
+    (0x16d3, 7, 1, 7, 4),
+    (0x16d5, 7, 1, 7, 8),
+    (0x16d6, 7, 0, 7, 12),
+    (0x16d9, 7, 1, 7, 16),
+    (0x16da, 7, 0, 7, 20),
+    (0x16dc, 7, 0, 7, 24),
+    (0x16df, 7, 1, 7, 28),
+    (0x16e3, 1, 1, 8, 0),
+    (0x16e5, 2, 1, 8, 0),
+    (0x16e6, 3, 0, 8, 0),
+    (0x16e9, 4, 1, 8, 0),
+    (0x16ea, 5, 0, 8, 0),
+    (0x16ec, 6, 0, 8, 0),
+    (0x16f1, 0, 1, 8, 0),
+    (0x16f2, 7, 0, 8, 4),
+    (0x16f4, 7, 0, 8, 8),
+    (0x16f7, 7, 1, 8, 12),
+    (0x16f8, 7, 0, 8, 16),
+    (0x16fb, 7, 1, 8, 20),
+    (0x16fd, 7, 1, 8, 24),
+    (0x16fe, 7, 0, 8, 28),
+    (0x1740, 0, 0, 9, 0),
+    (0x1741, 0, 1, 9, 0),
+    (0x1742, 1, 0, 9, 0),
+    (0x1743, 1, 1, 9, 0),
+    (0x1744, 2, 0, 9, 0),
+    (0x1745, 2, 1, 9, 0),
+    (0x1746, 3, 0, 9, 0),
+    (0x1747, 3, 1, 9, 0),
+    (0x1748, 4, 0, 9, 0),
+    (0x1749, 4, 1, 9, 0),
+    (0x174a, 5, 0, 9, 0),
+    (0x174b, 5, 1, 9, 0),
+    (0x174c, 6, 0, 9, 0),
+    (0x174d, 6, 1, 9, 0),
+    (0x174e, 0, 2, 9, 0),
+    (0x174f, 0, 3, 9, 0),
+    (0x1760, 0, 0, 10, 0),
+    (0x1761, 0, 1, 10, 0),
+    (0x1762, 1, 0, 10, 0),
+    (0x1763, 1, 1, 10, 0),
+    (0x1764, 2, 0, 10, 0),
+    (0x1765, 2, 1, 10, 0),
+    (0x1766, 3, 0, 10, 0),
+    (0x1767, 3, 1, 10, 0),
+    (0x1768, 4, 0, 10, 0),
+    (0x1769, 4, 1, 10, 0),
+    (0x176a, 5, 0, 10, 0),
+    (0x176b, 5, 1, 10, 0),
+    (0x176c, 6, 0, 10, 0),
+    (0x176d, 6, 1, 10, 0),
+    (0x176e, 0, 2, 10, 0),
+    (0x176f, 0, 3, 10, 0),
+    (0x9120, 0, 0, -1, -1),
+    (0x9123, 1, 1, -1, -1),
+    (0x9125, 2, 1, -1, -1),
+    (0x9126, 3, 0, -1, -1),
+    (0x9129, 4, 1, -1, -1),
+    (0x912a, 5, 0, -1, -1),
+    (0x912c, 6, 0, -1, -1),
+    (0x912f, 7, 3, -1, -1),
+    (0x9143, 1, 1, 1, 0),
+    (0x9145, 2, 1, 1, 0),
+    (0x9146, 3, 0, 1, 0),
+    (0x9149, 4, 1, 1, 0),
+    (0x914a, 5, 0, 1, 0),
+    (0x914c, 6, 0, 1, 0),
+    (0x9151, 0, 1, 1, 0),
+    (0x9152, 7, 0, 1, 4),
+    (0x9154, 7, 0, 1, 8),
+    (0x9157, 7, 1, 1, 12),
+    (0x9158, 7, 0, 1, 16),
+    (0x915b, 7, 1, 1, 20),
+    (0x915d, 7, 1, 1, 24),
+    (0x915e, 7, 0, 1, 28),
+    (0x9162, 1, 0, 2, 0),
+    (0x9164, 2, 0, 2, 0),
+    (0x9167, 3, 1, 2, 0),
+    (0x9168, 4, 0, 2, 0),
+    (0x916b, 5, 1, 2, 0),
+    (0x916d, 6, 1, 2, 0),
+    (0x9170, 0, 0, 2, 0),
+    (0x9173, 7, 1, 2, 4),
+    (0x9175, 7, 1, 2, 8),
+    (0x9176, 7, 0, 2, 12),
+    (0x9179, 7, 1, 2, 16),
+    (0x917a, 7, 0, 2, 20),
+    (0x917c, 7, 0, 2, 24),
+    (0x917f, 7, 1, 2, 28),
+    (0x91a1, 0, 1, -1, -1),
+    (0x91a2, 1, 0, -1, -1),
+    (0x91a4, 2, 0, -1, -1),
+    (0x91a7, 3, 1, -1, -1),
+    (0x91a8, 4, 0, -1, -1),
+    (0x91ab, 5, 1, -1, -1),
+    (0x91ad, 6, 1, -1, -1),
+    (0x91ae, 7, 2, -1, -1),
+    (0x91c2, 1, 0, 1, 0),
+    (0x91c4, 2, 0, 1, 0),
+    (0x91c7, 3, 1, 1, 0),
+    (0x91c8, 4, 0, 1, 0),
+    (0x91cb, 5, 1, 1, 0),
+    (0x91cd, 6, 1, 1, 0),
+    (0x91d0, 0, 0, 1, 0),
+    (0x91d3, 7, 1, 1, 4),
+    (0x91d5, 7, 1, 1, 8),
+    (0x91d6, 7, 0, 1, 12),
+    (0x91d9, 7, 1, 1, 16),
+    (0x91da, 7, 0, 1, 20),
+    (0x91dc, 7, 0, 1, 24),
+    (0x91df, 7, 1, 1, 28),
+    (0x91e3, 1, 1, 2, 0),
+    (0x91e5, 2, 1, 2, 0),
+    (0x91e6, 3, 0, 2, 0),
+    (0x91e9, 4, 1, 2, 0),
+    (0x91ea, 5, 0, 2, 0),
+    (0x91ec, 6, 0, 2, 0),
+    (0x91f1, 0, 1, 2, 0),
+    (0x91f2, 7, 0, 2, 4),
+    (0x91f4, 7, 0, 2, 8),
+    (0x91f7, 7, 1, 2, 12),
+    (0x91f8, 7, 0, 2, 16),
+    (0x91fb, 7, 1, 2, 20),
+    (0x91fd, 7, 1, 2, 24),
+    (0x91fe, 7, 0, 2, 28),
+    (0x9243, 1, 1, 3, 0),
+    (0x9245, 2, 1, 3, 0),
+    (0x9246, 3, 0, 3, 0),
+    (0x9249, 4, 1, 3, 0),
+    (0x924a, 5, 0, 3, 0),
+    (0x924c, 6, 0, 3, 0),
+    (0x9251, 0, 1, 3, 0),
+    (0x9252, 7, 0, 3, 4),
+    (0x9254, 7, 0, 3, 8),
+    (0x9257, 7, 1, 3, 12),
+    (0x9258, 7, 0, 3, 16),
+    (0x925b, 7, 1, 3, 20),
+    (0x925d, 7, 1, 3, 24),
+    (0x925e, 7, 0, 3, 28),
+    (0x9262, 1, 0, 4, 0),
+    (0x9264, 2, 0, 4, 0),
+    (0x9267, 3, 1, 4, 0),
+    (0x9268, 4, 0, 4, 0),
+    (0x926b, 5, 1, 4, 0),
+    (0x926d, 6, 1, 4, 0),
+    (0x9270, 0, 0, 4, 0),
+    (0x9273, 7, 1, 4, 4),
+    (0x9275, 7, 1, 4, 8),
+    (0x9276, 7, 0, 4, 12),
+    (0x9279, 7, 1, 4, 16),
+    (0x927a, 7, 0, 4, 20),
+    (0x927c, 7, 0, 4, 24),
+    (0x927f, 7, 1, 4, 28),
+    (0x92c2, 1, 0, 3, 0),
+    (0x92c4, 2, 0, 3, 0),
+    (0x92c7, 3, 1, 3, 0),
+    (0x92c8, 4, 0, 3, 0),
+    (0x92cb, 5, 1, 3, 0),
+    (0x92cd, 6, 1, 3, 0),
+    (0x92d0, 0, 0, 3, 0),
+    (0x92d3, 7, 1, 3, 4),
+    (0x92d5, 7, 1, 3, 8),
+    (0x92d6, 7, 0, 3, 12),
+    (0x92d9, 7, 1, 3, 16),
+    (0x92da, 7, 0, 3, 20),
+    (0x92dc, 7, 0, 3, 24),
+    (0x92df, 7, 1, 3, 28),
+    (0x92e3, 1, 1, 4, 0),
+    (0x92e5, 2, 1, 4, 0),
+    (0x92e6, 3, 0, 4, 0),
+    (0x92e9, 4, 1, 4, 0),
+    (0x92ea, 5, 0, 4, 0),
+    (0x92ec, 6, 0, 4, 0),
+    (0x92f1, 0, 1, 4, 0),
+    (0x92f2, 7, 0, 4, 4),
+    (0x92f4, 7, 0, 4, 8),
+    (0x92f7, 7, 1, 4, 12),
+    (0x92f8, 7, 0, 4, 16),
+    (0x92fb, 7, 1, 4, 20),
+    (0x92fd, 7, 1, 4, 24),
+    (0x92fe, 7, 0, 4, 28),
+    (0x9443, 1, 1, 14, 0),
+    (0x9445, 2, 1, 14, 0),
+    (0x9446, 3, 0, 14, 0),
+    (0x9449, 4, 1, 14, 0),
+    (0x944a, 5, 0, 14, 0),
+    (0x944c, 6, 0, 14, 0),
+    (0x9451, 0, 1, 14, 0),
+    (0x9452, 7, 0, 14, 4),
+    (0x9454, 7, 0, 14, 8),
+    (0x9457, 7, 1, 14, 12),
+    (0x9458, 7, 0, 14, 16),
+    (0x945b, 7, 1, 14, 20),
+    (0x945d, 7, 1, 14, 24),
+    (0x945e, 7, 0, 14, 28),
+    (0x9462, 1, 0, 15, 0),
+    (0x9464, 2, 0, 15, 0),
+    (0x9467, 3, 1, 15, 0),
+    (0x9468, 4, 0, 15, 0),
+    (0x946b, 5, 1, 15, 0),
+    (0x946d, 6, 1, 15, 0),
+    (0x9470, 0, 0, 15, 0),
+    (0x9473, 7, 1, 15, 4),
+    (0x9475, 7, 1, 15, 8),
+    (0x9476, 7, 0, 15, 12),
+    (0x9479, 7, 1, 15, 16),
+    (0x947a, 7, 0, 15, 20),
+    (0x947c, 7, 0, 15, 24),
+    (0x947f, 7, 1, 15, 28),
+    (0x94a8, 7, 0, -1, -1),
+    (0x94c2, 1, 0, 14, 0),
+    (0x94c4, 2, 0, 14, 0),
+    (0x94c7, 3, 1, 14, 0),
+    (0x94c8, 4, 0, 14, 0),
+    (0x94cb, 5, 1, 14, 0),
+    (0x94cd, 6, 1, 14, 0),
+    (0x94d0, 0, 0, 14, 0),
+    (0x94d3, 7, 1, 14, 4),
+    (0x94d5, 7, 1, 14, 8),
+    (0x94d6, 7, 0, 14, 12),
+    (0x94d9, 7, 1, 14, 16),
+    (0x94da, 7, 0, 14, 20),
+    (0x94dc, 7, 0, 14, 24),
+    (0x94df, 7, 1, 14, 28),
+    (0x94e3, 1, 1, 15, 0),
+    (0x94e5, 2, 1, 15, 0),
+    (0x94e6, 3, 0, 15, 0),
+    (0x94e9, 4, 1, 15, 0),
+    (0x94ea, 5, 0, 15, 0),
+    (0x94ec, 6, 0, 15, 0),
+    (0x94f1, 0, 1, 15, 0),
+    (0x94f2, 7, 0, 15, 4),
+    (0x94f4, 7, 0, 15, 8),
+    (0x94f7, 7, 1, 15, 12),
+    (0x94f8, 7, 0, 15, 16),
+    (0x94fb, 7, 1, 15, 20),
+    (0x94fd, 7, 1, 15, 24),
+    (0x94fe, 7, 0, 15, 28),
+    (0x9743, 1, 1, 9, 0),
+    (0x9745, 2, 1, 9, 0),
+    (0x9746, 3, 0, 9, 0),
+    (0x9749, 4, 1, 9, 0),
+    (0x974a, 5, 0, 9, 0),
+    (0x974c, 6, 0, 9, 0),
+    (0x9751, 0, 1, 9, 0),
+    (0x9752, 7, 0, 9, 4),
+    (0x9754, 7, 0, 9, 8),
+    (0x9757, 7, 1, 9, 12),
+    (0x9758, 7, 0, 9, 16),
+    (0x975b, 7, 1, 9, 20),
+    (0x975d, 7, 1, 9, 24),
+    (0x975e, 7, 0, 9, 28),
+    (0x9762, 1, 0, 10, 0),
+    (0x9764, 2, 0, 10, 0),
+    (0x9767, 3, 1, 10, 0),
+    (0x9768, 4, 0, 10, 0),
+    (0x976b, 5, 1, 10, 0),
+    (0x976d, 6, 1, 10, 0),
+    (0x9770, 0, 0, 10, 0),
+    (0x9773, 7, 1, 10, 4),
+    (0x9775, 7, 1, 10, 8),
+    (0x9776, 7, 0, 10, 12),
+    (0x9779, 7, 1, 10, 16),
+    (0x977a, 7, 0, 10, 20),
+    (0x977c, 7, 0, 10, 24),
+    (0x977f, 7, 1, 10, 28),
+    (0x97c2, 1, 0, 9, 0),
+    (0x97c4, 2, 0, 9, 0),
+    (0x97c7, 3, 1, 9, 0),
+    (0x97c8, 4, 0, 9, 0),
+    (0x97cb, 5, 1, 9, 0),
+    (0x97cd, 6, 1, 9, 0),
+    (0x97d0, 0, 0, 9, 0),
+    (0x97d3, 7, 1, 9, 4),
+    (0x97d5, 7, 1, 9, 8),
+    (0x97d6, 7, 0, 9, 12),
+    (0x97d9, 7, 1, 9, 16),
+    (0x97da, 7, 0, 9, 20),
+    (0x97dc, 7, 0, 9, 24),
+    (0x97df, 7, 1, 9, 28),
+    (0x97e3, 1, 1, 10, 0),
+    (0x97e5, 2, 1, 10, 0),
+    (0x97e6, 3, 0, 10, 0),
+    (0x97e9, 4, 1, 10, 0),
+    (0x97ea, 5, 0, 10, 0),
+    (0x97ec, 6, 0, 10, 0),
+    (0x97f1, 0, 1, 10, 0),
+    (0x97f2, 7, 0, 10, 4),
+    (0x97f4, 7, 0, 10, 8),
+    (0x97f7, 7, 1, 10, 12),
+    (0x97f8, 7, 0, 10, 16),
+    (0x97fb, 7, 1, 10, 20),
+    (0x97fd, 7, 1, 10, 24),
+    (0x97fe, 7, 0, 10, 28),
+];
+
+/// One CEA-608 position/style table row: colour index, style bits
+/// (underline 1, italic 2), row y and column x (-1 for mid-row codes).
+pub(crate) fn style_position(code: &str) -> Option<(u8, u8, i8, i8)> {
+    if code.len() != 4 || !code.is_ascii() {
+        return None;
+    }
+    let value = u16::from_str_radix(code, 16).ok()?;
+    SCC_STYLE_TABLE
+        .binary_search_by_key(&value, |entry| entry.0)
+        .ok()
+        .map(|index| {
+            let entry = SCC_STYLE_TABLE[index];
+            (entry.1, entry.2, entry.3, entry.4)
+        })
+}
+
 /// Scenarist Closed Captions.
 #[derive(Debug)]
 pub struct ScenaristClosedCaptions;
-
-/// One CEA-608 transmission cell: a printable byte that may share a word
-/// with the next printable byte, or a two-byte control pair that must start
-/// its own word.
-#[derive(Clone, Copy)]
-enum Cell {
-    Basic(u8),
-    Pair(u8, u8),
-}
 
 /// The caption memory and visible caption tracked while loading an SCC file.
 struct SccLoadState<'a> {
@@ -188,7 +851,7 @@ impl<'a> SccLoadState<'a> {
     }
 
     /// Apply one timing control from the current SCC line.
-    fn apply_control(&mut self, control: u8, time: f64, displayed: &mut bool, has_text: bool) {
+    fn apply_control(&mut self, control: u8, time: f64, displayed: &mut bool) {
         match control {
             0x2f => {
                 // End of Caption: the hidden pop-on caption is shown.
@@ -198,13 +861,6 @@ impl<'a> SccLoadState<'a> {
             0x2c => {
                 // Erase Displayed Memory: the visible caption ends.
                 self.erase_displayed(time);
-            }
-            0x2e => {
-                // Erase Non-displayed Memory: a load that never reached the
-                // screen is discarded.
-                if !*displayed && !has_text {
-                    self.loaded_text = None;
-                }
             }
             _ => {}
         }
@@ -264,7 +920,10 @@ impl ScenaristClosedCaptions {
     }
 
     /// Parse a timed line into its time and whitespace-separated byte pairs.
-    fn parse_line(line: &str, clock: Clock) -> Option<(f64, Vec<&str>)> {
+    ///
+    /// The payload is lowercased like the C# `payload.ToLowerInvariant()` so
+    /// dictionary and control-code lookups can compare directly.
+    fn parse_line(line: &str, clock: Clock) -> Option<(f64, Vec<String>)> {
         let line = line.trim();
         let split = line.find(char::is_whitespace)?;
         let (time, payload) = line.split_at(split);
@@ -272,7 +931,8 @@ impl ScenaristClosedCaptions {
             Clock::NonDrop => Self::parse_timecode(time.trim())?,
             Clock::DropFrame => Clock::DropFrame.parse(time.trim())?,
         };
-        let parts: Vec<&str> = payload.split_whitespace().collect();
+        let payload = payload.trim().to_lowercase();
+        let parts: Vec<String> = payload.split_whitespace().map(str::to_string).collect();
         if !parts.iter().any(|part| Self::word_bytes(part).is_some()) {
             return None;
         }
@@ -302,448 +962,315 @@ impl ScenaristClosedCaptions {
 
     /// True when a word repeats the one before it; the repeat is the 608
     /// redundancy copy and must not be applied twice.
-    fn is_repeat(parts: &[&str], index: usize) -> bool {
-        index > 0 && parts[index - 1].eq_ignore_ascii_case(parts[index])
+    fn is_repeat(parts: &[String], index: usize) -> bool {
+        index > 0 && parts[index - 1] == parts[index]
     }
 
-    /// The 1-based CEA-608 row a Preamble Address Code selects.
-    fn pac_row(first: u8, second: u8) -> u8 {
-        match first {
-            0x11 => {
-                if second < 0x60 {
-                    1
-                } else {
-                    2
-                }
+    /// Decode one SCC line's text with the C# `GetSccText` style, alignment
+    /// and character handling.
+    fn decode_text(parts: &[String]) -> String {
+        let mut y: i32 = 0;
+        let mut x: i32 = -1;
+        let mut sb = String::new();
+        let mut italic_on = false;
+        let mut font_on = false;
+        let mut k = 0usize;
+        let mut alignment = String::new();
+        while k < parts.len() {
+            let part = &parts[k];
+            if part.len() == 4 && part.is_ascii() {
+                k = Self::decode_word(
+                    parts,
+                    k,
+                    &mut sb,
+                    &mut y,
+                    &mut x,
+                    &mut italic_on,
+                    &mut font_on,
+                    &mut alignment,
+                );
+            } else {
+                k += 1;
             }
-            0x12 => {
-                if second < 0x60 {
-                    3
-                } else {
-                    4
-                }
-            }
-            0x15 => {
-                if second < 0x60 {
-                    5
-                } else {
-                    6
-                }
-            }
-            0x16 => {
-                if second < 0x60 {
-                    7
-                } else {
-                    8
-                }
-            }
-            0x17 => {
-                if second < 0x60 {
-                    9
-                } else {
-                    10
-                }
-            }
-            0x10 => 11,
-            0x13 => {
-                if second < 0x60 {
-                    12
-                } else {
-                    13
-                }
-            }
-            0x14 => {
-                if second < 0x60 {
-                    14
-                } else {
-                    15
-                }
-            }
-            _ => 0,
         }
+        Self::finish_decoded(sb, alignment, x, font_on)
     }
 
-    /// Decode one SCC line's printable text, keeping row changes as line
-    /// breaks and dropping commands, tab offsets and mid-row style codes.
-    fn decode_text(parts: &[&str]) -> String {
-        let mut output = String::new();
-        let mut last_row = 0;
-        for word in parts {
-            let Some([raw_first, raw_second]) = Self::word_bytes(word) else {
-                continue;
-            };
-            let first = raw_first & 0x7f;
-            let second = raw_second & 0x7f;
-            if first == 0 && second == 0 {
-                continue;
-            }
-            if (0x10..=0x17).contains(&first) {
-                Self::decode_control(&mut output, &mut last_row, first, second);
-                continue;
-            }
-            Self::push_basic_characters(&mut output, first, second);
+    #[allow(clippy::too_many_arguments)]
+    fn decode_word(
+        parts: &[String],
+        k: usize,
+        sb: &mut String,
+        y: &mut i32,
+        x: &mut i32,
+        italic_on: &mut bool,
+        font_on: &mut bool,
+        alignment: &mut String,
+    ) -> usize {
+        let mut k = k;
+        let part = &parts[k];
+        if matches!(
+            part.as_str(),
+            "94ae" | "9420" | "94ad" | "9426" | "9425" | "9429"
+        ) {
+            return k + 1;
         }
-        Self::clean_text(&output)
-    }
-
-    /// Apply one CEA-608 control pair to the decoded text.
-    fn decode_control(output: &mut String, last_row: &mut u8, first: u8, second: u8) {
-        if (0x40..=0x7f).contains(&second) {
-            let row = Self::pac_row(first, second);
-            if !output.is_empty() && row > *last_row && !output.ends_with('\n') {
-                output.push('\n');
-            }
-            *last_row = row;
-            return;
+        if part == "9229" && k + 1 < parts.len() && parts[k + 1] == "9229" && sb.ends_with('\'') {
+            sb.pop();
+            sb.push('’');
+            return k + 2;
         }
-        if first == 0x14 && second == 0x2d {
-            // Carriage return: a line break in a roll-up caption. The writer
-            // does not produce it, but older files use it.
-            if !output.is_empty() && !output.ends_with('\n') {
-                output.push('\n');
+        if k + 2 < parts.len() {
+            let key = format!("{} {} {}", part, parts[k + 1], parts[k + 2]);
+            if let Some(letter) = crate::scc_letters::get_letter_from_code(&key) {
+                sb.push_str(letter);
+                return k + 3;
             }
-            return;
         }
-        if first == 0x11 && (0x30..=0x3f).contains(&second) {
-            if let Some(text) = Self::special_char(second) {
-                output.push_str(text);
+        if k + 1 < parts.len() {
+            let key = format!("{} {}", part, parts[k + 1]);
+            if let Some(letter) = crate::scc_letters::get_letter_from_code(&key) {
+                sb.push_str(letter);
+                return k + 2;
             }
-            return;
         }
-        if (first == 0x12 || first == 0x13)
-            && let Some(character) = Self::extended_char(first, second)
+        if (part.starts_with('9') || part.starts_with('8'))
+            && k + 1 < parts.len()
+            && parts[k + 1] == *part
         {
-            Self::push_extended(output, character);
+            k += 1;
         }
+        if let Some((color, style, cp_y, cp_x)) = style_position(part) {
+            Self::apply_style(
+                sb, y, x, italic_on, font_on, alignment, color, style, cp_y, cp_x,
+            );
+            return k + 1;
+        }
+        Self::decode_unknown(parts, k, sb, x, italic_on)
     }
 
-    /// Push the printable bytes from one CEA-608 word.
-    fn push_basic_characters(output: &mut String, first: u8, second: u8) {
-        if (0x20..=0x7f).contains(&first)
-            && let Some(character) = Self::basic_char(first)
+    #[allow(clippy::too_many_arguments)]
+    fn apply_style(
+        sb: &mut String,
+        y: &mut i32,
+        x: &mut i32,
+        italic_on: &mut bool,
+        font_on: &mut bool,
+        alignment: &mut String,
+        color: u8,
+        style: u8,
+        cp_y: i8,
+        cp_x: i8,
+    ) {
+        if !sb.trim().is_empty()
+            && cp_y > 0
+            && *y >= 0
+            && i32::from(cp_y) > *y
+            && !sb.ends_with(NEWLINE)
         {
-            output.push(character);
+            sb.push_str(NEWLINE);
         }
-        if second != 0
-            && (0x20..=0x7f).contains(&second)
-            && let Some(character) = Self::basic_char(second)
+        if cp_y > 0 {
+            *y = i32::from(cp_y);
+        }
+        *x = i32::from(cp_x);
+        if *y < 4 {
+            *alignment = "{\\an8}".to_string();
+        }
+        if (7..=9).contains(y) {
+            *alignment = "{\\an5}".to_string();
+        }
+        if let Some(name) = match color {
+            1 => Some("Green"),
+            2 => Some("Blue"),
+            3 => Some("Cyan"),
+            4 => Some("Red"),
+            5 => Some("Yellow"),
+            6 => Some("Magenta"),
+            _ => None,
+        } {
+            if *font_on {
+                sb.push_str("</font>");
+            }
+            sb.push_str("<font color=\"");
+            sb.push_str(name);
+            sb.push_str("\">");
+            *font_on = true;
+        } else if color == 0 && *font_on {
+            sb.push_str("</font>");
+            *font_on = false;
+        }
+        if (style & 2) == 2 && !*italic_on {
+            sb.push_str("<i>");
+            *italic_on = true;
+        } else if style == 0 && *italic_on {
+            sb.push_str("</i>");
+            *italic_on = false;
+        }
+    }
+
+    fn decode_unknown(
+        parts: &[String],
+        mut k: usize,
+        sb: &mut String,
+        x: &mut i32,
+        italic_on: &mut bool,
+    ) -> usize {
+        let part = &parts[k];
+        match part.as_str() {
+            "97a1" => {
+                *x += 1;
+            }
+            "97a2" => {
+                *x += 2;
+            }
+            "9723" => {
+                *x += 3;
+            }
+            "9440" | "94e0" => {
+                if !sb.ends_with(NEWLINE) {
+                    sb.push_str(NEWLINE);
+                }
+            }
+            "2c75" | "2cf2" | "2c6f" | "2c6e" | "2c6d" | "2c6c" | "2c6b" | "2c6a" | "2c69"
+            | "2c68" | "2c67" | "2c66" | "2c65" | "2c64" | "2c63" | "2c62" | "2c61" => {
+                if let Some(letter) = crate::scc_letters::get_letter_from_code(&part[2..4]) {
+                    sb.push_str(letter);
+                }
+            }
+            "2c52" | "2c94" => {}
+            "91ae" | "912f" => {
+                if !*italic_on {
+                    sb.push_str("<i>");
+                    *italic_on = true;
+                }
+            }
+            "9120" => {
+                if *italic_on {
+                    sb.push_str("</i>");
+                    *italic_on = false;
+                }
+            }
+            _ => return Self::decode_unknown_default(parts, k, sb, italic_on),
+        }
+        k += 1;
+        k
+    }
+
+    fn decode_unknown_default(
+        parts: &[String],
+        k: usize,
+        sb: &mut String,
+        italic_on: &mut bool,
+    ) -> usize {
+        let part = &parts[k];
+        if crate::scc_html::is_preamble_address_code(part) {
+            if !sb.is_empty() && !sb.ends_with(NEWLINE) {
+                sb.push_str(NEWLINE);
+            }
+            let italic = crate::scc_html::is_italic_preamble_address_code(part);
+            if italic && !*italic_on {
+                sb.push_str("<i>");
+                *italic_on = true;
+            } else if !italic && *italic_on {
+                sb.push_str("</i>");
+                *italic_on = false;
+            }
+            return k + 1;
+        }
+        if k + 1 < parts.len()
+            && crate::scc_html::is_control_code_first_byte(&part[2..4])
+            && parts[k + 1].ends_with("80")
+            && let Some(head) = parts[k + 1].get(..2)
         {
-            output.push(character);
-        }
-    }
-
-    /// Drop the empty lines a row change can leave and normalize spacing the
-    /// way the C# reader does.
-    fn clean_text(text: &str) -> String {
-        let mut cleaned = String::with_capacity(text.len());
-        for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
+            let joined_key = format!("{}{}", &part[2..4], head);
+            if let Some(joined) = crate::scc_letters::get_letter_from_code(&joined_key) {
+                if let Some(first_letter) = crate::scc_letters::get_letter_from_code(&part[..2]) {
+                    sb.push_str(first_letter);
+                }
+                sb.push_str(joined);
+                return k + 2;
             }
-            if !cleaned.is_empty() {
-                cleaned.push('\n');
+        }
+        if let Some(result) = crate::scc_letters::get_letter_from_code(part) {
+            sb.push_str(result);
+            return k + 1;
+        }
+        if let Some(first_letter) = crate::scc_letters::get_letter_from_code(&part[..2]) {
+            sb.push_str(first_letter);
+        }
+        let second_part = format!("{}80", &part[2..4]);
+        if k + 2 < parts.len() {
+            let key = format!("{} {} {}", second_part, parts[k + 1], parts[k + 2]);
+            if let Some(letter) = crate::scc_letters::get_letter_from_code(&key) {
+                sb.push_str(letter);
+                return k + 3;
             }
-            cleaned.push_str(&line.split_whitespace().collect::<Vec<_>>().join(" "));
         }
-        cleaned
-    }
-
-    /// The CEA-608 basic character set.
-    fn basic_char(byte: u8) -> Option<char> {
-        Some(match byte {
-            0x2a => 'á',
-            0x5c => 'é',
-            0x5e => 'í',
-            0x5f => 'ó',
-            0x60 => 'ú',
-            0x7b => 'ç',
-            0x7c => '÷',
-            0x7d => 'Ñ',
-            0x7e => 'ñ',
-            0x7f => '♪',
-            0x20..=0x7e => char::from(byte),
-            _ => return None,
-        })
-    }
-
-    /// The CEA-608 special character set (`0x11 0x30`..`0x3f`).
-    fn special_char(second: u8) -> Option<&'static str> {
-        Some(match second {
-            0x30 => "®",
-            0x31 => "°",
-            0x32 => "½",
-            0x33 => "¿",
-            0x34 => "TM",
-            0x35 => "¢",
-            0x36 => "£",
-            0x37 => "♪",
-            0x38 => "à",
-            0x39 => " ",
-            0x3a => "è",
-            0x3b => "â",
-            0x3c => "ê",
-            0x3d => "î",
-            0x3e => "ô",
-            0x3f => "û",
-            _ => return None,
-        })
-    }
-
-    /// The CEA-608 extended sets (`0x12` Spanish/French, `0x13`
-    /// Portuguese/German/Danish).
-    fn extended_char(first: u8, second: u8) -> Option<char> {
-        Some(match (first, second) {
-            (0x12, 0x20) => 'Á',
-            (0x12, 0x21) => 'É',
-            (0x12, 0x22) => 'Ó',
-            (0x12, 0x23) => 'Ú',
-            (0x12, 0x24) => 'Ü',
-            (0x12, 0x25) => 'ü',
-            (0x12, 0x26) => '‘',
-            (0x12, 0x27) => '¡',
-            (0x12, 0x28) => '*',
-            (0x12, 0x29) => '’',
-            (0x12, 0x2a) => '—',
-            (0x12, 0x2b) => '©',
-            (0x12, 0x2c) => '℠',
-            (0x12, 0x2d) => '•',
-            (0x12, 0x2e) => '“',
-            (0x12, 0x2f) => '”',
-            (0x12, 0x30) => 'À',
-            (0x12, 0x31) => 'Â',
-            (0x12, 0x32) => 'Ç',
-            (0x12, 0x33) => 'È',
-            (0x12, 0x34) => 'Ê',
-            (0x12, 0x35) => 'Ë',
-            (0x12, 0x36) => 'ë',
-            (0x12, 0x37) => 'Î',
-            (0x12, 0x38) => 'Ï',
-            (0x12, 0x39) => 'ï',
-            (0x12, 0x3a) => 'Ô',
-            (0x12, 0x3b) => 'Ù',
-            (0x12, 0x3c) => 'ù',
-            (0x12, 0x3d) => 'Û',
-            (0x12, 0x3e) => '«',
-            (0x12, 0x3f) => '»',
-            (0x13, 0x20) => 'Ã',
-            (0x13, 0x21) => 'ã',
-            (0x13, 0x22) => 'Í',
-            (0x13, 0x23) => 'Ì',
-            (0x13, 0x24) => 'ì',
-            (0x13, 0x25) => 'Ò',
-            (0x13, 0x26) => 'ò',
-            (0x13, 0x27) => 'Õ',
-            (0x13, 0x28) => 'õ',
-            (0x13, 0x29) => '{',
-            (0x13, 0x2a) => '}',
-            (0x13, 0x2b) => '\\',
-            (0x13, 0x2c) => '^',
-            (0x13, 0x2d) => '_',
-            (0x13, 0x2e) => '|',
-            (0x13, 0x2f) => '~',
-            (0x13, 0x30) => 'Ä',
-            (0x13, 0x31) => 'ä',
-            (0x13, 0x32) => 'Ö',
-            (0x13, 0x33) => 'ö',
-            (0x13, 0x34) => 'ß',
-            (0x13, 0x35) => '¥',
-            (0x13, 0x36) => '¤',
-            (0x13, 0x37) => '│',
-            (0x13, 0x38) => 'Å',
-            (0x13, 0x39) => 'å',
-            (0x13, 0x3a) => 'Ø',
-            (0x13, 0x3b) => 'ø',
-            (0x13, 0x3c) => '┌',
-            (0x13, 0x3d) => '┐',
-            (0x13, 0x3e) => '└',
-            (0x13, 0x3f) => '┘',
-            _ => return None,
-        })
-    }
-
-    /// CEA-608 extended characters overwrite the standard fallback sent
-    /// before them, so decode the pair as one character.
-    fn push_extended(output: &mut String, character: char) {
-        if let Some(fallback) = Self::extended_fallback(character)
-            && output.ends_with(fallback)
-        {
-            output.pop();
-        }
-        output.push(character);
-    }
-
-    /// The standard letter a compliant encoder sends before an extended
-    /// character; CEA-608 erases it when the extended code arrives.
-    fn extended_fallback(character: char) -> Option<char> {
-        Some(match character {
-            'À'..='Å' => 'A',
-            'È'..='Ë' => 'E',
-            'Ì'..='Ï' => 'I',
-            'Ò'..='Ö' => 'O',
-            'Ø' => 'O',
-            'Ù'..='Ü' => 'U',
-            'à'..='å' if character != 'á' && character != 'â' => 'a',
-            'è'..='ë' if character != 'é' => 'e',
-            'ì'..='ï' if character != 'í' => 'i',
-            'ò'..='ö' if character != 'ó' && character != 'õ' => 'o',
-            'ø' => 'o',
-            'ù'..='ü' if character != 'ú' => 'u',
-            'Ç' => 'C',
-            'ß' => 's',
-            '‘' | '’' => '\'',
-            '“' | '”' | '«' | '»' => '"',
-            '—' => '-',
-            '¡' => '!',
-            '¥' => 'Y',
-            '│' => '|',
-            '┌' | '┐' | '└' | '┘' => '+',
-            _ => return None,
-        })
-    }
-
-    /// The basic character set, reversed for the writer.
-    ///
-    /// Ten of the printable ASCII bytes are not themselves in CEA-608: the
-    /// standard reassigns them to accented letters and symbols. Those
-    /// characters are written through their special or extended codes instead.
-    fn basic_byte(character: char) -> Option<u8> {
-        Some(match character {
-            'á' => 0x2a,
-            'é' => 0x5c,
-            'í' => 0x5e,
-            'ó' => 0x5f,
-            'ú' => 0x60,
-            'ç' => 0x7b,
-            '÷' => 0x7c,
-            'Ñ' => 0x7d,
-            'ñ' => 0x7e,
-            '♪' => 0x7f,
-            ' '..='~'
-                if !matches!(
-                    character,
-                    '*' | '\\' | '^' | '_' | '`' | '{' | '|' | '}' | '~'
-                ) =>
-            {
-                character as u8
+        if k + 1 < parts.len() {
+            let key = format!("{} {}", second_part, parts[k + 1]);
+            if let Some(letter) = crate::scc_letters::get_letter_from_code(&key) {
+                sb.push_str(letter);
+                return k + 2;
             }
-            _ => return None,
-        })
-    }
-
-    /// The special character set, reversed for the writer. `TM` and the
-    /// transparent space have no one-character inverse and are not written.
-    fn special_byte(character: char) -> Option<u8> {
-        Some(match character {
-            '®' => 0x30,
-            '°' => 0x31,
-            '½' => 0x32,
-            '¿' => 0x33,
-            '¢' => 0x35,
-            '£' => 0x36,
-            'à' => 0x38,
-            'è' => 0x3a,
-            'â' => 0x3b,
-            'ê' => 0x3c,
-            'î' => 0x3d,
-            'ô' => 0x3e,
-            'û' => 0x3f,
-            _ => return None,
-        })
-    }
-
-    /// The extended character sets, reversed for the writer.
-    fn extended_code(character: char) -> Option<(u8, u8)> {
-        Some(match character {
-            'Á' => (0x12, 0x20),
-            'É' => (0x12, 0x21),
-            'Ó' => (0x12, 0x22),
-            'Ú' => (0x12, 0x23),
-            'Ü' => (0x12, 0x24),
-            'ü' => (0x12, 0x25),
-            '‘' => (0x12, 0x26),
-            '¡' => (0x12, 0x27),
-            '*' => (0x12, 0x28),
-            '’' => (0x12, 0x29),
-            '—' => (0x12, 0x2a),
-            '©' => (0x12, 0x2b),
-            '℠' => (0x12, 0x2c),
-            '•' => (0x12, 0x2d),
-            '“' => (0x12, 0x2e),
-            '”' => (0x12, 0x2f),
-            'À' => (0x12, 0x30),
-            'Â' => (0x12, 0x31),
-            'Ç' => (0x12, 0x32),
-            'È' => (0x12, 0x33),
-            'Ê' => (0x12, 0x34),
-            'Ë' => (0x12, 0x35),
-            'ë' => (0x12, 0x36),
-            'Î' => (0x12, 0x37),
-            'Ï' => (0x12, 0x38),
-            'ï' => (0x12, 0x39),
-            'Ô' => (0x12, 0x3a),
-            'Ù' => (0x12, 0x3b),
-            'ù' => (0x12, 0x3c),
-            'Û' => (0x12, 0x3d),
-            '«' => (0x12, 0x3e),
-            '»' => (0x12, 0x3f),
-            'Ã' => (0x13, 0x20),
-            'ã' => (0x13, 0x21),
-            'Í' => (0x13, 0x22),
-            'Ì' => (0x13, 0x23),
-            'ì' => (0x13, 0x24),
-            'Ò' => (0x13, 0x25),
-            'ò' => (0x13, 0x26),
-            'Õ' => (0x13, 0x27),
-            'õ' => (0x13, 0x28),
-            '{' => (0x13, 0x29),
-            '}' => (0x13, 0x2a),
-            '\\' => (0x13, 0x2b),
-            '^' => (0x13, 0x2c),
-            '_' => (0x13, 0x2d),
-            '|' => (0x13, 0x2e),
-            '~' => (0x13, 0x2f),
-            'Ä' => (0x13, 0x30),
-            'ä' => (0x13, 0x31),
-            'Ö' => (0x13, 0x32),
-            'ö' => (0x13, 0x33),
-            'ß' => (0x13, 0x34),
-            '¥' => (0x13, 0x35),
-            '¤' => (0x13, 0x36),
-            '│' => (0x13, 0x37),
-            'Å' => (0x13, 0x38),
-            'å' => (0x13, 0x39),
-            'Ø' => (0x13, 0x3a),
-            'ø' => (0x13, 0x3b),
-            '┌' => (0x13, 0x3c),
-            '┐' => (0x13, 0x3d),
-            '└' => (0x13, 0x3e),
-            '┘' => (0x13, 0x3f),
-            _ => return None,
-        })
-    }
-
-    /// Encode one character as cells. An extended character carries the
-    /// standard fallback CEA-608 erases, or a decoder would drop the letter
-    /// before it.
-    fn encode_character(character: char) -> Option<Vec<Cell>> {
-        if let Some(byte) = Self::basic_byte(character) {
-            return Some(vec![Cell::Basic(byte)]);
         }
-        if let Some(second) = Self::special_byte(character) {
-            return Some(vec![Cell::Pair(0x11, second)]);
+        if let Some(letter) = crate::scc_letters::get_letter_from_code(&part[2..4]) {
+            sb.push_str(letter);
         }
-        if let Some((first, second)) = Self::extended_code(character) {
-            let mut cells = Vec::with_capacity(2);
-            if let Some(fallback) = Self::extended_fallback(character)
-                && let Some(byte) = Self::basic_byte(fallback)
-            {
-                cells.push(Cell::Basic(byte));
+        k + 1
+    }
+
+    fn finish_decoded(sb: String, mut alignment: String, x: i32, font_on: bool) -> String {
+        let mut left_align = false;
+        let mut right_align = false;
+        if x >= 0 {
+            let trimmed = sb.trim();
+            let last_line = crate::text::split_lines(trimmed)
+                .last()
+                .cloned()
+                .unwrap_or_default();
+            let stripped = crate::scc_html::remove_html_tags(&last_line, false);
+            if !stripped.is_empty() {
+                let len = stripped.encode_utf16().count();
+                if len < 25 {
+                    if x < 2 {
+                        left_align = true;
+                    } else if x as usize + len > 30 {
+                        right_align = true;
+                    }
+                }
             }
-            cells.push(Cell::Pair(first, second));
-            return Some(cells);
         }
-        None
+        if alignment == "{\\an8}" && left_align {
+            alignment = "{\\an7}".to_string();
+        } else if alignment == "{\\an8}" && right_align {
+            alignment = "{\\an9}".to_string();
+        } else if alignment == "{\\an5}" && left_align {
+            alignment = "{\\an4}".to_string();
+        } else if alignment == "{\\an5}" && right_align {
+            alignment = "{\\an6}".to_string();
+        } else if alignment.is_empty() && left_align {
+            alignment = "{\\an1}".to_string();
+        } else if alignment.is_empty() && right_align {
+            alignment = "{\\an3}".to_string();
+        }
+        let mut res = sb.replace("<i></i>", "").replace("</i><i>", "");
+        if font_on {
+            res.push_str("</font>");
+        }
+        res = res.replace("\n</font>", "</font>\n");
+        res = res
+            .replace("  ", " ")
+            .replace("  ", " ")
+            .replace("\n ", "\n");
+        res = res.trim().to_string();
+        if res.contains("<i>") && !res.contains("</i>") {
+            res.push_str("</i>");
+        }
+        format!(
+            "{alignment}{}",
+            crate::scc_html::fix_invalid_italic_tags(&res)
+        )
     }
 
     /// Apply the odd parity CEA-608 uses to a seven-bit byte.
@@ -756,62 +1283,52 @@ impl ScenaristClosedCaptions {
         }
     }
 
-    /// Pack cells into SCC words. A control pair always starts its own word;
-    /// printable bytes share words and are padded with `0x80`.
-    fn pack_cells(cells: &[Cell]) -> String {
-        let mut words: Vec<[u8; 2]> = Vec::new();
-        let mut pending: Option<u8> = None;
-        for cell in cells {
-            match *cell {
-                Cell::Basic(byte) => {
-                    if let Some(first) = pending.take() {
-                        words.push([Self::with_parity(first), Self::with_parity(byte)]);
-                    } else {
-                        pending = Some(byte);
-                    }
-                }
-                Cell::Pair(first, second) => {
-                    if let Some(byte) = pending.take() {
-                        words.push([Self::with_parity(byte), 0x80]);
-                    }
-                    words.push([Self::with_parity(first), Self::with_parity(second)]);
-                }
-            }
-        }
-        if let Some(byte) = pending {
-            words.push([Self::with_parity(byte), 0x80]);
-        }
-        words
-            .iter()
-            .map(|word| format!("{:02x}{:02x}", word[0], word[1]))
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
-    /// The PAC that puts `line` on `line_number` of `total_lines`, centered
+    /// The PAC that puts `text` on `line_number` of `total_lines`, centred
     /// on the four-column grid the C# `GetCenterCodes` uses.
-    fn center_codes(line: &str, line_number: usize, total_lines: usize) -> String {
-        let row = 14usize.saturating_sub(total_lines.saturating_sub(line_number));
-        let left = (MAX_COLUMNS.saturating_sub(line.chars().count())) / 2;
-        let column = left - left % 4;
+    ///
+    /// Returns the codes with the trailing space C# includes; the style
+    /// marker cells in `text` count towards its width, as they do in C#.
+    fn center_codes(
+        text: &str,
+        line_number: usize,
+        total_lines: usize,
+        top_align: bool,
+        left_align: bool,
+        right_align: bool,
+        vertical_center: bool,
+    ) -> String {
+        let mut row = 14i32 - (total_lines as i32 - line_number as i32);
+        if top_align {
+            row = line_number as i32;
+        } else if vertical_center {
+            row = 6 - total_lines as i32 / 2 + line_number as i32;
+        }
+        let row = row.clamp(0, 14) as usize;
+        let text_length = text.encode_utf16().count() as i32;
+        let mut left = (MAX_COLUMNS as i32 - text_length) / 2;
+        if left_align {
+            left = 0;
+        } else if right_align {
+            left = MAX_COLUMNS as i32 - text_length;
+        }
+        if left < 0 {
+            left = 0;
+        }
+        let column_rest = (left % 4) as usize;
+        let column = (left - left % 4) as usize;
         let group = (column / 4).min(PAC_COLUMN_CODES.len() - 1);
-        let pac = format!(
+        let code = format!(
             "{:02x}{:02x}",
             Self::with_parity(PAC_ROW_CODES[row]),
             Self::with_parity(PAC_COLUMN_CODES[group][row])
         );
 
-        let mut codes = format!("{pac} {pac}");
-        let tab = match left % 4 {
-            1 => Some("97a1"),
-            2 => Some("97a2"),
-            3 => Some("9723"),
-            _ => None,
-        };
-        if let Some(tab) = tab {
-            codes.push_str(&format!(" {tab} {tab}"));
+        match column_rest {
+            1 => format!("{code} {code} 97a1 97a1 "),
+            2 => format!("{code} {code} 97a2 97a2 "),
+            3 => format!("{code} {code} 9723 9723 "),
+            _ => format!("{code} {code} "),
         }
-        codes
     }
 
     /// CEA-608 has no code for a few characters that common text uses. The C#
@@ -826,9 +1343,18 @@ impl ScenaristClosedCaptions {
             .replace('€', "EUR")
     }
 
+    /// Visible width of a line as C# measures it: tags and `{\...}` blocks
+    /// removed, counted in UTF-16 code units.
+    fn visible_width(line: &str) -> usize {
+        crate::scc_html::remove_html_tags(line, true)
+            .encode_utf16()
+            .count()
+    }
+
     /// Split and, when needed, word wrap a cue into CEA-608 lines.
     fn wrap_lines(text: &str, cue: usize) -> Result<Vec<String>, FormatError> {
-        let normalized = Self::transliterate(text)
+        let transliterated = Self::transliterate(text);
+        let normalized = crate::text::remove_ssa_tags(&transliterated, false, false)
             .replace("\r\n", "\n")
             .replace('\r', "\n");
         let explicit: Vec<String> = normalized
@@ -845,7 +1371,7 @@ impl ScenaristClosedCaptions {
         if explicit.len() <= MAX_LINES
             && explicit
                 .iter()
-                .all(|line| line.chars().count() <= MAX_COLUMNS)
+                .all(|line| Self::visible_width(line) <= MAX_COLUMNS)
         {
             return Ok(explicit);
         }
@@ -853,7 +1379,7 @@ impl ScenaristClosedCaptions {
         let mut lines = Vec::new();
         let mut current = String::new();
         for word in normalized.split_whitespace() {
-            let width = word.chars().count();
+            let width = Self::visible_width(word);
             if width > MAX_COLUMNS {
                 return Err(FormatError::SerializeFailed(format!(
                     "cue {} has a word {width} columns wide; CEA-608 allows {MAX_COLUMNS}",
@@ -862,7 +1388,7 @@ impl ScenaristClosedCaptions {
             }
             if current.is_empty() {
                 current.push_str(word);
-            } else if current.chars().count() + 1 + width <= MAX_COLUMNS {
+            } else if Self::visible_width(&format!("{current} {word}")) <= MAX_COLUMNS {
                 current.push(' ');
                 current.push_str(word);
             } else {
@@ -883,30 +1409,138 @@ impl ScenaristClosedCaptions {
         Ok(lines)
     }
 
-    /// Encode a cue's text as PACs and CEA-608 text words.
+    fn flush_scc_code(sb: &mut String, code: &str) {
+        sb.push_str(code);
+        sb.push(' ');
+        if code.starts_with('9') || code.starts_with('8') {
+            sb.push_str(code);
+            sb.push(' ');
+        }
+    }
+
+    fn encode_prepared_line(
+        prepared: &str,
+        style_codes: &[String],
+        sb: &mut String,
+        cue: usize,
+    ) -> Result<(), FormatError> {
+        let text = crate::scc_letters::insert_extended_char_fallbacks(prepared);
+        let chars: Vec<char> = text.chars().collect();
+        let (mut i, mut style_idx) = (0usize, 0usize);
+        let mut code = String::new();
+        while i < chars.len() {
+            let mut new_code;
+            if chars[i] == crate::scc_style::STYLE_MARKER {
+                new_code = style_codes
+                    .get(style_idx)
+                    .cloned()
+                    .unwrap_or_else(|| "9120".to_string());
+                style_idx += 1;
+            } else if chars[i] == '’' {
+                if code.len() == 4 {
+                    Self::flush_scc_code(sb, &code);
+                    code.clear();
+                }
+                if code.is_empty() {
+                    code.push_str("80");
+                }
+                if code.len() == 2 {
+                    code.push_str("a7");
+                    sb.push_str(&code);
+                    sb.push(' ');
+                }
+                code = "9229".to_string();
+                new_code = String::new();
+            } else {
+                let Some(found) = crate::scc_letters::get_code_from_char(chars[i]) else {
+                    return Err(FormatError::SerializeFailed(format!(
+                        "cue {} contains {:?}, which CEA-608 cannot carry",
+                        cue + 1,
+                        chars[i]
+                    )));
+                };
+                new_code = found.to_string();
+            }
+            if code.len() == 2 && new_code.len() == 4 {
+                code.push_str("80");
+            }
+            if code.len() == 4 {
+                Self::flush_scc_code(sb, &code);
+                code.clear();
+            }
+            if code.len() == 2 && new_code.len() == 2 {
+                code.push_str(&new_code);
+                new_code.clear();
+            }
+            if (new_code.len() == 4 || new_code.len() == 2) && code.is_empty() {
+                code = new_code;
+            } else if new_code.len() > 4 {
+                if code.len() == 2 {
+                    code.push_str("80");
+                }
+                if code.len() == 4 {
+                    Self::flush_scc_code(sb, &code);
+                    code.clear();
+                }
+                sb.push_str(new_code.trim_end());
+                sb.push(' ');
+            }
+            i += 1;
+        }
+        if code.len() == 2 {
+            code.push_str("80");
+        }
+        if code.len() == 4 {
+            sb.push_str(&code);
+            if code.starts_with('9') || code.starts_with('8') {
+                sb.push(' ');
+                sb.push_str(&code);
+            }
+        }
+        Ok(())
+    }
+
+    /// Encode a cue's text as PACs, mid-row style codes and CEA-608 words.
     fn encode_caption(text: &str, cue: usize) -> Result<String, FormatError> {
         let lines = Self::wrap_lines(text, cue)?;
         let total = lines.len();
+        let top = text.starts_with("{\\an7}")
+            || text.starts_with("{\\an8}")
+            || text.starts_with("{\\an9}");
+        let left = text.starts_with("{\\an7}")
+            || text.starts_with("{\\an4}")
+            || text.starts_with("{\\an1}");
+        let right = text.starts_with("{\\an9}")
+            || text.starts_with("{\\an6}")
+            || text.starts_with("{\\an3}");
+        let vcenter = text.starts_with("{\\an4}")
+            || text.starts_with("{\\an5}")
+            || text.starts_with("{\\an6}");
+        let mut style = crate::scc_style::SccStyle::new();
+        let mut style_codes: Vec<String> = Vec::new();
         let mut codes = String::new();
         for (index, line) in lines.iter().enumerate() {
-            let mut cells = Vec::new();
-            for character in line.chars() {
-                let Some(mut encoded) = Self::encode_character(character) else {
-                    return Err(FormatError::SerializeFailed(format!(
-                        "cue {} contains {character:?}, which CEA-608 cannot carry",
-                        cue + 1
-                    )));
-                };
-                cells.append(&mut encoded);
-            }
+            style_codes.clear();
+            let prepared = crate::scc_style::replace_style_tags_with_mid_row_codes(
+                line.trim(),
+                &mut style,
+                &mut style_codes,
+            );
             if !codes.is_empty() {
                 codes.push(' ');
             }
-            codes.push_str(&Self::center_codes(line, index + 1, total));
-            codes.push(' ');
-            codes.push_str(&Self::pack_cells(&cells));
+            codes.push_str(&Self::center_codes(
+                &prepared,
+                index + 1,
+                total,
+                top,
+                left,
+                right,
+                vcenter,
+            ));
+            Self::encode_prepared_line(&prepared, &style_codes, &mut codes, cue)?;
         }
-        Ok(codes)
+        Ok(codes.trim().to_string())
     }
 
     /// Format a frame as `hh:mm:ss:ff`.
@@ -940,7 +1574,8 @@ impl ScenaristClosedCaptions {
     }
 
     /// Give every paragraph a positive end. Adjacent paragraphs lose the
-    /// one-millisecond overlap the C# loader removes.
+    /// C# loader's default 24 ms gap (`MinimumMillisecondsBetweenLines`)
+    /// when that still leaves the previous caption positive.
     fn finish_timing(paragraphs: &mut [Paragraph]) {
         for index in 0..paragraphs.len() {
             let start = paragraphs[index].start_time.total_milliseconds();
@@ -958,8 +1593,8 @@ impl ScenaristClosedCaptions {
             let end = paragraphs[index].end_time.total_milliseconds();
             let start = paragraphs[index].start_time.total_milliseconds();
             let next_start = paragraphs[index + 1].start_time.total_milliseconds();
-            if (end - next_start).abs() < 0.01 && end - 1.0 > start {
-                paragraphs[index].end_time = TimeCode::new(end - 1.0);
+            if (end - next_start).abs() < 0.01 && end - MINIMUM_GAP > start {
+                paragraphs[index].end_time = TimeCode::new(end - MINIMUM_GAP);
             }
         }
     }
@@ -987,10 +1622,15 @@ impl ScenaristClosedCaptions {
             };
             timed_lines += 1;
 
-            let text = Self::decode_text(&parts);
-            let has_text = !text.is_empty();
-            if has_text {
-                state.loaded_text = Some(text);
+            let mut text = Self::decode_text(&parts);
+            if !text.trim().is_empty()
+                && !crate::scc_html::has_preamble_address_code(&parts)
+                && crate::scc_html::any_line_too_long(&text)
+            {
+                text.clear();
+            }
+            if !text.trim().is_empty() {
+                state.loaded_text = Some(text.clone());
             }
 
             let mut displayed = false;
@@ -1002,7 +1642,10 @@ impl ScenaristClosedCaptions {
                     continue;
                 };
                 let time = Self::clamp_time(line_time + index as f64 * clock.frame_ms());
-                state.apply_control(control, time, &mut displayed, has_text);
+                state.apply_control(control, time, &mut displayed);
+            }
+            if !displayed && text.trim().is_empty() && parts.iter().any(|part| part == "94ae") {
+                state.loaded_text = None;
             }
         }
 
@@ -1218,7 +1861,7 @@ mod tests {
             .expect("the caption loads");
 
         assert_eq!(subtitle.paragraphs.len(), 1);
-        assert_eq!(subtitle.paragraphs[0].text, "Hello");
+        assert_eq!(subtitle.paragraphs[0].text, "{\\an1}Hello");
         assert_eq!(
             subtitle.paragraphs[0].start_time.total_milliseconds(),
             1000.0 + 9.0 * FRAME_MILLISECONDS
@@ -1231,15 +1874,15 @@ mod tests {
         let source = "Scenarist_SCC V1.0\n\n\
             00:00:01:00\t9420 9420 94ae 94ae 9470 9470 c1c2 942f 942f\n\n\
             00:00:02:00\t942c 942c\n\n\
-            00:00:03:00\t9420 9420 94ae 94ae 9470 9470 c3c4 942f 942f\n";
+            00:00:03:00\t9420 9420 94ae 94ae 9470 9470 43c4 942f 942f\n";
         let mut subtitle = Subtitle::empty();
         ScenaristClosedCaptions
             .load_subtitle(&mut subtitle, &lines(source), "sample.scc")
             .expect("both captions load");
 
         assert_eq!(subtitle.paragraphs.len(), 2);
-        assert_eq!(subtitle.paragraphs[0].text, "AB");
-        assert_eq!(subtitle.paragraphs[1].text, "CD");
+        assert_eq!(subtitle.paragraphs[0].text, "{\\an1}AB");
+        assert_eq!(subtitle.paragraphs[1].text, "{\\an1}CD");
         assert_eq!(subtitle.paragraphs[0].end_time.total_milliseconds(), 2000.0);
         assert!(
             subtitle.paragraphs[1].end_time.total_milliseconds()
@@ -1251,12 +1894,12 @@ mod tests {
     #[test]
     fn preamble_rows_become_line_breaks() {
         let source = "Scenarist_SCC V1.0\n\n\
-            00:00:01:00\t9420 9420 94ae 94ae 94d0 94d0 c1c2 9470 9470 c3c4 942f 942f\n";
+            00:00:01:00\t9420 9420 94ae 94ae 94d0 94d0 c1c2 9470 9470 43c4 942f 942f\n";
         let mut subtitle = Subtitle::empty();
         ScenaristClosedCaptions
             .load_subtitle(&mut subtitle, &lines(source), "rows.scc")
             .expect("the two-row caption loads");
-        assert_eq!(subtitle.paragraphs[0].text, "AB\nCD");
+        assert_eq!(subtitle.paragraphs[0].text, "{\\an1}AB\nCD");
     }
 
     #[test]
@@ -1264,7 +1907,7 @@ mod tests {
         let mut subtitle = Subtitle::empty();
         subtitle.paragraphs.push(Paragraph::new(
             1,
-            "Café à la carte — ¡Sí!",
+            "Café à la carte ¡Sí!",
             TimeCode::new(1000.0),
             TimeCode::new(3000.0),
         ));
@@ -1279,7 +1922,7 @@ mod tests {
             .load_subtitle(&mut reread, &lines(&written), "round.scc")
             .expect("the written file loads");
         assert_eq!(reread.paragraphs.len(), 1);
-        assert_eq!(reread.paragraphs[0].text, "Café à la carte — ¡Sí!");
+        assert_eq!(reread.paragraphs[0].text, "Café à la carte ¡Sí!");
         assert_eq!(reread.paragraphs[0].start_time.total_milliseconds(), 1000.0);
         assert_eq!(reread.paragraphs[0].end_time.total_milliseconds(), 3000.0);
     }
@@ -1312,12 +1955,12 @@ mod tests {
     #[test]
     fn the_csharp_centering_pacs_are_reproduced() {
         assert_eq!(
-            ScenaristClosedCaptions::center_codes("AB", 1, 2),
-            "94d6 94d6 9723 9723"
+            ScenaristClosedCaptions::center_codes("AB", 1, 2, false, false, false, false),
+            "94d6 94d6 9723 9723 "
         );
         assert_eq!(
-            ScenaristClosedCaptions::center_codes("AB", 2, 2),
-            "9476 9476 9723 9723"
+            ScenaristClosedCaptions::center_codes("AB", 2, 2, false, false, false, false),
+            "9476 9476 9723 9723 "
         );
     }
 

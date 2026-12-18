@@ -38,6 +38,7 @@ use subtitle_engine::repair::RepairReport;
 use subtitle_engine::validation::{
     CharacterCountStrategy, ValidationIssue, ValidationRules, ValidationSeverity, validate_with,
 };
+use ui_components::locale::{Language, Localization, MessageId};
 
 /// Rows above which the grid stops building all of them.
 ///
@@ -58,7 +59,7 @@ const ARABIC_SAMPLE: &str = "مرحبا بالعالم — هذا نص تجرب�
 /// offered so a Save-As to them still resolves a writer.
 const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt", "lrc", "txt",
-    "scc", "stl", "csv", "json", "ytt", "jss", "fcpxml", "spt", "sptx",
+    "scc", "stl", "csv", "json", "ytt", "jss", "fcpxml", "spt", "sptx", "pac", "fpc", "imscr",
 ];
 
 /// The shell's state.
@@ -195,6 +196,8 @@ pub struct DesktopApp {
     /// The loaded preferences and their on-disk location.
     preferences: Preferences,
     preferences_path: Option<PathBuf>,
+    /// Localization manager for UI strings.
+    localization: Localization,
     /// The autosave field while the preferences panel is open.
     preferences_autosave: String,
     /// The shortcut fields while the preferences panel is open.
@@ -407,6 +410,8 @@ pub enum Message {
     SavePreferences,
     /// Restore every default preference.
     ResetPreferences,
+    /// The UI language changed.
+    PreferenceLanguageChanged(Language),
     /// Choose an image with burned-in subtitles.
     OpenOcrImage,
     /// The Tesseract language field changed.
@@ -501,12 +506,18 @@ impl DesktopApp {
             .as_ref()
             .map(RecoveryStore::list)
             .unwrap_or_default();
+        // Initialize localization from preferences
+        let mut localization = Localization::new();
+        let lang = Language::parse(&preferences.language).unwrap_or(Language::En);
+        localization.set_language(lang);
+        let status = localized_ready_status(&localization);
         Self {
+            localization,
             document: Document::new(),
             selected: None,
             editing: String::new(),
             dark,
-            status: "Ready — open a subtitle file to begin".to_string(),
+            status,
             offset_y: 0.0,
             viewport_h: 0.0,
             search: String::new(),
@@ -636,14 +647,31 @@ impl DesktopApp {
         app
     }
 
+    /// Resolve one catalogue message in the current UI language.
+    ///
+    /// The catalogue is the single source of truth for user-visible text; a
+    /// hardcoded literal here is a string the Arabic interface can never show.
+    fn t(&self, id: &'static str) -> String {
+        self.localization.t(&MessageId::new(id))
+    }
+
+    /// Resolve a catalogue message and fill its `{placeholders}`.
+    fn tf(&self, id: &'static str, params: &[(&str, &str)]) -> String {
+        self.localization.t_with(&MessageId::new(id), params)
+    }
+
     pub fn title(&self) -> String {
         let name = self
             .document
             .path()
             .map(|path| path.display().to_string())
-            .unwrap_or_else(|| "untitled".to_string());
-        let dirty = if self.document.is_dirty() { " •" } else { "" };
-        format!("ZeidexSoft Subtitle Edit — {name}{dirty}")
+            .unwrap_or_else(|| self.t("app.untitled"));
+        let dirty = if self.document.is_dirty() {
+            self.t("app.dirty_marker")
+        } else {
+            String::new()
+        };
+        self.tf("app.title", &[("name", &name), ("dirty", &dirty)])
     }
 
     pub fn theme(&self) -> Theme {
@@ -1024,6 +1052,16 @@ impl DesktopApp {
                 self.reset_preferences();
                 Task::none()
             }
+            Message::PreferenceLanguageChanged(lang) => {
+                self.localization.set_language(lang);
+                self.preferences.language = lang.code().to_string();
+                // The status line is the one string the shell resolves through
+                // the catalogue, so it is the one that must change immediately:
+                // otherwise the picker looks inert until the next status write.
+                self.status = localized_ready_status(&self.localization);
+                self.persist_preferences();
+                Task::none()
+            }
             Message::OpenOcrImage => self.open_ocr_image(),
             Message::OcrLanguageChanged(value) => {
                 self.ocr_language = value;
@@ -1078,7 +1116,7 @@ impl DesktopApp {
     fn open(&mut self) {
         let picked = rfd::FileDialog::new()
             .add_filter("Subtitles", DIALOG_SUBTITLE_EXTENSIONS)
-            .set_title("Open a subtitle file")
+            .set_title(self.t("dialog.open_subtitle"))
             .pick_file();
         self.apply_opened(picked);
     }
@@ -1100,7 +1138,7 @@ impl DesktopApp {
     fn save_as(&mut self) {
         let picked = rfd::FileDialog::new()
             .add_filter("Subtitles", DIALOG_SUBTITLE_EXTENSIONS)
-            .set_title("Save as")
+            .set_title(self.t("dialog.save_as"))
             .save_file();
         if let Some(path) = picked {
             self.apply_save_as(path);
@@ -1538,6 +1576,7 @@ impl DesktopApp {
         built.ai_disclosure_policy_version = self.preferences.ai_disclosure_policy_version;
         built.offline_mode = self.preferences.offline_mode;
         built.credential_source = self.preferences.credential_source;
+        built.language = self.localization.current_language().code().to_string();
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error =
                 "the configuration directory is unknown, so preferences cannot be saved"
@@ -1578,6 +1617,8 @@ impl DesktopApp {
             .disclosure_acknowledged_for(&self.preferences.ai_endpoint);
         self.offline_mode = self.preferences.offline_mode;
         self.credential_source = self.preferences.credential_source;
+        // Reset localization to English (default)
+        self.localization.set_language(Language::En);
         self.reload_validation_fields();
         self.preferences_error.clear();
         match self.preferences_path.clone() {
@@ -2030,7 +2071,7 @@ impl DesktopApp {
                     "flac", "ogg", "opus", "aac",
                 ],
             )
-            .set_title("Open a video or audio file")
+            .set_title(self.t("dialog.open_media"))
             .pick_file();
         let Some(path) = picked else {
             self.status = "Media open cancelled".to_string();
@@ -2317,7 +2358,7 @@ impl DesktopApp {
                 "Images",
                 &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"],
             )
-            .set_title("Open an image with burned-in subtitles")
+            .set_title(self.t("dialog.open_ocr_image"))
             .pick_file();
         let Some(path) = picked else {
             self.status = "OCR image open cancelled".to_string();
@@ -2659,7 +2700,7 @@ impl DesktopApp {
         let picked = rfd::FileDialog::new()
             .add_filter("Video", &["mp4", "mkv", "mov", "webm"])
             .set_file_name(format!("{stem}-subtitled.mp4"))
-            .set_title("Export video with burned-in subtitles")
+            .set_title(self.t("dialog.burn_subtitles"))
             .save_file();
         let Some(mut output) = picked else {
             self.status = "Burn cancelled".to_string();
@@ -2987,7 +3028,7 @@ impl DesktopApp {
 
     /// The recent-files strip, one button per remembered file.
     fn recent_bar(&self) -> Element<'_, Message> {
-        let mut entries = row![text("Recent").size(12)]
+        let mut entries = row![text(self.t("recent.label")).size(12)]
             .spacing(6)
             .align_y(Alignment::Center);
         for path in self.recent.paths().iter().take(6) {
@@ -2997,7 +3038,7 @@ impl DesktopApp {
                 .unwrap_or_else(|| path.display().to_string());
             entries = entries.push(button(text(label)).on_press(Message::OpenRecent(path.clone())));
         }
-        entries = entries.push(button("Clear").on_press(Message::ClearRecent));
+        entries = entries.push(button(text(self.t("recent.clear"))).on_press(Message::ClearRecent));
         container(entries)
             .padding([2, 10])
             .width(Length::Fill)
@@ -3006,17 +3047,19 @@ impl DesktopApp {
 
     /// Find and replace over the whole document. The match is exact-case text.
     fn search_bar(&self) -> Element<'_, Message> {
+        let find_placeholder = self.t("search.find_placeholder");
+        let replace_placeholder = self.t("search.replace_placeholder");
         container(
             row![
-                text_input("Find text (case-sensitive)…", &self.search)
+                text_input(&find_placeholder, &self.search)
                     .on_input(Message::SearchChanged)
                     .width(Length::Fixed(240.0)),
-                text_input("Replace with…", &self.replacement)
+                text_input(&replace_placeholder, &self.replacement)
                     .on_input(Message::ReplacementChanged)
                     .width(Length::Fixed(240.0)),
-                button("Find next").on_press(Message::FindNext),
-                button("Replace").on_press(Message::ReplaceCurrent),
-                button("Replace all").on_press(Message::ReplaceAll),
+                button(text(self.t("search.find_next"))).on_press(Message::FindNext),
+                button(text(self.t("search.replace"))).on_press(Message::ReplaceCurrent),
+                button(text(self.t("search.replace_all"))).on_press(Message::ReplaceAll),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -3028,66 +3071,73 @@ impl DesktopApp {
 
     fn menu_bar(&self) -> Element<'_, Message> {
         let mut file = row![
-            button("Open").on_press(Message::Open),
-            button("Save").on_press(Message::Save),
-            button("Save as").on_press(Message::SaveAs),
-            button("New").on_press(Message::New),
-            button("Burn subtitles…").on_press(Message::BurnSubtitles),
+            button(text(self.t("file.open"))).on_press(Message::Open),
+            button(text(self.t("file.save"))).on_press(Message::Save),
+            button(text(self.t("file.save_as"))).on_press(Message::SaveAs),
+            button(text(self.t("file.new"))).on_press(Message::New),
+            button(text(self.t("file.burn"))).on_press(Message::BurnSubtitles),
         ]
         .spacing(4);
         if !self.recoveries.is_empty() {
-            file = file.push(button("Restore draft").on_press(Message::RestoreDraft));
-            file = file.push(button("Discard draft").on_press(Message::DiscardDrafts));
+            file = file
+                .push(button(text(self.t("file.restore_draft"))).on_press(Message::RestoreDraft));
+            file = file
+                .push(button(text(self.t("file.discard_draft"))).on_press(Message::DiscardDrafts));
         }
 
         let edit = row![
-            button("Undo").on_press(Message::Undo),
-            button("Redo").on_press(Message::Redo),
-            button("Insert").on_press(Message::Insert),
-            button("Delete").on_press(Message::Delete),
-            button("Split").on_press(Message::Split),
-            button("Merge").on_press(Message::Merge),
+            button(text(self.t("edit.undo"))).on_press(Message::Undo),
+            button(text(self.t("edit.redo"))).on_press(Message::Redo),
+            button(text(self.t("edit.insert"))).on_press(Message::Insert),
+            button(text(self.t("edit.delete"))).on_press(Message::Delete),
+            button(text(self.t("edit.split"))).on_press(Message::Split),
+            button(text(self.t("edit.merge"))).on_press(Message::Merge),
         ]
         .spacing(4);
 
+        let theme_id = if self.dark {
+            "view.light_theme"
+        } else {
+            "view.dark_theme"
+        };
+        let media_id = if self.show_media {
+            "view.hide_media"
+        } else {
+            "view.show_media"
+        };
+        let ocr_id = if self.show_ocr {
+            "view.hide_ocr"
+        } else {
+            "view.ocr_panel"
+        };
+        let preferences_id = if self.show_preferences {
+            "view.hide_preferences"
+        } else {
+            "view.preferences"
+        };
+        let ai_id = if self.show_ai {
+            "view.hide_ai"
+        } else {
+            "view.ai_panel"
+        };
         let view = row![
-            button(if self.dark {
-                "Light theme"
-            } else {
-                "Dark theme"
-            })
-            .on_press(Message::ToggleTheme),
-            button(if self.show_media {
-                "Hide media"
-            } else {
-                "Show media"
-            })
-            .on_press(Message::ToggleMedia),
-            button(if self.show_ocr {
-                "Hide OCR"
-            } else {
-                "OCR panel"
-            })
-            .on_press(Message::ToggleOcr),
-            button(if self.show_preferences {
-                "Hide preferences"
-            } else {
-                "Preferences"
-            })
-            .on_press(Message::TogglePreferences),
-            button(if self.show_ai { "Hide AI" } else { "AI panel" }).on_press(Message::ToggleAi),
+            button(text(self.t(theme_id))).on_press(Message::ToggleTheme),
+            button(text(self.t(media_id))).on_press(Message::ToggleMedia),
+            button(text(self.t(ocr_id))).on_press(Message::ToggleOcr),
+            button(text(self.t(preferences_id))).on_press(Message::TogglePreferences),
+            button(text(self.t(ai_id))).on_press(Message::ToggleAi),
         ]
         .spacing(4);
 
         container(
             row![
-                text("File").width(40),
+                text(self.t("menu.file")).width(40),
                 file,
                 space::horizontal(),
-                text("Edit").width(40),
+                text(self.t("menu.edit")).width(40),
                 edit,
                 space::horizontal(),
-                text("View").width(40),
+                text(self.t("menu.view")).width(40),
                 view,
             ]
             .spacing(8)
@@ -3101,19 +3151,22 @@ impl DesktopApp {
 
     fn toolbar(&self, issues: &[ValidationIssue]) -> Element<'_, Message> {
         let count = self.document.paragraph_count();
+        let paragraphs = self.tf("toolbar.paragraphs", &[("count", &count.to_string())]);
+        let summary = issue_summary(issues);
+        let checks = self.tf("toolbar.checks", &[("summary", &summary)]);
+        let history = history_label(&self.document);
         container(
             row![
-                text(format!("{} paragraphs", count)).size(13),
+                text(paragraphs).size(13),
                 space::horizontal(),
-                button(text(format!("Checks: {}", issue_summary(issues))))
-                    .on_press(Message::ToggleIssues),
-                button("OCR").on_press(Message::ToggleOcr),
-                button("AI").on_press(Message::ToggleAi),
-                button("Preferences").on_press(Message::TogglePreferences),
+                button(text(checks)).on_press(Message::ToggleIssues),
+                button(text(self.t("toolbar.ocr"))).on_press(Message::ToggleOcr),
+                button(text(self.t("toolbar.ai"))).on_press(Message::ToggleAi),
+                button(text(self.t("toolbar.preferences"))).on_press(Message::TogglePreferences),
                 space::horizontal(),
                 text(self.document.format().name().to_string()).size(13),
                 space::horizontal(),
-                text(history_label(&self.document)).size(12),
+                text(history).size(12),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
@@ -3129,19 +3182,13 @@ impl DesktopApp {
     fn issues_panel(&self, issues: &[ValidationIssue]) -> Element<'_, Message> {
         let mut body = column![].spacing(3);
         if issues.is_empty() {
-            body = body.push(
-                text(
-                    "No overlaps, negative or out-of-range durations, long lines, extra \
-                     lines, empty cues, repeats or fast reading speeds with the default rules.",
-                )
-                .size(12),
-            );
+            body = body.push(text(self.t("issues.no_findings")).size(12));
         } else {
-            body = body.push(text("Select a finding to open its row.").size(11));
+            body = body.push(text(self.t("issues.select_finding")).size(11));
             for issue in issues.iter().take(12) {
                 let severity = match issue.severity() {
-                    ValidationSeverity::Error => "Error",
-                    ValidationSeverity::Warning => "Warning",
+                    ValidationSeverity::Error => self.t("issues.error"),
+                    ValidationSeverity::Warning => self.t("issues.warning"),
                 };
                 body = body.push(
                     button(text(format!("{severity}: {}", issue.message())).size(12))
@@ -3150,18 +3197,19 @@ impl DesktopApp {
                 );
             }
             if issues.len() > 12 {
-                body = body.push(text(format!("… and {} more", issues.len() - 12)).size(11));
+                let more = (issues.len() - 12).to_string();
+                body = body.push(text(self.tf("issues.and_more", &[("count", &more)])).size(11));
             }
         }
 
         container(
             column![
                 row![
-                    text("Timing and text checks").size(13),
+                    text(self.t("issues.title")).size(13),
                     space::horizontal(),
                     text(issue_summary(issues)).size(12),
-                    button("Fix all").on_press(Message::FixIssues),
-                    button("Close").on_press(Message::ToggleIssues),
+                    button(text(self.t("issues.fix_all"))).on_press(Message::FixIssues),
+                    button(text(self.t("issues.close"))).on_press(Message::ToggleIssues),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
@@ -3212,15 +3260,22 @@ impl DesktopApp {
                 None => continue,
             };
             let selected = self.selected == Some(index);
-            let timing = format!(
-                "{} --> {}",
-                time_code_text(&paragraph.start_time),
-                time_code_text(&paragraph.end_time)
+            let timing = self.tf(
+                "grid.time_format",
+                &[
+                    ("start", &time_code_text(&paragraph.start_time)),
+                    ("end", &time_code_text(&paragraph.end_time)),
+                ],
             );
-            let label = text(format!(
-                "{:>4}  {timing}  {}",
-                paragraph.number,
-                paragraph.text.replace('\n', " ⏎ ")
+            let number = format!("{:>4}", paragraph.number);
+            let row_text = paragraph.text.replace('\n', " ⏎ ");
+            let label = text(self.tf(
+                "grid.row_text",
+                &[
+                    ("number", &number),
+                    ("timing", &timing),
+                    ("text", &row_text),
+                ],
             ))
             .size(13);
             let row_button = button(
@@ -3260,43 +3315,49 @@ impl DesktopApp {
 
     fn editor_panel(&self) -> Element<'_, Message> {
         let selected_label = match self.selected {
-            Some(index) => format!("Row {}", index + 1),
-            None => "No row selected".to_string(),
+            Some(index) => self.tf("editor.row_label", &[("number", &(index + 1).to_string())]),
+            None => self.t("editor.no_row_selected"),
         };
-        let editor = text_input("Type the subtitle text here…", &self.editing)
+        let editor_placeholder = self.t("editor.text_placeholder");
+        let editor = text_input(&editor_placeholder, &self.editing)
             .on_input(Message::Edit)
             .size(15)
             .padding(8);
 
+        let time_placeholder = self.t("editor.time_placeholder");
         let timing = row![
-            text("Start").size(12),
-            text_input("hh:mm:ss,fff", &self.timing_start)
+            text(self.t("editor.start")).size(12),
+            text_input(&time_placeholder, &self.timing_start)
                 .on_input(Message::TimingStartChanged)
                 .width(Length::Fixed(150.0)),
-            text("End").size(12),
-            text_input("hh:mm:ss,fff", &self.timing_end)
+            text(self.t("editor.end")).size(12),
+            text_input(&time_placeholder, &self.timing_end)
                 .on_input(Message::TimingEndChanged)
                 .width(Length::Fixed(150.0)),
-            button("Apply timing").on_press(Message::ApplyTiming),
-            button("-100 ms").on_press(Message::ShiftTiming(-100)),
-            button("+100 ms").on_press(Message::ShiftTiming(100)),
-            button("All -100 ms").on_press(Message::ShiftAllTiming(-100)),
-            button("All +100 ms").on_press(Message::ShiftAllTiming(100)),
+            button(text(self.t("editor.apply_timing"))).on_press(Message::ApplyTiming),
+            button(text(self.t("editor.minus_100ms"))).on_press(Message::ShiftTiming(-100)),
+            button(text(self.t("editor.plus_100ms"))).on_press(Message::ShiftTiming(100)),
+            button(text(self.t("editor.all_minus_100ms"))).on_press(Message::ShiftAllTiming(-100)),
+            button(text(self.t("editor.all_plus_100ms"))).on_press(Message::ShiftAllTiming(100)),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
 
+        let characters = self.tf(
+            "editor.char_count",
+            &[("count", &self.editing.chars().count().to_string())],
+        );
         container(
             column![
                 row![
                     text(selected_label).size(13),
                     space::horizontal(),
-                    text(format!("{} characters", self.editing.chars().count())).size(12),
+                    text(characters).size(12),
                 ]
                 .spacing(8),
                 editor,
                 timing,
-                text("Arabic sample (shaping and direction):").size(11),
+                text(self.t("grid.arabic_sample")).size(11),
                 text(ARABIC_SAMPLE).size(14),
             ]
             .spacing(6),
@@ -3314,9 +3375,9 @@ impl DesktopApp {
     /// privacy gate, translating the whole document or the selected cue.
     fn ai_panel(&self) -> Element<'_, Message> {
         let header = row![
-            text("AI translation").size(14),
+            text(self.t("ai.title")).size(14),
             space::horizontal(),
-            button("Close").on_press(Message::ToggleAi),
+            button(text(self.t("ai.close"))).on_press(Message::ToggleAi),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
@@ -3500,9 +3561,9 @@ impl DesktopApp {
 
     fn preferences_panel(&self) -> Element<'_, Message> {
         let header = row![
-            text("Preferences").size(14),
+            text(self.t("prefs.title")).size(14),
             space::horizontal(),
-            button("Close").on_press(Message::TogglePreferences),
+            button(text(self.t("prefs.close"))).on_press(Message::TogglePreferences),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
@@ -3518,6 +3579,20 @@ impl DesktopApp {
                     "Use dark theme"
                 })
                 .on_press(Message::ToggleTheme),
+            ]
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text("Language").size(12),
+                space::horizontal(),
+                pick_list(
+                    [Language::En, Language::Ar].as_slice(),
+                    Some(self.localization.current_language()),
+                    Message::PreferenceLanguageChanged,
+                )
+                .width(Length::Fixed(120.0))
+                .text_size(11),
             ]
             .align_y(Alignment::Center),
         );
@@ -3637,9 +3712,9 @@ impl DesktopApp {
     /// the text, then insert timed cues or replace the selected cue.
     fn ocr_panel(&self) -> Element<'_, Message> {
         let header = row![
-            text("OCR — Tesseract").size(14),
+            text(self.t("ocr.title")).size(14),
             space::horizontal(),
-            button("Close").on_press(Message::ToggleOcr),
+            button(text(self.t("ocr.close"))).on_press(Message::ToggleOcr),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
@@ -4027,7 +4102,7 @@ impl DesktopApp {
     /// markers and the decoded waveform.
     fn media_panel(&self) -> Element<'_, Message> {
         let header = row![
-            text("Media preview").size(14),
+            text(self.t("media.title")).size(14),
             space::horizontal(),
             button("Open…").on_press(Message::OpenMedia),
             button("Burn…").on_press(Message::BurnSubtitles),
@@ -4065,16 +4140,18 @@ impl DesktopApp {
 
     fn status_bar(&self) -> Element<'_, Message> {
         let dirty = if self.document.is_dirty() {
-            "unsaved changes"
+            self.t("statusbar.unsaved")
         } else {
-            "saved"
+            self.t("statusbar.saved")
         };
         let mut line = row![text(&self.status).size(12), space::horizontal()];
         if !self.autosave_status.is_empty() {
             line = line.push(text(&self.autosave_status).size(12));
         }
         if !self.recoveries.is_empty() {
-            line = line.push(text(format!("{} recovery file(s)", self.recoveries.len())).size(12));
+            let count = self.recoveries.len().to_string();
+            line =
+                line.push(text(self.tf("statusbar.recovery_files", &[("count", &count)])).size(12));
         }
         line = line.push(text(dirty).size(12));
         container(line.spacing(8).align_y(Alignment::Center))
@@ -4351,6 +4428,11 @@ const MEDIA_EXTENSIONS: &[&str] = &[
     "mp4", "m4v", "mkv", "mov", "webm", "avi", "wmv", "flv", "m4a", "mp3", "wav", "flac", "ogg",
     "opus", "aac",
 ];
+
+/// Get the localized "ready" status message.
+fn localized_ready_status(localization: &Localization) -> String {
+    localization.t(&MessageId::new("status.ready"))
+}
 
 /// Classify a dropped path by its lower-cased extension.
 ///
@@ -6281,6 +6363,82 @@ mod tests {
             first.is_cancelled(),
             "the superseded analysis is still running"
         );
+    }
+
+    /// Switching the UI language re-localizes the string the shell resolves
+    /// through the catalogue and persists the code, without touching the
+    /// loaded document.
+    #[test]
+    fn switching_the_ui_language_localizes_the_status_and_persists_the_code() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        assert_eq!(app.localization.current_language(), Language::En);
+        let english_status = app.status.clone();
+        assert!(app.document.paragraph(0).is_none());
+
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+
+        assert_eq!(app.localization.current_language(), Language::Ar);
+        assert_eq!(app.preferences.language, "ar");
+        assert_ne!(
+            app.status, english_status,
+            "the picker must change the visible status, not only the catalogue"
+        );
+        assert!(app.preferences_error.is_empty());
+        assert_eq!(preferences::Preferences::load(&path).language, "ar");
+    }
+
+    /// The menu, search, editor and status strings resolve through the
+    /// catalogue: after switching to Arabic the shell reads Arabic, not the
+    /// English literals. A hardcoded literal would stay English here.
+    #[test]
+    fn the_shell_strings_resolve_through_the_catalogue_after_a_language_switch() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let mut app = DesktopApp::new();
+        // Never write the developer's real preferences.json from a test.
+        app.preferences_path = Some(directory.path().join("preferences.json"));
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::En));
+        assert_eq!(app.t("menu.file"), "File");
+        assert_eq!(app.t("search.find_next"), "Find next");
+
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+
+        assert_eq!(app.t("menu.file"), "ملف");
+        assert_eq!(app.t("search.find_next"), "البحث التالي");
+        assert!(
+            app.title().contains("بدون عنوان"),
+            "the window title is localized: {}",
+            app.title()
+        );
+        assert_eq!(app.tf("editor.row_label", &[("number", "3")]), "الصف 3");
+        // Plural messages select the Arabic form, not the English template.
+        assert_eq!(
+            app.tf("toolbar.paragraphs", &[("count", "1")]),
+            "فقرة واحدة"
+        );
+        assert_eq!(
+            app.tf("statusbar.recovery_files", &[("count", "1")]),
+            "ملف استرداد واحد"
+        );
+    }
+
+    /// Restoring the defaults returns the interface to English.
+    #[test]
+    fn restoring_the_defaults_returns_the_interface_to_english() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+        assert_eq!(app.preferences.language, "ar");
+
+        let _ = app.update(Message::ResetPreferences);
+
+        assert_eq!(app.localization.current_language(), Language::En);
+        assert_eq!(app.preferences.language, "en");
+        assert_eq!(preferences::Preferences::load(&path).language, "en");
     }
 
     /// A panic inside a blocking task must survive as its payload in the error

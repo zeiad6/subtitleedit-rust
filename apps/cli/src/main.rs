@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, Command, value_parser};
 use subtitle_edit_cli::{
-    convert, extract_subtitle_track, format_time, inspect, plan_jobs, stream_list, writer_for,
+    compare_files, convert, extract_subtitle_track, format_time, inspect, plan_jobs, stream_list,
+    writer_for,
 };
+use subtitle_engine::compare::{CompareOptions, CompareVisual};
 use subtitle_formats::{BinaryFormatRegistry, FormatRegistry};
 
 // The workspace lint forbids `process::exit` in libraries and parsers. The CLI
@@ -78,6 +80,71 @@ fn run() -> i32 {
                 )
                 .after_help(
                     "Examples:\n  subtitle-edit-cli extract movie.mkv --track 2\n  subtitle-edit-cli extract movie.mkv --track 2 -o arabic.srt",
+                ),
+        )
+        .subcommand(
+            Command::new("compare")
+                .about("Compare two subtitle files cue by cue")
+                .arg(
+                    Arg::new("left")
+                        .value_name("LEFT")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("right")
+                        .value_name("RIGHT")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("ignore-whitespace")
+                        .long("ignore-whitespace")
+                        .action(ArgAction::SetTrue)
+                        .help("Ignore all whitespace when comparing text"),
+                )
+                .arg(
+                    Arg::new("ignore-formatting")
+                        .long("ignore-formatting")
+                        .action(ArgAction::SetTrue)
+                        .help("Ignore HTML and ASSA formatting tags"),
+                )
+                .arg(
+                    Arg::new("ignore-numbering")
+                        .long("ignore-numbering")
+                        .action(ArgAction::SetTrue)
+                        .help("Ignore cue numbers"),
+                )
+                .arg(
+                    Arg::new("ignore-time-ms")
+                        .long("ignore-time-ms")
+                        .value_name("MS")
+                        .value_parser(value_parser!(u32))
+                        .default_value("0")
+                        .help("Treat start and end times within MS milliseconds as equal"),
+                )
+                .arg(
+                    Arg::new("show")
+                        .long("show")
+                        .value_name("VIEW")
+                        .value_parser(["all", "differences", "text"])
+                        .default_value("all")
+                        .help("Rows to show: all, differences (any difference), or text"),
+                )
+                .arg(
+                    Arg::new("letters")
+                        .long("letters")
+                        .action(ArgAction::SetTrue)
+                        .help("Count changed words letter by letter (Japanese, Chinese)"),
+                )
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Print the comparison as JSON"),
+                )
+                .after_help(
+                    "Examples:\n  subtitle-edit-cli compare current.srt reference.srt\n  subtitle-edit-cli compare current.srt reference.srt --show differences --ignore-formatting\n  subtitle-edit-cli compare current.srt reference.srt --json",
                 ),
         )
         .subcommand(
@@ -205,6 +272,54 @@ fn run() -> i32 {
                         track,
                         output.display()
                     );
+                    0
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    1
+                }
+            }
+        }
+        Some(("compare", submatches)) => {
+            let left = submatches
+                .get_one::<PathBuf>("left")
+                .expect("clap requires the left file")
+                .clone();
+            let right = submatches
+                .get_one::<PathBuf>("right")
+                .expect("clap requires the right file")
+                .clone();
+            let options = CompareOptions {
+                ignore_whitespace: submatches.get_flag("ignore-whitespace"),
+                ignore_formatting: submatches.get_flag("ignore-formatting"),
+                ignore_numbering: submatches.get_flag("ignore-numbering"),
+                ignore_time_difference_ms: *submatches
+                    .get_one::<u32>("ignore-time-ms")
+                    .expect("clap supplies the default"),
+                break_to_letters: submatches.get_flag("letters"),
+                visual: match submatches
+                    .get_one::<String>("show")
+                    .map(String::as_str)
+                    .unwrap_or("all")
+                {
+                    "differences" => CompareVisual::ShowOnlyDifferences,
+                    "text" => CompareVisual::ShowOnlyDifferencesInText,
+                    _ => CompareVisual::All,
+                },
+            };
+            match compare_files(&left, &right, &options) {
+                Ok(comparison) => {
+                    if submatches.get_flag("json") {
+                        match comparison.json() {
+                            Ok(json) => println!("{json}"),
+                            Err(error) => {
+                                eprintln!("error: {error}");
+                                return 2;
+                            }
+                        }
+                    } else {
+                        print!("{}", comparison.render());
+                    }
                     0
                 }
                 Err(error) => {

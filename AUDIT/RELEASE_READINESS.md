@@ -1,87 +1,69 @@
-# Release Readiness — 2026-12-14 at `engineering/wave5-ocr-timeline` (Wave 6 code `3878499`)
+# Release Readiness — 2026-12-18 at `engineering/wave8-master` (code head `2881327`)
 
 Statuses: **READY**, **PARTIAL**, **NOT READY**, **NOT VERIFIED**. A release
-requires every row to be READY or an explicitly accepted limitation; today none
-of the release-only rows is closed, so **the repository is not release-ready**,
-and this page says why in numbers rather than adjectives.
+requires every row to be READY or an explicitly accepted limitation; none of
+the release-only rows is closed, so **the repository is not release-ready**.
+
+This page supersedes the 2026-12-14 wave-5 snapshot. Every row below was
+re-measured or re-run at `2881327` unless it says otherwise.
 
 ## Readiness matrix
 
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
-| Workspace builds | **READY** | `cargo check --workspace --locked` exit 0 | — |
-| Test suite green | **READY** locally | 994 tests, 0 failed, 0 ignored at `3878499`, summed from 62 result lines; no hosted run at this head | push and run CI |
-| fmt, clippy, docs | **READY** | all three exit 0 with warnings denied at `3878499` | — |
-| Cross-platform compile + test | **PARTIAL** | hosted CI is 11/11 on Ubuntu, Windows and macOS at `78794eb` (recorded, not re-run at this head) | re-run on the current head |
-| Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell; hosted runners show no window | a platform smoke test |
-| Fuzz smoke | **READY** (recorded) | Fuzz `49153295310` green with both targets | re-run on the current head |
-| Dependency advisories | **PARTIAL** | 2 allowed warnings, both reasoned in `AUDIT/SECURITY_REVIEW.md` | upstream fixes |
-| Secret scanning | **READY** for the committed tree | gitleaks scanned 198 commits and 5.10 MB at `3878499` and 199 commits and 5.18 MB at `ca72dcc` with no leaks; the page's own commit changes Markdown only. The upstream credential is out of scope here | owner rotation |
-| Portable release archives | **PARTIAL** | tagless dry runs built both binaries plus 28 CycloneDX SBOMs on four targets; since PR #22 the dry run also validates every archive (existence, non-empty, checksums, version metadata) and attests provenance — see `AUDIT/RELEASE_VERIFICATION.md` | — |
-| **Tag-gated publication** | **NOT VERIFIED** | the `release` job is tag-gated and was skipped on every dry run; no GitHub Release, no `SHA256SUMS` published, no attestation published exists | a tagged dispatch |
-| **Installers** | **NOT READY** | no MSI/MSIX, no dmg/pkg, no AppImage/deb/rpm | per-platform packaging toolchains |
+| Workspace builds | **READY** | fmt, clippy `-D warnings`, rustdoc `-D warnings` and `cargo check` exit 0 at `2881327` | — |
+| Test suite green | **READY** locally | 1316 passed, 0 failed, 0 ignored over 65 result lines at `2881327` | push and run CI |
+| Cross-platform compile + test | **PARTIAL** | wave-4 fixes restored at `1e330a8` (cfg gates, text-busy retries, media-ocr strict split); hosted CI on this head has not run yet | push and watch CI |
+| Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
+| Fuzz smoke | **PARTIAL** | earlier wave fuzz green (`49153295310`); not re-run at `2881327` | re-run |
+| Dependency advisories | **PARTIAL** | `cargo audit` exit 0, 2 allowed warnings (`ttf-parser`, `lru 0.16.4`; D-055) | upstream fixes |
+| Licence/bans/sources | **READY** | `cargo deny check` exit 0 | — |
+| Secret scanning | **READY** for the tree | gitleaks 8.30.1 over 289 commits, 6.47 MB: no leaks | owner rotation for upstream credential |
+| Portable release archives | **PARTIAL** (recorded) | tagless dry runs validated archives and SBOMs at earlier heads | re-run at this head |
+| **Tag-gated publication** | **NOT VERIFIED** | the release job is tag-gated and was skipped on every dry run | a tagged dispatch |
+| **Installers** | **NOT READY** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm | per-platform packaging toolchains |
 | **Code signing** | **NOT READY** | no certificate, no signed artifact | certificates and a signing step |
 | **Update path** | **NOT READY** | no updater, no channel, no rollback | a designed update mechanism |
-| User documentation | **PARTIAL** | README plus AUDIT/ reconcile at this head; there is no user guide | a user guide |
-| Feature completeness | **NOT READY** | 68 of 429 C# format identifiers; no local ASR/TTS; no playback; `AUDIT/CURRENT_STATE_REPORT.md` §C | the roadmap in `AUDIT/UPDATED_ROADMAP.md` |
+| User documentation | **PARTIAL** | README plus AUDIT/ reconcile at this head; no user guide | a user guide |
+| Feature completeness | **NOT READY** | 73 of 429 C# identifiers (356 remain); 75 registrations (69 text, 6 binary), 71 writable, 4 read-only; real ASR/TTS binaries not exercised; playback engine has fake sinks only | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
 
-## Definition of done, against the mission's twelve requirements
+## Definition of done
 
 | Requirement | State |
 |---|---|
 | Stable Rust workspace | MET |
-| Professional desktop UI | PARTIAL — a working editor, not a polished product |
+| Professional desktop UI | PARTIAL — working editor; shell localized, panel bodies still English |
 | Core subtitle editing functionality | MET for the shipped formats |
-| Broad and verified subtitle-format compatibility | NOT MET — 68/429 |
-| Cross-platform application builds | MET for archives |
-| Audio and video processing | PARTIAL — analysis, constant-offset sync and burn-in; no playback or output |
-| Functional local AI inference | NOT MET — OCR only |
-| Functional optional cloud AI integrations | NOT MET — one adapter, loopback-tested |
-| Arabic-first speech recognition evaluation | NOT MET |
-| OCR and forced alignment | PARTIAL — OCR runs on images and samples the video midpoint of up to 500 eligible cues in document order, and a global constant-offset sync is wired to the media panel; there is no forced-alignment runtime, drift correction or word timing |
-| Translation and TTS | PARTIAL — translation through the gated adapter |
+| Broad and verified subtitle-format compatibility | NOT MET — 73/429 |
+| Cross-platform application builds | MET for archives; hosted CI re-run pending at this head |
+| Audio and video processing | PARTIAL — analysis, sync, burn-in; playback engine has fake-sink tests only, no real output or continuous video |
+| Functional local AI inference | PARTIAL — OCR runs Tesseract; whisper.cpp and piper/espeak-ng adapters pass fake-tool tests, real binaries absent |
+| Optional cloud AI integrations | NOT MET — one adapter, loopback-tested |
+| Arabic-first speech recognition evaluation | NOT MET — no model/runtime installed; no WER measured |
+| OCR and forced alignment | PARTIAL — OCR on images and video midpoints; global-offset sync; no forced alignment or word timing |
+| Translation and TTS | PARTIAL — gated translation adapter; TTS adapter exists, real binary unverified |
 | Offline-by-default privacy enforcement | MET in code, unverified against live endpoints |
-| Secure model management | PARTIAL — an OS-keyring credential source and a durable model store; no remote registry service |
-| Automated testing and fuzzing | MET |
-| CI/CD and release packaging | PARTIAL — dry-run archives only |
+| Secure model management | PARTIAL — OS-keyring credential source and durable store; no remote registry |
+| Automated testing and fuzzing | MET locally at this head; fuzz not re-run |
+| CI/CD and release packaging | PARTIAL — dry-run archives at earlier heads |
 | User and developer documentation | PARTIAL |
 | Verified licensing and dependency compliance | MET — cargo-deny, licence policy |
 
 ## Release blockers, in order
 
-1. Tag-gated publication has never run (13.5).
+1. Tag-gated publication has never run.
 2. No installer and no signing.
-3. 362 C# format identifiers unimplemented.
-4. No local ASR or TTS runtime; no playback or audio output.
-5. No independent review of the whole codebase; the named security boundaries
-   were re-reviewed CLEAN on 2026-12-14.
+3. 356 C# format identifiers unimplemented.
+4. Real ASR/TTS binaries and any real audio output unverified; no continuous video playback.
+5. Hosted CI has not been re-run at this head; cross-platform runtime unmeasured.
+6. No independent review of the whole codebase; the wave-8 security review
+   covers the merged slice (`crates/security/WAVE8_SECURITY_REVIEW.md`).
 
 ## Recommended release sequence
 
-1. Finish Phase 1 format parity and re-run the seven gates on the head.
-2. Run a **tagged** dry run in a private fork or with a pre-release tag to make
-   the publication job execute, capture `SHA256SUMS` and the attestation, and
-   only then mark publication VERIFIED.
-3. Add the platform installers one target at a time, each verified by a clean
-   install on the target OS.
-4. Add the user guide and the release notes, then cut a version.
-## Branch protection applied 2026-12-13 (wave 4)
-
-`main` was unprotected when this wave opened, which the mission brief had
-already flagged. It now requires the eleven CI status checks
-(`check`, `clippy` and `test` on ubuntu, windows and macOS, plus `desktop`
-and `fmt`), a linear history, and blocks force pushes and deletions. Two
-deliberate choices:
-
-- **No required approving review.** No human reviewer is available to this
-  project, and the mission provides an alternative that is now in use: an
-  independent agent review (`wave4` Agent R) whose findings are integrated
-  by the coordinator. When a human reviewer joins, this becomes the first
-  setting to change.
-- **`enforce_admins` off.** The coordinator's integration merge stays
-  possible; every required check still gates it.
-
-The external SonarCloud check is not in the required set: it is cancelled
-with "last analysis has failed" (D-032), its findings are being fixed in
-`wave4/sonar-quality`, and a check that cannot pass must not silently block
-integration. It becomes a required check only after the analysis succeeds.
+1. Push this branch, run hosted CI/security/fuzz at the pushed head, fix any
+   platform failure, then continue format parity.
+2. Exercise whisper-cli/piper/espeak-ng on a machine that has them and record
+   a reproducible Arabic WER before claiming speech recognition.
+3. Wire the playback engine to a real audio sink and desktop transport.
+4. Run the tagged dry run, add installers and signing, then the user guide.

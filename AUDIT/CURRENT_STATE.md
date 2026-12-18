@@ -1,5 +1,34 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 8 snapshot — 2026-12-18 (`engineering/wave8-master`)
+
+The branch is ahead of `origin/main` (`54361ae`) and was verified locally at
+code head `2881327`. It carries the wave-8 slices (IMSC 1.1 and Timed Text,
+local whisper.cpp / piper-espeak adapters, VAD, diarization, playback clock
+and queues with fake sinks, OCR hardening, RTL helpers and the Arabic/English
+catalogue, CI hardening), plus PR #31 (CEA-608 styling through SCC) and PR #32
+(subtitle comparison and CLI `compare`), the cross-platform fixes their parent
+predated (asr/tts cfg gates, text-busy retries, media-ocr strict-run split),
+and desktop shell localization.
+
+Local gate at `2881327`: fmt, clippy workspace `-D warnings`, rustdoc
+`-D warnings`, and `cargo test --workspace --locked --no-fail-fast`
+(**1316 passed, 0 failed, 0 ignored over 65 result lines**) all exit 0;
+`cargo audit` exits 0 with 2 allowed warnings; `cargo deny check` reports
+advisories/bans/licenses/sources ok; gitleaks 8.30.1 scanned 289 commits
+(6.47 MB) with no leaks. Hosted CI at the pushed head is in the hand-off.
+
+Formats: 75 registrations (69 text, 6 binary), 71 writable, 4 read-only,
+covering 73 of 429 C# identifiers (356 remain), from
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json`.
+
+Still open from W8: the desktop panels' inner bodies are English; real
+whisper-cli/piper/espeak-ng execution and real audio output are unverified;
+the W8-07 shell harness was rejected (it timed sub-millisecond CLI startup on
+3-cue fixtures and marked rows unavailable). See `RELEASE_READINESS.md`.
+
+## 2026-12-15 snapshot (historical)
+
 Snapshot: 2026-12-15 UTC. Branch `engineering/wave5-ocr-timeline`, pushed as
 draft PR #12 against `main`; the wave-7 code head is `b1804f1`, the merge
 commit that brought `main` after #10/#11 into the branch, and the
@@ -53,6 +82,73 @@ Release runs at `fdf512c` at all. `5ef17de` indents that line; it was never
 pushed before this wave, so the failure was never seen on the branch head. The
 green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 `e11e96b` and `ff7d84c`, and none of them is a green run at `fdf512c`.
+
+## Wave 3 snapshot — 2026-12-17 (coordinator, branch `engineering/wave3-main`)
+
+Baseline re-measured, not carried forward: `main` at `54361ae` measured
+**1047 passed, 0 failed, 0 ignored over 63 result lines**. After merging
+PR #23 (`engineering/formats-high-value`, PAC/UniPac, with the coordinator
+repairs D-090–D-092) into the integration branch, the same command
+measures **1058 passed, 0 failed, 0 ignored over 63 result lines**.
+Format registrations: **72 (66 text, 6 binary)** covering **70 distinct C#
+identifiers; 359 of the 429 remain** — generated from
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json`, which the anti-drift test keeps in
+step with the registries. PR #23's hosted CI is **12/12 green** (fmt,
+check, clippy, test on Ubuntu/Windows/macOS, desktop, media-ocr;
+SonarCloud is cancelled and is not a required gate).
+
+Open on this branch at this snapshot: D-016 (format parity, 359
+identifiers), D-017 (ASR/TTS runtimes — the whisper.cpp-compatible
+runtime, VAD, diarization and the piper/espeak-ng TTS adapter are merged
+into wave 3 at `35ae5ec`/`93d9e02`/`bf0744a`; what remains is execution
+on real binaries, which is D-094 and D-025), D-018 (no playback engine
+or audio output — verified: no audio output stack exists in the
+workspace), D-019/D-033 (installers and
+tag-gated publication — both need an authorized release action), D-022,
+D-024, D-025, D-030, D-055. Everything else in this register is FIXED or
+PARTIAL with its evidence chain.
+
+Wave-4 coordinator correction, 2026-12-17: three rows carried a stale
+status. D-086, D-088 and D-089 read `OPEN` while their evidence chains
+name merged PRs (#16, #17, #19). Each was re-verified in the tree at
+`619b0dc` before the status was changed: `PrivacyDenial::UnverifiedHostname`
+exists at `crates/ai-orchestrator/src/privacy.rs:149,313` with its
+regression test at `:857`, and `blocking_task_error` exists at
+`apps/desktop/src/app.rs:455` and is used at 13 sites with
+`every_blocking_operation_carries_a_panic_payload` at `:6415`. The rows
+now read `FIXED`. `engineering/wave3-asr` (`d15cea2`) was inspected and
+deliberately not integrated: it deletes `crates/subtitle-formats/src/pac.rs`
+(662 lines), which would regress the PAC/UniPac work PR #23 landed.
+
+## Wave 4 snapshot — 2026-12-17 (coordinator, branch `engineering/wave4-integration`)
+
+Branch head `619b0dc` = wave 3 at `35ae5ec` plus the Arabic/English
+localization merge (`engineering/wave3-ui`, `b10b691`). Re-measured
+locally, not carried forward: `cargo test --workspace --locked` reports
+**1124 passed, 0 failed, 0 ignored over 63 result lines**, and
+`cargo build --workspace --locked` finishes in 2m33s on this aarch64 host.
+Format registrations are unchanged at **72 (66 text, 6 binary)** covering
+**70 distinct C# identifiers; 359 of the 429 remain**.
+
+The localization landing is the first Arabic/RTL work in the workspace:
+`crates/ui-components/src/locale.rs` (3,995 lines) carries one
+`MessageId`-keyed catalogue for `Language::En` and `Language::Ar`, Arabic
+carrying the full CLDR plural set (`zero, one, two, few, many, other`)
+with `select_plural_form` implementing the Arabic rules rather than the
+English two-form ones, and `Language::parse` accepting a BCP-47 shaped
+code so `en-US` and `ar-SA` do not reset the UI. `apps/desktop` gains the
+language pick_list in the preferences panel, persistence through the
+existing preferences file, and an immediate re-localization of the status
+line. What the merge does **not** yet do: the catalogue is not yet applied
+to the rest of the shell, and there is no right-to-left layout or
+bidirectional text handling in the desktop. Those are the wave-4 UI
+assignment, not a claim made here.
+
+Parallel wave-4 agents run in isolated worktrees on
+`engineering/wave4-media` (playback engine and audio output, D-018) and
+`engineering/wave4-formats` (format parity batch, D-016). Their owned
+crate scopes are disjoint: `crates/video-engine/**`, `crates/audio-engine/**`
+and the desktop media panel against `crates/subtitle-formats/**` only.
 
 ## Wave 7 verification — 2026-12-15 (test integrity, capability matrix, Matroska chapters)
 
@@ -311,7 +407,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 56 families (68 identifiers), **NOT IMPLEMENTED** for 361 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 398 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 56 families (68 identifiers), **NOT IMPLEMENTED** for 361 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on with C# colour/italic/alignment and drop-frame), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 494 unit + 28 SCC C# parity + 11 fixture-parity + 2 capability-matrix tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
@@ -351,8 +447,9 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 ## Known blockers
 
 1. **361 C# format identifiers** have no implementation; fifty-six Rust
-   families cover sixty-eight of the 429 identifiers. SCC is pop-on only
-   (D-046), EBU STL has the writer and character-table limits in D-047,
+   families cover sixty-eight of the 429 identifiers. SCC remains pop-on
+   only (roll-up captions are not assembled; styles, alignment and drop-frame
+   landed at `b6fda92`, D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a
    documented subset (D-052), and the Sony DVD Architect and Timed Text
@@ -399,7 +496,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    licensed runtime and model are available.
 3. Add media playback and audio output and a combined AI workspace to the
    desktop shell.
-4. Take the text formats with the widest C# fixture coverage, then the
+4. Update (2026-12-17): PAC and PacUnicode landed in PR #23. Remaining: the
    remaining P0 broadcast rows: `DvbTeletext`, `Pac`/`PacUnicode` and the P0
    aliases still unstarted.
 5. Produce installers and signing when certificates and platform packaging

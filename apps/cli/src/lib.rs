@@ -22,6 +22,8 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
+use subtitle_engine::compare::{CellDiff, CompareOptions, CompareRowKind, Comparison, compare};
 use subtitle_formats::text::decode_lines;
 use subtitle_formats::{
     BinaryFormatRegistry, BinarySubtitleFormat, FormatRegistry, Subtitle, SubtitleFormat,
@@ -117,6 +119,9 @@ pub enum CliError {
     /// A media tool was missing, or ffmpeg or ffprobe refused the file.
     #[error("{0}")]
     Media(String),
+    /// The comparison could not be serialized as JSON.
+    #[error("cannot serialize the comparison: {0}")]
+    Json(String),
 }
 
 /// A loaded document and the reader that claimed it.
@@ -601,9 +606,207 @@ pub fn extract_subtitle_track(
         .map_err(|error| CliError::Media(error.to_string()))
 }
 
+/// Two loaded files and the comparison between them.
+#[derive(Debug)]
+pub struct FileComparison {
+    /// The left (current) document.
+    pub left: LoadedSubtitle,
+    /// The right (reference) document.
+    pub right: LoadedSubtitle,
+    /// The aligned rows and counts.
+    pub comparison: Comparison,
+}
+
+/// Compare two subtitle files cue by cue under `options`.
+///
+/// Formatting removal and the aligner's time tolerance are the engine's:
+/// [`CompareOptions`] carries them straight through. Sync points are not
+/// exposed on the command line; callers that need them use the engine directly.
+pub fn compare_files(
+    left: &Path,
+    right: &Path,
+    options: &CompareOptions,
+) -> Result<FileComparison, CliError> {
+    let left_loaded = load(left)?;
+    let right_loaded = load(right)?;
+    let comparison = compare(&left_loaded.subtitle, &right_loaded.subtitle, options, &[]);
+    Ok(FileComparison {
+        left: left_loaded,
+        right: right_loaded,
+        comparison,
+    })
+}
+
+impl FileComparison {
+    /// The plain-text report: one line per kept row, then the totals.
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        for row in &self.comparison.rows {
+            let sync = if row.is_sync_point { " *sync" } else { "" };
+            out.push_str(&format!(
+                "[{}{}] L {} | R {} | differs: {}\n",
+                kind_name(row.kind),
+                sync,
+                side_text(&self.left, row.left),
+                side_text(&self.right, row.right),
+                differs_text(&row.differs),
+            ));
+        }
+        out.push_str(&format!(
+            "{} aligned rows, {} difference(s), {} text difference(s)\n",
+            self.comparison.all_count,
+            self.comparison.difference_count,
+            self.comparison.text_difference_count,
+        ));
+        out.push_str(&format!(
+            "{} of {} word(s) changed\n",
+            self.comparison.words_changed, self.comparison.total_words,
+        ));
+        out
+    }
+
+    /// The machine-readable report, with each row's cue data and diff flags.
+    pub fn json(&self) -> Result<String, CliError> {
+        let rows = self
+            .comparison
+            .rows
+            .iter()
+            .map(|row| CompareJsonRow {
+                left: side_json(&self.left, row.left),
+                right: side_json(&self.right, row.right),
+                kind: kind_name(row.kind),
+                differs: CompareJsonDiffers {
+                    number: row.differs.number,
+                    start_time: row.differs.start_time,
+                    end_time: row.differs.end_time,
+                    text: row.differs.text,
+                },
+                is_sync_point: row.is_sync_point,
+            })
+            .collect();
+        let report = CompareJson {
+            rows,
+            all_count: self.comparison.all_count,
+            difference_count: self.comparison.difference_count,
+            text_difference_count: self.comparison.text_difference_count,
+            total_words: self.comparison.total_words,
+            words_changed: self.comparison.words_changed,
+        };
+        serde_json::to_string_pretty(&report).map_err(|error| CliError::Json(error.to_string()))
+    }
+}
+
+/// The JSON report's shape.
+#[derive(Debug, Serialize)]
+pub struct CompareJson {
+    rows: Vec<CompareJsonRow>,
+    all_count: usize,
+    difference_count: usize,
+    text_difference_count: usize,
+    total_words: usize,
+    words_changed: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct CompareJsonRow {
+    left: Option<CompareJsonSide>,
+    right: Option<CompareJsonSide>,
+    kind: &'static str,
+    differs: CompareJsonDiffers,
+    is_sync_point: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct CompareJsonSide {
+    index: usize,
+    number: i32,
+    start_ms: f64,
+    end_ms: f64,
+    text: String,
+}
+
+#[derive(Debug, Serialize)]
+struct CompareJsonDiffers {
+    number: bool,
+    start_time: bool,
+    end_time: bool,
+    text: bool,
+}
+
+fn kind_name(kind: CompareRowKind) -> &'static str {
+    match kind {
+        CompareRowKind::Same => "same",
+        CompareRowKind::Changed => "changed",
+        CompareRowKind::NumberOnly => "number-only",
+        CompareRowKind::OnlyLeft => "only-left",
+        CompareRowKind::OnlyRight => "only-right",
+    }
+}
+
+fn differs_text(differs: &CellDiff) -> String {
+    let mut parts = Vec::new();
+    if differs.number {
+        parts.push("number");
+    }
+    if differs.start_time {
+        parts.push("start");
+    }
+    if differs.end_time {
+        parts.push("end");
+    }
+    if differs.text {
+        parts.push("text");
+    }
+    if parts.is_empty() {
+        "none".to_string()
+    } else {
+        parts.join(",")
+    }
+}
+
+fn side_text(loaded: &LoadedSubtitle, index: Option<usize>) -> String {
+    let Some(paragraph) = index.and_then(|index| loaded.subtitle.paragraphs.get(index)) else {
+        return "(missing)".to_string();
+    };
+    format!(
+        "#{} {} --> {} \"{}\"",
+        paragraph.number,
+        format_time(paragraph.start_time.total_milliseconds()),
+        format_time(paragraph.end_time.total_milliseconds()),
+        escape_text(&paragraph.text),
+    )
+}
+
+fn side_json(loaded: &LoadedSubtitle, index: Option<usize>) -> Option<CompareJsonSide> {
+    let index = index?;
+    let paragraph = loaded.subtitle.paragraphs.get(index)?;
+    Some(CompareJsonSide {
+        index,
+        number: paragraph.number,
+        start_ms: paragraph.start_time.total_milliseconds(),
+        end_ms: paragraph.end_time.total_milliseconds(),
+        text: paragraph.text.clone(),
+    })
+}
+
+fn escape_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '"' => out.push_str("\\\""),
+            _ => out.push(character),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use subtitle_engine::compare::CompareVisual;
 
     fn write_file(path: &Path, contents: &str) {
         std::fs::write(path, contents).expect("the fixture writes");
@@ -886,5 +1089,105 @@ mod tests {
         let message = error.to_string();
         assert!(message.contains("stream #0"), "{message}");
         assert!(message.contains("not a subtitle track"), "{message}");
+    }
+
+    #[test]
+    fn comparing_two_files_reports_rows_counts_and_json() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let left = directory.path().join("left.srt");
+        let right = directory.path().join("right.srt");
+        write_file(&left, SRT);
+        write_file(&right, &SRT.replace("World", "Changed"));
+
+        let result =
+            compare_files(&left, &right, &CompareOptions::default()).expect("the compare loads");
+        assert_eq!(result.comparison.all_count, 2);
+        assert_eq!(result.comparison.difference_count, 1);
+        assert_eq!(result.comparison.text_difference_count, 1);
+
+        let rendered = result.render();
+        assert!(
+            rendered.contains("[same] L #1 00:00.500 --> 00:02.000 \"Hello\""),
+            "{rendered}"
+        );
+        assert!(rendered.contains("[changed]"), "{rendered}");
+        assert!(rendered.contains("differs: text"), "{rendered}");
+        assert!(
+            rendered.contains("2 aligned rows, 1 difference(s), 1 text difference(s)"),
+            "{rendered}"
+        );
+
+        let json: serde_json::Value =
+            serde_json::from_str(&result.json().expect("the report serializes"))
+                .expect("the report is valid JSON");
+        assert_eq!(json["all_count"], 2);
+        assert_eq!(json["difference_count"], 1);
+        assert_eq!(json["rows"][0]["kind"], "same");
+        assert_eq!(json["rows"][1]["kind"], "changed");
+        assert_eq!(json["rows"][1]["left"]["text"], "World");
+        assert_eq!(json["rows"][1]["differs"]["text"], true);
+    }
+
+    #[test]
+    fn compare_options_filter_rows_and_tolerate_time() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let left = directory.path().join("left.srt");
+        let right = directory.path().join("right.srt");
+        write_file(&left, SRT);
+        write_file(
+            &right,
+            "1\n00:00:00,505 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,500\nWorld\n",
+        );
+
+        let strict =
+            compare_files(&left, &right, &CompareOptions::default()).expect("the compare loads");
+        assert_eq!(strict.comparison.difference_count, 1);
+        assert_eq!(strict.comparison.text_difference_count, 0);
+        assert!(strict.render().contains("[changed]"));
+
+        let tolerant = compare_files(
+            &left,
+            &right,
+            &CompareOptions {
+                ignore_time_difference_ms: 10,
+                ..CompareOptions::default()
+            },
+        )
+        .expect("the compare loads");
+        assert_eq!(tolerant.comparison.difference_count, 0);
+        assert_eq!(tolerant.comparison.rows[0].kind, CompareRowKind::Same);
+
+        let text_only = compare_files(
+            &left,
+            &right,
+            &CompareOptions {
+                visual: CompareVisual::ShowOnlyDifferencesInText,
+                ..CompareOptions::default()
+            },
+        )
+        .expect("the compare loads");
+        assert!(text_only.comparison.rows.is_empty());
+        assert_eq!(text_only.comparison.all_count, 2);
+        assert_eq!(text_only.comparison.difference_count, 1);
+    }
+
+    #[test]
+    fn a_cue_on_one_side_only_renders_as_missing_on_the_other() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let left = directory.path().join("left.srt");
+        let right = directory.path().join("right.srt");
+        write_file(&left, SRT);
+        write_file(
+            &right,
+            "1\n00:00:00,500 --> 00:00:02,000\nHello\n\n2\n00:00:03,000 --> 00:00:04,500\nWorld\n\n3\n00:00:05,000 --> 00:00:06,000\nExtra\n",
+        );
+
+        let result =
+            compare_files(&left, &right, &CompareOptions::default()).expect("the compare loads");
+        let rendered = result.render();
+        assert!(rendered.contains("[only-right] L (missing)"), "{rendered}");
+        assert!(rendered.contains("\"Extra\""), "{rendered}");
+        assert_eq!(result.comparison.difference_count, 1);
+        assert_eq!(result.comparison.text_difference_count, 1);
     }
 }

@@ -129,6 +129,19 @@ were fixed before the first hosted run: a multibyte colour value could split a
 UTF-8 boundary in `parse_color`, and a real space between two spans was dropped
 with the indentation. Both have regression tests.
 
+### SCC CEA-608 styling and drop-frame parity (`b6fda92`)
+
+The pop-on SCC support from wave 4 was extended to the C# `ScenaristClosedCaptions`
+behaviour: the reader restores the style table's foreground colours, italics and
+alignment (`{\an1}`–`{\an9}`), the writer emits mid-row style codes, centered PACs,
+extended-character fallbacks and the C# markup cleanup, the drop-frame registration
+reads and writes `;` labels on the 29.97 clock with skipped frames, and adjacent
+cues get the default 24 ms gap. A 28-test C# parity suite covers the C# regression
+cases (timing, raw-data rejection, styles, alignment, music notes, colours and
+drop-frame labels). Roll-up captions and C# truncation/space fallback remain
+documented limits; the format crate now has 494 unit, 28 SCC parity, 11 fixture
+and 2 capability-matrix tests.
+
 ## Wave 5 (2026-12-13)
 
 | Format | Scope | Tests |

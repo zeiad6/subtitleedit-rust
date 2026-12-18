@@ -202,13 +202,19 @@ impl TesseractOcr {
         Ok(languages)
     }
 
-    /// Check whether one language's traineddata is installed and loadable.
+    /// Check whether the configured language argument is installed and loadable.
+    ///
+    /// A single code (`eng`, `ara`) is installed when that traineddata is
+    /// listed. A `+`-joined argument (`eng+ara`) is installed only when every
+    /// segment is listed, which matches what [`TesseractOcr::ocr_bytes`]
+    /// accepts on the command line; comparing the whole joined argument
+    /// against single installed codes would always answer false.
     pub fn has_language(&self, language: &str) -> Result<bool, Error> {
         validate_language(language)?;
-        Ok(self
-            .installed_languages()?
-            .iter()
-            .any(|installed| installed.eq_ignore_ascii_case(language)))
+        Ok(language_is_installed(
+            language,
+            &self.installed_languages()?,
+        ))
     }
 
     /// OCR an image file.
@@ -298,6 +304,15 @@ impl TesseractOcr {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        #[cfg(unix)]
+        {
+            // Lead a private process group so [`terminate`] can signal the
+            // child together with any helper it spawned: a helper that keeps
+            // the inherited stdout/stderr write ends open would otherwise
+            // block the reader threads past the deadline.
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
         let mut child = command.spawn().map_err(|error| self.spawn_error(&error))?;
 
         let Some(stdout_pipe) = child.stdout.take() else {
@@ -502,6 +517,18 @@ fn valid_language_syntax(language: &str) -> bool {
     })
 }
 
+/// Whether every `+`-separated segment of `language` is listed in `installed`.
+///
+/// Split purely on the argument shape so the rule is unit-testable without a
+/// Tesseract binary; the caller validates the syntax first.
+fn language_is_installed(language: &str, installed: &[String]) -> bool {
+    language.split('+').all(|segment| {
+        installed
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(segment))
+    })
+}
+
 /// Read an image through the size cap.
 fn read_image(path: &Path) -> Result<Vec<u8>, Error> {
     let file =
@@ -631,9 +658,35 @@ fn wait_with_timeout(
 }
 
 /// Kill and reap a child that will not be awaited normally.
+///
+/// On Unix the whole process group is signalled first: a child that spawned
+/// helpers leaves them holding the inherited stdout/stderr pipes, and the
+/// reader threads would keep the run blocked past the deadline until those
+/// helpers exit on their own. The child leads its group by construction
+/// (see `run`), so signalling the group also kills the child itself; the
+/// direct kill below stays as the fallback for a missing `kill` command and
+/// for non-Unix platforms.
 fn terminate(child: &mut Child) {
+    #[cfg(unix)]
+    kill_process_group(child.id());
     let _ = child.kill();
     let _ = child.wait();
+}
+
+/// Signal an entire process group, ignoring failures.
+///
+/// The standard library has no signal API and the workspace adds no `libc`
+/// dependency, so the group signal goes through the `kill` command. A failed
+/// spawn or signal is harmless here: [`terminate`] kills and reaps the direct
+/// child afterwards regardless.
+#[cfg(unix)]
+fn kill_process_group(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-9", &format!("-{pid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// Collapse control characters and whitespace in stderr and cap its length.
@@ -721,6 +774,44 @@ mod tests {
             matches!(error, Error::EngineUnavailable(_)),
             "unexpected error: {error:?}"
         );
+    }
+
+    #[test]
+    fn has_language_reports_a_missing_binary_as_unavailable() {
+        let provider = TesseractOcr::new("/nonexistent/subtitlerust/tesseract");
+        let error = provider
+            .has_language("eng+ara")
+            .expect_err("the language probe needs the binary");
+        assert!(
+            matches!(error, Error::EngineUnavailable(_)),
+            "unexpected error: {error:?}"
+        );
+    }
+
+    #[test]
+    fn combined_language_arguments_need_every_segment_installed() {
+        let installed: Vec<String> = ["eng", "ara", "osd"]
+            .iter()
+            .map(|code| code.to_string())
+            .collect();
+
+        assert!(language_is_installed("ara", &installed));
+        assert!(language_is_installed("eng+ara", &installed));
+        assert!(language_is_installed("ara+eng", &installed));
+        assert!(!language_is_installed("eng+ara+chi_sim", &installed));
+        assert!(!language_is_installed("chi_sim", &installed));
+        assert!(!language_is_installed("eng+chi_sim", &installed));
+        assert!(!language_is_installed("eng", &[]));
+    }
+
+    #[test]
+    fn installed_language_matching_ignores_case() {
+        let installed = vec!["ARA".to_string()];
+        assert!(language_is_installed("ara", &installed));
+        assert!(language_is_installed(
+            "eng+ara",
+            &["eng".to_string(), "ara".to_string()]
+        ));
     }
 
     #[test]
