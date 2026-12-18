@@ -720,6 +720,7 @@ Supporting: `ITtsEngine.cs`, `TtsEngineCatalog.cs`, `TtsOutputFolder.cs`, `IPerL
 | Main editor | `Main/` | cue list, editing, timing | P0 | |
 | Edit | `Edit/` | find/replace, casing, merge/split, duration adjustment (`AdjustDuration`) | P0 | |
 | Files | `Files/` | open/save, import plain text, forced-aligner setup | P0 | |
+| Subtitle comparison | `Files/Compare/` | two-file cue alignment, difference flags, counts and word statistics | P1 | Rust: `subtitle-engine::compare` and `subtitle-edit-cli compare` port the comparison core of `CompareAligner`/`CompareViewModel` with 14 engine tests and 6 CLI tests; no desktop compare window, in-cell character highlighting, merge actions or `HH:MM:SS:FF` display-equality mode (CHANGELOG 2026-12-17) |
 | Options/Settings | `Options/` | General (offline mode toggle), languages, proxy | P0 | `OfflineMode` default on |
 | OCR | `Ocr/` | OCR window, engines, download, binary/nOCR training, fallback DB, color chooser | P1 | |
 | Subtitle styling | `Assa/`, `Ssa/`, `WebVtt/`, `Ytt/` | ASS/SSA/WebVTT/YTT styling and conversion | P1 | |

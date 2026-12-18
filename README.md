@@ -53,7 +53,9 @@ What exists today:
   Conversion plans the whole batch first, refuses output collisions and
   overwrites without `--force`, writes atomically, and handles binary STL
   input and output. It also lists a media container's tracks and extracts an
-  embedded subtitle track out of one as text.
+  embedded subtitle track out of one as text, and compares two subtitle files
+  cue by cue (`compare`), reporting aligned rows, difference counts and word
+  statistics as text or JSON.
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
@@ -168,6 +170,15 @@ track out of one as text:
 ```sh
 cargo run -p subtitle-edit-cli -- streams movie.mkv
 cargo run -p subtitle-edit-cli -- extract movie.mkv --track 2 -o arabic.srt
+```
+
+Two subtitle files compare cue by cue, with optional ignore flags, a row view
+and JSON output:
+
+```sh
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --show differences --ignore-formatting
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --json
 ```
 
 A batch needs a directory, and its outputs are named after each input stem.
