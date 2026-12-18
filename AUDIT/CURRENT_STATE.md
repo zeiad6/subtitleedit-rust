@@ -1,5 +1,34 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 8 snapshot — 2026-12-18 (`engineering/wave8-master`)
+
+The branch is ahead of `origin/main` (`54361ae`) and was verified locally at
+code head `2881327`. It carries the wave-8 slices (IMSC 1.1 and Timed Text,
+local whisper.cpp / piper-espeak adapters, VAD, diarization, playback clock
+and queues with fake sinks, OCR hardening, RTL helpers and the Arabic/English
+catalogue, CI hardening), plus PR #31 (CEA-608 styling through SCC) and PR #32
+(subtitle comparison and CLI `compare`), the cross-platform fixes their parent
+predated (asr/tts cfg gates, text-busy retries, media-ocr strict-run split),
+and desktop shell localization.
+
+Local gate at `2881327`: fmt, clippy workspace `-D warnings`, rustdoc
+`-D warnings`, and `cargo test --workspace --locked --no-fail-fast`
+(**1316 passed, 0 failed, 0 ignored over 65 result lines**) all exit 0;
+`cargo audit` exits 0 with 2 allowed warnings; `cargo deny check` reports
+advisories/bans/licenses/sources ok; gitleaks 8.30.1 scanned 289 commits
+(6.47 MB) with no leaks. Hosted CI at the pushed head is in the hand-off.
+
+Formats: 75 registrations (69 text, 6 binary), 71 writable, 4 read-only,
+covering 73 of 429 C# identifiers (356 remain), from
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json`.
+
+Still open from W8: the desktop panels' inner bodies are English; real
+whisper-cli/piper/espeak-ng execution and real audio output are unverified;
+the W8-07 shell harness was rejected (it timed sub-millisecond CLI startup on
+3-cue fixtures and marked rows unavailable). See `RELEASE_READINESS.md`.
+
+## 2026-12-15 snapshot (historical)
+
 Snapshot: 2026-12-15 UTC. Branch `engineering/wave5-ocr-timeline`, pushed as
 draft PR #12 against `main`; the wave-7 code head is `b1804f1`, the merge
 commit that brought `main` after #10/#11 into the branch, and the

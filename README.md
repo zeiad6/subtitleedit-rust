@@ -20,11 +20,11 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 
 What exists today:
 
-- **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **1058 tests** pass in hosted CI; the gate record
-  is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — seventy registrations over fifty-six format
-  families covering sixty-eight C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
+- **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
+  edition 2024, toolchain 1.100.0. **1316 tests** pass locally at the wave-8
+  head; the gate record is `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — 75 registrations (69 text, 6 binary) covering
+  seventy-three C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
   (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
@@ -46,7 +46,7 @@ What exists today:
   `mkvmerge --chapters` reads.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **359 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **356 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
@@ -86,7 +86,9 @@ What exists today:
   writes a new video with the document burned in through ffmpeg's real
   `subtitles` filter; the source is never replaced and the subtitle is copied
   to a neutral temporary name. Missing tools are reported by name; no codec is
-  bundled. There is no playback engine or audio output yet (D-018).
+  bundled. A playback clock/queue engine and audio/video sink traits exist
+  with fake-sink tests; no real audio device output, continuous video decode
+  or desktop transport is wired yet (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
   line-level regions. The desktop has an OCR panel: choose an image, set a
@@ -103,7 +105,9 @@ What exists today:
   committed PNG and burn two cues into a real video, then read them back with
   Tesseract 5.5.4. Languages must already be installed; no model is downloaded
   and no image leaves the machine. Word-level forced alignment, keyframe-based
-  cue discovery and ASR/TTS runtimes are still absent (D-017).
+  cue discovery are still absent; local whisper.cpp and piper/espeak-ng
+  adapters exist at engine level and pass fake-tool tests, but the real
+  binaries are not exercised here (D-017).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused
@@ -116,7 +120,9 @@ What exists today:
   never overwrites text the user edited while it ran; a new document or a
   Cancel discards the result. Only the name of the environment variable that
   holds the token is saved, and the value is read when a call is made. Local
-  ASR, TTS and translation runtimes do not execute yet, the token can come
+  ASR and TTS adapters invoke installed `whisper-cli`, `piper` or `espeak-ng`
+  at engine level (fake-tool tested; real binaries unverified here), local
+  translation does not execute yet, the token can come
   from the OS keyring or a named environment variable (D-058 is fixed), and no
   commercial endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable

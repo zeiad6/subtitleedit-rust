@@ -5,6 +5,40 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 8 integration — 2026-12-18
+
+#### Added
+
+- `subtitle-formats`: Timed Text IMSC 1.1 and IMSC Rosetta, plus the Timed
+  Text draft registrations; matrix regenerated to 75 registrations (69 text,
+  6 binary), 73 of 429 C# identifiers.
+- Local speech engines: whisper.cpp-compatible ASR runtime runner with a JSON
+  transcript scanner and VAD, acoustic-change diarization, and a
+  piper/espeak-ng TTS adapter, each fake-tool tested only.
+- Playback engine types in `audio-engine`/`video-engine` (clock, PCM/frame
+  queues, generations, sink traits) with fake sinks; ffmpeg children are
+  killed by process group on cancel or a stale generation.
+- Desktop localization: 385-id English/Arabic catalogue with RTL helpers;
+  shell, toolbar, recent/search, issues, grid, editor, status bar, window and
+  dialog titles, and panel headers now resolve through it.
+
+#### Fixed
+
+- Restored three cross-platform fixes the wave-8 fork predated: `#[cfg(unix)]`
+  gates for the asr test `File` import and tts `read_output`, text-busy
+  retries in the fake whisper/piper tests, and the media-ocr strict run now
+  excludes asr-engine/tts-engine and publishes their skips in a separate step.
+- Arabic/bidi OCR cleanup, language checks and process-group deadline kill in
+  `ocr-engine`.
+
+#### Limits
+
+- Real whisper-cli/piper/espeak-ng binaries and real audio device output are
+  unverified; the desktop media panel has no playback transport yet.
+- The AI, preferences, OCR and media panel bodies are still English.
+- The wave-8 benchmark harness was rejected: it timed sub-millisecond CLI
+  startup on 3-cue fixtures and marked rows unavailable.
+
 ### Subtitle comparison — 2026-12-17
 
 #### Added

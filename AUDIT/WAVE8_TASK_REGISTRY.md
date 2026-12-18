@@ -55,6 +55,25 @@ Legitimate environment skips (not passed silently, not counted as coverage):
 - Live paid providers, GPU hardware, Windows/macOS runtime, and Arabic ASR model downloads requiring licenses remain BLOCKED/UNVERIFIED unless credibly available locally.
 - No agent may modify another agent's owned paths or shared coordinator files (`Cargo.toml`, `Cargo.lock`, `AUDIT/WAVE8_*`, root `AGENTS.md`, workflows except W8-09).
 
+## Wave 8 continuation — 2026-12-18
+
+Coordinator model: `opencode/deepseek-v4.1-flash-free` (verified in `opencode
+models` on opencode v2.5.1). No paid model was called. No new agent model was
+assigned in this slice; the coordinator did the work.
+
+| ID | Task | State | Evidence |
+|---|---|---|---|
+| W8-11 | Merge PR #31 (CEA-608 styling/alignment through SCC) | COMPLETED | `7177ae9`; CHANGELOG conflict resolved keeping both entries; `imsc`/`pac` modules preserved (the PR branch predates them); `cargo test -p subtitle-formats` 553 passed incl. 28 parity tests |
+| W8-12 | Merge PR #32 (subtitle comparison core + CLI `compare`) | COMPLETED | `a188b63`; `cargo test -p subtitle-engine` 65 passed, `-p subtitle-edit-cli` 9 passed; clippy clean |
+| W8-13 | Restore wave-4 cross-platform fixes the wave-8 fork predated | COMPLETED | `1e330a8`; asr test `File` import and tts `read_output` gated unix, text-busy retries in fake whisper/piper tests, media-ocr strict run excludes asr/tts and publishes their skips; 54+20 tests, ci.yml YAML parses |
+| W8-14 | W8-04 desktop shell localization slice | COMPLETED for the shell slice; panel bodies remain open | `2881327`; menu, toolbar, recent/search, issues, grid, editor, status bar, window/dialog titles and panel headers resolve through the catalogue; new language-switch test; desktop 183 passed, clippy clean |
+| W8-07 | Benchmark harness review | REJECTED as submitted | uncommitted `benches/*.sh` in `engineering/wave8-benchmarks` timed 0 ms CLI startup on 3-cue fixtures and reported rows `unavailable`; not integrated |
+| W8-15 | Final local gate at `2881327` | COMPLETED | fmt 0, clippy 0, doc 0, test 0: 1316 passed, 0 failed, 0 ignored over 65 lines; audit 0 (2 allowed warnings), deny 0, gitleaks 0 (289 commits, 6.47 MB) |
+| W8-16 | Push, hosted CI and draft PR | PENDING at registry write; see hand-off | no merge to `main`, no tag |
+
+Hosted CI is not claimed from local runs; the pushed head's run is checked
+after the push and recorded in the final hand-off.
+
 ## Resource rule
 
 Each agent uses its own Git worktree and own default Cargo target directory. Concurrent Cargo commands are limited by the coordinator. Agents must not run `cargo` in `/root/Downloads/subtitleedit-rust` or another agent's worktree.
