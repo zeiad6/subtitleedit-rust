@@ -16,8 +16,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Condvar, Mutex, mpsc};
 use std::thread;
+use std::time::Duration;
 
 use crate::audio_error;
+
+/// How often a blocked queue operation re-checks a cancellation flag.
+///
+/// `Cancel` is a plain flag with no condvar wake-up, so waits that carry one
+/// poll it on this interval. Queue progress and generation changes still wake
+/// the condition variables immediately.
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 /// Playback state machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -425,7 +433,16 @@ impl PcmQueue {
             let space = self.capacity - guard.len;
             if space == 0 {
                 // Wait for space, but respect cancel and generation.
-                guard = self.not_full.wait(guard).unwrap();
+                guard = match cancel {
+                    Some(_) => {
+                        let (next, _) = self
+                            .not_full
+                            .wait_timeout(guard, CANCEL_POLL_INTERVAL)
+                            .unwrap();
+                        next
+                    }
+                    None => self.not_full.wait(guard).unwrap(),
+                };
                 // Re-check after wake.
                 if cancel.is_some_and(Cancel::is_cancelled) {
                     break;
@@ -534,7 +551,16 @@ impl PcmQueue {
                 if guard.eos {
                     break;
                 }
-                guard = self.not_empty.wait(guard).unwrap();
+                guard = match cancel {
+                    Some(_) => {
+                        let (next, _) = self
+                            .not_empty
+                            .wait_timeout(guard, CANCEL_POLL_INTERVAL)
+                            .unwrap();
+                        next
+                    }
+                    None => self.not_empty.wait(guard).unwrap(),
+                };
                 if cancel.is_some_and(Cancel::is_cancelled) {
                     break;
                 }
@@ -1195,6 +1221,55 @@ mod tests {
     }
 
     #[test]
+    fn pcm_queue_push_stops_waiting_when_cancelled() {
+        let queue = Arc::new(PcmQueue::new(10, 48000));
+        let gen_ = queue.generation();
+        assert_eq!(queue.try_push(&[0.5; 10], gen_).unwrap(), 10);
+        assert!(queue.is_full());
+
+        let cancel = Cancel::new();
+        let worker_cancel = cancel.clone();
+        let queue_clone = Arc::clone(&queue);
+        let (sender, receiver) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let result = queue_clone.push(&[0.1; 5], Some(&worker_cancel), gen_);
+            let _ = sender.send(result);
+        });
+
+        thread::sleep(Duration::from_millis(30));
+        cancel.cancel();
+        let result = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("a cancelled push must stop waiting for space");
+        assert_eq!(result.unwrap(), 0);
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn pcm_queue_pop_stops_waiting_when_cancelled() {
+        let queue = Arc::new(PcmQueue::new(100, 48000));
+        let gen_ = queue.generation();
+
+        let cancel = Cancel::new();
+        let worker_cancel = cancel.clone();
+        let queue_clone = Arc::clone(&queue);
+        let (sender, receiver) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let mut out = vec![0.0; 10];
+            let result = queue_clone.pop(&mut out, Some(&worker_cancel), gen_);
+            let _ = sender.send(result);
+        });
+
+        thread::sleep(Duration::from_millis(30));
+        cancel.cancel();
+        let result = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("a cancelled pop must stop waiting for samples");
+        assert_eq!(result.unwrap(), 0);
+        handle.join().unwrap();
+    }
+
+    #[test]
     fn pcm_queue_eos_signals_end_of_stream() {
         let queue = PcmQueue::new(100, 48000);
         let gen_ = queue.generation();
@@ -1355,6 +1430,14 @@ mod tests {
         write_wav(&path, 8_000, 10_000); // 10 seconds
 
         let queue = PcmQueue::new(10000, 8000);
+        // Start full so the decoder must stop inside its blocking queue push
+        // rather than racing ffmpeg startup against the cancellation delay.
+        assert_eq!(
+            queue
+                .try_push(&vec![0.0; 10000], queue.generation())
+                .unwrap(),
+            10000
+        );
         let cancel = Cancel::new();
         let worker_cancel = cancel.clone();
 
