@@ -48,6 +48,30 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   zero differences; this port still aligns the other side and reports every
   cue as a one-file-only row.
 
+### SCC CEA-608 styling and drop-frame parity — 2026-12-17
+
+#### Fixed
+
+- Scenarist Closed Captions (`.scc`) pop-on support now matches the C#
+  `ScenaristClosedCaptions` markup model: the reader rebuilds foreground
+  colour, italic and alignment tags from the C# style table and PAC row/PAC
+  italic rules, runs the C# `FixInvalidItalicTags` cleanup, and rejects rows
+  without a PAC that decode past 32 columns as raw CEA-608 data. The writer
+  emits mid-row colour/italic codes, centered PACs, extended-character
+  fallbacks, the C# transliterations and drops HTML/SSA tags instead of
+  encoding them as text; adjacent cues now leave the C# default 24 ms
+  `MinimumMillisecondsBetweenLines` gap. The drop-frame format now claims `;`
+  labels and applies 29.97 drop-frame arithmetic with skipped frames `00`/`01`
+  refused at non-tenth minutes, while the non-drop reader accepts `:`, `,` at
+  30 fps and refuses `;`. A 28-test C#-derived parity suite (plus the 77 SCC
+  unit tests) covers timing, redundancy, PAC breaks, raw-data rejection,
+  styles, colours, alignment, music notes and drop-frame labels.
+- Deliberate limits remain documented in `scc.rs`: roll-up captions
+  (`9425`/`9426`/`9427`) are not assembled; text over four 32-column lines or
+  an unencodable character is refused rather than C#-truncated or turned into
+  a space; the writer clocks are fixed 30 fps/29.97 rather than configurable;
+  a never-cleared last caption still gets a two-second end (D-046).
+
 ### Machine-readable format capability matrix — 2026-12-15
 
 #### Added
