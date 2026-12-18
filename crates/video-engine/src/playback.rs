@@ -13,6 +13,14 @@ use core::Cancel;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex};
+use std::time::Duration;
+
+/// How often a blocked queue operation re-checks a cancellation flag.
+///
+/// `Cancel` is a plain flag with no condvar wake-up, so waits that carry one
+/// poll it on this interval. Queue progress and generation changes still wake
+/// the condition variables immediately.
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 /// A decoded video frame with presentation timestamp.
 #[derive(Clone, Debug, PartialEq)]
@@ -182,7 +190,16 @@ impl FrameQueue {
                     actual: self.generation.load(Ordering::Relaxed),
                 });
             }
-            state = self.not_full.wait(state).unwrap();
+            state = match cancel {
+                Some(_) => {
+                    let (next, _) = self
+                        .not_full
+                        .wait_timeout(state, CANCEL_POLL_INTERVAL)
+                        .unwrap();
+                    next
+                }
+                None => self.not_full.wait(state).unwrap(),
+            };
             if cancel.is_some_and(Cancel::is_cancelled) {
                 return Err(VideoSinkError::Cancelled);
             }
@@ -268,7 +285,16 @@ impl FrameQueue {
                 return Err(VideoSinkError::EndOfStream);
             }
 
-            state = self.not_empty.wait(state).unwrap();
+            state = match cancel {
+                Some(_) => {
+                    let (next, _) = self
+                        .not_empty
+                        .wait_timeout(state, CANCEL_POLL_INTERVAL)
+                        .unwrap();
+                    next
+                }
+                None => self.not_empty.wait(state).unwrap(),
+            };
         }
     }
 
@@ -589,6 +615,56 @@ mod tests {
     }
 
     #[test]
+    fn frame_queue_push_stops_waiting_when_cancelled() {
+        let queue = Arc::new(FrameQueue::new(2));
+        let r#gen = queue.generation();
+        let frame = DecodedFrame::new(0.0, 10, 10, vec![0u8; 400], r#gen);
+        queue.try_push(frame.clone(), r#gen).unwrap();
+        queue.try_push(frame.clone(), r#gen).unwrap();
+        assert!(queue.is_full());
+
+        let cancel = Cancel::new();
+        let worker_cancel = cancel.clone();
+        let queue_clone = Arc::clone(&queue);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let handle = thread::spawn(move || {
+            let result = queue_clone.push(frame, Some(&worker_cancel), r#gen);
+            let _ = sender.send(result);
+        });
+
+        thread::sleep(Duration::from_millis(30));
+        cancel.cancel();
+        let result = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("a cancelled push must stop waiting for space");
+        assert!(matches!(result, Err(VideoSinkError::Cancelled)));
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn frame_queue_pop_stops_waiting_when_cancelled() {
+        let queue = Arc::new(FrameQueue::new(2));
+        let r#gen = queue.generation();
+
+        let cancel = Cancel::new();
+        let worker_cancel = cancel.clone();
+        let queue_clone = Arc::clone(&queue);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let handle = thread::spawn(move || {
+            let result = queue_clone.pop(Some(&worker_cancel), r#gen);
+            let _ = sender.send(result);
+        });
+
+        thread::sleep(Duration::from_millis(30));
+        cancel.cancel();
+        let result = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("a cancelled pop must stop waiting for a frame");
+        assert!(matches!(result, Err(VideoSinkError::Cancelled)));
+        handle.join().unwrap();
+    }
+
+    #[test]
     fn frame_queue_eos() {
         let queue = FrameQueue::new(10);
         let r#gen = queue.generation();
@@ -698,15 +774,20 @@ mod tests {
 
     #[test]
     fn fake_frame_decoder_respects_cancel() {
-        let queue = FrameQueue::new(100);
+        // Start full so the decoder must stop inside its blocking queue push
+        // rather than racing frame production against the cancellation delay.
+        let queue = FrameQueue::new(2);
         let gen_ = queue.generation();
+        let fill = DecodedFrame::new(0.0, 4, 4, vec![0u8; 4 * 4 * 4], gen_);
+        queue.try_push(fill.clone(), gen_).unwrap();
+        queue.try_push(fill, gen_).unwrap();
         let decoder = FakeFrameDecoder::new(1000, 25.0, 320, 240, gen_);
         let cancel = Cancel::new();
         let cancel_clone = cancel.clone();
 
         let handle = thread::spawn(move || decoder.run(&queue, Some(&cancel_clone)));
 
-        thread::sleep(Duration::from_millis(10));
+        thread::sleep(Duration::from_millis(30));
         cancel.cancel();
 
         let result = handle.join().unwrap();
