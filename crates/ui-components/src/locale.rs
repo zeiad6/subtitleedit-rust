@@ -1970,6 +1970,10 @@ impl Localization {
 
         // Video OCR summary details
         cat.insert(
+            MessageId::new("ocr.video.summary_line"),
+            LocalizedMessage::Simple("{sampled}: {with_text}, {empty}, {skipped}".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.video.sampled"),
             LocalizedMessage::Plural {
                 zero: Some("0 of {total} cue(s) sampled".to_string()),
@@ -2225,6 +2229,406 @@ impl Localization {
         cat.insert(
             MessageId::new("filter.video"),
             LocalizedMessage::Simple("Video".to_string()),
+        );
+
+        // Wave-10 localization: panel statuses, drift analysis and task failures.
+        cat.insert(
+            MessageId::new("status.opened_path"),
+            LocalizedMessage::Simple("Opened {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.replaced_occurrences"),
+            LocalizedMessage::Simple("Replaced {count} occurrence(s)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.no_match_to_replace"),
+            LocalizedMessage::Simple("No match to replace".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.repaired"),
+            LocalizedMessage::Simple("Repaired {count} finding(s)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.nothing_to_repair"),
+            LocalizedMessage::Simple("No findings to repair".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.discarded_drafts"),
+            LocalizedMessage::Simple("Discarded {count} recovery file(s)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.autosave_failed_error"),
+            LocalizedMessage::Simple("draft not saved: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("recent.save_failed_status"),
+            LocalizedMessage::Simple(
+                "{status} — the recent list could not be saved: {error}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.defaults_save_error"),
+            LocalizedMessage::Simple("the defaults could not be saved: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.credential_store"),
+            LocalizedMessage::Simple(
+                "the credential store could not be reached: {error}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.disclosure_save_error"),
+            LocalizedMessage::Simple("the acknowledgement could not be saved: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.scope_selection"),
+            LocalizedMessage::Simple("the selected cue".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.scope_cues"),
+            LocalizedMessage::Simple("{count} cue(s)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.last_run_changed_cues"),
+            LocalizedMessage::Simple("The last run changed {count} cue(s).".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.language_arrow"),
+            LocalizedMessage::Simple("→".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.preview_incomplete"),
+            LocalizedMessage::Simple("the preview tool returned an incomplete frame".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.exported_path"),
+            LocalizedMessage::Simple("Exported {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync_drift_title"),
+            LocalizedMessage::Simple("Sync and drift from audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_detect"),
+            LocalizedMessage::Simple("Measure drift".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_correct"),
+            LocalizedMessage::Simple("Correct drift".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_changed_reanalyse"),
+            LocalizedMessage::Simple("The cue times changed; measure drift again.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.already_running"),
+            LocalizedMessage::Simple("A drift analysis is already running".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.needs_media"),
+            LocalizedMessage::Simple(
+                "open a video or audio file before measuring drift".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.needs_cues"),
+            LocalizedMessage::Simple(
+                "at least four timed cues are needed to measure drift".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.running"),
+            LocalizedMessage::Simple("Measuring whether the sync offset drifts…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.cancelled"),
+            LocalizedMessage::Simple(
+                "Drift analysis cancelled; the in-flight result will be ignored".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.error"),
+            LocalizedMessage::Simple("Drift analysis: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.failed"),
+            LocalizedMessage::Simple("Drift analysis failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.suggestion"),
+            LocalizedMessage::Simple(
+                "Audio suggests correcting drift from {start} to {end}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.run_first"),
+            LocalizedMessage::Simple("Measure drift before applying a correction".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.cues_changed"),
+            LocalizedMessage::Simple("the cue times changed since the analysis; run it again before applying a correction".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.corrected"),
+            LocalizedMessage::Simple(
+                "Corrected drift from {start} to {end} in one undo step".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.wait_for_finish"),
+            LocalizedMessage::Simple("Wait for the drift analysis to finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.cues_changed_now"),
+            LocalizedMessage::Simple(
+                "{skipped} cue(s) changed during the run, so nothing was applied".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("error.task_media_analysis"),
+            LocalizedMessage::Simple("the media analysis did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_track_listing"),
+            LocalizedMessage::Simple("the track listing did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_keyframe_listing"),
+            LocalizedMessage::Simple("the keyframe listing did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_extraction"),
+            LocalizedMessage::Simple("the extraction did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_frame_extraction"),
+            LocalizedMessage::Simple("the frame extraction did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_recognition"),
+            LocalizedMessage::Simple("the recognition did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_video_ocr"),
+            LocalizedMessage::Simple("the video OCR pass did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_export"),
+            LocalizedMessage::Simple("the export did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_sync"),
+            LocalizedMessage::Simple("the sync analysis did not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_drift"),
+            LocalizedMessage::Simple("the drift analysis did not finish".to_string()),
+        );
+
+        cat.insert(
+            MessageId::new("prefs.language"),
+            LocalizedMessage::Simple("Language".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.finding_line"),
+            LocalizedMessage::Simple("{severity}: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space_cps_only"),
+            LocalizedMessage::Simple("No spaces (CPS only)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space_plain"),
+            LocalizedMessage::Simple("No spaces".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.cjk_weighted"),
+            LocalizedMessage::Simple("CJK weighted".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.cjk_weighted_no_space"),
+            LocalizedMessage::Simple("CJK weighted, no spaces".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.include_composition"),
+            LocalizedMessage::Simple("Include combining marks".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.include_composition_no_space"),
+            LocalizedMessage::Simple("Combining marks, no spaces".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space_or_punctuation"),
+            LocalizedMessage::Simple("No spaces or punctuation".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space_or_punctuation_cps_only"),
+            LocalizedMessage::Simple("No spaces/punctuation (CPS only)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.ignore_arabic_diacritics"),
+            LocalizedMessage::Simple("Ignore Arabic diacritics".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.ignore_arabic_diacritics_no_space"),
+            LocalizedMessage::Simple("Arabic diacritics, no spaces".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync_drift_description"),
+            LocalizedMessage::Simple("Detect finds one constant shift that puts the most cue time on speech. Measure drift compares the early and late halves and suggests a linear correction only when it clearly beats that constant shift. These are aids, not word-level alignments.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_suggestion"),
+            LocalizedMessage::Simple("Suggested drift correction {start} at {start_at} s → {end} at {end_at} s — {coverage}% of cue time on speech (constant {constant}%, improvement +{improvement}%)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_result_details"),
+            LocalizedMessage::Simple("One undo step; shifts interpolate between the anchors and clamp outside them. {cues} cue(s) compared, {ignored} ignored.{ignored_note}{truncated_note}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.audio_only_short"),
+            LocalizedMessage::Simple("audio only".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.waveform_truncated"),
+            LocalizedMessage::Simple("waveform truncated".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.no_samples"),
+            LocalizedMessage::Simple("no audio samples were decoded".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.nothing_read"),
+            LocalizedMessage::Simple("nothing in {path} could be read:\n{notes}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.image_summary"),
+            LocalizedMessage::Simple("{width}x{height} · {lines} line(s) · {language}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.source_environment"),
+            LocalizedMessage::Simple("Environment variable".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.source_keyring"),
+            LocalizedMessage::Simple("OS credential store".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.endpoint_invalid"),
+            LocalizedMessage::Simple(
+                "the endpoint must start with http:// or https:// and contain no spaces"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.target_invalid"),
+            LocalizedMessage::Simple("enter a target language such as ar or en".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.no_non_empty_cues"),
+            LocalizedMessage::Simple("the document has no non-empty cue to translate".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.run_cancelled"),
+            LocalizedMessage::Simple("the translation run was cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cue_error"),
+            LocalizedMessage::Simple("cue {cue}: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.same_output"),
+            LocalizedMessage::Simple(
+                "choose an output file other than the source video".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("burn.srt_write_error"),
+            LocalizedMessage::Simple("the cues could not be written as SRT: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.no_text"),
+            LocalizedMessage::Simple("the document produced no subtitle text".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.temp_srt_error"),
+            LocalizedMessage::Simple("the temporary SRT: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.export_dir_error"),
+            LocalizedMessage::Simple("could not create an export directory: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.export_dir_exhausted"),
+            LocalizedMessage::Simple(
+                "could not create an export directory after 16 attempts".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.shift_out_of_range"),
+            LocalizedMessage::Simple(
+                "the correction would move a cue outside the supported time range".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.no_rows"),
+            LocalizedMessage::Simple("there are no rows to shift".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.not_finite"),
+            LocalizedMessage::Simple("the correction is not finite".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.end_before_start"),
+            LocalizedMessage::Simple("the correction would end a cue before it starts".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.max_duration_min"),
+            LocalizedMessage::Simple(
+                "the maximum duration must not be shorter than the minimum".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.field_empty"),
+            LocalizedMessage::Simple("enter the {label}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.field_whole_number"),
+            LocalizedMessage::Simple("{label} must be a whole number".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.field_range"),
+            LocalizedMessage::Simple(
+                "the {label} must be between {minimum} and {maximum}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_cps"),
+            LocalizedMessage::Simple("characters per second".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_line_length"),
+            LocalizedMessage::Simple("characters per line".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_lines"),
+            LocalizedMessage::Simple("lines per cue".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_min_duration"),
+            LocalizedMessage::Simple("minimum duration".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_max_duration"),
+            LocalizedMessage::Simple("maximum duration".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_gap"),
+            LocalizedMessage::Simple("minimum gap".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_missing_action"),
+            LocalizedMessage::Simple("{label} has no shortcut".to_string()),
         );
 
         cat
@@ -3741,6 +4145,10 @@ impl Localization {
 
         // Video OCR summary details
         cat.insert(
+            MessageId::new("ocr.video.summary_line"),
+            LocalizedMessage::Simple("{sampled}: {with_text}، {empty}، {skipped}".to_string()),
+        );
+        cat.insert(
             MessageId::new("ocr.video.sampled"),
             LocalizedMessage::Plural {
                 zero: Some("0 من {total} إشارة(ات) تم أخذ عينة منها".to_string()),
@@ -3988,6 +4396,389 @@ impl Localization {
         cat.insert(
             MessageId::new("filter.video"),
             LocalizedMessage::Simple("فيديو".to_string()),
+        );
+
+        // Wave-10 localization: panel statuses, drift analysis and task failures.
+        cat.insert(
+            MessageId::new("status.opened_path"),
+            LocalizedMessage::Simple("فُتح {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.replaced_occurrences"),
+            LocalizedMessage::Simple("استُبدل {count} من التطابقات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.no_match_to_replace"),
+            LocalizedMessage::Simple("لا يوجد تطابق للاستبدال".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.repaired"),
+            LocalizedMessage::Simple("أُصلح {count} من النتائج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.nothing_to_repair"),
+            LocalizedMessage::Simple("لا نتائج لإصلاحها".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.discarded_drafts"),
+            LocalizedMessage::Simple("طُرحت {count} من ملفات الاسترداد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.autosave_failed_error"),
+            LocalizedMessage::Simple("لم تُحفظ المسودة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("recent.save_failed_status"),
+            LocalizedMessage::Simple(
+                "{status} — تعذّر حفظ قائمة الملفات الأخيرة: {error}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("prefs.defaults_save_error"),
+            LocalizedMessage::Simple("تعذّر حفظ الإعدادات الافتراضية: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.credential_store"),
+            LocalizedMessage::Simple("تعذّر الوصول إلى مخزن بيانات الاعتماد: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.disclosure_save_error"),
+            LocalizedMessage::Simple("تعذّر حفظ الإقرار: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.scope_selection"),
+            LocalizedMessage::Simple("المقطع المحدد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.scope_cues"),
+            LocalizedMessage::Simple("{count} مقطع".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.last_run_changed_cues"),
+            LocalizedMessage::Simple("غيّر التشغيل الأخير {count} من المقاطع.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.language_arrow"),
+            LocalizedMessage::Simple("→".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.preview_incomplete"),
+            LocalizedMessage::Simple("أعادت أداة المعاينة إطاراً ناقصاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.exported_path"),
+            LocalizedMessage::Simple("صُدّر إلى {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync_drift_title"),
+            LocalizedMessage::Simple("المزامنة والانحراف من الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_detect"),
+            LocalizedMessage::Simple("قياس الانحراف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_correct"),
+            LocalizedMessage::Simple("تصحيح الانحراف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_changed_reanalyse"),
+            LocalizedMessage::Simple("تغيّرت أوقات المقاطع؛ قِس الانحراف مرة أخرى.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.already_running"),
+            LocalizedMessage::Simple("يوجد تحليل انحراف قيد التشغيل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.needs_media"),
+            LocalizedMessage::Simple("افتح ملف فيديو أو صوت قبل قياس الانحراف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.needs_cues"),
+            LocalizedMessage::Simple("يلزم أربعة مقاطع موقوتة على الأقل لقياس الانحراف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.running"),
+            LocalizedMessage::Simple("جارٍ قياس انحراف إزاحة المزامنة…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.cancelled"),
+            LocalizedMessage::Simple(
+                "أُلغي تحليل الانحراف؛ سيُتجاهل النتيجة قيد المعالجة".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.error"),
+            LocalizedMessage::Simple("تحليل الانحراف: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.failed"),
+            LocalizedMessage::Simple("فشل تحليل الانحراف: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.suggestion"),
+            LocalizedMessage::Simple("يقترح الصوت تصحيح الانحراف من {start} إلى {end}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.run_first"),
+            LocalizedMessage::Simple("قِس الانحراف قبل تطبيق التصحيح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.cues_changed"),
+            LocalizedMessage::Simple(
+                "تغيّرت أوقات المقاطع منذ التحليل؛ شغّله مجدداً قبل تطبيق التصحيح".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.corrected"),
+            LocalizedMessage::Simple(
+                "صُحّح الانحراف من {start} إلى {end} بخطوة تراجع واحدة".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("drift.wait_for_finish"),
+            LocalizedMessage::Simple("انتظر انتهاء تحليل الانحراف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("translation.cues_changed_now"),
+            LocalizedMessage::Simple(
+                "تغيّر {skipped} من المقاطع أثناء التشغيل، فلم يُطبَّق شيء".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("error.task_media_analysis"),
+            LocalizedMessage::Simple("لم يكتمل تحليل الوسائط".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_track_listing"),
+            LocalizedMessage::Simple("لم يكتمل سرد المسارات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_keyframe_listing"),
+            LocalizedMessage::Simple("لم يكتمل سرد الإطارات المفتاحية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_extraction"),
+            LocalizedMessage::Simple("لم يكتمل الاستخراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_frame_extraction"),
+            LocalizedMessage::Simple("لم يكتمل استخراج الإطارات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_recognition"),
+            LocalizedMessage::Simple("لم يكتمل التعرّف الضوئي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_video_ocr"),
+            LocalizedMessage::Simple("لم يكتمل مرور القراءة الضوئية من الفيديو".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_export"),
+            LocalizedMessage::Simple("لم يكتمل التصدير".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_sync"),
+            LocalizedMessage::Simple("لم يكتمل تحليل المزامنة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_drift"),
+            LocalizedMessage::Simple("لم يكتمل تحليل الانحراف".to_string()),
+        );
+
+        cat.insert(
+            MessageId::new("prefs.language"),
+            LocalizedMessage::Simple("اللغة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("issues.finding_line"),
+            LocalizedMessage::Simple("{severity}: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space_cps_only"),
+            LocalizedMessage::Simple("بلا مسافات (CPS فقط)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space_plain"),
+            LocalizedMessage::Simple("بلا مسافات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.cjk_weighted"),
+            LocalizedMessage::Simple("CJK مرجّحة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.cjk_weighted_no_space"),
+            LocalizedMessage::Simple("CJK مرجّحة، بلا مسافات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.include_composition"),
+            LocalizedMessage::Simple("احتساب علامات التركيب".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.include_composition_no_space"),
+            LocalizedMessage::Simple("علامات التركيب، بلا مسافات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space_or_punctuation"),
+            LocalizedMessage::Simple("بلا مسافات أو ترقيم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.no_space_or_punctuation_cps_only"),
+            LocalizedMessage::Simple("بلا مسافات/ترقيم (CPS فقط)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.ignore_arabic_diacritics"),
+            LocalizedMessage::Simple("تجاهل التشكيل العربي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("validation.strategy.ignore_arabic_diacritics_no_space"),
+            LocalizedMessage::Simple("التشكيل العربي، بلا مسافات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sync_drift_description"),
+            LocalizedMessage::Simple("يكتشف الخيار الأول إزاحة ثابتة واحدة تضع أكبر قدر من زمن الإشارات على الكلام. ويقارن قياس الانحراف النصفين المبكر والمتأخر ويقترح تصحيحاً خطياً فقط عندما يتفوق بوضوح على تلك الإزاحة الثابتة. هذه أدوات مساعدة وليست محاذاة على مستوى الكلمة.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_suggestion"),
+            LocalizedMessage::Simple("تصحيح الانحراف المقترح {start} عند {start_at} ث → {end} عند {end_at} ث — {coverage}% من زمن الإشارات على الكلام (ثابت {constant}%، تحسّن +{improvement}%)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.drift_result_details"),
+            LocalizedMessage::Simple("خطوة تراجع واحدة؛ تُستوفى الإزاحات بين نقطتي الارتساء وتُقيَّد خارجها. تمت مقارنة {cues} إشارة، وتم تجاهل {ignored}.{ignored_note}{truncated_note}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.audio_only_short"),
+            LocalizedMessage::Simple("صوت فقط".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.waveform_truncated"),
+            LocalizedMessage::Simple("الموجة الصوتية مقتطعة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.no_samples"),
+            LocalizedMessage::Simple("لم تُفكّك أي عينات صوتية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.nothing_read"),
+            LocalizedMessage::Simple("تعذّرت قراءة أي شيء من {path}:\n{notes}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ocr.image_summary"),
+            LocalizedMessage::Simple("{width}x{height} · {lines} سطر · {language}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.source_environment"),
+            LocalizedMessage::Simple("متغير البيئة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.source_keyring"),
+            LocalizedMessage::Simple("مخزن بيانات اعتماد النظام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.endpoint_invalid"),
+            LocalizedMessage::Simple(
+                "يجب أن يبدأ العنوان بـ http:// أو https:// وألا يحوي مسافات".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.target_invalid"),
+            LocalizedMessage::Simple("أدخل لغة هدف مثل ar أو en".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.no_non_empty_cues"),
+            LocalizedMessage::Simple("لا توجد إشارة غير فارغة في المستند للترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.run_cancelled"),
+            LocalizedMessage::Simple("أُلغيت جولة الترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.cue_error"),
+            LocalizedMessage::Simple("الإشارة {cue}: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.same_output"),
+            LocalizedMessage::Simple("اختر ملف إخراج مختلفاً عن فيديو المصدر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.srt_write_error"),
+            LocalizedMessage::Simple("تعذّرت كتابة الإشارات كملف SRT: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.no_text"),
+            LocalizedMessage::Simple("لم ينتج المستند أي نص ترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.temp_srt_error"),
+            LocalizedMessage::Simple("ملف SRT المؤقت: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.export_dir_error"),
+            LocalizedMessage::Simple("تعذّر إنشاء مجلد تصدير: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("burn.export_dir_exhausted"),
+            LocalizedMessage::Simple("تعذّر إنشاء مجلد تصدير بعد 16 محاولة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.shift_out_of_range"),
+            LocalizedMessage::Simple("سيُخرج التصحيح إشارة من نطاق الوقت المدعوم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.no_rows"),
+            LocalizedMessage::Simple("لا توجد صفوف للإزاحة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.not_finite"),
+            LocalizedMessage::Simple("التصحيح غير منتهٍ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("drift.end_before_start"),
+            LocalizedMessage::Simple("سيُنهي التصحيح إشارة قبل بدايتها".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.max_duration_min"),
+            LocalizedMessage::Simple("يجب ألا يكون الحد الأقصى للمدة أقصر من الحد الأدنى".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.field_empty"),
+            LocalizedMessage::Simple("أدخل {label}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.field_whole_number"),
+            LocalizedMessage::Simple("يجب أن يكون {label} عدداً صحيحاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.field_range"),
+            LocalizedMessage::Simple("يجب أن يكون {label} بين {minimum} و{maximum}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_cps"),
+            LocalizedMessage::Simple("حرف/ثانية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_line_length"),
+            LocalizedMessage::Simple("حرف/سطر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_lines"),
+            LocalizedMessage::Simple("أسطر/إشارة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_min_duration"),
+            LocalizedMessage::Simple("أدنى مدة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_max_duration"),
+            LocalizedMessage::Simple("أقصى مدة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.label_gap"),
+            LocalizedMessage::Simple("أدنى فاصل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("prefs.shortcut_missing_action"),
+            LocalizedMessage::Simple("لا اختصار لـ {label}".to_string()),
         );
 
         cat
