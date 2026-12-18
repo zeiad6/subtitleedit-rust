@@ -1,10 +1,12 @@
 # Current Engineering Baseline — 2026-12-14
 
-> **Superseded for counts** by the Wave 9 snapshot in `AUDIT/CURRENT_STATE.md`
-> (2026-12-18, branch `engineering/wave9-drift-sync`): 1336 tests passed, 0
-> failed, 0 ignored over 65 result lines; 75 registrations (69 text, 6 binary)
-> covering 73 of 429 C# identifiers; fmt/clippy/doc/audit/deny/gitleaks clean.
-> The sections below remain the 2026-12-14 record.
+> **Superseded for counts** by the Wave 10 snapshot in `AUDIT/CURRENT_STATE.md`
+> (2026-12-18, branch `engineering/wave10-teletext-l10n`): 76 registrations
+> (69 text, 7 binary), 72 writable, 4 read-only, covering 74 of 429 C#
+> identifiers (355 remain), from `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. The
+> Wave 9 full-workspace record (1336 tests) remains the last complete run;
+> Wave 10 has crate-scoped gates only. The sections below remain the
+> 2026-12-14 record.
 
 The one authoritative current-state report. Where another document disagrees
 with this one, this file is the measurement; the other document is history

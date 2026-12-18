@@ -1,4 +1,4 @@
-# Release Readiness — 2026-12-18 at `engineering/wave9-drift-sync`
+# Release Readiness — 2026-12-18 (Wave 9 full run; Wave 10 update)
 
 Statuses: **READY**, **PARTIAL**, **NOT READY**, **NOT VERIFIED**. A release
 requires every row to be READY or an explicitly accepted limitation; none of
@@ -6,6 +6,14 @@ the release-only rows is closed, so **the repository is not release-ready**.
 
 This page supersedes the earlier wave-5 and wave-8 snapshots. Every row below
 was re-measured or re-run on the Wave 9 code unless it says otherwise.
+
+**Wave 10 update (2026-12-18).** DVB Teletext is implemented at `891d480` on
+`engineering/wave10-teletext-l10n`; the registry now measures 76 registrations
+(69 text, 7 binary), 72 writable, 4 read-only, covering 74 of 429 C# identifiers
+(355 remain). Only crate-scoped gates have run for it (`subtitle-formats` and
+`testing`); the full workspace gate, CI, push and PR are pending. W10-02 desktop
+localization is implemented on `engineering/wave10-l10n` and is not integrated.
+The rows below still cite the Wave 9 full run as the last complete measurement.
 
 ## Readiness matrix
 
@@ -25,16 +33,16 @@ was re-measured or re-run on the Wave 9 code unless it says otherwise.
 | **Code signing** | **NOT READY** | no certificate, no signed artifact | certificates and a signing step |
 | **Update path** | **NOT READY** | no updater, no channel, no rollback | a designed update mechanism |
 | User documentation | **PARTIAL** | README plus AUDIT/ reconcile at this head; no user guide | a user guide |
-| Feature completeness | **NOT READY** | 73 of 429 C# identifiers (356 remain); 75 registrations (69 text, 6 binary), 71 writable, 4 read-only; real ASR/TTS binaries not exercised; playback engine has fake sinks only | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
+| Feature completeness | **NOT READY** | 74 of 429 C# identifiers (355 remain); 76 registrations (69 text, 7 binary), 72 writable, 4 read-only, with DVB Teletext at `891d480` crate-gate verified only; W10-02 localization is not integrated; real ASR/TTS binaries not exercised; playback engine has fake sinks only | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
 
 ## Definition of done
 
 | Requirement | State |
 |---|---|
 | Stable Rust workspace | MET |
-| Professional desktop UI | PARTIAL — working editor; shell localized, panel bodies still English |
+| Professional desktop UI | PARTIAL — working editor; shell localized; W10-02 wires the panel bodies and module-boundary messages on a companion branch, integration pending |
 | Core subtitle editing functionality | MET for the shipped formats |
-| Broad and verified subtitle-format compatibility | NOT MET — 73/429 |
+| Broad and verified subtitle-format compatibility | NOT MET — 74/429 |
 | Cross-platform application builds | MET for archives; hosted CI re-run pending at this head |
 | Audio and video processing | PARTIAL — analysis, constant-offset sync, two-point linear drift correction, burn-in; playback engine has fake-sink tests only, no real output or continuous video |
 | Functional local AI inference | PARTIAL — OCR runs Tesseract; whisper.cpp and piper/espeak-ng adapters pass fake-tool tests, real binaries absent |
@@ -53,7 +61,7 @@ was re-measured or re-run on the Wave 9 code unless it says otherwise.
 
 1. Tag-gated publication has never run.
 2. No installer and no signing.
-3. 356 C# format identifiers unimplemented.
+3. 355 C# format identifiers unimplemented.
 4. Real ASR/TTS binaries and any real audio output unverified; no continuous video playback.
 5. Hosted CI has not been re-run at this head; cross-platform runtime unmeasured.
 6. No independent review of the whole codebase; the wave-8 security review

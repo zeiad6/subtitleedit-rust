@@ -21,6 +21,12 @@ is re-run before hand-off. The `6dcf5de` and `78794eb` sets named below remain
 earlier evidence, and the `cd19f99` set failed in the desktop release build and
 is retained as history.
 
+> **Later waves.** Wave 10 (2026-12-18) adds DVB Teletext at `891d480`:
+> **76 registrations (69 text, 7 binary), 72 writable, 4 read-only, covering
+> 74 of the 429 C# identifiers (355 remain)**. Only crate-scoped gates have run
+> for it; the snapshot below remains the wave-7 record except where a row says
+> otherwise.
+
 ## Workspace
 
 | Area | Status | Evidence and exact limit |
@@ -68,6 +74,7 @@ is retained as history.
 | SubViewer 2.0 | Done, verified | INFORMATION header carry-over, `[br]`, SSA style tags, digit-count fractions, hundredths carry |
 | Avid STL | Done, verified | binary 1,024-byte header and 128-byte TTI blocks, Windows-1252 text, C#-compatible first-block detection, empty blocks skipped; refuses overlong or non-CP1252 text instead of truncating it |
 | EBU STL | Done, verified | binary GSI header and 128-byte TTI blocks, ISO 6937 with combining accents, ISO 8859-5/-6/-7/-8 tables, open-subtitle italics/underline/box tags, teletext colour/style codes, header preservation, frame-rate conversion and TTI splitting; refuses text the character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) |
+| DVB Teletext | Done, verified locally | binary `.dvbttx` reader and writer; registered as `DvbTeletext` with the name `DVB Teletext`; the `dvb_teletext` module family holds the Hamming, table, parser and writer code, with three fixtures for X/26 enhancements and X/28 colour-map and national-option pages |
 | Scenarist Closed Captions | Done for pop-on, verified | CEA-608 pop-on timing, redundancy handling, PAC row breaks, basic/special/extended character sets, C# centering PACs and transliteration; roll-up captions, 608 colour/italic/alignment markup and drop-frame label arithmetic are documented limits |
 | Adobe Encore | Done, verified | six line layouts (plain, line#/tabs/newline, line/tabs with `//`, tabs with carriage-return breaks, line-numbered, and NTSC semicolon time codes); 23.976 fps frame clock with writer carry, `@Italic@` restoration, detection exclusions and shared `.txt` Save-As. `LineTabNewLine` keeps author line breaks and italic repair closes a dangling tag (D-048) |
 | Avid Caption | Done, verified | normal and drop-frame variants; marker block, `hh:mm:ss:ff` frame times at the C# default 23.976 rate, C# bad-end-frame repair, and a documented label-only drop-frame model (D-051) |
@@ -80,9 +87,9 @@ is retained as history.
 | Timed Text drafts | Done, verified | 2006-04 and 2006-10 namespaces, `<br>`, italic spans, style references and XML entities; each draft is its own registered identifier and detection shape |
 | Matroska chapters | Done, verified | the `Chapters`/`ChapterAtom` document `mkvmerge --chapters` reads and `mkvextract` writes: next-start derived ends, last chapter +4 s, first display title, ignored `ChapterTimeEnd`/UID/language, sequential UIDs and `HH:MM:SS.mmm000000` on write, nested atoms flattened as the C# `ToText` does; bounded XML subset with DTDs refused (D-085) |
 | Legacy encodings | Done, verified | `chardetng` + `encoding_rs` detect and decode windows-1251 Cyrillic and windows-1256 Arabic fixtures; UTF-8/UTF-16 BOM paths unchanged |
-| Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests; all pass locally and the doctests pass |
-| Remaining formats | **Not started** | Fifty-seven module families cover 70 of the 429 C# identifiers, so 359 remain; counted from `AUDIT/FEATURE_PARITY.md` |
-| Parity matrix | Done | 429 identifiers listed; the 67 shipped registrations are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
+| Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests at the wave-7 head; 549 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 10 head `891d480` |
+| Remaining formats | **Not started** | Seventy-four of the 429 C# identifiers are implemented, so 355 remain; counted from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` |
+| Parity matrix | Done | 429 identifiers listed; the 76 shipped registrations are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
 
 ## Engine
 

@@ -1,5 +1,11 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
+> **Superseded for counts** by the Wave 10 snapshot in `AUDIT/CURRENT_STATE.md`
+> (2026-12-18, branch `engineering/wave10-teletext-l10n`): 76 registrations
+> (69 text, 7 binary), 72 writable, 4 read-only, covering 74 of 429 C#
+> identifiers (355 remain). This page remains the 2026-12-14 coordinator
+> snapshot.
+
 Snapshot: **2026-12-14**, host Linux x86_64, branch
 `engineering/wave5-ocr-timeline` based on `3748444`. The Wave 5 head is
 `bfe260c` with docs at `cfae46c`; the Wave 6 code is `3878499` with the

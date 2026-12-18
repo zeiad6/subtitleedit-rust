@@ -1,8 +1,9 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. Twenty-five format families now ship; when this page disagrees with
-> `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
+> formats. Seventy-four of the 429 C# identifiers now ship (Wave 10); when this
+> page disagrees with `IMPLEMENTATION_STATUS.md` or the tests, those are
+> authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
 were verified by running the tests cited; nothing is claimed that did not pass.
@@ -178,10 +179,25 @@ tests and 572 workspace tests; the format crate's parity tests stay at 10. The
 batch CLI wave leaves the format crate unchanged and raises the workspace to
 588 tests over 59 result lines; the desktop OCR wave raises it to 601.
 
+## Wave 10 (2026-12-18)
+
+| Format | Scope | Tests |
+|---|---|---|
+| DVB Teletext (`.dvbttx`, binary) | `DvbTeletext` reads and writes DVB Teletext pages through the `dvb_teletext` module family (`hamming`, `tables`, `tables_data`, `teletext`, `parser`, `writer`), with three fixtures for X/26 enhancements and X/28 colour-map and national-option pages | 3 fixtures |
+
+The registry now measures **76 registrations (69 text, 7 binary), 72 writable,
+4 read-only, covering 74 of the 429 C# identifiers (355 remain)**. Local
+verification at `891d480` is crate-scoped: fmt, clippy `-D warnings`, rustdoc
+`-D warnings`, `cargo test -p subtitle-formats --locked` (549 unit + 28 SCC
+parity + 11 fixture-parity + 2 capability-matrix) and `cargo test -p testing
+--locked` (5 + 4). The full workspace gate, CI, push and PR have not run for
+this wave.
+
 ## Next batches (from FEATURE_PARITY.md)
 
 - The text formats with the widest C# fixture coverage.
-- The remaining P0 broadcast formats.
+- The remaining P0 broadcast formats (the P0 aliases after PAC and DVB
+  Teletext).
 - Adobe After Effects, Premiere and the long-tail text formats.
 - Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles
   (Matroska/MP4), which depend on `media-pipeline` landing first.

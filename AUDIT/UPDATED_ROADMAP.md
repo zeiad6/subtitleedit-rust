@@ -10,6 +10,13 @@ at `90edeba`, and the wave-7 head is re-run before hand-off. This supersedes
 the wave-2 record. The state of every row is measured, not asserted: the
 evidence column names the command or file.
 
+**Wave 10 update (2026-12-18).** DVB Teletext is implemented at `891d480` on
+`engineering/wave10-teletext-l10n`: 76 registrations (69 text, 7 binary), 72
+writable, 4 read-only, 74 of 429 identifiers (355 remain). Only crate-scoped
+gates have run; the full workspace gate, CI, push and PR are pending. Desktop
+localization W10-02 is implemented on `engineering/wave10-l10n` and not
+integrated. Rows 1.5, 1.7, P1.1, P2.3 and P3.1 carry the updated state below.
+
 Phases are the mission's phases. A phase is closed when its acceptance command
 passes on GitHub Actions, not when an agent reports it.
 
@@ -32,9 +39,9 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.2 | NLE and web marker formats: AvidDvd, AvidLocationMarkers, AdobePremiereMarkersCsv, AdobePremierePrProj, Spt, Sptx, SubUrbia, YouTubeChapters, YouTubeTimedText (9) | **DONE** at `3812463` | each has a detection test, a parse test, a round trip and a negative test; 295 module tests. The coordinator removed the module declaration while integrating, before the module arrived; it is registered again and the CLI opens and converts a `.ytt` file |
 | 1.3 | Netflix TTML profiles: NetflixTimedText, NetflixImsc11Japanese (2) | **DONE** at `4421189` | same, and no theft from the generic TTML family; the two registrations sit behind the EBU-TT readers so `.xml` still writes EBU-TT-D |
 | 1.4 | Registry integration, ordering and shared-extension identity | **DONE** — `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011. D-026 is closed at `4af3089`: a committed JSON matrix is compared field by field with both registries, and the test refuses a stale row, count or order |
-| 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. `DvbTeletext`, `Pac`/`PacUnicode` and the remaining P0 aliases are not started | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
+| 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. DVB Teletext landed at `891d480` on the Wave 10 branch; PAC/UniPac landed in PR #23. The P0 aliases and the format long tail remain | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
 | 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
-| 1.7 | P2 long tail (361 identifiers remain in total) | NOT STARTED | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
+| 1.7 | P2 long tail (355 identifiers remain in total) | NOT STARTED | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -109,7 +116,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P1.1 | Remaining P0/P1 format families (361 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 56 families cover 68 identifiers after the wave-7 Matroska chapters port | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
+| P1.1 | Remaining P0/P1 format families (355 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 74 identifiers are covered after the Wave 10 DVB Teletext port | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
 | P1.2 | Video playback and audio output (D-018) | the media panel has a still, waveform and timeline but no play path | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
 | P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; ASR/TTS report no backend | the AI workspace is translation and OCR only | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
 | P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
@@ -120,7 +127,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 |---|---|---|---|---|---|---|---|
 | P2.1 | Drift correction and word-level timing | Wave 9 adds two-point linear drift measurement (`detect_drift` / `analyze_drift_waveform`) and an undoable desktop "Measure drift" / "Correct drift" flow, proven on a real ffmpeg-decoded WAV; word-level timing remains unbuilt | long films whose subtitle drift changes over time stay misaligned without a correction; word timing is still missing | P1.3 for word timing | High | a two-point drift correction is undoable and a measured fixture improves (met for linear drift); word timing remains | algorithm engineer |
 | P2.2 | Large-file and conversion benchmarks | `BENCHMARK_RESULTS.md` has no measured run | no regression threshold for large subtitles | a benchmark fixture set | Medium | repeatable numbers for open, edit, save and convert, with a threshold | performance engineer |
-| P2.3 | Arabic RTL UI, localization and accessibility | the shell renders Arabic text; no locale switch or keyboard-only audit | non-English and keyboard users are underserved | translation review | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
+| P2.3 | Arabic RTL UI, localization and accessibility | the shell and panels resolve strings through the Arabic/English catalogue with a persisted language switch; W10-02's panel wiring is on a companion branch (integration pending); no keyboard-only audit | non-English and keyboard users are underserved | translation review | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
 | P2.4 | Batch converter and settings screens | the CLI has batch conversion; the desktop has no batch or settings screen | desktop users fall back to the CLI | none | Medium | a batch run reports per-file outcomes and settings persist | desktop engineer |
 | P2.5 | Keyframe sweep and keyframe-driven cue discovery | keyframes are listed, but no sweep proposes times and no keyframe pass creates cues | manual timing work remains | none | Medium | a bounded sweep proposes times and a user accepts them as one undo step | media engineer |
 
@@ -128,7 +135,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P3.1 | Format long tail beyond the P0/P1 rows | 361 identifiers remain; the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.1 | Format long tail beyond the P0/P1 rows | 355 identifiers remain; the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
 | P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
 | P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
 | P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |
@@ -141,9 +148,9 @@ it open; an item moves only when its acceptance check passes at a named head.
    batch (strict external-tool failures, the machine-readable capability
    matrix, Matroska chapters) is then pushed and the same four workflows run
    at the final head; no merge happens without maintainer authorization.
-2. Take the remaining P0/P1 format rows with the same agent pattern, starting
-   with `DvbTeletext`, `Pac`/`PacUnicode` and the rows the priority column
-   ranks highest. The wave-7 Matroska port is the worked example.
+2. Take the remaining P0/P1 format rows with the same agent pattern. DVB
+   Teletext (`891d480`) and PAC/UniPac (PR #23) are the worked examples; the
+   priority column ranks what comes next.
 3. Keep `FEATURE_PARITY.md`, `IMPLEMENTATION_STATUS.md`, `README.md`,
    `CHANGELOG.md` and this page at the measured identifier and test counts;
    `AUDIT/FORMAT_CAPABILITY_MATRIX.json` now fails the suite when it drifts.

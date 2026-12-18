@@ -21,18 +21,22 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **1336 tests** pass locally at the wave-9
-  head (strict media-ocr-equivalent run: **1262**); the gate record is
+  edition 2024, toolchain 1.100.0. The last complete workspace run is
+  **1336 tests** at the wave-9 head (strict media-ocr-equivalent run:
+  **1262**). Wave 10's DVB Teletext slice passes its crate-scoped gates
+  (`subtitle-formats`: 549 + 28 + 11 + 2 tests; `testing`: 5 + 4); the full
+  workspace gate is pending integration. The gate record is
   `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 75 registrations (69 text, 6 binary) covering
-  seventy-three C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
+- **Subtitle formats** — 76 registrations (69 text, 7 binary) covering
+  seventy-four C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
   (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
   draft 2006-04 and 2006-10 (`.xml`), Netflix Timed Text (`.dfxp`) and Netflix
   IMSC 1.1 Japanese (`.xml`), RealText (`.rt`), SubViewer 1.0 and 2.0
   (`.sub`), Avid STL (`.stl`, binary), EBU STL (`.stl`, binary, open and
-  teletext subtitles), Scenarist Closed Captions (`.scc`, pop-on captions),
+  teletext subtitles), DVB Teletext (`.dvbttx`, binary), Scenarist Closed
+  Captions (`.scc`, pop-on captions),
   Scenarist (`.txt`, frame clocks), Sony DVD Architect (`.sub`, centisecond
   clocks), Avid Caption and Avid Caption Drop Frame (`.txt`), Avid DVD
   (`.txt`), Avid location markers (`.txt`), Adobe Premiere Markers (`.csv`),
@@ -47,7 +51,7 @@ What exists today:
   `mkvmerge --chapters` reads.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **356 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **355 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
@@ -65,9 +69,11 @@ What exists today:
   extension, virtualized grid, text editor, search and replace, exact timing,
   per-row and whole-document shifts, insert/delete/split/merge, bounded
   undo/redo, configurable command shortcuts, light/dark themes, and a brand
-  window icon. A preferences panel persists the theme, the autosave interval
-  and every shortcut in `preferences.json`, validating the whole panel before
-  writing. Dirty documents are autosaved to a recovery store in their own
+  window icon. The interface resolves through an English/Arabic catalogue with
+  a persisted language switch; Wave 10's panel-body wiring is on a companion
+  branch and not yet integrated. A preferences panel persists the theme, the
+  autosave interval and every shortcut in `preferences.json`, validating the
+  whole panel before writing. Dirty documents are autosaved to a recovery store in their own
   format and can be restored or discarded. Timing and text checks report
   overlaps, out-of-range durations, long or too many lines, empty cues,
   repeated text and fast reading speeds, and a finding opens its row. All

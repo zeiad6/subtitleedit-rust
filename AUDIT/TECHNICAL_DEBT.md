@@ -11,11 +11,11 @@ Severity: **BLOCKER** (stops a roadmap phase), **HIGH** (a documented feature
 that does not work), **MEDIUM** (a limit a user can hit), **LOW** (quality
 cost).
 
-## 1. Format coverage debt — 362 of 429 identifiers
+## 1. Format coverage debt — 355 of 429 identifiers
 
 | Item | Severity | Measured state | Cost | Exit |
 |---|---|---|---|---|
-| Unported C# handlers | BLOCKER | 72 registrations cover 70 distinct C# identifiers; 359 of the 429 have no reader. Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
+| Unported C# handlers | BLOCKER | 76 registrations cover 74 distinct C# identifiers; 355 of the 429 have no reader (Wave 10, `891d480`). Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
 | One module per family, one identifier each | LOW | `timed_text_drafts.rs` covers 2, `adobe_encore.rs` covers 6 | None; it is the intended shape | — |
 
 The ported families and their documented limits are listed in

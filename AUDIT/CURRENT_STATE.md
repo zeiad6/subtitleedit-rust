@@ -1,5 +1,49 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 10 snapshot — 2026-12-18 (`engineering/wave10-teletext-l10n`)
+
+Branch `engineering/wave10-teletext-l10n` starts at the Wave 9 head `06deee8`
+and carries two slices. W10-01 is committed here; W10-02 is implemented on a
+companion branch and is **not merged**.
+
+- **W10-01 — DVB Teletext** (`891d480`):
+  `crates/subtitle-formats/src/dvb_teletext/` (`hamming`, `tables`,
+  `tables_data`, `teletext`, `parser`, `writer`, `mod`) reads and writes DVB
+  Teletext pages, registered as `DvbTeletext` with the name `DVB Teletext` and
+  the `.dvbttx` extension. Three fixtures ship under
+  `crates/subtitle-formats/tests/fixtures/`
+  (`teletext_x26_enhancements.dvbttx`, `teletext_x28_colour_map.dvbttx`,
+  `teletext_x28_national_option.dvbttx`). `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
+  is regenerated: **76 registrations (69 text, 7 binary), 72 writable, 4
+  read-only, covering 74 of the 429 C# identifiers (355 remain)**. The four
+  read-only registrations remain Adobe Premiere PrProj Xml, Final Cut Pro
+  Image, `spt` and `sptx`.
+- **W10-02 — desktop Arabic/English localization** (`engineering/wave10-l10n`,
+  not merged): `crates/ui-components/src/locale.rs` grows from 429 to **477
+  message IDs (48 new)**. The AI, preferences (including the language
+  selector), OCR, media, sync/drift, issues, validation and status-bar panels
+  and the module-boundary status/error messages resolve through the
+  localization helpers, and the language switch persists in preferences. This
+  slice is **implemented; integration and verification are pending** — no
+  workspace-wide test run, CI job, push or PR exists for it yet.
+
+Verification on `891d480`, crate-scoped only:
+
+- `cargo fmt --all -- --check` exits 0;
+- `cargo clippy -p subtitle-formats --all-targets --locked -- -D warnings` exits 0;
+- `cargo test -p subtitle-formats --locked` passes **549 unit + 28 SCC parity +
+  11 fixture-parity + 2 capability-matrix** tests;
+- `cargo test -p testing --locked` passes 5 + 4;
+- `RUSTDOCFLAGS="-D warnings" cargo doc -p subtitle-formats --no-deps --locked`
+  is clean.
+
+**The full workspace gate, CI, push and PR for Wave 10 have not run**; the last
+complete workspace measurement is the Wave 9 record below (1336 passed).
+
+This supersedes the Wave 9 "still open" line: DVB Teletext has landed on this
+branch. The format long tail, installers/signing, Windows/macOS runtime
+verification and the security reviews' open items remain open.
+
 ## Wave 9 snapshot — 2026-12-18 (`engineering/wave9-drift-sync`)
 
 Branch `engineering/wave9-drift-sync` starts at Wave 8 head `0be178b` and adds
@@ -469,7 +513,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 56 families (68 identifiers), **NOT IMPLEMENTED** for 361 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on with C# colour/italic/alignment and drop-frame), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 494 unit + 28 SCC C# parity + 11 fixture-parity + 2 capability-matrix tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 74 of 429 identifiers, **NOT IMPLEMENTED** for 355 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), DVB Teletext (binary, `.dvbttx`), SCC (pop-on with C# colour/italic/alignment and drop-frame), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 549 unit + 28 SCC C# parity + 11 fixture-parity + 2 capability-matrix tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
@@ -508,8 +552,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Known blockers
 
-1. **361 C# format identifiers** have no implementation; fifty-six Rust
-   families cover sixty-eight of the 429 identifiers. SCC remains pop-on
+1. **355 C# format identifiers** have no implementation; seventy-four of the
+   429 identifiers have a Rust reader or writer. SCC remains pop-on
    only (roll-up captions are not assembled; styles, alignment and drop-frame
    landed at `b6fda92`, D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
@@ -558,8 +602,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    licensed runtime and model are available.
 3. Add media playback and audio output and a combined AI workspace to the
    desktop shell.
-4. Update (2026-12-17): PAC and PacUnicode landed in PR #23. Remaining: the
-   remaining P0 broadcast rows: `DvbTeletext`, `Pac`/`PacUnicode` and the P0
-   aliases still unstarted.
+4. Update (2026-12-18): PAC/PacUnicode landed in PR #23 and DVB Teletext
+   landed at `891d480` on the Wave 10 branch. The remaining P0 work is the P0
+   aliases and the format long tail (D-016, 355 identifiers).
 5. Produce installers and signing when certificates and platform packaging
    toolchains are available.

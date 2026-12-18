@@ -5,6 +5,33 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 10 — DVB Teletext and desktop localization — 2026-12-18
+
+#### Added
+
+- `subtitle-formats`: DVB Teletext reader and writer in
+  `crates/subtitle-formats/src/dvb_teletext/` (`hamming`, `tables`,
+  `tables_data`, `teletext`, `parser`, `writer`), registered as `DvbTeletext`
+  with the name `DVB Teletext` and the `.dvbttx` extension, readable and
+  writable. Three fixtures cover X/26 enhancements and X/28 colour-map and
+  national-option pages.
+- Capability matrix regenerated: 76 registrations (69 text, 7 binary), 72
+  writable, 4 read-only, covering 74 of 429 C# identifiers (355 remain).
+- Desktop localization (W10-02, companion branch `engineering/wave10-l10n`):
+  `crates/ui-components/src/locale.rs` grows from 429 to 477 message IDs; the
+  AI, preferences, OCR, media, sync/drift, issues, validation and status-bar
+  panels and the module-boundary status/error messages resolve through the
+  localization helpers, and the language switch persists in preferences.
+
+#### Limits
+
+- Wave 10 verification is crate-scoped: fmt, clippy and rustdoc for
+  `subtitle-formats`, `cargo test -p subtitle-formats --locked` (549 unit +
+  28 SCC parity + 11 fixture-parity + 2 capability-matrix) and
+  `cargo test -p testing --locked` (5 + 4). No full workspace gate, CI run,
+  push or PR exists for this wave.
+- W10-02 is implemented but not integrated or verified workspace-wide.
+
 ### Wave 9 — audio drift correction — 2026-12-18
 
 #### Added

@@ -7,6 +7,11 @@ SUPERSEDED.
 > format families covering 68 of the 429 identifiers and draft PR #12 pushed.
 > See `CURRENT_STATE.md` and `AGENT_EXECUTION_LOG.md`. The snapshot and tables
 > below are the wave-6 record and are not rewritten.
+>
+> **Wave 10 (2026-12-18).** DVB Teletext lands at `891d480`: 76 registrations
+> (69 text, 7 binary), 72 writable, 4 read-only, 74 of 429 identifiers (355
+> remain). Desktop localization W10-02 is implemented on a companion branch and
+> not integrated. No full workspace gate, CI run, push or PR exists for Wave 10.
 
 Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by
