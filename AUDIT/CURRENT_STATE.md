@@ -52,8 +52,19 @@ Local verification on the Wave 10 integration branch after `221d2f7`:
 - W10-02 checks: `ui-components` 39 passed and `subtitle-edit-desktop` 194
   passed on `7a07ba2`; post-merge desktop clippy clean.
 
-**Hosted CI, push and PR for Wave 10 have not run yet**; the last complete
-hosted measurement is the Wave 9 record below (1336 passed).
+Hosted runs at `0eacbcc` on draft PR #35
+(https://github.com/zeiad6/subtitleedit-rust/pull/35):
+
+- CI `50382251883`: 12/12 jobs green (fmt, clippy, check and test on Ubuntu,
+  Windows and macOS; desktop; media-ocr);
+- Security `50382444113`: 5/5 green (gitleaks, CodeQL, audit, deny, SBOM);
+- Fuzz `50382457550`: `fuzz-smoke` green;
+- Release dry run `50382473724`: four target builds and SBOM green after a
+  rerun; the first attempt's `aarch64-apple-darwin` job was cancelled before
+  any step while no runner was assigned.
+
+The branch is pushed as draft PR #35; no merge to `main` and no tag exist. The
+Wave 9 hosted record remains below for history.
 
 This supersedes the Wave 9 "still open" line: DVB Teletext has landed on this
 branch. The format long tail, installers/signing, Windows/macOS runtime

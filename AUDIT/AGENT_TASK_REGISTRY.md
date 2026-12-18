@@ -14,7 +14,9 @@ SUPERSEDED.
 > `engineering/wave10-teletext-l10n` at `0b2ce33` (from `7a07ba2`, 478 IDs per
 > language, 49 new) and passes the local workspace gate after `221d2f7`
 > (1375 tests; strict media-ocr-equivalent 1301; audit/deny exit 0; gitleaks
-> no leaks). No CI run, push or PR exists for Wave 10 yet.
+> no leaks). Pushed as draft PR #35; hosted CI `50382251883` 12/12, Security
+> `50382444113` 5/5, Fuzz `50382457550` and Release dry run `50382473724`
+> (after one cancelled-runner rerun) are green at `0eacbcc`.
 
 Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by

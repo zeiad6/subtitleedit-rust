@@ -35,8 +35,11 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   `cargo test --workspace --locked` 1375 passed / 0 failed / 0 ignored over 65
   result lines; strict media-ocr-equivalent 1301 passed / 0 failed / 0 ignored
   over 61 lines with no skip; `cargo audit` exit 0 with 2 allowed warnings,
-  `cargo deny check` exit 0, gitleaks no leaks. Hosted CI, push and PR are not
-  yet recorded.
+  `cargo deny check` exit 0, gitleaks no leaks. Draft PR #35 is open; hosted
+  at `0eacbcc`, CI `50382251883` is 12/12 green, Security `50382444113` 5/5,
+  Fuzz `50382457550` green, and Release dry run `50382473724` green after a
+  rerun (first `aarch64-apple-darwin` attempt was cancelled before steps while
+  no runner was assigned).
 
 ### Wave 9 — audio drift correction — 2026-12-18
 

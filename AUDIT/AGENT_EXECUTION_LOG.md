@@ -286,5 +286,10 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   commits / 6.81 MB, no leaks.
 - Documentation reconciliation for this wave is on
   `engineering/wave10-docs` (merged into the integration branch before the
-  final doc update). No Wave 10 push, CI run, PR, tag or merge to `main`
-  exists yet.
+  final doc update). The branch is pushed as draft PR #35
+  (https://github.com/zeiad6/subtitleedit-rust/pull/35).
+- Hosted runs at `0eacbcc`: CI `50382251883` 12/12 green; Security
+  `50382444113` 5/5 green; Fuzz `50382457550` green; Release dry run
+  `50382473724` four target builds + SBOM + dry-run release green after a
+  rerun (first attempt cancelled `aarch64-apple-darwin` before any step while
+  no runner was assigned). No tag, release publication or merge to `main`.

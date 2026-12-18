@@ -24,8 +24,10 @@ What exists today:
   edition 2024, toolchain 1.100.0. The Wave 10 integration branch passes the
   local workspace gate: **1375 tests** (strict media-ocr-equivalent run:
   **1301**), fmt, workspace clippy and rustdoc clean, `cargo audit` and
-  `cargo deny` exit 0, and gitleaks reports no leaks. Hosted CI, push and PR
-  are pending. The gate record is `AUDIT/CURRENT_STATE.md`.
+  `cargo deny` exit 0, and gitleaks reports no leaks. Draft PR #35 is open;
+  hosted CI, Security and Fuzz are green at `0eacbcc`, and the Release dry run
+  passed on a rerun after its `aarch64-apple-darwin` job was cancelled before
+  steps. The gate record is `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — 76 registrations (69 text, 7 binary) covering
   seventy-four C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
