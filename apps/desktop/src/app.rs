@@ -38,6 +38,7 @@ use subtitle_engine::repair::RepairReport;
 use subtitle_engine::validation::{
     CharacterCountStrategy, ValidationIssue, ValidationRules, ValidationSeverity, validate_with,
 };
+use ui_components::locale::{Language, Localization, MessageId};
 
 /// Rows above which the grid stops building all of them.
 ///
@@ -58,7 +59,7 @@ const ARABIC_SAMPLE: &str = "مرحبا بالعالم — هذا نص تجرب�
 /// offered so a Save-As to them still resolves a writer.
 const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt", "lrc", "txt",
-    "scc", "stl", "csv", "json", "ytt", "jss", "fcpxml", "spt", "sptx",
+    "scc", "stl", "csv", "json", "ytt", "jss", "fcpxml", "spt", "sptx", "pac", "fpc", "imscr",
 ];
 
 /// The shell's state.
@@ -149,6 +150,18 @@ pub struct DesktopApp {
     /// The apply handler compares this with the document as it is then, so a
     /// timing edit made during the run is never overwritten by its result.
     sync_timing: Vec<(u64, u64)>,
+    /// Whether a drift analysis is running.
+    drift_busy: bool,
+    /// Why the last drift analysis failed, or an empty string.
+    drift_error: String,
+    /// The latest drift correction, while it still matches the cue times.
+    drift_result: Option<audio_engine::DriftAnalysis>,
+    /// A generation counter that makes a stale drift result harmless.
+    drift_generation: u64,
+    /// The cancellation flag of the drift analysis running, if any.
+    drift_cancel: Option<Cancel>,
+    /// The start and end bits of every cue when the drift run started.
+    drift_timing: Vec<(u64, u64)>,
     /// The image chosen for OCR, before or after a recognition run.
     ocr_image: Option<PathBuf>,
     /// The last completed recognition run.
@@ -195,6 +208,8 @@ pub struct DesktopApp {
     /// The loaded preferences and their on-disk location.
     preferences: Preferences,
     preferences_path: Option<PathBuf>,
+    /// Localization manager for UI strings.
+    localization: Localization,
     /// The autosave field while the preferences panel is open.
     preferences_autosave: String,
     /// The shortcut fields while the preferences panel is open.
@@ -407,6 +422,8 @@ pub enum Message {
     SavePreferences,
     /// Restore every default preference.
     ResetPreferences,
+    /// The UI language changed.
+    PreferenceLanguageChanged(Language),
     /// Choose an image with burned-in subtitles.
     OpenOcrImage,
     /// The Tesseract language field changed.
@@ -441,6 +458,14 @@ pub enum Message {
     SyncDetectionLoaded(u64, Result<audio_engine::SyncAnalysis, String>),
     /// Apply the suggested offset to every cue as one undo step.
     ApplySyncOffset,
+    /// Measure whether the sync offset drifts across the document.
+    RunDriftDetection,
+    /// Stop the drift analysis in flight.
+    CancelDriftDetection,
+    /// The background drift analysis finished.
+    DriftDetectionLoaded(u64, Result<audio_engine::DriftAnalysis, String>),
+    /// Apply the measured drift correction to every cue in one undo step.
+    ApplyDriftCorrection,
 }
 
 /// Turn a blocking task's `JoinError` into the user-visible error string.
@@ -501,12 +526,18 @@ impl DesktopApp {
             .as_ref()
             .map(RecoveryStore::list)
             .unwrap_or_default();
+        // Initialize localization from preferences
+        let mut localization = Localization::new();
+        let lang = Language::parse(&preferences.language).unwrap_or(Language::En);
+        localization.set_language(lang);
+        let status = localized_ready_status(&localization);
         Self {
+            localization,
             document: Document::new(),
             selected: None,
             editing: String::new(),
             dark,
-            status: "Ready — open a subtitle file to begin".to_string(),
+            status,
             offset_y: 0.0,
             viewport_h: 0.0,
             search: String::new(),
@@ -543,6 +574,12 @@ impl DesktopApp {
             sync_generation: 0,
             sync_cancel: None,
             sync_timing: Vec::new(),
+            drift_busy: false,
+            drift_error: String::new(),
+            drift_result: None,
+            drift_generation: 0,
+            drift_cancel: None,
+            drift_timing: Vec::new(),
             ocr_image: None,
             ocr: None,
             ocr_language: "eng".to_string(),
@@ -636,14 +673,31 @@ impl DesktopApp {
         app
     }
 
+    /// Resolve one catalogue message in the current UI language.
+    ///
+    /// The catalogue is the single source of truth for user-visible text; a
+    /// hardcoded literal here is a string the Arabic interface can never show.
+    fn t(&self, id: &'static str) -> String {
+        self.localization.t(&MessageId::new(id))
+    }
+
+    /// Resolve a catalogue message and fill its `{placeholders}`.
+    fn tf(&self, id: &'static str, params: &[(&str, &str)]) -> String {
+        self.localization.t_with(&MessageId::new(id), params)
+    }
+
     pub fn title(&self) -> String {
         let name = self
             .document
             .path()
             .map(|path| path.display().to_string())
-            .unwrap_or_else(|| "untitled".to_string());
-        let dirty = if self.document.is_dirty() { " •" } else { "" };
-        format!("ZeidexSoft Subtitle Edit — {name}{dirty}")
+            .unwrap_or_else(|| self.t("app.untitled"));
+        let dirty = if self.document.is_dirty() {
+            self.t("app.dirty_marker")
+        } else {
+            String::new()
+        };
+        self.tf("app.title", &[("name", &name), ("dirty", &dirty)])
     }
 
     pub fn theme(&self) -> Theme {
@@ -1024,6 +1078,16 @@ impl DesktopApp {
                 self.reset_preferences();
                 Task::none()
             }
+            Message::PreferenceLanguageChanged(lang) => {
+                self.localization.set_language(lang);
+                self.preferences.language = lang.code().to_string();
+                // The status line is the one string the shell resolves through
+                // the catalogue, so it is the one that must change immediately:
+                // otherwise the picker looks inert until the next status write.
+                self.status = localized_ready_status(&self.localization);
+                self.persist_preferences();
+                Task::none()
+            }
             Message::OpenOcrImage => self.open_ocr_image(),
             Message::OcrLanguageChanged(value) => {
                 self.ocr_language = value;
@@ -1070,6 +1134,19 @@ impl DesktopApp {
                 self.apply_sync_offset();
                 Task::none()
             }
+            Message::RunDriftDetection => self.run_drift_detection(),
+            Message::CancelDriftDetection => {
+                self.cancel_drift_detection();
+                Task::none()
+            }
+            Message::DriftDetectionLoaded(generation, result) => {
+                self.drift_detection_loaded(generation, result);
+                Task::none()
+            }
+            Message::ApplyDriftCorrection => {
+                self.apply_drift_correction();
+                Task::none()
+            }
         }
     }
 
@@ -1078,7 +1155,7 @@ impl DesktopApp {
     fn open(&mut self) {
         let picked = rfd::FileDialog::new()
             .add_filter("Subtitles", DIALOG_SUBTITLE_EXTENSIONS)
-            .set_title("Open a subtitle file")
+            .set_title(self.t("dialog.open_subtitle"))
             .pick_file();
         self.apply_opened(picked);
     }
@@ -1100,7 +1177,7 @@ impl DesktopApp {
     fn save_as(&mut self) {
         let picked = rfd::FileDialog::new()
             .add_filter("Subtitles", DIALOG_SUBTITLE_EXTENSIONS)
-            .set_title("Save as")
+            .set_title(self.t("dialog.save_as"))
             .save_file();
         if let Some(path) = picked {
             self.apply_save_as(path);
@@ -1538,6 +1615,7 @@ impl DesktopApp {
         built.ai_disclosure_policy_version = self.preferences.ai_disclosure_policy_version;
         built.offline_mode = self.preferences.offline_mode;
         built.credential_source = self.preferences.credential_source;
+        built.language = self.localization.current_language().code().to_string();
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error =
                 "the configuration directory is unknown, so preferences cannot be saved"
@@ -1578,6 +1656,8 @@ impl DesktopApp {
             .disclosure_acknowledged_for(&self.preferences.ai_endpoint);
         self.offline_mode = self.preferences.offline_mode;
         self.credential_source = self.preferences.credential_source;
+        // Reset localization to English (default)
+        self.localization.set_language(Language::En);
         self.reload_validation_fields();
         self.preferences_error.clear();
         match self.preferences_path.clone() {
@@ -2030,7 +2110,7 @@ impl DesktopApp {
                     "flac", "ogg", "opus", "aac",
                 ],
             )
-            .set_title("Open a video or audio file")
+            .set_title(self.t("dialog.open_media"))
             .pick_file();
         let Some(path) = picked else {
             self.status = "Media open cancelled".to_string();
@@ -2317,7 +2397,7 @@ impl DesktopApp {
                 "Images",
                 &["png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"],
             )
-            .set_title("Open an image with burned-in subtitles")
+            .set_title(self.t("dialog.open_ocr_image"))
             .pick_file();
         let Some(path) = picked else {
             self.status = "OCR image open cancelled".to_string();
@@ -2659,7 +2739,7 @@ impl DesktopApp {
         let picked = rfd::FileDialog::new()
             .add_filter("Video", &["mp4", "mkv", "mov", "webm"])
             .set_file_name(format!("{stem}-subtitled.mp4"))
-            .set_title("Export video with burned-in subtitles")
+            .set_title(self.t("dialog.burn_subtitles"))
             .save_file();
         let Some(mut output) = picked else {
             self.status = "Burn cancelled".to_string();
@@ -2767,6 +2847,20 @@ impl DesktopApp {
         if let Some(cancel) = self.sync_cancel.take() {
             cancel.cancel();
         }
+        self.forget_drift_run();
+    }
+
+    /// Forget a drift analysis that belongs to a document or media file that is
+    /// no longer open. The generation bump makes an in-flight result harmless.
+    fn forget_drift_run(&mut self) {
+        self.drift_generation = self.drift_generation.wrapping_add(1);
+        self.drift_busy = false;
+        self.drift_error.clear();
+        self.drift_result = None;
+        self.drift_timing.clear();
+        if let Some(cancel) = self.drift_cancel.take() {
+            cancel.cancel();
+        }
     }
 
     /// Compare the document's cue times with the loaded media's speech and
@@ -2777,6 +2871,13 @@ impl DesktopApp {
             self.status = "A sync analysis is already running".to_string();
             return Task::none();
         }
+        if self.drift_busy {
+            self.status = "Wait for the drift analysis to finish".to_string();
+            return Task::none();
+        }
+        self.drift_result = None;
+        self.drift_error.clear();
+        self.drift_timing.clear();
         let Some(asset) = self.media.as_ref() else {
             self.sync_result = None;
             self.sync_error =
@@ -2904,6 +3005,8 @@ impl DesktopApp {
             // spent whether or not the shift succeeded.
             self.sync_result = None;
             self.sync_timing.clear();
+            self.drift_result = None;
+            self.drift_timing.clear();
             self.refresh_editor();
             self.sync_error.clear();
             self.status = format!(
@@ -2916,6 +3019,170 @@ impl DesktopApp {
             self.sync_error =
                 "the shift would move a cue outside the supported time range".to_string();
             self.status = format!("Sync analysis: {}", self.sync_error);
+        }
+    }
+
+    /// Whether a drift suggestion is still about the document as it is now.
+    fn drift_result_is_current(&self) -> bool {
+        self.drift_result.is_some() && self.timing_fingerprint() == self.drift_timing
+    }
+
+    /// Measure whether the cue-to-speech offset changes across the document
+    /// and suggest a linear correction. Nothing is applied until the user
+    /// presses the panel's correction button.
+    fn run_drift_detection(&mut self) -> Task<Message> {
+        if self.drift_busy {
+            self.status = "A drift analysis is already running".to_string();
+            return Task::none();
+        }
+        if self.sync_busy {
+            self.status = "Wait for the sync analysis to finish".to_string();
+            return Task::none();
+        }
+        self.sync_result = None;
+        self.sync_error.clear();
+        self.sync_timing.clear();
+        let Some(asset) = self.media.as_ref() else {
+            self.drift_result = None;
+            self.drift_error = "open a video or audio file before measuring drift".to_string();
+            self.status = self.drift_error.clone();
+            return Task::none();
+        };
+        if self.timed_cue_count() < 4 {
+            self.drift_result = None;
+            self.drift_error = "at least four timed cues are needed to measure drift".to_string();
+            self.status = self.drift_error.clone();
+            return Task::none();
+        }
+        let path = asset.path.clone();
+        let waveform = asset.waveform.clone();
+        let subtitle = self.document.subtitle().clone();
+        self.drift_busy = true;
+        self.drift_error.clear();
+        self.drift_result = None;
+        self.drift_generation = self.drift_generation.wrapping_add(1);
+        let generation = self.drift_generation;
+        self.drift_timing = self.timing_fingerprint();
+        let cancel = Self::replace_cancel(&mut self.drift_cancel);
+        self.status = "Measuring whether the sync offset drifts…".to_string();
+        Task::perform(
+            async move {
+                // Scoring every shift for both halves belongs on the blocking
+                // pool, not on an async worker.
+                tokio::task::spawn_blocking(move || match waveform {
+                    Some(waveform) => audio_engine::analyze_drift_waveform_cancellable(
+                        &subtitle, &waveform, &cancel,
+                    )
+                    .map_err(|error| error.to_string()),
+                    None => audio_engine::detect_drift_cancellable(&subtitle, &path, &cancel)
+                        .map_err(|error| error.to_string()),
+                })
+                .await
+                .unwrap_or_else(|error| {
+                    Err(blocking_task_error(
+                        "the drift analysis did not finish",
+                        error,
+                    ))
+                })
+            },
+            move |result| Message::DriftDetectionLoaded(generation, result),
+        )
+    }
+
+    /// Stop the drift analysis in flight and make a late result harmless.
+    fn cancel_drift_detection(&mut self) {
+        if !self.drift_busy {
+            return;
+        }
+        self.drift_generation = self.drift_generation.wrapping_add(1);
+        self.drift_busy = false;
+        self.drift_result = None;
+        self.drift_timing.clear();
+        if let Some(cancel) = self.drift_cancel.take() {
+            cancel.cancel();
+        }
+        self.status = "Drift analysis cancelled; the in-flight result will be ignored".to_string();
+    }
+
+    fn drift_detection_loaded(
+        &mut self,
+        generation: u64,
+        result: Result<audio_engine::DriftAnalysis, String>,
+    ) {
+        if generation != self.drift_generation {
+            return;
+        }
+        self.drift_busy = false;
+        self.drift_cancel = None;
+        match result {
+            Ok(analysis) => {
+                if self.timing_fingerprint() != self.drift_timing {
+                    self.drift_result = None;
+                    self.drift_error = "the cue times changed while the audio was analysed; \
+                                        run the analysis again"
+                        .to_string();
+                    self.status = format!("Drift analysis: {}", self.drift_error);
+                    return;
+                }
+                self.drift_error.clear();
+                self.status = format!(
+                    "Audio suggests correcting drift from {} to {}",
+                    media::format_offset(analysis.start_offset_ms),
+                    media::format_offset(analysis.end_offset_ms)
+                );
+                self.drift_result = Some(analysis);
+            }
+            Err(error) => {
+                self.drift_result = None;
+                self.drift_error = error.clone();
+                self.status = format!("Drift analysis failed: {error}");
+            }
+        }
+    }
+
+    /// Apply the measured drift correction to every cue in one undo step.
+    fn apply_drift_correction(&mut self) {
+        if self.drift_busy {
+            self.status = "Wait for the drift analysis to finish".to_string();
+            return;
+        }
+        let Some(analysis) = self.drift_result else {
+            self.status = "Measure drift before applying a correction".to_string();
+            return;
+        };
+        if self.timing_fingerprint() != self.drift_timing {
+            self.drift_result = None;
+            self.drift_timing.clear();
+            self.drift_error =
+                "the cue times changed since the analysis; run it again before applying a correction"
+                    .to_string();
+            self.status = format!("Drift analysis: {}", self.drift_error);
+            return;
+        }
+        if analysis.start_offset_ms == 0 && analysis.end_offset_ms == 0 {
+            self.drift_result = None;
+            self.drift_error.clear();
+            self.status = "The cues are already aligned with the audio".to_string();
+            return;
+        }
+        match self.document.shift_drift(&analysis) {
+            Ok(()) => {
+                self.drift_result = None;
+                self.drift_timing.clear();
+                self.sync_result = None;
+                self.sync_timing.clear();
+                self.refresh_editor();
+                self.drift_error.clear();
+                self.status = format!(
+                    "Corrected drift from {} to {} in one undo step",
+                    media::format_offset(analysis.start_offset_ms),
+                    media::format_offset(analysis.end_offset_ms)
+                );
+            }
+            Err(reason) => {
+                self.drift_error = reason.clone();
+                self.status = format!("Drift analysis: {reason}");
+            }
         }
     }
 
@@ -2987,7 +3254,7 @@ impl DesktopApp {
 
     /// The recent-files strip, one button per remembered file.
     fn recent_bar(&self) -> Element<'_, Message> {
-        let mut entries = row![text("Recent").size(12)]
+        let mut entries = row![text(self.t("recent.label")).size(12)]
             .spacing(6)
             .align_y(Alignment::Center);
         for path in self.recent.paths().iter().take(6) {
@@ -2997,7 +3264,7 @@ impl DesktopApp {
                 .unwrap_or_else(|| path.display().to_string());
             entries = entries.push(button(text(label)).on_press(Message::OpenRecent(path.clone())));
         }
-        entries = entries.push(button("Clear").on_press(Message::ClearRecent));
+        entries = entries.push(button(text(self.t("recent.clear"))).on_press(Message::ClearRecent));
         container(entries)
             .padding([2, 10])
             .width(Length::Fill)
@@ -3006,17 +3273,19 @@ impl DesktopApp {
 
     /// Find and replace over the whole document. The match is exact-case text.
     fn search_bar(&self) -> Element<'_, Message> {
+        let find_placeholder = self.t("search.find_placeholder");
+        let replace_placeholder = self.t("search.replace_placeholder");
         container(
             row![
-                text_input("Find text (case-sensitive)…", &self.search)
+                text_input(&find_placeholder, &self.search)
                     .on_input(Message::SearchChanged)
                     .width(Length::Fixed(240.0)),
-                text_input("Replace with…", &self.replacement)
+                text_input(&replace_placeholder, &self.replacement)
                     .on_input(Message::ReplacementChanged)
                     .width(Length::Fixed(240.0)),
-                button("Find next").on_press(Message::FindNext),
-                button("Replace").on_press(Message::ReplaceCurrent),
-                button("Replace all").on_press(Message::ReplaceAll),
+                button(text(self.t("search.find_next"))).on_press(Message::FindNext),
+                button(text(self.t("search.replace"))).on_press(Message::ReplaceCurrent),
+                button(text(self.t("search.replace_all"))).on_press(Message::ReplaceAll),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -3028,66 +3297,73 @@ impl DesktopApp {
 
     fn menu_bar(&self) -> Element<'_, Message> {
         let mut file = row![
-            button("Open").on_press(Message::Open),
-            button("Save").on_press(Message::Save),
-            button("Save as").on_press(Message::SaveAs),
-            button("New").on_press(Message::New),
-            button("Burn subtitles…").on_press(Message::BurnSubtitles),
+            button(text(self.t("file.open"))).on_press(Message::Open),
+            button(text(self.t("file.save"))).on_press(Message::Save),
+            button(text(self.t("file.save_as"))).on_press(Message::SaveAs),
+            button(text(self.t("file.new"))).on_press(Message::New),
+            button(text(self.t("file.burn"))).on_press(Message::BurnSubtitles),
         ]
         .spacing(4);
         if !self.recoveries.is_empty() {
-            file = file.push(button("Restore draft").on_press(Message::RestoreDraft));
-            file = file.push(button("Discard draft").on_press(Message::DiscardDrafts));
+            file = file
+                .push(button(text(self.t("file.restore_draft"))).on_press(Message::RestoreDraft));
+            file = file
+                .push(button(text(self.t("file.discard_draft"))).on_press(Message::DiscardDrafts));
         }
 
         let edit = row![
-            button("Undo").on_press(Message::Undo),
-            button("Redo").on_press(Message::Redo),
-            button("Insert").on_press(Message::Insert),
-            button("Delete").on_press(Message::Delete),
-            button("Split").on_press(Message::Split),
-            button("Merge").on_press(Message::Merge),
+            button(text(self.t("edit.undo"))).on_press(Message::Undo),
+            button(text(self.t("edit.redo"))).on_press(Message::Redo),
+            button(text(self.t("edit.insert"))).on_press(Message::Insert),
+            button(text(self.t("edit.delete"))).on_press(Message::Delete),
+            button(text(self.t("edit.split"))).on_press(Message::Split),
+            button(text(self.t("edit.merge"))).on_press(Message::Merge),
         ]
         .spacing(4);
 
+        let theme_id = if self.dark {
+            "view.light_theme"
+        } else {
+            "view.dark_theme"
+        };
+        let media_id = if self.show_media {
+            "view.hide_media"
+        } else {
+            "view.show_media"
+        };
+        let ocr_id = if self.show_ocr {
+            "view.hide_ocr"
+        } else {
+            "view.ocr_panel"
+        };
+        let preferences_id = if self.show_preferences {
+            "view.hide_preferences"
+        } else {
+            "view.preferences"
+        };
+        let ai_id = if self.show_ai {
+            "view.hide_ai"
+        } else {
+            "view.ai_panel"
+        };
         let view = row![
-            button(if self.dark {
-                "Light theme"
-            } else {
-                "Dark theme"
-            })
-            .on_press(Message::ToggleTheme),
-            button(if self.show_media {
-                "Hide media"
-            } else {
-                "Show media"
-            })
-            .on_press(Message::ToggleMedia),
-            button(if self.show_ocr {
-                "Hide OCR"
-            } else {
-                "OCR panel"
-            })
-            .on_press(Message::ToggleOcr),
-            button(if self.show_preferences {
-                "Hide preferences"
-            } else {
-                "Preferences"
-            })
-            .on_press(Message::TogglePreferences),
-            button(if self.show_ai { "Hide AI" } else { "AI panel" }).on_press(Message::ToggleAi),
+            button(text(self.t(theme_id))).on_press(Message::ToggleTheme),
+            button(text(self.t(media_id))).on_press(Message::ToggleMedia),
+            button(text(self.t(ocr_id))).on_press(Message::ToggleOcr),
+            button(text(self.t(preferences_id))).on_press(Message::TogglePreferences),
+            button(text(self.t(ai_id))).on_press(Message::ToggleAi),
         ]
         .spacing(4);
 
         container(
             row![
-                text("File").width(40),
+                text(self.t("menu.file")).width(40),
                 file,
                 space::horizontal(),
-                text("Edit").width(40),
+                text(self.t("menu.edit")).width(40),
                 edit,
                 space::horizontal(),
-                text("View").width(40),
+                text(self.t("menu.view")).width(40),
                 view,
             ]
             .spacing(8)
@@ -3101,19 +3377,22 @@ impl DesktopApp {
 
     fn toolbar(&self, issues: &[ValidationIssue]) -> Element<'_, Message> {
         let count = self.document.paragraph_count();
+        let paragraphs = self.tf("toolbar.paragraphs", &[("count", &count.to_string())]);
+        let summary = issue_summary(issues);
+        let checks = self.tf("toolbar.checks", &[("summary", &summary)]);
+        let history = history_label(&self.document);
         container(
             row![
-                text(format!("{} paragraphs", count)).size(13),
+                text(paragraphs).size(13),
                 space::horizontal(),
-                button(text(format!("Checks: {}", issue_summary(issues))))
-                    .on_press(Message::ToggleIssues),
-                button("OCR").on_press(Message::ToggleOcr),
-                button("AI").on_press(Message::ToggleAi),
-                button("Preferences").on_press(Message::TogglePreferences),
+                button(text(checks)).on_press(Message::ToggleIssues),
+                button(text(self.t("toolbar.ocr"))).on_press(Message::ToggleOcr),
+                button(text(self.t("toolbar.ai"))).on_press(Message::ToggleAi),
+                button(text(self.t("toolbar.preferences"))).on_press(Message::TogglePreferences),
                 space::horizontal(),
                 text(self.document.format().name().to_string()).size(13),
                 space::horizontal(),
-                text(history_label(&self.document)).size(12),
+                text(history).size(12),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
@@ -3129,19 +3408,13 @@ impl DesktopApp {
     fn issues_panel(&self, issues: &[ValidationIssue]) -> Element<'_, Message> {
         let mut body = column![].spacing(3);
         if issues.is_empty() {
-            body = body.push(
-                text(
-                    "No overlaps, negative or out-of-range durations, long lines, extra \
-                     lines, empty cues, repeats or fast reading speeds with the default rules.",
-                )
-                .size(12),
-            );
+            body = body.push(text(self.t("issues.no_findings")).size(12));
         } else {
-            body = body.push(text("Select a finding to open its row.").size(11));
+            body = body.push(text(self.t("issues.select_finding")).size(11));
             for issue in issues.iter().take(12) {
                 let severity = match issue.severity() {
-                    ValidationSeverity::Error => "Error",
-                    ValidationSeverity::Warning => "Warning",
+                    ValidationSeverity::Error => self.t("issues.error"),
+                    ValidationSeverity::Warning => self.t("issues.warning"),
                 };
                 body = body.push(
                     button(text(format!("{severity}: {}", issue.message())).size(12))
@@ -3150,18 +3423,19 @@ impl DesktopApp {
                 );
             }
             if issues.len() > 12 {
-                body = body.push(text(format!("… and {} more", issues.len() - 12)).size(11));
+                let more = (issues.len() - 12).to_string();
+                body = body.push(text(self.tf("issues.and_more", &[("count", &more)])).size(11));
             }
         }
 
         container(
             column![
                 row![
-                    text("Timing and text checks").size(13),
+                    text(self.t("issues.title")).size(13),
                     space::horizontal(),
                     text(issue_summary(issues)).size(12),
-                    button("Fix all").on_press(Message::FixIssues),
-                    button("Close").on_press(Message::ToggleIssues),
+                    button(text(self.t("issues.fix_all"))).on_press(Message::FixIssues),
+                    button(text(self.t("issues.close"))).on_press(Message::ToggleIssues),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
@@ -3212,15 +3486,22 @@ impl DesktopApp {
                 None => continue,
             };
             let selected = self.selected == Some(index);
-            let timing = format!(
-                "{} --> {}",
-                time_code_text(&paragraph.start_time),
-                time_code_text(&paragraph.end_time)
+            let timing = self.tf(
+                "grid.time_format",
+                &[
+                    ("start", &time_code_text(&paragraph.start_time)),
+                    ("end", &time_code_text(&paragraph.end_time)),
+                ],
             );
-            let label = text(format!(
-                "{:>4}  {timing}  {}",
-                paragraph.number,
-                paragraph.text.replace('\n', " ⏎ ")
+            let number = format!("{:>4}", paragraph.number);
+            let row_text = paragraph.text.replace('\n', " ⏎ ");
+            let label = text(self.tf(
+                "grid.row_text",
+                &[
+                    ("number", &number),
+                    ("timing", &timing),
+                    ("text", &row_text),
+                ],
             ))
             .size(13);
             let row_button = button(
@@ -3260,43 +3541,49 @@ impl DesktopApp {
 
     fn editor_panel(&self) -> Element<'_, Message> {
         let selected_label = match self.selected {
-            Some(index) => format!("Row {}", index + 1),
-            None => "No row selected".to_string(),
+            Some(index) => self.tf("editor.row_label", &[("number", &(index + 1).to_string())]),
+            None => self.t("editor.no_row_selected"),
         };
-        let editor = text_input("Type the subtitle text here…", &self.editing)
+        let editor_placeholder = self.t("editor.text_placeholder");
+        let editor = text_input(&editor_placeholder, &self.editing)
             .on_input(Message::Edit)
             .size(15)
             .padding(8);
 
+        let time_placeholder = self.t("editor.time_placeholder");
         let timing = row![
-            text("Start").size(12),
-            text_input("hh:mm:ss,fff", &self.timing_start)
+            text(self.t("editor.start")).size(12),
+            text_input(&time_placeholder, &self.timing_start)
                 .on_input(Message::TimingStartChanged)
                 .width(Length::Fixed(150.0)),
-            text("End").size(12),
-            text_input("hh:mm:ss,fff", &self.timing_end)
+            text(self.t("editor.end")).size(12),
+            text_input(&time_placeholder, &self.timing_end)
                 .on_input(Message::TimingEndChanged)
                 .width(Length::Fixed(150.0)),
-            button("Apply timing").on_press(Message::ApplyTiming),
-            button("-100 ms").on_press(Message::ShiftTiming(-100)),
-            button("+100 ms").on_press(Message::ShiftTiming(100)),
-            button("All -100 ms").on_press(Message::ShiftAllTiming(-100)),
-            button("All +100 ms").on_press(Message::ShiftAllTiming(100)),
+            button(text(self.t("editor.apply_timing"))).on_press(Message::ApplyTiming),
+            button(text(self.t("editor.minus_100ms"))).on_press(Message::ShiftTiming(-100)),
+            button(text(self.t("editor.plus_100ms"))).on_press(Message::ShiftTiming(100)),
+            button(text(self.t("editor.all_minus_100ms"))).on_press(Message::ShiftAllTiming(-100)),
+            button(text(self.t("editor.all_plus_100ms"))).on_press(Message::ShiftAllTiming(100)),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
 
+        let characters = self.tf(
+            "editor.char_count",
+            &[("count", &self.editing.chars().count().to_string())],
+        );
         container(
             column![
                 row![
                     text(selected_label).size(13),
                     space::horizontal(),
-                    text(format!("{} characters", self.editing.chars().count())).size(12),
+                    text(characters).size(12),
                 ]
                 .spacing(8),
                 editor,
                 timing,
-                text("Arabic sample (shaping and direction):").size(11),
+                text(self.t("grid.arabic_sample")).size(11),
                 text(ARABIC_SAMPLE).size(14),
             ]
             .spacing(6),
@@ -3314,9 +3601,9 @@ impl DesktopApp {
     /// privacy gate, translating the whole document or the selected cue.
     fn ai_panel(&self) -> Element<'_, Message> {
         let header = row![
-            text("AI translation").size(14),
+            text(self.t("ai.title")).size(14),
             space::horizontal(),
-            button("Close").on_press(Message::ToggleAi),
+            button(text(self.t("ai.close"))).on_press(Message::ToggleAi),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
@@ -3500,9 +3787,9 @@ impl DesktopApp {
 
     fn preferences_panel(&self) -> Element<'_, Message> {
         let header = row![
-            text("Preferences").size(14),
+            text(self.t("prefs.title")).size(14),
             space::horizontal(),
-            button("Close").on_press(Message::TogglePreferences),
+            button(text(self.t("prefs.close"))).on_press(Message::TogglePreferences),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
@@ -3518,6 +3805,20 @@ impl DesktopApp {
                     "Use dark theme"
                 })
                 .on_press(Message::ToggleTheme),
+            ]
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text("Language").size(12),
+                space::horizontal(),
+                pick_list(
+                    [Language::En, Language::Ar].as_slice(),
+                    Some(self.localization.current_language()),
+                    Message::PreferenceLanguageChanged,
+                )
+                .width(Length::Fixed(120.0))
+                .text_size(11),
             ]
             .align_y(Alignment::Center),
         );
@@ -3637,9 +3938,9 @@ impl DesktopApp {
     /// the text, then insert timed cues or replace the selected cue.
     fn ocr_panel(&self) -> Element<'_, Message> {
         let header = row![
-            text("OCR — Tesseract").size(14),
+            text(self.t("ocr.title")).size(14),
             space::horizontal(),
-            button("Close").on_press(Message::ToggleOcr),
+            button(text(self.t("ocr.close"))).on_press(Message::ToggleOcr),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
@@ -3951,18 +4252,24 @@ impl DesktopApp {
         body
     }
 
-    /// Add the constant-offset sync controls.
+    /// Add the audio sync and drift controls.
     ///
-    /// The analysis is an aid: it suggests one shift and changes nothing until
-    /// the user presses the button, which moves every cue in one undo step.
+    /// The analyses are aids: each suggests a correction and changes nothing
+    /// until the user presses its apply button, which moves cues in one undo
+    /// step. Both buttons share one row above every result so a applied
+    /// suggestion collapsing its rows cannot move another button under a
+    /// double-click.
     fn add_media_sync<'a>(&'a self, mut body: Column<'a, Message>) -> Column<'a, Message> {
-        body = body.push(text("Sync from audio").size(11));
-        // Detect sits above the suggestion on purpose: applying a shift removes
-        // the suggestion rows, and a double-click on "Shift all cues" must not
-        // land on Detect when the column contracts.
+        body = body.push(text("Sync and drift from audio").size(11));
+        let analysis_busy = self.sync_busy || self.drift_busy;
         body = body.push(
-            button("Detect sync offset")
-                .on_press_maybe((!self.sync_busy).then_some(Message::RunSyncDetection)),
+            row![
+                button("Detect sync offset")
+                    .on_press_maybe((!analysis_busy).then_some(Message::RunSyncDetection)),
+                button("Measure drift")
+                    .on_press_maybe((!analysis_busy).then_some(Message::RunDriftDetection)),
+            ]
+            .spacing(6),
         );
         if self.sync_busy {
             body = body.push(
@@ -3973,15 +4280,26 @@ impl DesktopApp {
                 ]
                 .align_y(Alignment::Center),
             );
+        } else if self.drift_busy {
+            body = body.push(
+                row![
+                    text("Measuring whether the sync offset drifts…").size(11),
+                    space::horizontal(),
+                    button("Cancel").on_press(Message::CancelDriftDetection),
+                ]
+                .align_y(Alignment::Center),
+            );
         } else if !self.sync_error.is_empty() {
             body = body.push(text(&self.sync_error).size(11));
+        } else if !self.drift_error.is_empty() {
+            body = body.push(text(&self.drift_error).size(11));
         }
         if let Some(analysis) = &self.sync_result {
             if self.sync_result_is_current() {
                 body = body.push(
                     text(format!(
                         "Suggested shift {} — {:.0}% of cue time on speech \
-                     (baseline {:.0}%, margin {:.0}%)",
+                         (baseline {:.0}%, margin {:.0}%)",
                         media::format_offset(analysis.offset_ms),
                         analysis.coverage * 100.0,
                         analysis.baseline * 100.0,
@@ -4007,15 +4325,55 @@ impl DesktopApp {
                     ))
                     .size(10),
                 );
-            } else if !self.sync_busy {
+            } else if !analysis_busy {
                 body = body
                     .push(text("The cue times changed; analyse again before shifting.").size(11));
             }
-        } else if !self.sync_busy {
+        } else if let Some(analysis) = &self.drift_result {
+            if self.drift_result_is_current() {
+                body = body.push(
+                    text(format!(
+                        "Suggested drift correction {} at {:.2} s → {} at {:.2} s — \
+                         {:.0}% of cue time on speech (constant {:.0}%, improvement +{:.0}%)",
+                        media::format_offset(analysis.start_offset_ms),
+                        analysis.anchor_start_ms as f64 / 1_000.0,
+                        media::format_offset(analysis.end_offset_ms),
+                        analysis.anchor_end_ms as f64 / 1_000.0,
+                        analysis.coverage * 100.0,
+                        analysis.constant_coverage * 100.0,
+                        analysis.improvement * 100.0,
+                    ))
+                    .size(11),
+                );
+                body = body.push(button("Correct drift").on_press(Message::ApplyDriftCorrection));
+                let ignored_note = if analysis.ignored_cues > 0 {
+                    " Ignored cues are invalid, outside the audio, or past the 5,000-cue cap."
+                } else {
+                    ""
+                };
+                let truncated_note = if analysis.truncated {
+                    " The audio was decoded only up to its 12-hour cap."
+                } else {
+                    ""
+                };
+                body = body.push(
+                    text(format!(
+                        "One undo step; shifts interpolate between the anchors and clamp outside \
+                         them. {} cue(s) compared, {} ignored.{}{}",
+                        analysis.cues, analysis.ignored_cues, ignored_note, truncated_note
+                    ))
+                    .size(10),
+                );
+            } else if !analysis_busy {
+                body = body.push(text("The cue times changed; measure drift again.").size(11));
+            }
+        } else if !analysis_busy {
             body = body.push(
                 text(
-                    "Finds one constant shift that puts the most cue time on speech. It is a \
-                     global offset, not a word-level alignment.",
+                    "Detect finds one constant shift that puts the most cue time on speech. \
+                     Measure drift compares the early and late halves and suggests a linear \
+                     correction only when it clearly beats that constant shift. These are aids, \
+                     not word-level alignments.",
                 )
                 .size(10),
             );
@@ -4027,7 +4385,7 @@ impl DesktopApp {
     /// markers and the decoded waveform.
     fn media_panel(&self) -> Element<'_, Message> {
         let header = row![
-            text("Media preview").size(14),
+            text(self.t("media.title")).size(14),
             space::horizontal(),
             button("Open…").on_press(Message::OpenMedia),
             button("Burn…").on_press(Message::BurnSubtitles),
@@ -4065,16 +4423,18 @@ impl DesktopApp {
 
     fn status_bar(&self) -> Element<'_, Message> {
         let dirty = if self.document.is_dirty() {
-            "unsaved changes"
+            self.t("statusbar.unsaved")
         } else {
-            "saved"
+            self.t("statusbar.saved")
         };
         let mut line = row![text(&self.status).size(12), space::horizontal()];
         if !self.autosave_status.is_empty() {
             line = line.push(text(&self.autosave_status).size(12));
         }
         if !self.recoveries.is_empty() {
-            line = line.push(text(format!("{} recovery file(s)", self.recoveries.len())).size(12));
+            let count = self.recoveries.len().to_string();
+            line =
+                line.push(text(self.tf("statusbar.recovery_files", &[("count", &count)])).size(12));
         }
         line = line.push(text(dirty).size(12));
         container(line.spacing(8).align_y(Alignment::Center))
@@ -4351,6 +4711,11 @@ const MEDIA_EXTENSIONS: &[&str] = &[
     "mp4", "m4v", "mkv", "mov", "webm", "avi", "wmv", "flv", "m4a", "mp3", "wav", "flac", "ogg",
     "opus", "aac",
 ];
+
+/// Get the localized "ready" status message.
+fn localized_ready_status(localization: &Localization) -> String {
+    localization.t(&MessageId::new("status.ready"))
+}
 
 /// Classify a dropped path by its lower-cased extension.
 ///
@@ -6283,6 +6648,82 @@ mod tests {
         );
     }
 
+    /// Switching the UI language re-localizes the string the shell resolves
+    /// through the catalogue and persists the code, without touching the
+    /// loaded document.
+    #[test]
+    fn switching_the_ui_language_localizes_the_status_and_persists_the_code() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        assert_eq!(app.localization.current_language(), Language::En);
+        let english_status = app.status.clone();
+        assert!(app.document.paragraph(0).is_none());
+
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+
+        assert_eq!(app.localization.current_language(), Language::Ar);
+        assert_eq!(app.preferences.language, "ar");
+        assert_ne!(
+            app.status, english_status,
+            "the picker must change the visible status, not only the catalogue"
+        );
+        assert!(app.preferences_error.is_empty());
+        assert_eq!(preferences::Preferences::load(&path).language, "ar");
+    }
+
+    /// The menu, search, editor and status strings resolve through the
+    /// catalogue: after switching to Arabic the shell reads Arabic, not the
+    /// English literals. A hardcoded literal would stay English here.
+    #[test]
+    fn the_shell_strings_resolve_through_the_catalogue_after_a_language_switch() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let mut app = DesktopApp::new();
+        // Never write the developer's real preferences.json from a test.
+        app.preferences_path = Some(directory.path().join("preferences.json"));
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::En));
+        assert_eq!(app.t("menu.file"), "File");
+        assert_eq!(app.t("search.find_next"), "Find next");
+
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+
+        assert_eq!(app.t("menu.file"), "ملف");
+        assert_eq!(app.t("search.find_next"), "البحث التالي");
+        assert!(
+            app.title().contains("بدون عنوان"),
+            "the window title is localized: {}",
+            app.title()
+        );
+        assert_eq!(app.tf("editor.row_label", &[("number", "3")]), "الصف 3");
+        // Plural messages select the Arabic form, not the English template.
+        assert_eq!(
+            app.tf("toolbar.paragraphs", &[("count", "1")]),
+            "فقرة واحدة"
+        );
+        assert_eq!(
+            app.tf("statusbar.recovery_files", &[("count", "1")]),
+            "ملف استرداد واحد"
+        );
+    }
+
+    /// Restoring the defaults returns the interface to English.
+    #[test]
+    fn restoring_the_defaults_returns_the_interface_to_english() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+        assert_eq!(app.preferences.language, "ar");
+
+        let _ = app.update(Message::ResetPreferences);
+
+        assert_eq!(app.localization.current_language(), Language::En);
+        assert_eq!(app.preferences.language, "en");
+        assert_eq!(preferences::Preferences::load(&path).language, "en");
+    }
+
     /// A panic inside a blocking task must survive as its payload in the error
     /// the user sees, instead of being flattened to `JoinError`'s generic
     /// "a task joined on panicked" display text.
@@ -6338,6 +6779,7 @@ mod tests {
             "the video OCR pass did not finish",
             "the export did not finish",
             "the sync analysis did not finish",
+            "the drift analysis did not finish",
         ];
         let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
         for operation in operations {
@@ -6356,5 +6798,261 @@ mod tests {
                 "the panic payload should be carried for {operation}: {message}"
             );
         }
+    }
+
+    fn four_cue_app() -> DesktopApp {
+        let mut app = two_cue_app();
+        for (start, end, label) in [
+            ("00:00:04,000", "00:00:05,000", "Third"),
+            ("00:00:06,000", "00:00:07,000", "Fourth"),
+        ] {
+            let _ = app.update(Message::Insert);
+            let _ = app.update(Message::Edit(label.to_string()));
+            let _ = app.update(Message::TimingStartChanged(start.to_string()));
+            let _ = app.update(Message::TimingEndChanged(end.to_string()));
+            let _ = app.update(Message::ApplyTiming);
+        }
+        app
+    }
+
+    fn drift_analysis(
+        start_offset_ms: i64,
+        end_offset_ms: i64,
+        anchor_start_ms: i64,
+        anchor_end_ms: i64,
+    ) -> audio_engine::DriftAnalysis {
+        audio_engine::DriftAnalysis {
+            start_offset_ms,
+            end_offset_ms,
+            anchor_start_ms,
+            anchor_end_ms,
+            constant_offset_ms: (start_offset_ms + end_offset_ms) / 2,
+            coverage: 0.97,
+            constant_coverage: 0.61,
+            improvement: 0.36,
+            baseline: 0.4,
+            early_coverage: 0.97,
+            early_margin: 0.55,
+            late_coverage: 0.97,
+            late_margin: 0.55,
+            cues: 4,
+            ignored_cues: 0,
+            speech_ms: 12_000.0,
+            audio_ms: 80_000.0,
+            truncated: false,
+        }
+    }
+
+    /// Deliver a drift result as the background task would, against the
+    /// current cue times.
+    fn deliver_drift_result(app: &mut DesktopApp, analysis: audio_engine::DriftAnalysis) {
+        app.drift_busy = true;
+        app.drift_generation = app.drift_generation.wrapping_add(1);
+        app.drift_timing = app.timing_fingerprint();
+        let generation = app.drift_generation;
+        let _ = app.update(Message::DriftDetectionLoaded(generation, Ok(analysis)));
+    }
+
+    #[test]
+    fn drift_detection_requires_media_and_four_timed_cues() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::RunDriftDetection);
+        assert!(app.drift_error.contains("open a video"));
+        assert!(!app.drift_busy);
+
+        let mut two = two_cue_app();
+        two.media = Some(audio_asset("voice.wav", 5_000.0));
+        let _ = two.update(Message::RunDriftDetection);
+        assert!(two.drift_error.contains("four timed cues"));
+        assert!(!two.drift_busy);
+
+        let mut app = four_cue_app();
+        app.media = Some(audio_asset("voice.wav", 8_000.0));
+        let _ = app.update(Message::RunDriftDetection);
+        assert!(app.drift_busy);
+        assert_eq!(app.drift_generation, 1);
+        assert_eq!(app.drift_timing.len(), 4);
+        assert!(app.drift_error.is_empty());
+        assert!(app.drift_result.is_none());
+        assert!(app.status.contains("drifts"));
+
+        let generation = app.drift_generation;
+        let _ = app.update(Message::RunSyncDetection);
+        assert!(
+            !app.sync_busy,
+            "the sync run must wait for the drift run to finish"
+        );
+        assert!(app.status.contains("Wait for the drift analysis"));
+        let _ = app.update(Message::RunDriftDetection);
+        assert_eq!(app.drift_generation, generation);
+        assert!(app.status.contains("already running"));
+    }
+
+    #[test]
+    fn applying_a_drift_correction_shifts_cues_in_one_undo_step() {
+        let mut app = four_cue_app();
+        assert_eq!(
+            cue_times(&app),
+            vec![
+                (0.0, 1_000.0),
+                (2_000.0, 3_000.0),
+                (4_000.0, 5_000.0),
+                (6_000.0, 7_000.0),
+            ]
+        );
+        deliver_drift_result(&mut app, drift_analysis(100, 300, 1_000, 6_000));
+        assert!(app.drift_result.is_some());
+        assert!(app.status.contains("correcting drift"));
+
+        let history = app.document.history_len();
+        let _ = app.update(Message::ApplyDriftCorrection);
+
+        assert_eq!(
+            cue_times(&app),
+            vec![
+                (100.0, 1_100.0),
+                (2_140.0, 3_180.0),
+                (4_220.0, 5_260.0),
+                (6_300.0, 7_300.0),
+            ]
+        );
+        assert_eq!(
+            app.document.history_len(),
+            history + 1,
+            "the whole correction is one undo step"
+        );
+        assert!(app.drift_result.is_none());
+        assert!(app.drift_error.is_empty());
+        assert!(app.drift_timing.is_empty());
+        assert!(app.status.contains("Corrected drift"));
+
+        let _ = app.update(Message::Undo);
+        assert_eq!(
+            cue_times(&app),
+            vec![
+                (0.0, 1_000.0),
+                (2_000.0, 3_000.0),
+                (4_000.0, 5_000.0),
+                (6_000.0, 7_000.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_refused_drift_correction_keeps_the_valid_suggestion() {
+        let mut app = two_cue_app();
+        deliver_drift_result(&mut app, drift_analysis(-500, -500, 500, 2_500));
+        let before = cue_times(&app);
+        let history = app.document.history_len();
+
+        let _ = app.update(Message::ApplyDriftCorrection);
+
+        assert_eq!(cue_times(&app), before, "a correction cannot cross zero");
+        assert_eq!(app.document.history_len(), history, "no undo step is taken");
+        assert!(
+            app.drift_result.is_some(),
+            "the untouched document still matches the suggestion"
+        );
+        assert!(app.drift_error.contains("supported time range"));
+        assert!(app.status.contains("Drift analysis"));
+
+        let mut aligned = two_cue_app();
+        deliver_drift_result(&mut aligned, drift_analysis(0, 0, 500, 2_500));
+        let history = aligned.document.history_len();
+        let _ = aligned.update(Message::ApplyDriftCorrection);
+        assert_eq!(cue_times(&aligned), before);
+        assert_eq!(aligned.document.history_len(), history);
+        assert!(aligned.drift_result.is_none());
+        assert!(aligned.status.contains("already aligned"));
+    }
+
+    #[test]
+    fn a_stale_drift_result_is_refused_after_the_cue_times_change() {
+        let mut app = two_cue_app();
+        deliver_drift_result(&mut app, drift_analysis(100, 300, 1_000, 6_000));
+        let _ = app.update(Message::ShiftAllTiming(100));
+        let shifted = cue_times(&app);
+        let history = app.document.history_len();
+
+        let _ = app.update(Message::ApplyDriftCorrection);
+
+        assert_eq!(cue_times(&app), shifted);
+        assert_eq!(app.document.history_len(), history);
+        assert!(app.drift_error.contains("changed since"));
+        assert!(app.drift_result.is_none());
+        assert!(app.status.contains("Drift analysis"));
+    }
+
+    #[test]
+    fn drift_results_arriving_after_an_edit_or_from_an_old_run_are_dropped() {
+        let mut app = two_cue_app();
+        app.drift_busy = true;
+        app.drift_generation = 7;
+        app.drift_timing = app.timing_fingerprint();
+        let _ = app.update(Message::ShiftAllTiming(100));
+        let _ = app.update(Message::DriftDetectionLoaded(
+            7,
+            Ok(drift_analysis(100, 300, 1_000, 6_000)),
+        ));
+        assert!(app.drift_result.is_none());
+        assert!(!app.drift_busy);
+        assert!(app.drift_error.contains("changed"));
+        assert!(app.status.contains("Drift analysis"));
+
+        app.drift_busy = true;
+        app.drift_generation = 2;
+        let _ = app.update(Message::DriftDetectionLoaded(
+            1,
+            Ok(drift_analysis(100, 300, 1_000, 6_000)),
+        ));
+        assert!(app.drift_busy, "the newer run is still in flight");
+        assert!(app.drift_result.is_none());
+    }
+
+    #[test]
+    fn a_drift_failure_is_reported_and_a_new_document_cancels_the_run() {
+        let mut app = two_cue_app();
+        app.drift_busy = true;
+        app.drift_generation = 3;
+        let _ = app.update(Message::DriftDetectionLoaded(
+            3,
+            Err("no clear drift was found".to_string()),
+        ));
+        assert!(!app.drift_busy);
+        assert!(app.drift_result.is_none());
+        assert_eq!(app.drift_error, "no clear drift was found");
+        assert!(app.status.contains("Drift analysis failed"));
+
+        let cancel = Cancel::new();
+        app.drift_busy = true;
+        app.drift_cancel = Some(cancel.clone());
+        app.drift_result = Some(drift_analysis(100, 300, 1_000, 6_000));
+        app.drift_timing = app.timing_fingerprint();
+        let _ = app.update(Message::New);
+        assert!(!app.drift_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.drift_result.is_none());
+        assert!(app.drift_timing.is_empty());
+    }
+
+    #[test]
+    fn cancelling_a_drift_analysis_drops_its_late_result() {
+        let mut app = four_cue_app();
+        app.media = Some(audio_asset("voice.wav", 8_000.0));
+        let _ = app.update(Message::RunDriftDetection);
+        let generation = app.drift_generation;
+        let cancel = app.drift_cancel.clone().expect("a cancellation flag");
+
+        let _ = app.update(Message::CancelDriftDetection);
+        let _ = app.update(Message::DriftDetectionLoaded(
+            generation,
+            Ok(drift_analysis(100, 300, 1_000, 6_000)),
+        ));
+
+        assert!(!app.drift_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.drift_cancel.is_none());
+        assert!(app.drift_result.is_none());
+        assert!(app.status.contains("cancelled"));
     }
 }

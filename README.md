@@ -20,11 +20,12 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 
 What exists today:
 
-- **Rust workspace** — 26 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. **1047 tests** pass in hosted CI; the gate record
-  is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — seventy registrations over fifty-six format
-  families covering sixty-eight C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
+- **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
+  edition 2024, toolchain 1.100.0. **1336 tests** pass locally at the wave-9
+  head (strict media-ocr-equivalent run: **1262**); the gate record is
+  `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — 75 registrations (69 text, 6 binary) covering
+  seventy-three C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
   (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
   TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
   (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
@@ -46,14 +47,16 @@ What exists today:
   `mkvmerge --chapters` reads.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **361 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **356 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
   Conversion plans the whole batch first, refuses output collisions and
   overwrites without `--force`, writes atomically, and handles binary STL
   input and output. It also lists a media container's tracks and extracts an
-  embedded subtitle track out of one as text.
+  embedded subtitle track out of one as text, and compares two subtitle files
+  cue by cue (`compare`), reporting aligned rows, difference counts and word
+  statistics as text or JSON.
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
@@ -77,14 +80,22 @@ What exists today:
   on a canvas timeline. "Detect sync offset" compares the document's cue times
   with speech detected in the decoded audio and suggests one constant shift
   between -30 s and +30 s, with coverage, baseline and margin figures;
-  "Shift all cues" applies it as one undo step. The suggestion is refused if a
-  cue time changed after the analysis, a Cancel button stops a running
-  analysis, and a new document or media file cancels the run. This is a
-  global-offset aid, not word-level alignment. Export
-  writes a new video with the document burned in through ffmpeg's real
+  "Shift all cues" applies it as one undo step. "Measure drift" searches the
+  early and late cue halves independently and suggests a linear correction
+  between their anchors only when it clearly beats that constant shift,
+  showing linear coverage, constant coverage and the improvement; "Correct
+  drift" applies it in one undo step, interpolating between the anchors and
+  clamping outside them. A suggestion is refused if a cue time changed after
+  the analysis, a Cancel button stops a running analysis, and a new document
+  or media file cancels the run. At most 5,000 cues are compared; drift needs
+  two cues and five seconds of cue time in each half. Both are aids, not
+  word-level alignment. Export writes a new video with the document burned in
+  through ffmpeg's real
   `subtitles` filter; the source is never replaced and the subtitle is copied
   to a neutral temporary name. Missing tools are reported by name; no codec is
-  bundled. There is no playback engine or audio output yet (D-018).
+  bundled. A playback clock/queue engine and audio/video sink traits exist
+  with fake-sink tests; no real audio device output, continuous video decode
+  or desktop transport is wired yet (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
   line-level regions. The desktop has an OCR panel: choose an image, set a
@@ -101,7 +112,9 @@ What exists today:
   committed PNG and burn two cues into a real video, then read them back with
   Tesseract 5.5.4. Languages must already be installed; no model is downloaded
   and no image leaves the machine. Word-level forced alignment, keyframe-based
-  cue discovery and ASR/TTS runtimes are still absent (D-017).
+  cue discovery are still absent; local whisper.cpp and piper/espeak-ng
+  adapters exist at engine level and pass fake-tool tests, but the real
+  binaries are not exercised here (D-017).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused
@@ -114,7 +127,9 @@ What exists today:
   never overwrites text the user edited while it ran; a new document or a
   Cancel discards the result. Only the name of the environment variable that
   holds the token is saved, and the value is read when a call is made. Local
-  ASR, TTS and translation runtimes do not execute yet, the token can come
+  ASR and TTS adapters invoke installed `whisper-cli`, `piper` or `espeak-ng`
+  at engine level (fake-tool tested; real binaries unverified here), local
+  translation does not execute yet, the token can come
   from the OS keyring or a named environment variable (D-058 is fixed), and no
   commercial endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable
@@ -170,6 +185,15 @@ cargo run -p subtitle-edit-cli -- streams movie.mkv
 cargo run -p subtitle-edit-cli -- extract movie.mkv --track 2 -o arabic.srt
 ```
 
+Two subtitle files compare cue by cue, with optional ignore flags, a row view
+and JSON output:
+
+```sh
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --show differences --ignore-formatting
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --json
+```
+
 A batch needs a directory, and its outputs are named after each input stem.
 `--to` accepts an exact writer name or an extension; the name wins when
 formats share `.sub`, `.txt` or `.stl`. `ssa` and `dfxp` are accepted as
@@ -186,7 +210,8 @@ SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
 The media tests generate and probe a clip with `ffmpeg`/`ffprobe`, the burn
 test renders a subtitle into a black clip and counts the white text pixels,
 the sync test writes a WAV with tone bursts and runs the real ffmpeg analysis
-against shifted cues, and the OCR integration test runs an installed
+against shifted cues, the drift test writes a WAV with early and late tone
+bursts and runs the same real decoder, and the OCR integration test runs an installed
 `tesseract` with `eng.traineddata`. Each prints a skip and passes when the tool
 is absent, so the full suite needs no external binaries; install those tools
 to exercise the real paths. `SUBTITLE_RUST_FFMPEG`, `SUBTITLE_RUST_FFPROBE` and

@@ -5,18 +5,16 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 70,
-    "text": 66,
-    "binary": 4,
-    "writable": 66,
+    "total": 75,
+    "text": 69,
+    "binary": 6,
+    "writable": 71,
     "read_only": 4
   },
   "formats": [
     {
       "name": "Adobe Encore",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Adobe Encore",
       "detection": "registry",
@@ -29,9 +27,7 @@
     },
     {
       "name": "Adobe Encore (line#/tabs/n)",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Adobe Encore (line#/tabs/n)",
       "detection": "registry",
@@ -44,9 +40,7 @@
     },
     {
       "name": "Adobe Encore (line/tabs)",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Adobe Encore (line/tabs)",
       "detection": "registry",
@@ -59,9 +53,7 @@
     },
     {
       "name": "Adobe Encore (tabs)",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Adobe Encore (tabs)",
       "detection": "registry",
@@ -74,9 +66,7 @@
     },
     {
       "name": "Adobe Encore NTSC",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Adobe Encore NTSC",
       "detection": "registry",
@@ -89,9 +79,7 @@
     },
     {
       "name": "Adobe Encore w. line#",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Adobe Encore w. line#",
       "detection": "registry",
@@ -104,9 +92,7 @@
     },
     {
       "name": "Adobe Premiere Markers",
-      "extensions": [
-        "csv"
-      ],
+      "extensions": ["csv"],
       "kind": "text",
       "csharp_identifier": "Adobe Premiere Markers",
       "detection": "registry",
@@ -119,9 +105,7 @@
     },
     {
       "name": "Adobe Premiere PrProj Xml",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Adobe Premiere PrProj Xml",
       "detection": "registry",
@@ -134,9 +118,7 @@
     },
     {
       "name": "Advanced SubStation Alpha",
-      "extensions": [
-        "ass"
-      ],
+      "extensions": ["ass"],
       "kind": "text",
       "csharp_identifier": "Advanced Sub Station Alpha",
       "detection": "registry",
@@ -149,9 +131,7 @@
     },
     {
       "name": "Avid Caption",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Avid Caption",
       "detection": "registry",
@@ -164,9 +144,7 @@
     },
     {
       "name": "Avid Caption Drop Frame",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Avid Caption Drop Frame",
       "detection": "registry",
@@ -179,9 +157,7 @@
     },
     {
       "name": "Avid DVD",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Avid DVD",
       "detection": "registry",
@@ -194,9 +170,7 @@
     },
     {
       "name": "Avid Loc Markers",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Avid Loc Markers",
       "detection": "registry",
@@ -209,9 +183,7 @@
     },
     {
       "name": "Avid STL",
-      "extensions": [
-        "stl"
-      ],
+      "extensions": ["stl"],
       "kind": "binary",
       "csharp_identifier": "Avid STL",
       "detection": "registry",
@@ -224,9 +196,7 @@
     },
     {
       "name": "EBU STL",
-      "extensions": [
-        "stl"
-      ],
+      "extensions": ["stl"],
       "kind": "binary",
       "csharp_identifier": "EBU STL",
       "detection": "registry",
@@ -239,9 +209,7 @@
     },
     {
       "name": "EBU-TT",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "EBU-TT",
       "detection": "registry",
@@ -254,9 +222,7 @@
     },
     {
       "name": "EBU-TT-D",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "EBU-TT-D",
       "detection": "registry",
@@ -269,9 +235,7 @@
     },
     {
       "name": "Final Cut Pro Image",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Image",
       "detection": "registry",
@@ -284,9 +248,7 @@
     },
     {
       "name": "Final Cut Pro Test Xml",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Test Xml",
       "detection": "registry",
@@ -299,9 +261,7 @@
     },
     {
       "name": "Final Cut Pro Test2 Xml",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Test2 Xml",
       "detection": "registry",
@@ -314,9 +274,7 @@
     },
     {
       "name": "Final Cut Pro X Chapter Marker",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro X Chapter Marker",
       "detection": "registry",
@@ -329,9 +287,7 @@
     },
     {
       "name": "Final Cut Pro X Xml",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro X Xml",
       "detection": "registry",
@@ -344,9 +300,7 @@
     },
     {
       "name": "Final Cut Pro Xml",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml",
       "detection": "registry",
@@ -359,9 +313,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.10",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.10",
       "detection": "registry",
@@ -374,9 +326,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.11",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.11",
       "detection": "registry",
@@ -389,9 +339,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.12",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.12",
       "detection": "registry",
@@ -404,9 +352,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.13",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.13",
       "detection": "registry",
@@ -419,9 +365,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.14",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.14",
       "detection": "registry",
@@ -434,9 +378,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.3",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.3",
       "detection": "registry",
@@ -449,9 +391,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.4",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.4",
       "detection": "registry",
@@ -464,9 +404,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.4 Text",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.4 Text",
       "detection": "registry",
@@ -479,9 +417,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.5",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.5",
       "detection": "registry",
@@ -494,9 +430,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.6",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.6",
       "detection": "registry",
@@ -509,9 +443,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.7",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.7",
       "detection": "registry",
@@ -524,9 +456,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.8",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.8",
       "detection": "registry",
@@ -539,9 +469,7 @@
     },
     {
       "name": "Final Cut Pro Xml 1.9",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml 1.9",
       "detection": "registry",
@@ -554,9 +482,7 @@
     },
     {
       "name": "Final Cut Pro Xml Captions",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml Captions",
       "detection": "registry",
@@ -569,9 +495,7 @@
     },
     {
       "name": "Final Cut Pro Xml Name",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Pro Xml Name",
       "detection": "registry",
@@ -584,9 +508,7 @@
     },
     {
       "name": "Final Cut Xml Gap",
-      "extensions": [
-        "fcpxml"
-      ],
+      "extensions": ["fcpxml"],
       "kind": "text",
       "csharp_identifier": "Final Cut Xml Gap",
       "detection": "registry",
@@ -599,9 +521,7 @@
     },
     {
       "name": "JACOsub",
-      "extensions": [
-        "jss"
-      ],
+      "extensions": ["jss"],
       "kind": "text",
       "csharp_identifier": "JACOsub",
       "detection": "registry",
@@ -614,9 +534,7 @@
     },
     {
       "name": "LRC Lyrics",
-      "extensions": [
-        "lrc"
-      ],
+      "extensions": ["lrc"],
       "kind": "text",
       "csharp_identifier": "LRC Lyrics",
       "detection": "registry",
@@ -629,9 +547,7 @@
     },
     {
       "name": "MPlayer2",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "MPlayer2",
       "detection": "registry",
@@ -644,9 +560,7 @@
     },
     {
       "name": "Matroska chapters",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Matroska chapters",
       "detection": "registry",
@@ -659,9 +573,7 @@
     },
     {
       "name": "MicroDVD",
-      "extensions": [
-        "sub"
-      ],
+      "extensions": ["sub"],
       "kind": "text",
       "csharp_identifier": "MicroDVD",
       "detection": "registry",
@@ -674,9 +586,7 @@
     },
     {
       "name": "Netflix IMSC 1.1 Japanese",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Netflix Timed Text",
       "detection": "registry",
@@ -689,9 +599,7 @@
     },
     {
       "name": "Netflix Timed Text",
-      "extensions": [
-        "dfxp"
-      ],
+      "extensions": ["dfxp"],
       "kind": "text",
       "csharp_identifier": "Netflix Timed Text",
       "detection": "registry",
@@ -703,10 +611,34 @@
       "read_only": false
     },
     {
+      "name": "PAC (Screen Electronics)",
+      "extensions": ["pac"],
+      "kind": "binary",
+      "csharp_identifier": "PAC (Screen Electronics)",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "PAC Unicode (UniPac)",
+      "extensions": ["fpc"],
+      "kind": "binary",
+      "csharp_identifier": "PAC Unicode (UniPac)",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "RealTime",
-      "extensions": [
-        "rt"
-      ],
+      "extensions": ["rt"],
       "kind": "text",
       "csharp_identifier": "RealTime",
       "detection": "registry",
@@ -719,9 +651,7 @@
     },
     {
       "name": "SAMI",
-      "extensions": [
-        "smi"
-      ],
+      "extensions": ["smi"],
       "kind": "text",
       "csharp_identifier": "SAMI YouTube",
       "detection": "registry",
@@ -734,9 +664,7 @@
     },
     {
       "name": "Scenarist",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Scenarist",
       "detection": "registry",
@@ -749,9 +677,7 @@
     },
     {
       "name": "Scenarist Closed Captions",
-      "extensions": [
-        "scc"
-      ],
+      "extensions": ["scc"],
       "kind": "text",
       "csharp_identifier": "Scenarist Closed Captions Drop Frame",
       "detection": "registry",
@@ -764,9 +690,7 @@
     },
     {
       "name": "Scenarist Closed Captions Drop Frame",
-      "extensions": [
-        "scc"
-      ],
+      "extensions": ["scc"],
       "kind": "text",
       "csharp_identifier": "Scenarist Closed Captions Drop Frame",
       "detection": "registry",
@@ -779,9 +703,7 @@
     },
     {
       "name": "Sony DVDArchitect",
-      "extensions": [
-        "sub"
-      ],
+      "extensions": ["sub"],
       "kind": "text",
       "csharp_identifier": "Sony DVDArchitect",
       "detection": "registry",
@@ -794,9 +716,7 @@
     },
     {
       "name": "Spruce Subtitle File",
-      "extensions": [
-        "stl"
-      ],
+      "extensions": ["stl"],
       "kind": "text",
       "csharp_identifier": "Spruce Subtitle File",
       "detection": "registry",
@@ -809,9 +729,7 @@
     },
     {
       "name": "Spruce Subtitle With Space",
-      "extensions": [
-        "stl"
-      ],
+      "extensions": ["stl"],
       "kind": "text",
       "csharp_identifier": "Spruce Subtitle With Space",
       "detection": "registry",
@@ -824,9 +742,7 @@
     },
     {
       "name": "Sub Station Alpha",
-      "extensions": [
-        "ssa"
-      ],
+      "extensions": ["ssa"],
       "kind": "text",
       "csharp_identifier": "Sub Station Alpha",
       "detection": "registry",
@@ -839,9 +755,7 @@
     },
     {
       "name": "SubRip",
-      "extensions": [
-        "srt"
-      ],
+      "extensions": ["srt"],
       "kind": "text",
       "csharp_identifier": "SubRip",
       "detection": "registry",
@@ -854,9 +768,7 @@
     },
     {
       "name": "SubUrbia",
-      "extensions": [
-        "json"
-      ],
+      "extensions": ["json"],
       "kind": "text",
       "csharp_identifier": "SubUrbia",
       "detection": "registry",
@@ -869,9 +781,7 @@
     },
     {
       "name": "SubViewer 1.0",
-      "extensions": [
-        "sub"
-      ],
+      "extensions": ["sub"],
       "kind": "text",
       "csharp_identifier": "SubViewer 1.0",
       "detection": "registry",
@@ -884,9 +794,7 @@
     },
     {
       "name": "SubViewer 2.0",
-      "extensions": [
-        "sub"
-      ],
+      "extensions": ["sub"],
       "kind": "text",
       "csharp_identifier": "SubViewer 2.0",
       "detection": "registry",
@@ -899,9 +807,7 @@
     },
     {
       "name": "TMPlayer",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "TMPlayer",
       "detection": "registry",
@@ -914,9 +820,7 @@
     },
     {
       "name": "Timed Text 1.0",
-      "extensions": [
-        "ttml"
-      ],
+      "extensions": ["ttml"],
       "kind": "text",
       "csharp_identifier": "Timed Text 1.0",
       "detection": "registry",
@@ -928,10 +832,47 @@
       "read_only": false
     },
     {
+      "name": "Timed Text IMSC 1.1",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Timed Text IMSC 1.1",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Timed Text IMSC Rosetta",
+      "extensions": ["imscr"],
+      "kind": "text",
+      "csharp_identifier": "Timed Text IMSC Rosetta",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Timed Text No Namespace",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Timed Text No Namespace",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
       "name": "Timed Text draft 2006-04",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Timed Text draft 2006-04",
       "detection": "registry",
@@ -944,9 +885,7 @@
     },
     {
       "name": "Timed Text draft 2006-10",
-      "extensions": [
-        "xml"
-      ],
+      "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "Timed Text draft 2006-10",
       "detection": "registry",
@@ -959,9 +898,7 @@
     },
     {
       "name": "WebVTT",
-      "extensions": [
-        "vtt"
-      ],
+      "extensions": ["vtt"],
       "kind": "text",
       "csharp_identifier": "WebVTT",
       "detection": "registry",
@@ -974,9 +911,7 @@
     },
     {
       "name": "WebVTT File with line numbers",
-      "extensions": [
-        "vtt"
-      ],
+      "extensions": ["vtt"],
       "kind": "text",
       "csharp_identifier": "WebVTT File with#",
       "detection": "registry",
@@ -989,9 +924,7 @@
     },
     {
       "name": "YouTube chapters",
-      "extensions": [
-        "txt"
-      ],
+      "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "YouTube chapters",
       "detection": "registry",
@@ -1004,9 +937,7 @@
     },
     {
       "name": "YouTube sbv",
-      "extensions": [
-        "sbv"
-      ],
+      "extensions": ["sbv"],
       "kind": "text",
       "csharp_identifier": "YouTube sbv",
       "detection": "registry",
@@ -1019,9 +950,7 @@
     },
     {
       "name": "YouTube timed text srv3",
-      "extensions": [
-        "ytt"
-      ],
+      "extensions": ["ytt"],
       "kind": "text",
       "csharp_identifier": "YouTube timed text srv3",
       "detection": "registry",
@@ -1034,9 +963,7 @@
     },
     {
       "name": "spt",
-      "extensions": [
-        "spt"
-      ],
+      "extensions": ["spt"],
       "kind": "binary",
       "csharp_identifier": "spt",
       "detection": "registry",
@@ -1049,9 +976,7 @@
     },
     {
       "name": "sptx",
-      "extensions": [
-        "sptx"
-      ],
+      "extensions": ["sptx"],
       "kind": "binary",
       "csharp_identifier": "sptx",
       "detection": "registry",

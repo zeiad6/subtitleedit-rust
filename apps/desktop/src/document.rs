@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use audio_engine::DriftAnalysis;
 use core::{Paragraph, Subtitle};
 use subtitle_engine::{merge_paragraphs, repair, split_paragraph};
 use subtitle_formats::text::decode_lines;
@@ -522,6 +523,51 @@ impl Document {
         }
         self.dirty = true;
         true
+    }
+
+    /// Apply a measured linear drift correction to every cue in one undo step.
+    ///
+    /// Each cue's start and end take the shift [`DriftAnalysis::offsets_for_span`]
+    /// interpolates at its own time. The correction is all-or-nothing: if any
+    /// cue would leave the supported range or end before it starts, nothing
+    /// changes and the reason is returned.
+    pub fn shift_drift(&mut self, analysis: &DriftAnalysis) -> Result<(), String> {
+        if self.subtitle.paragraphs.is_empty() {
+            return Err("there are no rows to shift".to_string());
+        }
+        let mut shifted = Vec::with_capacity(self.subtitle.paragraphs.len());
+        for paragraph in &self.subtitle.paragraphs {
+            let start_ms = paragraph.start_time.total_milliseconds();
+            let end_ms = paragraph.end_time.total_milliseconds();
+            if !start_ms.is_finite() || !end_ms.is_finite() {
+                return Err("the correction is not finite".to_string());
+            }
+            // Offsets are whole milliseconds; look them up at the nearest
+            // millisecond so fractional Timespans from frame rates still work.
+            let (start_offset, end_offset) =
+                analysis.offsets_for_span(start_ms.round() as i64, end_ms.round() as i64);
+            let new_start = start_ms + start_offset as f64;
+            let new_end = end_ms + end_offset as f64;
+            if !new_start.is_finite() || !new_end.is_finite() {
+                return Err("the correction is not finite".to_string());
+            }
+            if new_start < 0.0 || new_end > core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS {
+                return Err(
+                    "the correction would move a cue outside the supported time range".to_string(),
+                );
+            }
+            if new_end < new_start {
+                return Err("the correction would end a cue before it starts".to_string());
+            }
+            shifted.push((new_start, new_end));
+        }
+        self.snapshot();
+        for (paragraph, (new_start, new_end)) in self.subtitle.paragraphs.iter_mut().zip(shifted) {
+            paragraph.start_time = core::TimeCode::new(new_start);
+            paragraph.end_time = core::TimeCode::new(new_end);
+        }
+        self.dirty = true;
+        Ok(())
     }
 
     /// Merge a paragraph with the one after it, joining their text with a line
@@ -1365,6 +1411,107 @@ Testing SeConv subtitle converter.
         assert!(!document.shift_all_timing(f64::NAN));
         assert!(!document.shift_all_timing(core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS));
         assert!(!Document::new().shift_all_timing(100.0));
+    }
+
+    fn drift_fixture(
+        start_offset_ms: i64,
+        end_offset_ms: i64,
+        anchor_start_ms: i64,
+        anchor_end_ms: i64,
+    ) -> DriftAnalysis {
+        DriftAnalysis {
+            start_offset_ms,
+            end_offset_ms,
+            anchor_start_ms,
+            anchor_end_ms,
+            constant_offset_ms: 0,
+            coverage: 0.95,
+            constant_coverage: 0.6,
+            improvement: 0.35,
+            baseline: 0.2,
+            early_coverage: 0.95,
+            early_margin: 0.5,
+            late_coverage: 0.95,
+            late_margin: 0.5,
+            cues: 3,
+            ignored_cues: 0,
+            speech_ms: 9_000.0,
+            audio_ms: 14_000.0,
+            truncated: false,
+        }
+    }
+
+    fn timing_rows(document: &Document) -> Vec<(f64, f64)> {
+        (0..document.paragraph_count())
+            .map(|index| {
+                let paragraph = document.paragraph(index).expect("a row");
+                (
+                    paragraph.start_time.total_milliseconds(),
+                    paragraph.end_time.total_milliseconds(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_drift_correction_shifts_each_cue_by_its_own_offset_in_one_step() {
+        let mut document = Document::load(&write_fixture()).expect("the fixture loads");
+        let before = timing_rows(&document);
+        let analysis = drift_fixture(100, 300, 4_000, 10_000);
+
+        document
+            .shift_drift(&analysis)
+            .expect("the correction applies");
+
+        assert_eq!(
+            document.history_len(),
+            1,
+            "one undo step for the correction"
+        );
+        let expected: Vec<(f64, f64)> = before
+            .iter()
+            .map(|&(start, end)| {
+                let (start_offset, end_offset) =
+                    analysis.offsets_for_span(start as i64, end as i64);
+                (start + start_offset as f64, end + end_offset as f64)
+            })
+            .collect();
+        assert_eq!(timing_rows(&document), expected);
+        assert_ne!(timing_rows(&document), before);
+
+        document.undo().expect("the correction is undoable");
+        assert_eq!(timing_rows(&document), before);
+    }
+
+    #[test]
+    fn a_drift_correction_is_all_or_nothing() {
+        let mut document = Document::load(&write_fixture()).expect("the fixture loads");
+        let before = timing_rows(&document);
+
+        let out_of_range = drift_fixture(2_000, -2_000, 1_500, 3_500);
+        let error = document
+            .shift_drift(&out_of_range)
+            .expect_err("the first cue would end before it starts");
+        assert!(error.contains("before it starts"), "{error}");
+        assert_eq!(timing_rows(&document), before);
+        assert_eq!(
+            document.history_len(),
+            0,
+            "a refused correction takes no snapshot"
+        );
+
+        let negative = drift_fixture(-2_000, -2_000, 4_000, 10_000);
+        let error = document
+            .shift_drift(&negative)
+            .expect_err("the first cue would start before zero");
+        assert!(error.contains("supported time range"), "{error}");
+        assert_eq!(timing_rows(&document), before);
+        assert_eq!(document.history_len(), 0);
+
+        let error = Document::new()
+            .shift_drift(&negative)
+            .expect_err("an empty document has nothing to shift");
+        assert!(error.contains("no rows"), "{error}");
     }
 
     #[test]

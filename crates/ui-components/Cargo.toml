@@ -12,3 +12,4 @@ workspace = true
 
 [dependencies]
 core = { path = "../core" }
+serde = { workspace = true, features = ["derive"] }

@@ -204,3 +204,42 @@ no release is published by this batch.
   evidence.
 
 See `AGENT_REPORTS.md` for the historical wave record this file extends.
+
+### Wave 9 — linear drift correction, coordinator-executed, 2026-12-18
+
+- Model: `opencode/deepseek-v4.1-flash-free` (OpenCode Zen free, verified in
+  `opencode models`; no subagent or paid model called). Worktree
+  `/tmp/opencode/subtitleedit-w9-drift`, branch `engineering/wave9-drift-sync`
+  from Wave 8 head `0be178b`.
+- Implementation: `audio-engine` two-point linear drift analysis
+  (`detect_drift`, `detect_drift_cancellable`, `analyze_drift_waveform`,
+  `analyze_drift_waveform_cancellable`, `DriftAnalysis`) reusing the waveform
+  validation, speech mask, guard and lift rules; desktop `Document::shift_drift`
+  and parallel media-panel drift task state/handlers/UI, mutually exclusive
+  with constant-offset sync. Tests: 8 new `sync.rs` drift tests (including a
+  real ffmpeg-decoded WAV with early and late bursts), 2 document drift tests
+  and 7 desktop wiring tests. All workspace gates and the audit/deny/gitleaks
+  results are recorded in `AUDIT/CURRENT_STATE.md` and the final hand-off.
+- Hosted follow-up (D-095): CI `50332067280` at `6c796c4` hung in the
+  `media-ocr` job (`155262053686`) inside
+  `playback::tests::decode_pcm_stream_cancellation_stops_ffmpeg`. The old code
+  deadlocked because `PcmQueue::push`/`pop` used bare condvar waits while
+  `Cancel` is only an atomic flag; a deterministic full-queue repro failed the
+  2 s wake assertion. Fixed in `ae3ee52` with a 20 ms `wait_timeout` loop on
+  waits that carry `Cancel`, plus blocked push/pop tests and a pre-filled
+  queue in the decoder test. Full gate after the fix: fmt, clippy workspace
+  `-D warnings`, rustdoc `-D warnings`, workspace 1334 passed / 0 failed / 0
+  ignored over 65 result lines, strict media-ocr-equivalent 1260 passed / 0
+  failed / 0 ignored over 61 lines with no skip, audit (2 allowed warnings)
+  and deny clean; hosted results are recorded in the final report.
+- Hosted follow-up (D-096): CI `50339647173` at `d941c5b` hung in the
+  `test (windows-latest)` and `test (macos-latest)` jobs (`155288465714` /
+  `155288465845`) inside `playback::tests::fake_frame_decoder_respects_cancel`.
+  `FrameQueue::push`/`pop` had the same bare-condvar bug; fixed in `dc4c430`
+  with a 20 ms `wait_timeout` loop for waits carrying `Cancel`, blocked
+  push/pop cancellation tests, and a pre-filled queue in the decoder test.
+  Full gate after the fix: fmt, clippy workspace `-D warnings`, rustdoc
+  `-D warnings`, workspace 1336 passed / 0 failed / 0 ignored over 65 result
+  lines, strict media-ocr-equivalent 1262 passed / 0 failed / 0 ignored over
+  61 lines with no skip; hosted results are recorded in the final report.
+- No merge to `main`, no tag, no release publication.
