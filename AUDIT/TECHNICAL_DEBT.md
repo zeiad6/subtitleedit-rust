@@ -11,11 +11,11 @@ Severity: **BLOCKER** (stops a roadmap phase), **HIGH** (a documented feature
 that does not work), **MEDIUM** (a limit a user can hit), **LOW** (quality
 cost).
 
-## 1. Format coverage debt — 362 of 429 identifiers
+## 1. Format coverage debt — 355 of 429 identifiers
 
 | Item | Severity | Measured state | Cost | Exit |
 |---|---|---|---|---|
-| Unported C# handlers | BLOCKER | 70 registrations cover 68 distinct C# identifiers; 361 of the 429 have no reader. Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
+| Unported C# handlers | BLOCKER | 76 registrations cover 74 distinct C# identifiers; 355 of the 429 have no reader (Wave 10, `891d480`). Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
 | One module per family, one identifier each | LOW | `timed_text_drafts.rs` covers 2, `adobe_encore.rs` covers 6 | None; it is the intended shape | — |
 
 The ported families and their documented limits are listed in
@@ -39,7 +39,7 @@ reproduce.
 |---|---|---|---|---|
 | D-018 no playback engine | HIGH | waveform, still frame, timeline and burn-in only | a user cannot watch the video inside the editor | a playback path that never blocks the render thread |
 | D-018 no audio output | HIGH | `audio-engine` decodes peaks only | no listening to the source or to TTS | an output sink per platform |
-| D-017 no word-level alignment or keyframe sweep | LOW | cue-midpoint sampling now reads up to 500 eligible cues in document order and replaces their text (`ocr_embedded_subtitles`, real burn/read-back test); constant-offset audio sync now suggests one shift with coverage and a uniqueness margin and applies it in one undo step (`detect_sync_offset`, real WAV test); the panel inserts image text at an entered start and never assigns times from a picture | keyframe OCR that discovers new cues still needs manual timing; per-cue drift and word timings need a real aligner; ASR/TTS remain the larger part of D-017; the sync scores cue time on any speech, so a short loud block that matches the cue spans can outscore the real dialogue and no guard can tell the content apart | detect subtitle keyframes and propose times, then diff text; add a licensed forced aligner |
+| D-017 no word-level alignment or keyframe sweep | LOW | cue-midpoint sampling now reads up to 500 eligible cues in document order and replaces their text (`ocr_embedded_subtitles`, real burn/read-back test); constant-offset audio sync now suggests one shift with coverage and a uniqueness margin and applies it in one undo step, and a two-point linear drift correction (`detect_drift` / `analyze_drift_waveform`) suggests an undoable per-cue interpolation only when both halves have a clear peak and beat the constant shift by 2% (`detect_sync_offset`, real WAV tests); the panel inserts image text at an entered start and never assigns times from a picture | keyframe OCR that discovers new cues still needs manual timing; word timings need a real aligner and the drift model is linear; ASR/TTS remain the larger part of D-017; the sync and drift scores count cue time on any speech, so a short loud block that matches the cue spans can outscore the real dialogue and no guard can tell the content apart | detect subtitle keyframes and propose times, then diff text; add a licensed forced aligner |
 
 ## 4. AI runtime debt
 

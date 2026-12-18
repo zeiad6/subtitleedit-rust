@@ -15,8 +15,10 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Fifty-six Rust format families cover sixty-eight of the 429 C# identifiers.
-The matrix below still describes the C# source; this table is the Rust status.
+Seventy-four of the 429 C# identifiers now have a Rust implementation (355
+remain). The matrix below still describes the C# source; this table is the Rust
+status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative
+registration list (76 registrations: 69 text, 7 binary).
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|
@@ -35,7 +37,8 @@ The matrix below still describes the C# source; this table is the Rust status.
 | `SubViewer20` | `subviewer` | Done | unit |
 | `AvidStl` | `avidstl` | Done for the binary Avid layout; refuses overlong or non-Windows-1252 text instead of truncating it | unit |
 | `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) | unit |
-| `ScenaristClosedCaptions` | `scc` | Done for pop-on captions; roll-up and 608 colour/italic/alignment markup are not decoded | unit |
+| `DvbTeletext` | `dvb_teletext` | Done for the binary `.dvbttx` reader and writer, registered as `DvbTeletext` with the name `DVB Teletext`; the module family carries the Hamming and page tables, parser and writer | unit + 3 fixtures |
+| `ScenaristClosedCaptions` | `scc` | Done for pop-on captions with C# colour/italic/alignment markup and drop-frame arithmetic; roll-up captions are not assembled (D-046) | unit + C# parity |
 | `AdobeEncore`, `AdobeEncoreLineTabNewLine`, `AdobeEncoreLineTabs`, `AdobeEncoreTabs`, `AdobeEncoreWithLineNumbers`, `AdobeEncoreWithLineNumbersNtsc` | `adobe_encore` | Done for all six line layouts; `LineTabNewLine` keeps the author's line breaks instead of rebalancing through editor settings, and italic repair closes a dangling tag rather than running the full C# repair | unit + desktop `.txt` Save-As |
 | `AvidCaption`, `AvidCaptionDropFrame` | `avid_caption` | Done for both variants; the marker block, frame times and the C# bad-end-frame repair. The clock is the C# default 23.976 and the drop-frame identifier is a label, not drop-frame arithmetic (D-051) | unit + detection |
 | `Spruce`, `SpruceWithSpace` | `spruce` | Done for both separator variants; style toggles, line breaks and alignment directives. The clock is the C# default 23.976 (D-051) | unit + detection |
@@ -66,7 +69,7 @@ The matrix below still describes the C# source; this table is the Rust status.
 | `FinalCutProXml114` | `fcp_fcpxml` | Done, including the future-version rule its `VersionRegex` carries | unit + round trip |
 | `MatroskaChaptersXml` | `matroska_chapters` | Done for the `Chapters`/`ChapterAtom` document: start times, the first display title, the nested flag and the C# derived ends (next start, last chapter plus 4 s). `ChapterTimeEnd`, UIDs and language metadata are ignored exactly as the C# reader does. The writer emits sequential UIDs, `HH:MM:SS.mmm000000` starts and `und`, and flattens nested atoms as the C# writer does. Parsing is a bounded XML subset with DTDs refused, not a full `XmlDocument` | unit + fixture parity |
 
-The remaining 361 identifiers have no Rust implementation. A family count and
+The remaining 355 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
@@ -316,8 +319,8 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 217 | SamiModern | SamiModern.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 218 | SamiYouTube | SamiYouTube.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 219 | SatBoxPng | SatBoxPng.cs | SatBox png | Image | Yes | Yes | P2 |  |
-| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on captions only |
-| 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | <see Name property> | Text | Yes | Yes | P0 |  |
+| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on captions with C# styles/alignment and drop-frame (D-046) |
+| 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | <see Name property> | Text | Yes | Yes | P0 | Rust: `scc` (`ScenaristClosedCaptionsDropFrame`, 29.97 drop-frame clock) |
 | 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 | Rust: `scenarist` |
 | 223 | SeImageHtmlIndex | SeImageHtmlIndex.cs | SE image HTML index | Image | Yes | Yes | P2 |  |
 | 224 | SmartTitler | SmartTitler.cs | Smart Titler | Text | Yes | Yes | P2 |  |
@@ -720,6 +723,7 @@ Supporting: `ITtsEngine.cs`, `TtsEngineCatalog.cs`, `TtsOutputFolder.cs`, `IPerL
 | Main editor | `Main/` | cue list, editing, timing | P0 | |
 | Edit | `Edit/` | find/replace, casing, merge/split, duration adjustment (`AdjustDuration`) | P0 | |
 | Files | `Files/` | open/save, import plain text, forced-aligner setup | P0 | |
+| Subtitle comparison | `Files/Compare/` | two-file cue alignment, difference flags, counts and word statistics | P1 | Rust: `subtitle-engine::compare` and `subtitle-edit-cli compare` port the comparison core of `CompareAligner`/`CompareViewModel` with 14 engine tests and 6 CLI tests; no desktop compare window, in-cell character highlighting, merge actions or `HH:MM:SS:FF` display-equality mode (CHANGELOG 2026-12-17) |
 | Options/Settings | `Options/` | General (offline mode toggle), languages, proxy | P0 | `OfflineMode` default on |
 | OCR | `Ocr/` | OCR window, engines, download, binary/nOCR training, fallback DB, color chooser | P1 | |
 | Subtitle styling | `Assa/`, `Ssa/`, `WebVtt/`, `Ytt/` | ASS/SSA/WebVTT/YTT styling and conversion | P1 | |

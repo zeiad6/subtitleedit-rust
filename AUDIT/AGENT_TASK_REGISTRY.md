@@ -7,6 +7,16 @@ SUPERSEDED.
 > format families covering 68 of the 429 identifiers and draft PR #12 pushed.
 > See `CURRENT_STATE.md` and `AGENT_EXECUTION_LOG.md`. The snapshot and tables
 > below are the wave-6 record and are not rewritten.
+>
+> **Wave 10 (2026-12-18).** DVB Teletext lands at `891d480`: 76 registrations
+> (69 text, 7 binary), 72 writable, 4 read-only, 74 of 429 identifiers (355
+> remain). Desktop localization W10-02 is merged into
+> `engineering/wave10-teletext-l10n` at `0b2ce33` (from `7a07ba2`, 478 IDs per
+> language, 49 new) and passes the local workspace gate after `221d2f7`
+> (1375 tests; strict media-ocr-equivalent 1301; audit/deny exit 0; gitleaks
+> no leaks). Pushed as draft PR #35; hosted CI `50382251883` 12/12, Security
+> `50382444113` 5/5, Fuzz `50382457550` and Release dry run `50382473724`
+> (after one cancelled-runner rerun) are green at `0eacbcc`.
 
 Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by
@@ -261,3 +271,90 @@ L-103 — a cancelled required check is recorded as cancelled, never as passed.
 
 Wave-1 register closures: D-086 FIXED (`b351eca`), D-088 FIXED (`69d4fd8`),
 D-089 FIXED (`5bc1361`).
+
+## Wave 3 — opened 2026-12-16 by the coordinator
+
+Baseline, re-measured, not carried forward: branch `engineering/wave3-main`
+created from `main` at `54361ae` (in sync with `origin/main`).
+`cargo test --workspace --locked` at that commit: **1047 passed, 0 failed,
+0 ignored over 63 result lines**. Format registrations: 70 (66 text, 4 binary)
+covering 68 of the 429 C# identifiers — **361 remain** (D-016). Open PR at
+baseline: **#23** (`engineering/formats-high-value`, P0 PAC/UniPac).
+
+Ownership matrix for this wave (disjoint file scopes, enforced at integration
+by `git diff --stat`, rule L-101):
+
+| Agent | Worktree / branch | Owns (write) | Must not touch |
+|---|---|---|---|
+| F3-FMT "format parity batch" | `se-rust-wave3-formats` / `engineering/wave3-formats` | NEW files `crates/subtitle-formats/src/<family>.rs` only | `lib.rs` registry ordering, `Cargo.toml`, `examples/capability_matrix.rs`, `tests/`, any other crate, PR #23's PAC/UniPac modules |
+| F3-ASR "local AI runtimes" | `se-rust-wave3-asr` / `engineering/wave3-asr` | `crates/asr-engine/**`, `crates/tts-engine/**`, `crates/diarization/**` | desktop, formats, Cargo.toml, any new dependency |
+| F3-UI "Arabic/English localization" | `se-rust-wave3-ui` / `engineering/wave3-ui` | `apps/desktop/**`, `crates/ui-components/**` | crates outside ui-components, Cargo.toml, workflows |
+| F3-SEC "security wave 3" | `se-rust-wave3-sec` / `engineering/wave3-sec` | `AUDIT/SECURITY_ASSESSMENT_WAVE3.md`, `AUDIT/DEPENDENCY_REVIEW_WAVE3.md`; fixes only in `crates/security/**` or NEW module files | everything else; a finding outside its scope is reported, not patched |
+
+Shared rules for every agent (inherited, unchanged): commits stay on the
+agent's own branch — no pushes, no PRs, no merges; `CARGO_TARGET_DIR` is set
+inside the agent's own worktree (5.4 GB each, 225 GB free, no sharing); no new
+dependencies without a coordinator decision (shared `Cargo.toml`/`Cargo.lock`);
+`cargo fmt`, `cargo clippy -- -D warnings`, `cargo test -p <owned crate>` and
+`cargo test --workspace --locked` must all pass in the agent's own worktree
+before the report; external tools are invoked through
+`test_support::external_tool_unavailable()` with `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS`
+opting in, and spawned test scripts are published by rename (the D-001 error row
+in `~/.local/share/opencode/errors.db`); `#[tokio::test]` must not be used in
+this workspace (core-prelude shadowing) — use `#[test]` with
+`tokio::runtime::Runtime::block_on`.
+
+Model policy (verified against the live catalogue, 2026-12-16): only
+NVIDIA-hosted models were used — `nvidia/nemotron-3-ultra-550b-a55b`,
+`nvidia/nemotron-3.5-super-vl-120b-a12b`, `nvidia/nemotron-3.5-lightning-30b-a3b`.
+Kimi (`moonshotai/*`) and GLM (`z-ai/*`) are prohibited by the mission directive
+and were not assigned.
+
+| Task | Owner / model | State |
+|---|---|---|
+| W3-FMT — next unimplemented format batch, new module files + module tests | F3-FMT `nvidia/nemotron-3-ultra-550b-a55b` | IN_PROGRESS |
+| W3-ASR — real local ASR/TTS/diarization execution (D-017 half) | F3-ASR `nvidia/nemotron-3.5-super-vl-120b-a12b` | IN_PROGRESS |
+| W3-UI — Arabic/English localization system with RTL layout (new capability) | F3-UI `nvidia/nemotron-3-ultra-550b-a55b` | IN_PROGRESS |
+| W3-SEC — fresh security and dependency audit (D-030 follow-up) | F3-SEC `nvidia/nemotron-3.5-lightning-30b-a3b` | IN_PROGRESS |
+| W3-MAIN — PR #23 review, registry ordering, matrix regeneration, integration, CI | coordinator `nvidia/stepfun-ai/step-5-preview` | IN_PROGRESS |
+
+Carried blockers, unchanged: D-024 (paid providers, GPU), D-025 (Arabic ASR
+benchmark on this build), D-011 fixtures (upstream permission), D-019/D-033
+(installers and tag-gated publication — a tag push is a release publication and
+stays unauthorized), D-022 (Windows/macOS behaviour unmeasured locally).
+
+### Wave 3 — coordinator-executed integration, 2026-12-17
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| PR #23 (`engineering/formats-high-value`, PAC/UniPac) review and repair | coordinator `nvidia/stepfun-ai/step-5-preview` | CI green at `05a6689` (fmt, clippy, check, test, desktop, media-ocr all SUCCESS on ubuntu/windows; macOS in flight; SonarCloud cancelled, not a required gate) | Defects found and fixed locally with the C# reference (`src/libse/SubtitleFormats/Pac.cs`, upstream master): (1) the writer never emitted the `0x60` header marker at byte 23 that `Pac.SaveWithCodePage` writes; (2) the UniPac detector subtracted without a lower bound (`(*b as i32 - 0x60) <= 7`), so byte 3 = 0 passed as a record introducer and any `.fpc` file of 4+ bytes was claimed; (3) the cross-registry round-trip probes every binary format under a foreign `.stl` name, which the C#-faithful extension-gated PAC detector can never satisfy — the probe now uses the format's own extension. The reader's `{\an}` anchor emission was verified correct against `Pac.LoadSubtitle` and left as is; the module header's writer/reader description was wrong and is corrected. `cargo test --workspace --locked` on the branch: 1058 passed, 0 failed, 63 result lines (baseline 1047). |
+
+Register allocation for the re-launched agents after the 2026-12-16 host restart (child
+sessions do not survive a restart, and follow-up delivery kept truncating the session id,
+so each agent starts a fresh session from its worktree state on disk):
+
+| Task | Owner / model | Worktree | State |
+|---|---|---|---|
+| W3-FMT — IMSC family (`TimedTextImsc11`, `TimedTextImscRosetta`, `TimedTextNoNs`) as new module files | relaunched `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | `se-rust-wave3-formats` | IN_PROGRESS |
+| W3-ASR — real local ASR/TTS/diarization execution (D-017 half) | relaunched `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | `se-rust-wave3-asr` | IN_PROGRESS |
+| W3-UI — Arabic/English localization; prior session left `crates/ui-components/src/locale.rs` plus desktop preferences/app edits UNCOMMITTED with Arabic plural-form compile errors | relaunched `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | `se-rust-wave3-ui` | IN_PROGRESS |
+| W3-SEC — security audit; prior session left `AUDIT/SECURITY_ASSESSMENT_WAVE3.md` uncommitted and partial | relaunched `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | `se-rust-wave3-sec` | IN_PROGRESS |
+
+### Wave 9 — linear drift correction (coordinator-executed, 2026-12-18)
+
+Coordinator model: `opencode/deepseek-v4.1-flash-free` (verified in
+`opencode models`, opencode 2.5.1; no paid model called, no subagent assigned
+in this slice). Branch `engineering/wave9-drift-sync` starts at Wave 8 head
+`0be178b` in worktree `/tmp/opencode/subtitleedit-w9-drift`.
+
+| Task | Owner | State | Scope and evidence |
+|---|---|---|---|
+| W9-01 — two-point linear drift analysis in `audio-engine` | coordinator | DONE | `crates/audio-engine/src/sync.rs`: `DriftAnalysis`, `detect_drift` / `_cancellable`, `analyze_drift_waveform` / `_cancellable`, `InsufficientDriftEvidence` and `NoClearDrift`; shared `prepare_analysis` / `search_shifts` preserve sync behavior. Each half needs >=2 cues and >=5 s cue time; both peaks clear, drift >=100 ms, linear coverage gain >=2% over best constant shift; offsets interpolate between anchors and clamp outside them. 8 new tests in `sync.rs` (29 sync/drift module tests, 65 audio-engine tests), including a real ffmpeg-decoded WAV drift test |
+| W9-02 — desktop drift correction and media-panel wiring | coordinator | DONE | `apps/desktop/src/document.rs`: `Document::shift_drift` all-or-nothing in one undo snapshot, validated finite/range/order, fractional cue times rounded for offset lookup; 2 document tests. `apps/desktop/src/app.rs`: parallel drift task state, messages and handlers with generation/cancel/timing-fingerprint guards, mutual exclusion with sync runs, clearing on apply/document/media change, and a shared `Detect sync` / `Measure drift` action row above results; 7 drift wiring tests, desktop suite 192 tests |
+| W9-03 — documentation and gates | coordinator | DONE | README, CHANGELOG, `CURRENT_STATE.md`, `IMPLEMENTATION_STATUS.md`, `UPDATED_ROADMAP.md`, `DEFECT_REGISTER.md`, `TECHNICAL_DEBT.md`, `RELEASE_READINESS.md`, `CURRENT_ENGINEERING_BASELINE.md` updated truthfully. Local fmt, clippy workspace `-D warnings`, rustdoc `-D warnings`, and `cargo test --workspace --locked` (1332 passed at `6c796c4`; 1334 after W9-04 at `ae3ee52`) pass; audit/deny and hosted runs recorded in the final report |
+| W9-04 — diagnose and fix the hosted `media-ocr` hang | coordinator | DONE | Hosted job `155262053686` (run `50332067280` at `6c796c4`) hung over 26 minutes in `playback::tests::decode_pcm_stream_cancellation_stops_ffmpeg`; `PcmQueue::push`/`pop` waited on bare condvars that `Cancel` cannot notify. Fixed in `ae3ee52` with 20 ms `wait_timeout` polling for waits carrying `Cancel`, deterministic blocked push/pop cancellation tests, and a pre-filled queue in the decoder cancellation test (D-095). `audio-engine` 67 tests; workspace 1334 passed, 0 failed, 0 ignored over 65 result lines; strict media-ocr-equivalent 1260 passed, 0 failed, 0 ignored over 61 lines with no skip; audit/deny clean; hosted results recorded in the final report |
+| W9-05 — diagnose and fix the hosted Windows/macOS `test` hang | coordinator | DONE | Hosted jobs `155288465714` and `155288465845` (run `50339647173` at `d941c5b`) hung over 35 minutes in `playback::tests::fake_frame_decoder_respects_cancel`; `FrameQueue::push`/`pop` had the same bare-condvar wait bug. Fixed in `dc4c430` with the 20 ms `wait_timeout` polling for waits carrying `Cancel`, deterministic blocked push/pop cancellation tests, and a pre-filled queue in the decoder cancellation test (D-096). `video-engine` 47 tests; workspace 1336 passed, 0 failed, 0 ignored over 65 result lines; strict media-ocr-equivalent 1262 passed, 0 failed, 0 ignored over 61 lines with no skip; hosted results recorded in the final report |
+
+Historical Wave 8 task records remain in `AUDIT/WAVE8_TASK_REGISTRY.md`; the
+Wave 9 branch is a separate integration branch and no merge to `main` or tag
+publication was performed.

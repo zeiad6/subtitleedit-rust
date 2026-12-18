@@ -24,6 +24,7 @@ ocr-engine = { path = "../../crates/ocr-engine" }
 media-pipeline = { path = "../../crates/media-pipeline" }
 ai-orchestrator = { path = "../../crates/ai-orchestrator" }
 cloud-providers = { path = "../../crates/cloud-providers" }
+ui-components = { path = "../../crates/ui-components" }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

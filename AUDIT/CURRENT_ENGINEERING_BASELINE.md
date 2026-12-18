@@ -1,5 +1,16 @@
 # Current Engineering Baseline — 2026-12-14
 
+> **Superseded for counts** by the Wave 10 snapshot in `AUDIT/CURRENT_STATE.md`
+> (2026-12-18, branch `engineering/wave10-teletext-l10n`): 76 registrations
+> (69 text, 7 binary), 72 writable, 4 read-only, covering 74 of 429 C#
+> identifiers (355 remain), from `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. The
+> Wave 9 hosted measurement (1336 tests). On the Wave 10 integration branch
+> the local workspace gate after `221d2f7` passes (1375 tests; strict
+> media-ocr-equivalent 1301; fmt/clippy/rustdoc clean; audit/deny exit 0;
+> gitleaks no leaks); W10-02 localization is merged at `0b2ce33` (478 message
+> IDs per language, 49 new). Hosted CI, push and PR are pending. The sections
+> below remain the 2026-12-14 record.
+
 The one authoritative current-state report. Where another document disagrees
 with this one, this file is the measurement; the other document is history
 attributed to its own commit.
@@ -16,7 +27,7 @@ Merged to `main` as `7f6ea64` (PR #6); the work was done on
 `fix/privacy-offline-disclosure` over thirteen commits based on `3a2f954`
 (PR #5). All seven local gates pass at this head: `cargo fmt --all
 --check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace
---all-targets -- -D warnings`, `cargo test --workspace` (1047 tests, 0 failed,
+--all-targets -- -D warnings`, `cargo test --workspace` (1058 tests, 0 failed,
 0 ignored, 63 result lines), and `RUSTDOCFLAGS="-D warnings" cargo doc
 --workspace --no-deps`. `cargo audit --file Cargo.lock` and `cargo deny check`
 were not re-run in this wave; their last recorded state is in
@@ -56,7 +67,7 @@ the desktop blocks an async worker on an external process.
 
 | Measure | Value |
 |---|---|
-| Tests | 1047 passing, 0 failed, 0 ignored (63 result lines) |
+| Tests | 1058 passing, 0 failed, 0 ignored (63 result lines) |
 | Text format registrations | 66 |
 | Binary format registrations | 4 |
 | Total registrations | 70 |

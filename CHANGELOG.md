@@ -5,6 +5,177 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 10 — DVB Teletext and desktop localization — 2026-12-18
+
+#### Added
+
+- `subtitle-formats`: DVB Teletext reader and writer in
+  `crates/subtitle-formats/src/dvb_teletext/` (`hamming`, `tables`,
+  `tables_data`, `teletext`, `parser`, `writer`), registered as `DvbTeletext`
+  with the name `DVB Teletext` and the `.dvbttx` extension, readable and
+  writable. Three fixtures cover X/26 enhancements and X/28 colour-map and
+  national-option pages.
+- Capability matrix regenerated: 76 registrations (69 text, 7 binary), 72
+  writable, 4 read-only, covering 74 of 429 C# identifiers (355 remain).
+- Desktop localization (W10-02, merged at `0b2ce33` from `7a07ba2`):
+  `crates/ui-components/src/locale.rs` grows from 429 to 478 message IDs per
+  language (49 new); all desktop panels and the status/error boundaries are
+  wired through the localization helpers, and the language switch persists in
+  preferences.
+
+#### Fixed
+
+- Desktop open/save dialog filter now offers `.dvbttx` (`221d2f7`); the full
+  workspace test caught its absence from `DIALOG_SUBTITLE_EXTENSIONS`.
+
+#### Limits
+
+- Wave 10 verification is local on the integration branch after `221d2f7`:
+  fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` clean;
+  `cargo test --workspace --locked` 1375 passed / 0 failed / 0 ignored over 65
+  result lines; strict media-ocr-equivalent 1301 passed / 0 failed / 0 ignored
+  over 61 lines with no skip; `cargo audit` exit 0 with 2 allowed warnings,
+  `cargo deny check` exit 0, gitleaks no leaks. Draft PR #35 is open; hosted
+  at `0eacbcc`, CI `50382251883` is 12/12 green, Security `50382444113` 5/5,
+  Fuzz `50382457550` green, and Release dry run `50382473724` green after a
+  rerun (first `aarch64-apple-darwin` attempt was cancelled before steps while
+  no runner was assigned).
+
+### Wave 9 — audio drift correction — 2026-12-18
+
+#### Added
+
+- `audio-engine`: two-point linear drift measurement with `detect_drift`,
+  `detect_drift_cancellable`, `analyze_drift_waveform` and
+  `_cancellable`. The early and late cue halves are searched independently
+  for their own best shift with the shared speech mask, guard and lift rules;
+  each half needs two cues and 5 s of cue time, and the linear model is
+  suggested only when both halves have a clear peak, the anchor drift is at
+  least 100 ms and linear coverage beats the best constant offset by at least
+  2% of compared cue time. `DriftAnalysis::offset_at_ms` and
+  `offsets_for_span` interpolate between anchors and clamp outside them.
+- Desktop media panel: "Measure drift" and "Correct drift" apply the linear
+  model in one undo step through `Document::shift_drift`, which is
+  all-or-nothing for the supported range and start-before-end. Timing-change
+  fingerprints refuse stale suggestions, cancellation stops the run, and a
+  new document or media file clears it. Sync and drift action buttons share
+  one row above every result so applying a suggestion cannot move another
+  button under a double-click.
+
+#### Fixed
+
+- `audio-engine` blocking `PcmQueue::push` and `pop` now stop when `Cancel`
+  is set. This was the root cause of the hosted `media-ocr` hang in the PCM
+  decoder cancellation test (D-095).
+- `video-engine` blocking `FrameQueue::push` and `pop` now stop when `Cancel`
+  is set. This was the root cause of the hosted Windows and macOS `test` job
+  hangs in the fake frame decoder cancellation test (D-096).
+
+### Wave 8 integration — 2026-12-18
+
+#### Added
+
+- `subtitle-formats`: Timed Text IMSC 1.1 and IMSC Rosetta, plus the Timed
+  Text draft registrations; matrix regenerated to 75 registrations (69 text,
+  6 binary), 73 of 429 C# identifiers.
+- Local speech engines: whisper.cpp-compatible ASR runtime runner with a JSON
+  transcript scanner and VAD, acoustic-change diarization, and a
+  piper/espeak-ng TTS adapter, each fake-tool tested only.
+- Playback engine types in `audio-engine`/`video-engine` (clock, PCM/frame
+  queues, generations, sink traits) with fake sinks; ffmpeg children are
+  killed by process group on cancel or a stale generation.
+- Desktop localization: 385-id English/Arabic catalogue with RTL helpers;
+  shell, toolbar, recent/search, issues, grid, editor, status bar, window and
+  dialog titles, and panel headers now resolve through it.
+
+#### Fixed
+
+- CI `media-ocr` now installs `tesseract-ocr-ara` and asserts both `eng` and
+  `ara` are present before running: the wave-8 Arabic and mixed-script OCR
+  fixtures panic under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` when
+  `ara.traineddata` is absent (hosted run 50195411667, exit 101).
+- Restored three cross-platform fixes the wave-8 fork predated: `#[cfg(unix)]`
+  gates for the asr test `File` import and tts `read_output`, text-busy
+  retries in the fake whisper/piper tests, and the media-ocr strict run now
+  excludes asr-engine/tts-engine and publishes their skips in a separate step.
+- Arabic/bidi OCR cleanup, language checks and process-group deadline kill in
+  `ocr-engine`.
+
+#### Limits
+
+- Real whisper-cli/piper/espeak-ng binaries and real audio device output are
+  unverified; the desktop media panel has no playback transport yet.
+- The AI, preferences, OCR and media panel bodies are still English.
+- The wave-8 benchmark harness was rejected: it timed sub-millisecond CLI
+  startup on 3-cue fixtures and marked rows unavailable.
+
+### Subtitle comparison — 2026-12-17
+
+#### Added
+
+- `subtitle-engine::compare` ports the comparison core of the C#
+  `Features/Files/Compare/` feature (`CompareAligner.cs` and the counting and
+  row-classification half of `CompareViewModel.cs`). Lines anchor on unique
+  text (weight 2) and unique start/end timing (weight 1) through a Fenwick-tree
+  heaviest increasing chain, as patience diff; the stretches between anchors
+  run a scored dynamic program (Dice over letter bigrams squared, interval
+  overlap timing similarity, gap -1.0, pair weight 3.0, offset 1.5) capped at
+  250,000 cells, above which time-overlap pairing takes over. `compare`
+  returns the aligned rows, per-cell difference flags, row kinds
+  (`same`/`changed`/`number-only`/`only-left`/`only-right`), sync-point flags,
+  difference counts and the C# word statistics
+  (`GetTotalAndChangedWords`/`GetChangesAdvanced`). 14 module tests cover
+  identical, inserted, typo-paired and repeated-text timing-anchor documents,
+  timing-only changes, visual filters, ignore-numbering/whitespace/formatting,
+  time tolerance, empty sides, sync-point ordering and crossing, the
+  250,000-cell fallback and word statistics.
+- `subtitle-edit-cli compare LEFT RIGHT` prints one line per aligned row with
+  its kind and differing cells, then the aligned/difference/text-difference
+  totals and changed-word count, or `--json` for the row data and counts.
+  Options: `--ignore-whitespace`, `--ignore-formatting`, `--ignore-numbering`,
+  `--ignore-time-ms MS`, `--show all|differences|text`, `--letters` and
+  `--json`. Three library tests and three spawned-binary tests cover the
+  report, JSON, whitespace/show filters and a missing file. The exit code is 0
+  when the comparison completes; differences are reported in the output.
+
+#### Limits
+
+- The C# compare window itself is not ported: no in-cell character
+  highlighting (`TextDiffHighlighter`), no merge actions and no cue-id sync
+  point picker (the engine `align`/`compare` functions accept sync-point index
+  pairs, the CLI does not expose them).
+- The C# `UseTimeFormatHHMMSSFF` display-equality mode is not modelled; times
+  compare as milliseconds with the C# 0.1 ms tolerance. Formatting removal
+  uses the workspace's `remove_ssa_tags`/`strip_html_tags`, which drops any
+  `<...>` sequence where C# `HtmlUtil.RemoveHtmlTags` keeps a `<` that does not
+  start a known tag. Where one side is empty the C# view returns early with
+  zero differences; this port still aligns the other side and reports every
+  cue as a one-file-only row.
+
+### SCC CEA-608 styling and drop-frame parity — 2026-12-17
+
+#### Fixed
+
+- Scenarist Closed Captions (`.scc`) pop-on support now matches the C#
+  `ScenaristClosedCaptions` markup model: the reader rebuilds foreground
+  colour, italic and alignment tags from the C# style table and PAC row/PAC
+  italic rules, runs the C# `FixInvalidItalicTags` cleanup, and rejects rows
+  without a PAC that decode past 32 columns as raw CEA-608 data. The writer
+  emits mid-row colour/italic codes, centered PACs, extended-character
+  fallbacks, the C# transliterations and drops HTML/SSA tags instead of
+  encoding them as text; adjacent cues now leave the C# default 24 ms
+  `MinimumMillisecondsBetweenLines` gap. The drop-frame format now claims `;`
+  labels and applies 29.97 drop-frame arithmetic with skipped frames `00`/`01`
+  refused at non-tenth minutes, while the non-drop reader accepts `:`, `,` at
+  30 fps and refuses `;`. A 28-test C#-derived parity suite (plus the 77 SCC
+  unit tests) covers timing, redundancy, PAC breaks, raw-data rejection,
+  styles, colours, alignment, music notes and drop-frame labels.
+- Deliberate limits remain documented in `scc.rs`: roll-up captions
+  (`9425`/`9426`/`9427`) are not assembled; text over four 32-column lines or
+  an unencodable character is refused rather than C#-truncated or turned into
+  a space; the writer clocks are fixed 30 fps/29.97 rather than configurable;
+  a never-cleared last caption still gets a two-second end (D-046).
+
 ### Machine-readable format capability matrix — 2026-12-15
 
 #### Added
