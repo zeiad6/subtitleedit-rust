@@ -26,6 +26,12 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   one row above every result so applying a suggestion cannot move another
   button under a double-click.
 
+#### Fixed
+
+- `audio-engine` blocking `PcmQueue::push` and `pop` now stop when `Cancel`
+  is set. This was the root cause of the hosted `media-ocr` hang in the PCM
+  decoder cancellation test (D-095).
+
 ### Wave 8 integration — 2026-12-18
 
 #### Added

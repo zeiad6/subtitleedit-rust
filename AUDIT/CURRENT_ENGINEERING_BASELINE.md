@@ -1,7 +1,7 @@
 # Current Engineering Baseline — 2026-12-14
 
 > **Superseded for counts** by the Wave 9 snapshot in `AUDIT/CURRENT_STATE.md`
-> (2026-12-18, branch `engineering/wave9-drift-sync`): 1332 tests passed, 0
+> (2026-12-18, branch `engineering/wave9-drift-sync`): 1334 tests passed, 0
 > failed, 0 ignored over 65 result lines; 75 registrations (69 text, 6 binary)
 > covering 73 of 429 C# identifiers; fmt/clippy/doc/audit/deny/gitleaks clean.
 > The sections below remain the 2026-12-14 record.

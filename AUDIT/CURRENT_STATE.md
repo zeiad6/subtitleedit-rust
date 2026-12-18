@@ -23,12 +23,22 @@ two-point linear drift correction on top of the constant-offset audio sync:
   new document or media file cancels and clears both. The shared action row
   sits above every result so applying a suggestion cannot move the other button
   under a double-click.
+- Playback fix (D-095, `ae3ee52`): the hosted `media-ocr` hang in
+  `playback::tests::decode_pcm_stream_cancellation_stops_ffmpeg` came from
+  `PcmQueue::push`/`pop` waiting on a condvar that `Cancel` cannot notify.
+  Waits carrying a cancel flag now poll `wait_timeout` every 20 ms, pinned by
+  blocked push/pop cancellation tests and a pre-filled queue in the decoder
+  cancellation test. `audio-engine` is 67 tests.
 
-Local gate on this branch (Wave 9 code): `cargo fmt --all -- --check`, `cargo
-clippy --workspace --all-targets --locked -- -D warnings`, `cargo doc
---workspace --no-deps --locked` with `RUSTDOCFLAGS="-D warnings"`, and
-`cargo test --workspace --locked` all exit 0; **1332 passed, 0 failed, 0
-ignored over 65 result lines**, including a real ffmpeg-decoded WAV drift test.
+Local gate on this branch (Wave 9 code at `ae3ee52`): `cargo fmt --all --
+--check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+`cargo doc --workspace --no-deps --locked` with `RUSTDOCFLAGS="-D warnings"`,
+and `cargo test --workspace --locked` all exit 0; **1334 passed, 0 failed, 0
+ignored over 65 result lines**, including a real ffmpeg-decoded WAV drift test
+and three PCM queue cancellation tests. The strict media-ocr-equivalent run
+(`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked
+--exclude asr-engine --exclude tts-engine -- --nocapture`) exits 0 with **1260
+passed, 0 failed, 0 ignored over 61 result lines** and no `skipping the` line.
 `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings; `cargo deny
 check` reports advisories/bans/licenses/sources ok; gitleaks scans the pushed
 tree with no leaks (recorded in the hand-off). Hosted CI/security/fuzz at the
