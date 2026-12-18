@@ -48,8 +48,9 @@ strict media-ocr-equivalent run
 passed, 0 failed, 0 ignored over 61 result lines** and no `skipping the` line.
 `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings; `cargo deny
 check` reports advisories/bans/licenses/sources ok; gitleaks scans the pushed
-tree with no leaks (recorded in the hand-off). Hosted CI/security/fuzz at the
-pushed head are recorded in the final report.
+tree at `740099f` (296 commits, 6,575,586 bytes) with no leaks (recorded in
+the hand-off). Hosted CI/security/fuzz at the pushed head are recorded in the
+final report.
 
 Formats are unchanged from Wave 8: 75 registrations (69 text, 6 binary), 71
 writable, 4 read-only, covering 73 of 429 C# identifiers (356 remain), from

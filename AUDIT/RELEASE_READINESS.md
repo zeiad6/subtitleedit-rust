@@ -18,7 +18,7 @@ was re-measured or re-run on the Wave 9 code unless it says otherwise.
 | Fuzz smoke | **PARTIAL** | earlier wave fuzz green (`49153295310`); not re-run at `2881327` | re-run |
 | Dependency advisories | **PARTIAL** | `cargo audit` exit 0, 2 allowed warnings (`ttf-parser`, `lru 0.16.4`; D-055) | upstream fixes |
 | Licence/bans/sources | **READY** | `cargo deny check` exit 0 | — |
-| Secret scanning | **READY** for the tree | gitleaks 8.30.1 over 289 commits, 6.47 MB: no leaks | owner rotation for upstream credential |
+| Secret scanning | **READY** for the tree | gitleaks 8.30.1 over 296 commits, 6,575,586 bytes at `740099f`: no leaks | owner rotation for upstream credential |
 | Portable release archives | **PARTIAL** (recorded) | tagless dry runs validated archives and SBOMs at earlier heads | re-run at this head |
 | **Tag-gated publication** | **NOT VERIFIED** | the release job is tag-gated and was skipped on every dry run | a tagged dispatch |
 | **Installers** | **NOT READY** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm | per-platform packaging toolchains |
