@@ -31,6 +31,9 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - `audio-engine` blocking `PcmQueue::push` and `pop` now stop when `Cancel`
   is set. This was the root cause of the hosted `media-ocr` hang in the PCM
   decoder cancellation test (D-095).
+- `video-engine` blocking `FrameQueue::push` and `pop` now stop when `Cancel`
+  is set. This was the root cause of the hosted Windows and macOS `test` job
+  hangs in the fake frame decoder cancellation test (D-096).
 
 ### Wave 8 integration — 2026-12-18
 

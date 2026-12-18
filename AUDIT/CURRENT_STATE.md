@@ -23,21 +23,28 @@ two-point linear drift correction on top of the constant-offset audio sync:
   new document or media file cancels and clears both. The shared action row
   sits above every result so applying a suggestion cannot move the other button
   under a double-click.
-- Playback fix (D-095, `ae3ee52`): the hosted `media-ocr` hang in
-  `playback::tests::decode_pcm_stream_cancellation_stops_ffmpeg` came from
-  `PcmQueue::push`/`pop` waiting on a condvar that `Cancel` cannot notify.
-  Waits carrying a cancel flag now poll `wait_timeout` every 20 ms, pinned by
-  blocked push/pop cancellation tests and a pre-filled queue in the decoder
-  cancellation test. `audio-engine` is 67 tests.
+- Playback fixes (D-095, `ae3ee52`; D-096, `dc4c430`): two hosted hangs
+  exposed the same condvar bug in the playback queues. `audio-engine`'s
+  `PcmQueue::push`/`pop` hung the `media-ocr` job in
+  `playback::tests::decode_pcm_stream_cancellation_stops_ffmpeg`; `video-engine`'s
+  `FrameQueue::push`/`pop` hung the Windows and macOS `test` jobs in
+  `playback::tests::fake_frame_decoder_respects_cancel`. `Cancel` is an atomic
+  flag that cannot notify a condition variable, so waits carrying a cancel
+  flag now poll `wait_timeout` every 20 ms and re-check; bare waits remain for
+  `None` and generation invalidation wakes all waiters. Deterministic blocked
+  push/pop cancellation tests pin both queues, and the decoder cancellation
+  tests start with a full queue. `audio-engine` is 67 tests and `video-engine`
+  is 47 tests.
 
-Local gate on this branch (Wave 9 code at `ae3ee52`): `cargo fmt --all --
+Local gate on this branch (Wave 9 code at `dc4c430`): `cargo fmt --all --
 --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
 `cargo doc --workspace --no-deps --locked` with `RUSTDOCFLAGS="-D warnings"`,
-and `cargo test --workspace --locked` all exit 0; **1334 passed, 0 failed, 0
-ignored over 65 result lines**, including a real ffmpeg-decoded WAV drift test
-and three PCM queue cancellation tests. The strict media-ocr-equivalent run
+and `cargo test --workspace --locked` all exit 0; **1336 passed, 0 failed, 0
+ignored over 65 result lines**, including a real ffmpeg-decoded WAV drift test,
+three PCM queue cancellation tests and two frame queue cancellation tests. The
+strict media-ocr-equivalent run
 (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked
---exclude asr-engine --exclude tts-engine -- --nocapture`) exits 0 with **1260
+--exclude asr-engine --exclude tts-engine -- --nocapture`) exits 0 with **1262
 passed, 0 failed, 0 ignored over 61 result lines** and no `skipping the` line.
 `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings; `cargo deny
 check` reports advisories/bans/licenses/sources ok; gitleaks scans the pushed

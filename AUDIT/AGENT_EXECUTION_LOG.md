@@ -232,4 +232,14 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   ignored over 65 result lines, strict media-ocr-equivalent 1260 passed / 0
   failed / 0 ignored over 61 lines with no skip, audit (2 allowed warnings)
   and deny clean; hosted results are recorded in the final report.
+- Hosted follow-up (D-096): CI `50339647173` at `d941c5b` hung in the
+  `test (windows-latest)` and `test (macos-latest)` jobs (`155288465714` /
+  `155288465845`) inside `playback::tests::fake_frame_decoder_respects_cancel`.
+  `FrameQueue::push`/`pop` had the same bare-condvar bug; fixed in `dc4c430`
+  with a 20 ms `wait_timeout` loop for waits carrying `Cancel`, blocked
+  push/pop cancellation tests, and a pre-filled queue in the decoder test.
+  Full gate after the fix: fmt, clippy workspace `-D warnings`, rustdoc
+  `-D warnings`, workspace 1336 passed / 0 failed / 0 ignored over 65 result
+  lines, strict media-ocr-equivalent 1262 passed / 0 failed / 0 ignored over
+  61 lines with no skip; hosted results are recorded in the final report.
 - No merge to `main`, no tag, no release publication.

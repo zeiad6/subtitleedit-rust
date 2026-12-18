@@ -12,8 +12,8 @@ was re-measured or re-run on the Wave 9 code unless it says otherwise.
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
 | Workspace builds | **READY** | fmt, clippy `-D warnings`, rustdoc `-D warnings` and `cargo check` exit 0 on Wave 9 code | — |
-| Test suite green | **READY** locally | 1334 passed, 0 failed, 0 ignored over 65 result lines at `ae3ee52`, including 8 drift engine tests (one real ffmpeg WAV), 2 document drift tests, 7 desktop drift wiring tests and 3 PCM queue cancellation tests; strict media-ocr-equivalent 1260 passed, 0 failed, 0 ignored over 61 lines with no skip | hosted CI at this head |
-| Cross-platform compile + test | **PARTIAL** | wave-4 fixes restored at `1e330a8`; hosted CI at `6c796c4` exposed the D-095 `media-ocr` hang, fixed at `ae3ee52`; hosted re-run recorded in the final report | verify the fix head on Ubuntu, Windows and macOS |
+| Test suite green | **READY** locally | 1336 passed, 0 failed, 0 ignored over 65 result lines at `dc4c430`, including 8 drift engine tests (one real ffmpeg WAV), 2 document drift tests, 7 desktop drift wiring tests, 3 PCM queue cancellation tests and 2 frame queue cancellation tests; strict media-ocr-equivalent 1262 passed, 0 failed, 0 ignored over 61 lines with no skip | hosted CI at this head |
+| Cross-platform compile + test | **PARTIAL** | wave-4 fixes restored at `1e330a8`; hosted CI at `6c796c4` exposed the D-095 `media-ocr` hang fixed at `ae3ee52`, and CI at `d941c5b` exposed the D-096 Windows/macOS `test` hang fixed at `dc4c430`; hosted re-run recorded in the final report | verify the fix head on Ubuntu, Windows and macOS |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
 | Fuzz smoke | **PARTIAL** | earlier wave fuzz green (`49153295310`); not re-run at `2881327` | re-run |
 | Dependency advisories | **PARTIAL** | `cargo audit` exit 0, 2 allowed warnings (`ttf-parser`, `lru 0.16.4`; D-055) | upstream fixes |
