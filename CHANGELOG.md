@@ -24,6 +24,10 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 #### Fixed
 
+- CI `media-ocr` now installs `tesseract-ocr-ara` and asserts both `eng` and
+  `ara` are present before running: the wave-8 Arabic and mixed-script OCR
+  fixtures panic under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` when
+  `ara.traineddata` is absent (hosted run 50195411667, exit 101).
 - Restored three cross-platform fixes the wave-8 fork predated: `#[cfg(unix)]`
   gates for the asr test `File` import and tts `read_output`, text-busy
   retries in the fake whisper/piper tests, and the media-ocr strict run now

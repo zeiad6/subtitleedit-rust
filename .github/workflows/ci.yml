@@ -172,7 +172,9 @@ jobs:
       - name: Install ffmpeg and Tesseract
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y ffmpeg tesseract-ocr tesseract-ocr-eng
+          # The committed Arabic and mixed-script OCR fixtures require
+          # ara.traineddata; strict mode turns its absence into a failure.
+          sudo apt-get install --no-install-recommends -y ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
       - name: Record the tool versions and prove each one answers
         run: |
           {
@@ -186,6 +188,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for tool in ffmpeg ffprobe tesseract; do
             command -v "$tool" >/dev/null || { echo "$tool is not installed"; exit 1; }
+          done
+          for language in eng ara; do
+            tesseract --list-langs 2>/dev/null | grep -qx "$language" \
+              || { echo "tesseract language $language is not installed"; exit 1; }
           done
           # The hard-subtitle export runs ffmpeg's subtitles filter; a build
           # without it would make the export test skip, which this job refuses.
