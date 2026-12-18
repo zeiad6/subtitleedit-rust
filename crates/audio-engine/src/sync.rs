@@ -152,6 +152,86 @@ pub struct SyncAnalysis {
     pub truncated: bool,
 }
 
+/// The least cue time each temporal half needs before drift is measured.
+const MIN_DRIFT_HALF_CUE_MS: f64 = 5_000.0;
+
+/// The least number of scored cues each temporal half needs.
+const MIN_DRIFT_HALF_CUES: usize = 2;
+
+/// The smallest anchor-to-anchor offset change worth correcting.
+const MIN_DRIFT_MS: i64 = 100;
+
+/// The least coverage gain over the best constant offset, as a fraction of
+/// compared cue time, required before a linear correction is suggested.
+const MIN_DRIFT_IMPROVEMENT: f64 = 0.02;
+
+/// What a linear drift analysis found.
+///
+/// The shift varies linearly between the two measured anchors, clamped
+/// outside them. [`offset_at_ms`](Self::offset_at_ms) evaluates it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DriftAnalysis {
+    /// The shift at `anchor_start_ms`, in milliseconds.
+    pub start_offset_ms: i64,
+    /// The shift at `anchor_end_ms`, in milliseconds.
+    pub end_offset_ms: i64,
+    /// Cue-time-weighted midpoint of the early cue half, in milliseconds.
+    pub anchor_start_ms: i64,
+    /// Cue-time-weighted midpoint of the late cue half, in milliseconds.
+    pub anchor_end_ms: i64,
+    /// Best single constant offset for the whole document, in milliseconds.
+    pub constant_offset_ms: i64,
+    /// Fraction of compared cue time on speech under the linear correction.
+    pub coverage: f32,
+    /// Fraction of compared cue time on speech under the best constant shift.
+    pub constant_coverage: f32,
+    /// `coverage - constant_coverage`; never negative in a result.
+    pub improvement: f32,
+    /// Average coverage over the constant-shift search range.
+    pub baseline: f32,
+    /// Coverage of the clear early-half offset.
+    pub early_coverage: f32,
+    /// How far the early offset beat the best early shift >500 ms away.
+    pub early_margin: f32,
+    /// Coverage of the clear late-half offset.
+    pub late_coverage: f32,
+    /// How far the late offset beat the best late shift >500 ms away.
+    pub late_margin: f32,
+    /// Timed cues that took part in the comparison.
+    pub cues: usize,
+    /// Cues left out: invalid, outside the audio, or past the cue cap.
+    pub ignored_cues: usize,
+    /// Duration of the active speech mask, with brief gaps closed.
+    pub speech_ms: f64,
+    /// Duration of the decoded audio prefix that was analysed.
+    pub audio_ms: f64,
+    /// Whether the waveform stopped at the decoder's duration cap.
+    pub truncated: bool,
+}
+
+impl DriftAnalysis {
+    /// The linear shift this analysis applies at `time_ms` (document time).
+    ///
+    /// Times outside the two anchors clamp to the nearest anchor's offset.
+    pub fn offset_at_ms(&self, time_ms: i64) -> i64 {
+        let span = self.anchor_end_ms.saturating_sub(self.anchor_start_ms);
+        if span <= 0 || time_ms <= self.anchor_start_ms {
+            return self.start_offset_ms;
+        }
+        if time_ms >= self.anchor_end_ms {
+            return self.end_offset_ms;
+        }
+        let progress = (time_ms - self.anchor_start_ms) as f64 / span as f64;
+        let delta = (self.end_offset_ms - self.start_offset_ms) as f64;
+        self.start_offset_ms + (delta * progress).round() as i64
+    }
+
+    /// The shifts to add to a cue's start and end times.
+    pub fn offsets_for_span(&self, start_ms: i64, end_ms: i64) -> (i64, i64) {
+        (self.offset_at_ms(start_ms), self.offset_at_ms(end_ms))
+    }
+}
+
 /// Why a sync analysis stopped.
 pub mod sync_error {
     use super::audio_error;
@@ -201,6 +281,35 @@ pub mod sync_error {
             coverage: f32,
             /// The margin over the second-best offset as a fraction.
             margin: f32,
+        },
+        /// Each temporal half needs at least two cues and five seconds of cue
+        /// time before a drift can be measured between them.
+        #[error(
+            "each half of the document needs at least two cues and 5 s of cue time \
+             to measure drift, found {cues} cue(s) and {cue_ms:.0} ms in the weaker half"
+        )]
+        InsufficientDriftEvidence {
+            /// Cues in the weaker half.
+            cues: usize,
+            /// Cue time in the weaker half, in milliseconds.
+            cue_ms: f64,
+        },
+        /// The linear correction did not improve on the best constant offset
+        /// clearly enough to be suggested.
+        #[error(
+            "no clear drift was found (drift {drift_ms:+} ms, linear coverage \
+             {coverage:.1}% vs constant {constant_coverage:.1}%, improvement \
+             {improvement:.1}%)"
+        )]
+        NoClearDrift {
+            /// Offset change between the late and early anchors, in ms.
+            drift_ms: i64,
+            /// Linear-model coverage as a fraction of cue time.
+            coverage: f32,
+            /// Best constant-offset coverage as a fraction.
+            constant_coverage: f32,
+            /// Coverage gain of the linear model as a fraction.
+            improvement: f32,
         },
         /// The caller cancelled; the analysis stopped early.
         #[error("the sync analysis was cancelled")]
@@ -308,11 +417,27 @@ pub fn analyze_sync_waveform_cancellable(
     analyze_sync_waveform_impl(subtitle, waveform, Some(cancel))
 }
 
-fn analyze_sync_waveform_impl(
+struct PreparedAnalysis {
+    bucket_ms: f64,
+    audio_len: i64,
+    spans: Vec<(i64, i64)>,
+    total_cue_buckets: u64,
+    ignored_cues: usize,
+    prefix: Vec<u32>,
+    speech_ms: f64,
+    audio_ms: f64,
+    truncated: bool,
+    max_lag: i64,
+    guard: i64,
+}
+
+/// Validate the waveform and document, then build the shared speech mask,
+/// prefix sum and bounded cue spans both analyses score against.
+fn prepare_analysis(
     subtitle: &Subtitle,
     waveform: &Waveform,
     cancel: Option<&Cancel>,
-) -> Result<SyncAnalysis, sync_error::Error> {
+) -> Result<PreparedAnalysis, sync_error::Error> {
     if cancel.is_some_and(Cancel::is_cancelled) {
         return Err(sync_error::Error::Cancelled);
     }
@@ -409,21 +534,69 @@ fn analyze_sync_waveform_impl(
         return Err(sync_error::Error::Cancelled);
     }
 
-    let total_cue_f = total_cue_buckets as f64;
+    let ignored_cues = subtitle.paragraphs.len().saturating_sub(spans.len());
+    Ok(PreparedAnalysis {
+        bucket_ms,
+        audio_len,
+        spans,
+        total_cue_buckets,
+        ignored_cues,
+        prefix,
+        speech_ms,
+        audio_ms,
+        truncated: waveform.truncated,
+        max_lag,
+        guard,
+    })
+}
 
-    let score = |lag: i64| -> u64 {
-        let mut covered = 0u64;
-        for &(start, end) in &spans {
-            let clipped_start = start.saturating_add(lag).clamp(0, audio_len);
-            let clipped_end = end.saturating_add(lag).clamp(0, audio_len);
-            if clipped_end > clipped_start {
-                let inside = prefix[clipped_end as usize] - prefix[clipped_start as usize];
-                covered = covered.saturating_add(inside as u64);
-            }
+/// The margin over the second-best shift required for a set of spans.
+///
+/// A shift of the guard changes at most one guard of cue time per cue, and a
+/// cue shorter than the guard cannot lose more than its own length. Cap the
+/// requirement at the sum of those per-cue maxima rather than at
+/// (guard + 1) times the cue count: a long document with one short cue would
+/// otherwise demand a margin that no alignment can produce.
+fn required_margin_buckets(spans: &[(i64, i64)], total_cue_f: f64, guard: i64) -> u64 {
+    let per_cue_margin = guard.saturating_add(1) as u64;
+    let attainable_margin = spans
+        .iter()
+        .map(|&(start, end)| (end.saturating_sub(start) as u64).min(per_cue_margin))
+        .sum::<u64>();
+    ((MIN_SYNC_MARGIN * total_cue_f).ceil() as u64).min(attainable_margin)
+}
+
+struct ShiftSearch {
+    best_lag: i64,
+    best_active: u64,
+    second_active: u64,
+    sum: u64,
+    lag_count: usize,
+}
+
+fn score_spans(spans: &[(i64, i64)], prefix: &[u32], audio_len: i64, lag: i64) -> u64 {
+    let mut covered = 0u64;
+    for &(start, end) in spans {
+        let clipped_start = start.saturating_add(lag).clamp(0, audio_len);
+        let clipped_end = end.saturating_add(lag).clamp(0, audio_len);
+        if clipped_end > clipped_start {
+            let inside = prefix[clipped_end as usize] - prefix[clipped_start as usize];
+            covered = covered.saturating_add(inside as u64);
         }
-        covered
-    };
+    }
+    covered
+}
 
+/// Score every shift in `-max_lag..=max_lag` and keep the best, its runner-up
+/// outside the guard, the summed coverage and the number of shifts.
+fn search_shifts(
+    spans: &[(i64, i64)],
+    prefix: &[u32],
+    audio_len: i64,
+    max_lag: i64,
+    guard: i64,
+    cancel: Option<&Cancel>,
+) -> Result<ShiftSearch, sync_error::Error> {
     // At the 1 ms bucket floor this is 60,001 entries (about 960 KiB), bounded
     // by MIN_ANALYSIS_BUCKET_MS.
     let lag_count = (max_lag * 2 + 1) as usize;
@@ -434,7 +607,7 @@ fn analyze_sync_waveform_impl(
         if cancel.is_some_and(Cancel::is_cancelled) {
             return Err(sync_error::Error::Cancelled);
         }
-        let covered = score(lag);
+        let covered = score_spans(spans, prefix, audio_len, lag);
         scores.push((lag, covered));
         if covered > best_active || (covered == best_active && lag.abs() < best_lag.abs()) {
             best_active = covered;
@@ -450,24 +623,38 @@ fn analyze_sync_waveform_impl(
             second_active = covered;
         }
     }
-    let coverage_f = best_active as f64 / total_cue_f;
-    let baseline_f = (sum as f64 / lag_count as f64) / total_cue_f;
-    let margin_buckets = best_active.saturating_sub(second_active);
+    Ok(ShiftSearch {
+        best_lag,
+        best_active,
+        second_active,
+        sum,
+        lag_count,
+    })
+}
+
+fn analyze_sync_waveform_impl(
+    subtitle: &Subtitle,
+    waveform: &Waveform,
+    cancel: Option<&Cancel>,
+) -> Result<SyncAnalysis, sync_error::Error> {
+    let prepared = prepare_analysis(subtitle, waveform, cancel)?;
+    let total_cue_f = prepared.total_cue_buckets as f64;
+    let search = search_shifts(
+        &prepared.spans,
+        &prepared.prefix,
+        prepared.audio_len,
+        prepared.max_lag,
+        prepared.guard,
+        cancel,
+    )?;
+
+    let coverage_f = search.best_active as f64 / total_cue_f;
+    let baseline_f = (search.sum as f64 / search.lag_count as f64) / total_cue_f;
+    let margin_buckets = search.best_active.saturating_sub(search.second_active);
     let margin_f = margin_buckets as f64 / total_cue_f;
+    let required_margin = required_margin_buckets(&prepared.spans, total_cue_f, prepared.guard);
+    let offset_ms = (search.best_lag as f64 * prepared.bucket_ms).round() as i64;
 
-    // A shift of the guard changes at most one guard of cue time per cue, and
-    // a cue shorter than the guard cannot lose more than its own length. Cap
-    // the requirement at the sum of those per-cue maxima rather than at
-    // (guard + 1) times the cue count: a long document with one short cue
-    // would otherwise demand a margin that no alignment can produce.
-    let per_cue_margin = guard.saturating_add(1) as u64;
-    let attainable_margin = spans
-        .iter()
-        .map(|&(start, end)| (end.saturating_sub(start) as u64).min(per_cue_margin))
-        .sum::<u64>();
-    let required_margin = ((MIN_SYNC_MARGIN * total_cue_f).ceil() as u64).min(attainable_margin);
-
-    let offset_ms = (best_lag as f64 * bucket_ms).round() as i64;
     if margin_buckets < required_margin || coverage_f - baseline_f < MIN_SYNC_LIFT {
         return Err(sync_error::Error::NoClearMatch {
             offset_ms,
@@ -481,12 +668,261 @@ fn analyze_sync_waveform_impl(
         coverage: coverage_f as f32,
         baseline: baseline_f as f32,
         margin: margin_f as f32,
-        cues: spans.len(),
-        ignored_cues: subtitle.paragraphs.len().saturating_sub(spans.len()),
-        speech_ms,
-        audio_ms,
-        truncated: waveform.truncated,
+        cues: prepared.spans.len(),
+        ignored_cues: prepared.ignored_cues,
+        speech_ms: prepared.speech_ms,
+        audio_ms: prepared.audio_ms,
+        truncated: prepared.truncated,
     })
+}
+
+/// Decode `media_path`'s audio and measure whether the sync offset changes
+/// linearly across the document.
+///
+/// The early and late halves of the cues are searched independently for their
+/// best shift; the returned [`DriftAnalysis`] interpolates between the two
+/// anchors and clamps outside them. Nothing is written to the subtitle.
+pub fn detect_drift(
+    subtitle: &Subtitle,
+    media_path: &Path,
+) -> Result<DriftAnalysis, sync_error::Error> {
+    detect_drift_impl(subtitle, media_path, None)
+}
+
+/// [`detect_drift`] under a cancellation flag.
+pub fn detect_drift_cancellable(
+    subtitle: &Subtitle,
+    media_path: &Path,
+    cancel: &Cancel,
+) -> Result<DriftAnalysis, sync_error::Error> {
+    detect_drift_impl(subtitle, media_path, Some(cancel))
+}
+
+fn detect_drift_impl(
+    subtitle: &Subtitle,
+    media_path: &Path,
+    cancel: Option<&Cancel>,
+) -> Result<DriftAnalysis, sync_error::Error> {
+    if cancel.is_some_and(Cancel::is_cancelled) {
+        return Err(sync_error::Error::Cancelled);
+    }
+    let timed = subtitle
+        .paragraphs
+        .iter()
+        .filter(|paragraph| {
+            let start = paragraph.start_time.total_milliseconds();
+            let end = paragraph.end_time.total_milliseconds();
+            start.is_finite() && end.is_finite() && end > start
+        })
+        .count();
+    if timed < 2 {
+        return Err(sync_error::Error::TooFewCues { cues: timed });
+    }
+
+    let options = WaveformOptions::default();
+    let waveform = match cancel {
+        Some(cancel) => decode_waveform_cancellable(media_path, &options, cancel)?,
+        None => crate::decode_waveform(media_path, &options)?,
+    };
+    analyze_drift_waveform_impl(subtitle, &waveform, cancel)
+}
+
+/// Measure linear drift in an already decoded waveform.
+///
+/// This is the pure analysis half of [`detect_drift`]. The waveform bounds
+/// and minimum cue time are the same as [`analyze_sync_waveform`].
+pub fn analyze_drift_waveform(
+    subtitle: &Subtitle,
+    waveform: &Waveform,
+) -> Result<DriftAnalysis, sync_error::Error> {
+    analyze_drift_waveform_impl(subtitle, waveform, None)
+}
+
+/// [`analyze_drift_waveform`] under a cancellation flag.
+pub fn analyze_drift_waveform_cancellable(
+    subtitle: &Subtitle,
+    waveform: &Waveform,
+    cancel: &Cancel,
+) -> Result<DriftAnalysis, sync_error::Error> {
+    analyze_drift_waveform_impl(subtitle, waveform, Some(cancel))
+}
+
+fn weighted_anchor_ms(spans: &[(i64, i64)], bucket_ms: f64) -> i64 {
+    let mut weight = 0.0f64;
+    let mut sum = 0.0f64;
+    for &(start, end) in spans {
+        let start_ms = start as f64 * bucket_ms;
+        let end_ms = end as f64 * bucket_ms;
+        let duration = end_ms - start_ms;
+        weight += duration;
+        sum += (start_ms + end_ms) / 2.0 * duration;
+    }
+    if weight > 0.0 {
+        (sum / weight).round() as i64
+    } else {
+        0
+    }
+}
+
+fn analyze_drift_waveform_impl(
+    subtitle: &Subtitle,
+    waveform: &Waveform,
+    cancel: Option<&Cancel>,
+) -> Result<DriftAnalysis, sync_error::Error> {
+    let prepared = prepare_analysis(subtitle, waveform, cancel)?;
+    let total_cue_f = prepared.total_cue_buckets as f64;
+
+    let full = search_shifts(
+        &prepared.spans,
+        &prepared.prefix,
+        prepared.audio_len,
+        prepared.max_lag,
+        prepared.guard,
+        cancel,
+    )?;
+    let constant_offset_ms = (full.best_lag as f64 * prepared.bucket_ms).round() as i64;
+    let constant_coverage_f = full.best_active as f64 / total_cue_f;
+    let baseline_f = (full.sum as f64 / full.lag_count as f64) / total_cue_f;
+
+    // Split at a cue boundary near half of the cue time so both anchors come
+    // from independent spans; order by span midpoint so completions cannot
+    // put a late cue into the early half.
+    let mut ordered = prepared.spans.clone();
+    ordered.sort_by_key(|&(start, end)| (start.saturating_add(end), start));
+    let half_target: i64 = ordered.iter().map(|&(start, end)| end - start).sum::<i64>() / 2;
+    let mut split = 0usize;
+    let mut accumulated: i64 = 0;
+    for (index, &(start, end)) in ordered.iter().enumerate() {
+        accumulated += end - start;
+        split = index + 1;
+        if accumulated >= half_target {
+            break;
+        }
+    }
+    if ordered.len() >= 2 * MIN_DRIFT_HALF_CUES {
+        split = split.clamp(MIN_DRIFT_HALF_CUES, ordered.len() - MIN_DRIFT_HALF_CUES);
+    } else {
+        split = ordered.len() / 2;
+    }
+    let early = &ordered[..split];
+    let late = &ordered[split..];
+    let early_buckets: i64 = early.iter().map(|&(start, end)| end - start).sum();
+    let late_buckets: i64 = late.iter().map(|&(start, end)| end - start).sum();
+    let early_ms = early_buckets as f64 * prepared.bucket_ms;
+    let late_ms = late_buckets as f64 * prepared.bucket_ms;
+    if early.len() < MIN_DRIFT_HALF_CUES || early_ms < MIN_DRIFT_HALF_CUE_MS {
+        return Err(sync_error::Error::InsufficientDriftEvidence {
+            cues: early.len(),
+            cue_ms: early_ms,
+        });
+    }
+    if late.len() < MIN_DRIFT_HALF_CUES || late_ms < MIN_DRIFT_HALF_CUE_MS {
+        return Err(sync_error::Error::InsufficientDriftEvidence {
+            cues: late.len(),
+            cue_ms: late_ms,
+        });
+    }
+
+    let early_search = search_shifts(
+        early,
+        &prepared.prefix,
+        prepared.audio_len,
+        prepared.max_lag,
+        prepared.guard,
+        cancel,
+    )?;
+    let late_search = search_shifts(
+        late,
+        &prepared.prefix,
+        prepared.audio_len,
+        prepared.max_lag,
+        prepared.guard,
+        cancel,
+    )?;
+
+    let early_total_f = early_buckets as f64;
+    let early_coverage = early_search.best_active as f64 / early_total_f;
+    let early_baseline = (early_search.sum as f64 / early_search.lag_count as f64) / early_total_f;
+    let early_margin_buckets = early_search
+        .best_active
+        .saturating_sub(early_search.second_active);
+    let early_margin = early_margin_buckets as f64 / early_total_f;
+    let early_clear = early_margin_buckets
+        >= required_margin_buckets(early, early_total_f, prepared.guard)
+        && early_coverage - early_baseline >= MIN_SYNC_LIFT;
+
+    let late_total_f = late_buckets as f64;
+    let late_coverage = late_search.best_active as f64 / late_total_f;
+    let late_baseline = (late_search.sum as f64 / late_search.lag_count as f64) / late_total_f;
+    let late_margin_buckets = late_search
+        .best_active
+        .saturating_sub(late_search.second_active);
+    let late_margin = late_margin_buckets as f64 / late_total_f;
+    let late_clear = late_margin_buckets
+        >= required_margin_buckets(late, late_total_f, prepared.guard)
+        && late_coverage - late_baseline >= MIN_SYNC_LIFT;
+
+    let anchor_start_ms = weighted_anchor_ms(early, prepared.bucket_ms);
+    let anchor_end_ms = weighted_anchor_ms(late, prepared.bucket_ms);
+    let start_offset_ms = (early_search.best_lag as f64 * prepared.bucket_ms).round() as i64;
+    let end_offset_ms = (late_search.best_lag as f64 * prepared.bucket_ms).round() as i64;
+    let drift_ms = end_offset_ms - start_offset_ms;
+
+    let mut analysis = DriftAnalysis {
+        start_offset_ms,
+        end_offset_ms,
+        anchor_start_ms,
+        anchor_end_ms,
+        constant_offset_ms,
+        coverage: 0.0,
+        constant_coverage: constant_coverage_f as f32,
+        improvement: 0.0,
+        baseline: baseline_f as f32,
+        early_coverage: early_coverage as f32,
+        early_margin: early_margin as f32,
+        late_coverage: late_coverage as f32,
+        late_margin: late_margin as f32,
+        cues: prepared.spans.len(),
+        ignored_cues: prepared.ignored_cues,
+        speech_ms: prepared.speech_ms,
+        audio_ms: prepared.audio_ms,
+        truncated: prepared.truncated,
+    };
+
+    let mut linear_covered = 0u64;
+    for &(start, end) in &prepared.spans {
+        let start_time_ms = (start as f64 * prepared.bucket_ms).round() as i64;
+        let end_time_ms = (end as f64 * prepared.bucket_ms).round() as i64;
+        let (start_offset, end_offset) = analysis.offsets_for_span(start_time_ms, end_time_ms);
+        let start_lag = (start_offset as f64 / prepared.bucket_ms).round() as i64;
+        let end_lag = (end_offset as f64 / prepared.bucket_ms).round() as i64;
+        let clipped_start = start.saturating_add(start_lag).clamp(0, prepared.audio_len);
+        let clipped_end = end.saturating_add(end_lag).clamp(0, prepared.audio_len);
+        if clipped_end > clipped_start {
+            let inside =
+                prepared.prefix[clipped_end as usize] - prepared.prefix[clipped_start as usize];
+            linear_covered = linear_covered.saturating_add(inside as u64);
+        }
+    }
+    let linear_coverage = linear_covered as f64 / total_cue_f;
+    let improvement = linear_coverage - constant_coverage_f;
+    analysis.coverage = linear_coverage as f32;
+    analysis.improvement = improvement as f32;
+
+    if !early_clear
+        || !late_clear
+        || drift_ms.abs() < MIN_DRIFT_MS
+        || linear_coverage - constant_coverage_f < MIN_DRIFT_IMPROVEMENT
+    {
+        return Err(sync_error::Error::NoClearDrift {
+            drift_ms,
+            coverage: linear_coverage as f32,
+            constant_coverage: constant_coverage_f as f32,
+            improvement: improvement as f32,
+        });
+    }
+
+    Ok(analysis)
 }
 
 /// Build the adaptive speech mask: one bool per waveform bucket.
@@ -1212,5 +1648,304 @@ mod tests {
             analysis.speech_ms
         );
         assert!(!analysis.truncated);
+    }
+
+    fn drift_speech_spans() -> Vec<(f64, f64)> {
+        vec![
+            (5_000.0, 8_000.0),
+            (18_000.0, 21_000.0),
+            (60_000.0, 63_000.0),
+            (73_000.0, 76_000.0),
+        ]
+    }
+
+    fn drifting_subtitle(speech: &[(f64, f64)], early_ms: f64, late_ms: f64) -> Subtitle {
+        let half = speech.len() / 2;
+        Subtitle::new(
+            speech
+                .iter()
+                .enumerate()
+                .map(|(index, &(start, end))| {
+                    let shift = if index < half { early_ms } else { late_ms };
+                    Paragraph::new(
+                        index as i32 + 1,
+                        "cue",
+                        TimeCode::new(start - shift),
+                        TimeCode::new(end - shift),
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_linear_drift_is_measured_and_interpolated() {
+        let speech = drift_speech_spans();
+        let waveform = burst_waveform(&speech, 82_000.0);
+        let subtitle = drifting_subtitle(&speech, 400.0, 1_400.0);
+
+        let analysis = analyze_drift_waveform(&subtitle, &waveform).expect("drift is measurable");
+
+        assert!(
+            (analysis.start_offset_ms - 400).abs() <= 10,
+            "{}",
+            analysis.start_offset_ms
+        );
+        assert!(
+            (analysis.end_offset_ms - 1_400).abs() <= 10,
+            "{}",
+            analysis.end_offset_ms
+        );
+        assert_eq!(
+            analysis.offset_at_ms(analysis.anchor_end_ms)
+                - analysis.offset_at_ms(analysis.anchor_start_ms),
+            analysis.end_offset_ms - analysis.start_offset_ms
+        );
+        assert!(analysis.coverage > 0.95, "{}", analysis.coverage);
+        assert!(
+            analysis.improvement > 0.05,
+            "{} improvement",
+            analysis.improvement
+        );
+        assert!(analysis.coverage > analysis.constant_coverage);
+        assert!(
+            analysis.early_coverage > 0.95,
+            "{}",
+            analysis.early_coverage
+        );
+        assert!(analysis.late_coverage > 0.95, "{}", analysis.late_coverage);
+        assert!(analysis.early_margin > 0.1, "{}", analysis.early_margin);
+        assert!(analysis.late_margin > 0.1, "{}", analysis.late_margin);
+        assert_eq!(analysis.cues, 4);
+        assert_eq!(analysis.ignored_cues, 0);
+        assert!(!analysis.truncated);
+        assert!(analysis.speech_ms > 11_000.0, "{}", analysis.speech_ms);
+        assert!(
+            (analysis.audio_ms - 82_000.0).abs() <= 10.0,
+            "{}",
+            analysis.audio_ms
+        );
+
+        let mid = (analysis.anchor_start_ms + analysis.anchor_end_ms) / 2;
+        let expected_mid = (analysis.start_offset_ms + analysis.end_offset_ms) / 2;
+        assert!(
+            (analysis.offset_at_ms(mid) - expected_mid).abs() <= 1,
+            "{} vs {}",
+            analysis.offset_at_ms(mid),
+            expected_mid
+        );
+        assert_eq!(analysis.offset_at_ms(0), analysis.start_offset_ms);
+        assert_eq!(analysis.offset_at_ms(1_000_000), analysis.end_offset_ms);
+    }
+
+    #[test]
+    fn an_aligned_document_reports_no_clear_drift() {
+        let speech = drift_speech_spans();
+        let waveform = burst_waveform(&speech, 82_000.0);
+        let subtitle = drifting_subtitle(&speech, 0.0, 0.0);
+
+        match analyze_drift_waveform(&subtitle, &waveform)
+            .expect_err("an aligned document has no drift to correct")
+        {
+            sync_error::Error::NoClearDrift {
+                drift_ms,
+                coverage,
+                constant_coverage,
+                improvement,
+            } => {
+                assert!(drift_ms.abs() < MIN_DRIFT_MS, "{drift_ms}");
+                assert!(coverage > 0.95, "{coverage}");
+                assert!(constant_coverage > 0.95, "{constant_coverage}");
+                assert!(improvement < MIN_DRIFT_IMPROVEMENT as f32, "{improvement}");
+            }
+            other => panic!("expected NoClearDrift, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn drift_needs_two_cues_and_five_seconds_in_each_half() {
+        let speech = vec![
+            (5_000.0, 8_000.0),
+            (18_000.0, 21_000.0),
+            (60_000.0, 61_000.0),
+            (65_000.0, 66_000.0),
+        ];
+        let waveform = burst_waveform(&speech, 70_000.0);
+        let subtitle = Subtitle::new(
+            speech
+                .iter()
+                .enumerate()
+                .map(|(index, &(start, end))| {
+                    Paragraph::new(
+                        index as i32 + 1,
+                        "cue",
+                        TimeCode::new(start),
+                        TimeCode::new(end),
+                    )
+                })
+                .collect(),
+        );
+
+        match analyze_drift_waveform(&subtitle, &waveform)
+            .expect_err("the late half has only 2 s of cue time")
+        {
+            sync_error::Error::InsufficientDriftEvidence { cues, cue_ms } => {
+                assert_eq!(cues, 2);
+                assert!((cue_ms - 2_000.0).abs() <= 20.0, "{cue_ms}");
+            }
+            other => panic!("expected InsufficientDriftEvidence, got {other:?}"),
+        }
+
+        let three_speech = vec![
+            (5_000.0, 8_000.0),
+            (18_000.0, 21_000.0),
+            (60_000.0, 63_000.0),
+        ];
+        let waveform = burst_waveform(&three_speech, 70_000.0);
+        let subtitle = Subtitle::new(
+            three_speech
+                .iter()
+                .enumerate()
+                .map(|(index, &(start, end))| {
+                    Paragraph::new(
+                        index as i32 + 1,
+                        "cue",
+                        TimeCode::new(start),
+                        TimeCode::new(end),
+                    )
+                })
+                .collect(),
+        );
+        match analyze_drift_waveform(&subtitle, &waveform)
+            .expect_err("three cues cannot give two cues to each half")
+        {
+            sync_error::Error::InsufficientDriftEvidence { cues, .. } => {
+                assert!(cues < MIN_DRIFT_HALF_CUES);
+            }
+            other => panic!("expected InsufficientDriftEvidence, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn drift_offsets_interpolate_between_anchors_and_clamp_outside() {
+        let analysis = DriftAnalysis {
+            start_offset_ms: -300,
+            end_offset_ms: 700,
+            anchor_start_ms: 1_000,
+            anchor_end_ms: 11_000,
+            constant_offset_ms: 0,
+            coverage: 1.0,
+            constant_coverage: 0.5,
+            improvement: 0.5,
+            baseline: 0.0,
+            early_coverage: 1.0,
+            early_margin: 0.5,
+            late_coverage: 1.0,
+            late_margin: 0.5,
+            cues: 4,
+            ignored_cues: 0,
+            speech_ms: 0.0,
+            audio_ms: 0.0,
+            truncated: false,
+        };
+
+        assert_eq!(analysis.offset_at_ms(0), -300);
+        assert_eq!(analysis.offset_at_ms(1_000), -300);
+        assert_eq!(analysis.offset_at_ms(6_000), 200);
+        assert_eq!(analysis.offset_at_ms(11_000), 700);
+        assert_eq!(analysis.offset_at_ms(99_000), 700);
+        assert_eq!(analysis.offsets_for_span(6_000, 9_000), (200, 500));
+
+        let flat = DriftAnalysis {
+            anchor_end_ms: 1_000,
+            ..analysis
+        };
+        assert_eq!(flat.offset_at_ms(5_000), -300);
+    }
+
+    #[test]
+    fn drift_analysis_respects_cancellation_and_waveform_bounds() {
+        let speech = drift_speech_spans();
+        let waveform = burst_waveform(&speech, 82_000.0);
+        let subtitle = drifting_subtitle(&speech, 400.0, 1_400.0);
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = analyze_drift_waveform_cancellable(&subtitle, &waveform, &cancel)
+            .expect_err("a cancelled drift analysis stops");
+        assert!(matches!(error, sync_error::Error::Cancelled));
+
+        let error = detect_drift_cancellable(
+            &subtitle,
+            Path::new("subtitle-rust-no-such-drift-media.wav"),
+            &cancel,
+        )
+        .expect_err("a cancelled drift call does not decode");
+        assert!(matches!(error, sync_error::Error::Cancelled));
+
+        let empty = Waveform {
+            peaks: Vec::new(),
+            bucket_ms: BUCKET_MS,
+            sample_rate: 8_000,
+            truncated: false,
+        };
+        assert!(matches!(
+            analyze_drift_waveform(&subtitle, &empty),
+            Err(sync_error::Error::NoAudio)
+        ));
+
+        let coarse = Waveform {
+            peaks: vec![0.5; 100],
+            bucket_ms: 20_000.0,
+            sample_rate: 8_000,
+            truncated: false,
+        };
+        assert!(matches!(
+            analyze_drift_waveform(&subtitle, &coarse),
+            Err(sync_error::Error::UnsupportedWaveform { reason })
+                if reason.contains("coarse")
+        ));
+    }
+
+    #[test]
+    fn drift_without_timed_cues_is_refused_before_decoding() {
+        let error = detect_drift(
+            &Subtitle::empty(),
+            Path::new("subtitle-rust-no-such-media.wav"),
+        )
+        .expect_err("no timed cues means no drift can be measured");
+        assert!(
+            matches!(error, sync_error::Error::TooFewCues { cues: 0 }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn a_real_wav_measures_linear_drift_with_ffmpeg() {
+        if !crate::ffmpeg_available() {
+            test_support::external_tool_unavailable("audio drift test: ffmpeg is not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("drift.wav");
+        let speech = drift_speech_spans();
+        write_burst_wav(&path, &speech, 82_000.0);
+        let subtitle = drifting_subtitle(&speech, 400.0, 1_400.0);
+
+        let analysis =
+            detect_drift(&subtitle, &path).expect("ffmpeg decodes the WAV and measures drift");
+
+        assert!(
+            (analysis.start_offset_ms - 400).abs() <= 20,
+            "{}",
+            analysis.start_offset_ms
+        );
+        assert!(
+            (analysis.end_offset_ms - 1_400).abs() <= 20,
+            "{}",
+            analysis.end_offset_ms
+        );
+        assert!(analysis.coverage > 0.9, "{}", analysis.coverage);
+        assert!(analysis.improvement > 0.04, "{}", analysis.improvement);
     }
 }

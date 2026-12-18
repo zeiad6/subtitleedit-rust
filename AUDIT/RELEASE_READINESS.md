@@ -1,18 +1,18 @@
-# Release Readiness — 2026-12-18 at `engineering/wave8-master` (code head `2881327`)
+# Release Readiness — 2026-12-18 at `engineering/wave9-drift-sync`
 
 Statuses: **READY**, **PARTIAL**, **NOT READY**, **NOT VERIFIED**. A release
 requires every row to be READY or an explicitly accepted limitation; none of
 the release-only rows is closed, so **the repository is not release-ready**.
 
-This page supersedes the 2026-12-14 wave-5 snapshot. Every row below was
-re-measured or re-run at `2881327` unless it says otherwise.
+This page supersedes the earlier wave-5 and wave-8 snapshots. Every row below
+was re-measured or re-run on the Wave 9 code unless it says otherwise.
 
 ## Readiness matrix
 
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
-| Workspace builds | **READY** | fmt, clippy `-D warnings`, rustdoc `-D warnings` and `cargo check` exit 0 at `2881327` | — |
-| Test suite green | **READY** locally | 1316 passed, 0 failed, 0 ignored over 65 result lines at `2881327` | push and run CI |
+| Workspace builds | **READY** | fmt, clippy `-D warnings`, rustdoc `-D warnings` and `cargo check` exit 0 on Wave 9 code | — |
+| Test suite green | **READY** locally | 1332 passed, 0 failed, 0 ignored over 65 result lines, including 8 drift engine tests (one real ffmpeg WAV), 2 document drift tests and 7 desktop drift wiring tests | push and run CI |
 | Cross-platform compile + test | **PARTIAL** | wave-4 fixes restored at `1e330a8` (cfg gates, text-busy retries, media-ocr strict split); hosted CI on this head has not run yet | push and watch CI |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
 | Fuzz smoke | **PARTIAL** | earlier wave fuzz green (`49153295310`); not re-run at `2881327` | re-run |
@@ -36,11 +36,11 @@ re-measured or re-run at `2881327` unless it says otherwise.
 | Core subtitle editing functionality | MET for the shipped formats |
 | Broad and verified subtitle-format compatibility | NOT MET — 73/429 |
 | Cross-platform application builds | MET for archives; hosted CI re-run pending at this head |
-| Audio and video processing | PARTIAL — analysis, sync, burn-in; playback engine has fake-sink tests only, no real output or continuous video |
+| Audio and video processing | PARTIAL — analysis, constant-offset sync, two-point linear drift correction, burn-in; playback engine has fake-sink tests only, no real output or continuous video |
 | Functional local AI inference | PARTIAL — OCR runs Tesseract; whisper.cpp and piper/espeak-ng adapters pass fake-tool tests, real binaries absent |
 | Optional cloud AI integrations | NOT MET — one adapter, loopback-tested |
 | Arabic-first speech recognition evaluation | NOT MET — no model/runtime installed; no WER measured |
-| OCR and forced alignment | PARTIAL — OCR on images and video midpoints; global-offset sync; no forced alignment or word timing |
+| OCR and forced alignment | PARTIAL — OCR on images and video midpoints; constant-offset sync and linear two-point drift correction; no forced alignment or word timing |
 | Translation and TTS | PARTIAL — gated translation adapter; TTS adapter exists, real binary unverified |
 | Offline-by-default privacy enforcement | MET in code, unverified against live endpoints |
 | Secure model management | PARTIAL — OS-keyring credential source and durable store; no remote registry |

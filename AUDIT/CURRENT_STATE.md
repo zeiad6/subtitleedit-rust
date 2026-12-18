@@ -1,6 +1,50 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-## Wave 8 snapshot — 2026-12-18 (`engineering/wave8-master`)
+## Wave 9 snapshot — 2026-12-18 (`engineering/wave9-drift-sync`)
+
+Branch `engineering/wave9-drift-sync` starts at Wave 8 head `0be178b` and adds
+two-point linear drift correction on top of the constant-offset audio sync:
+
+- `audio-engine`: `detect_drift`, `detect_drift_cancellable`,
+  `analyze_drift_waveform`, `analyze_drift_waveform_cancellable` and
+  `DriftAnalysis` (`offset_at_ms`, `offsets_for_span`). The scored cues are
+  split by cue time at their midpoint, each half is searched independently for
+  its own best shift within -30 s to +30 s using the shared waveform
+  validation, speech mask and guard/lift rules, and a linear model is returned
+  only when each half has at least two cues and five seconds of cue time, both
+  peaks are clear, anchor drift is at least 100 ms, and linear coverage beats
+  the best constant shift by at least 2% of compared cue time. Typed refusals
+  are `InsufficientDriftEvidence` and `NoClearDrift`.
+- Desktop: `Document::shift_drift` applies the linear correction
+  all-or-nothing in one undo step, interpolating between the weighted anchor
+  midpoints and clamping outside them. The media panel adds "Measure drift"
+  and "Correct drift" alongside "Detect sync offset" / "Shift all cues"; the
+  runs are mutually exclusive, timing fingerprints refuse stale results, and a
+  new document or media file cancels and clears both. The shared action row
+  sits above every result so applying a suggestion cannot move the other button
+  under a double-click.
+
+Local gate on this branch (Wave 9 code): `cargo fmt --all -- --check`, `cargo
+clippy --workspace --all-targets --locked -- -D warnings`, `cargo doc
+--workspace --no-deps --locked` with `RUSTDOCFLAGS="-D warnings"`, and
+`cargo test --workspace --locked` all exit 0; **1332 passed, 0 failed, 0
+ignored over 65 result lines**, including a real ffmpeg-decoded WAV drift test.
+`cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings; `cargo deny
+check` reports advisories/bans/licenses/sources ok; gitleaks scans the pushed
+tree with no leaks (recorded in the hand-off). Hosted CI/security/fuzz at the
+pushed head are recorded in the final report.
+
+Formats are unchanged from Wave 8: 75 registrations (69 text, 6 binary), 71
+writable, 4 read-only, covering 73 of 429 C# identifiers (356 remain), from
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json`.
+
+Still open: real whisper-cli/piper/espeak-ng execution, real audio output and
+continuous video playback, forced alignment and word-level timings, DVB
+Teletext and the remaining format long tail, installers/signing and tag-gated
+publication, Windows/macOS desktop runtime verification, and the security
+reviews' open items. See `RELEASE_READINESS.md`.
+
+## Wave 8 snapshot — 2026-12-18 (historical, `engineering/wave8-master`)
 
 The branch is ahead of `origin/main` (`54361ae`) and was verified locally at
 code head `2881327`. It carries the wave-8 slices (IMSC 1.1 and Timed Text,

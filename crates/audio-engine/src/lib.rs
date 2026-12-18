@@ -5,8 +5,8 @@
 //! ## Interface contract
 //! - Audio feature extraction (energy, silence detection)
 //! - Waveform extraction from a real media file through ffmpeg
-//! - Audio-driven subtitle timing adjustment: constant-offset sync against
-//!   detected speech
+//! - Audio-driven subtitle timing adjustment: constant-offset sync and linear
+//!   drift measurement against detected speech
 //!
 //! The waveform decoder runs an installed `ffmpeg` as a child process and reads
 //! a mono f32 stream from its standard output. No shell is involved, the output
@@ -23,6 +23,12 @@
 //! a waveform the caller already decoded. It is a global-offset aid, not a
 //! word-level forced aligner: it never splits or retimes a cue on its own.
 //!
+//! [`detect_drift`] measures whether that offset changes across the document:
+//! it searches the early and late cue halves independently and returns a linear
+//! correction between their anchors when it clearly beats the best constant
+//! offset. [`analyze_drift_waveform`] runs the same measurement on an already
+//! decoded waveform. Drift analysis also never writes the subtitle.
+//!
 //! # Limits
 //!
 //! - ffmpeg and the media's demuxer must support the file. This crate bundles
@@ -30,8 +36,8 @@
 //! - The waveform is sampled at 8 kHz and bucketed at 10 ms; it is for display
 //!   and silence analysis, not audio mastering.
 //! - Decoding stops after twelve hours by default. A longer file keeps the first
-//!   twelve hours and sets [`Waveform::truncated`]. Sync analysis over a
-//!   truncated waveform compares only the cues that start inside the prefix.
+//!   twelve hours and sets [`Waveform::truncated`]. Sync and drift analysis over
+//!   a truncated waveform compare only the cues that start inside the prefix.
 //! - `align_to_audio` still has no word-level aligner and reports that rather
 //!   than pretending to align speech; [`detect_sync_offset`] is the separate
 //!   constant-offset analysis.
@@ -53,8 +59,9 @@ pub use playback::{
     decode_pcm_stream, decode_pcm_stream_cancellable,
 };
 pub use sync::{
-    MAX_SYNC_CUES, MAX_SYNC_OFFSET_MS, SyncAnalysis, analyze_sync_waveform,
-    analyze_sync_waveform_cancellable, detect_sync_offset, detect_sync_offset_cancellable,
+    DriftAnalysis, MAX_SYNC_CUES, MAX_SYNC_OFFSET_MS, SyncAnalysis, analyze_drift_waveform,
+    analyze_drift_waveform_cancellable, analyze_sync_waveform, analyze_sync_waveform_cancellable,
+    detect_drift, detect_drift_cancellable, detect_sync_offset, detect_sync_offset_cancellable,
     sync_error,
 };
 

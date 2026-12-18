@@ -329,3 +329,20 @@ so each agent starts a fresh session from its worktree state on disk):
 | W3-ASR — real local ASR/TTS/diarization execution (D-017 half) | relaunched `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | `se-rust-wave3-asr` | IN_PROGRESS |
 | W3-UI — Arabic/English localization; prior session left `crates/ui-components/src/locale.rs` plus desktop preferences/app edits UNCOMMITTED with Arabic plural-form compile errors | relaunched `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | `se-rust-wave3-ui` | IN_PROGRESS |
 | W3-SEC — security audit; prior session left `AUDIT/SECURITY_ASSESSMENT_WAVE3.md` uncommitted and partial | relaunched `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | `se-rust-wave3-sec` | IN_PROGRESS |
+
+### Wave 9 — linear drift correction (coordinator-executed, 2026-12-18)
+
+Coordinator model: `opencode/deepseek-v4.1-flash-free` (verified in
+`opencode models`, opencode 2.5.1; no paid model called, no subagent assigned
+in this slice). Branch `engineering/wave9-drift-sync` starts at Wave 8 head
+`0be178b` in worktree `/tmp/opencode/subtitleedit-w9-drift`.
+
+| Task | Owner | State | Scope and evidence |
+|---|---|---|---|
+| W9-01 — two-point linear drift analysis in `audio-engine` | coordinator | DONE | `crates/audio-engine/src/sync.rs`: `DriftAnalysis`, `detect_drift` / `_cancellable`, `analyze_drift_waveform` / `_cancellable`, `InsufficientDriftEvidence` and `NoClearDrift`; shared `prepare_analysis` / `search_shifts` preserve sync behavior. Each half needs >=2 cues and >=5 s cue time; both peaks clear, drift >=100 ms, linear coverage gain >=2% over best constant shift; offsets interpolate between anchors and clamp outside them. 8 new tests in `sync.rs` (29 sync/drift module tests, 65 audio-engine tests), including a real ffmpeg-decoded WAV drift test |
+| W9-02 — desktop drift correction and media-panel wiring | coordinator | DONE | `apps/desktop/src/document.rs`: `Document::shift_drift` all-or-nothing in one undo snapshot, validated finite/range/order, fractional cue times rounded for offset lookup; 2 document tests. `apps/desktop/src/app.rs`: parallel drift task state, messages and handlers with generation/cancel/timing-fingerprint guards, mutual exclusion with sync runs, clearing on apply/document/media change, and a shared `Detect sync` / `Measure drift` action row above results; 7 drift wiring tests, desktop suite 192 tests |
+| W9-03 — documentation and gates | coordinator | DONE | README, CHANGELOG, `CURRENT_STATE.md`, `IMPLEMENTATION_STATUS.md`, `UPDATED_ROADMAP.md`, `DEFECT_REGISTER.md`, `TECHNICAL_DEBT.md`, `RELEASE_READINESS.md`, `CURRENT_ENGINEERING_BASELINE.md` updated truthfully. Local fmt, clippy workspace `-D warnings`, rustdoc `-D warnings`, and `cargo test --workspace --locked` (1332 passed, 0 failed, 0 ignored over 65 result lines) pass; audit/deny and hosted runs recorded in the final report |
+
+Historical Wave 8 task records remain in `AUDIT/WAVE8_TASK_REGISTRY.md`; the
+Wave 9 branch is a separate integration branch and no merge to `main` or tag
+publication was performed.

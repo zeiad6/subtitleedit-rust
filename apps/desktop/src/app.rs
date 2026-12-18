@@ -150,6 +150,18 @@ pub struct DesktopApp {
     /// The apply handler compares this with the document as it is then, so a
     /// timing edit made during the run is never overwritten by its result.
     sync_timing: Vec<(u64, u64)>,
+    /// Whether a drift analysis is running.
+    drift_busy: bool,
+    /// Why the last drift analysis failed, or an empty string.
+    drift_error: String,
+    /// The latest drift correction, while it still matches the cue times.
+    drift_result: Option<audio_engine::DriftAnalysis>,
+    /// A generation counter that makes a stale drift result harmless.
+    drift_generation: u64,
+    /// The cancellation flag of the drift analysis running, if any.
+    drift_cancel: Option<Cancel>,
+    /// The start and end bits of every cue when the drift run started.
+    drift_timing: Vec<(u64, u64)>,
     /// The image chosen for OCR, before or after a recognition run.
     ocr_image: Option<PathBuf>,
     /// The last completed recognition run.
@@ -446,6 +458,14 @@ pub enum Message {
     SyncDetectionLoaded(u64, Result<audio_engine::SyncAnalysis, String>),
     /// Apply the suggested offset to every cue as one undo step.
     ApplySyncOffset,
+    /// Measure whether the sync offset drifts across the document.
+    RunDriftDetection,
+    /// Stop the drift analysis in flight.
+    CancelDriftDetection,
+    /// The background drift analysis finished.
+    DriftDetectionLoaded(u64, Result<audio_engine::DriftAnalysis, String>),
+    /// Apply the measured drift correction to every cue in one undo step.
+    ApplyDriftCorrection,
 }
 
 /// Turn a blocking task's `JoinError` into the user-visible error string.
@@ -554,6 +574,12 @@ impl DesktopApp {
             sync_generation: 0,
             sync_cancel: None,
             sync_timing: Vec::new(),
+            drift_busy: false,
+            drift_error: String::new(),
+            drift_result: None,
+            drift_generation: 0,
+            drift_cancel: None,
+            drift_timing: Vec::new(),
             ocr_image: None,
             ocr: None,
             ocr_language: "eng".to_string(),
@@ -1106,6 +1132,19 @@ impl DesktopApp {
             }
             Message::ApplySyncOffset => {
                 self.apply_sync_offset();
+                Task::none()
+            }
+            Message::RunDriftDetection => self.run_drift_detection(),
+            Message::CancelDriftDetection => {
+                self.cancel_drift_detection();
+                Task::none()
+            }
+            Message::DriftDetectionLoaded(generation, result) => {
+                self.drift_detection_loaded(generation, result);
+                Task::none()
+            }
+            Message::ApplyDriftCorrection => {
+                self.apply_drift_correction();
                 Task::none()
             }
         }
@@ -2808,6 +2847,20 @@ impl DesktopApp {
         if let Some(cancel) = self.sync_cancel.take() {
             cancel.cancel();
         }
+        self.forget_drift_run();
+    }
+
+    /// Forget a drift analysis that belongs to a document or media file that is
+    /// no longer open. The generation bump makes an in-flight result harmless.
+    fn forget_drift_run(&mut self) {
+        self.drift_generation = self.drift_generation.wrapping_add(1);
+        self.drift_busy = false;
+        self.drift_error.clear();
+        self.drift_result = None;
+        self.drift_timing.clear();
+        if let Some(cancel) = self.drift_cancel.take() {
+            cancel.cancel();
+        }
     }
 
     /// Compare the document's cue times with the loaded media's speech and
@@ -2818,6 +2871,13 @@ impl DesktopApp {
             self.status = "A sync analysis is already running".to_string();
             return Task::none();
         }
+        if self.drift_busy {
+            self.status = "Wait for the drift analysis to finish".to_string();
+            return Task::none();
+        }
+        self.drift_result = None;
+        self.drift_error.clear();
+        self.drift_timing.clear();
         let Some(asset) = self.media.as_ref() else {
             self.sync_result = None;
             self.sync_error =
@@ -2945,6 +3005,8 @@ impl DesktopApp {
             // spent whether or not the shift succeeded.
             self.sync_result = None;
             self.sync_timing.clear();
+            self.drift_result = None;
+            self.drift_timing.clear();
             self.refresh_editor();
             self.sync_error.clear();
             self.status = format!(
@@ -2957,6 +3019,170 @@ impl DesktopApp {
             self.sync_error =
                 "the shift would move a cue outside the supported time range".to_string();
             self.status = format!("Sync analysis: {}", self.sync_error);
+        }
+    }
+
+    /// Whether a drift suggestion is still about the document as it is now.
+    fn drift_result_is_current(&self) -> bool {
+        self.drift_result.is_some() && self.timing_fingerprint() == self.drift_timing
+    }
+
+    /// Measure whether the cue-to-speech offset changes across the document
+    /// and suggest a linear correction. Nothing is applied until the user
+    /// presses the panel's correction button.
+    fn run_drift_detection(&mut self) -> Task<Message> {
+        if self.drift_busy {
+            self.status = "A drift analysis is already running".to_string();
+            return Task::none();
+        }
+        if self.sync_busy {
+            self.status = "Wait for the sync analysis to finish".to_string();
+            return Task::none();
+        }
+        self.sync_result = None;
+        self.sync_error.clear();
+        self.sync_timing.clear();
+        let Some(asset) = self.media.as_ref() else {
+            self.drift_result = None;
+            self.drift_error = "open a video or audio file before measuring drift".to_string();
+            self.status = self.drift_error.clone();
+            return Task::none();
+        };
+        if self.timed_cue_count() < 4 {
+            self.drift_result = None;
+            self.drift_error = "at least four timed cues are needed to measure drift".to_string();
+            self.status = self.drift_error.clone();
+            return Task::none();
+        }
+        let path = asset.path.clone();
+        let waveform = asset.waveform.clone();
+        let subtitle = self.document.subtitle().clone();
+        self.drift_busy = true;
+        self.drift_error.clear();
+        self.drift_result = None;
+        self.drift_generation = self.drift_generation.wrapping_add(1);
+        let generation = self.drift_generation;
+        self.drift_timing = self.timing_fingerprint();
+        let cancel = Self::replace_cancel(&mut self.drift_cancel);
+        self.status = "Measuring whether the sync offset drifts…".to_string();
+        Task::perform(
+            async move {
+                // Scoring every shift for both halves belongs on the blocking
+                // pool, not on an async worker.
+                tokio::task::spawn_blocking(move || match waveform {
+                    Some(waveform) => audio_engine::analyze_drift_waveform_cancellable(
+                        &subtitle, &waveform, &cancel,
+                    )
+                    .map_err(|error| error.to_string()),
+                    None => audio_engine::detect_drift_cancellable(&subtitle, &path, &cancel)
+                        .map_err(|error| error.to_string()),
+                })
+                .await
+                .unwrap_or_else(|error| {
+                    Err(blocking_task_error(
+                        "the drift analysis did not finish",
+                        error,
+                    ))
+                })
+            },
+            move |result| Message::DriftDetectionLoaded(generation, result),
+        )
+    }
+
+    /// Stop the drift analysis in flight and make a late result harmless.
+    fn cancel_drift_detection(&mut self) {
+        if !self.drift_busy {
+            return;
+        }
+        self.drift_generation = self.drift_generation.wrapping_add(1);
+        self.drift_busy = false;
+        self.drift_result = None;
+        self.drift_timing.clear();
+        if let Some(cancel) = self.drift_cancel.take() {
+            cancel.cancel();
+        }
+        self.status = "Drift analysis cancelled; the in-flight result will be ignored".to_string();
+    }
+
+    fn drift_detection_loaded(
+        &mut self,
+        generation: u64,
+        result: Result<audio_engine::DriftAnalysis, String>,
+    ) {
+        if generation != self.drift_generation {
+            return;
+        }
+        self.drift_busy = false;
+        self.drift_cancel = None;
+        match result {
+            Ok(analysis) => {
+                if self.timing_fingerprint() != self.drift_timing {
+                    self.drift_result = None;
+                    self.drift_error = "the cue times changed while the audio was analysed; \
+                                        run the analysis again"
+                        .to_string();
+                    self.status = format!("Drift analysis: {}", self.drift_error);
+                    return;
+                }
+                self.drift_error.clear();
+                self.status = format!(
+                    "Audio suggests correcting drift from {} to {}",
+                    media::format_offset(analysis.start_offset_ms),
+                    media::format_offset(analysis.end_offset_ms)
+                );
+                self.drift_result = Some(analysis);
+            }
+            Err(error) => {
+                self.drift_result = None;
+                self.drift_error = error.clone();
+                self.status = format!("Drift analysis failed: {error}");
+            }
+        }
+    }
+
+    /// Apply the measured drift correction to every cue in one undo step.
+    fn apply_drift_correction(&mut self) {
+        if self.drift_busy {
+            self.status = "Wait for the drift analysis to finish".to_string();
+            return;
+        }
+        let Some(analysis) = self.drift_result else {
+            self.status = "Measure drift before applying a correction".to_string();
+            return;
+        };
+        if self.timing_fingerprint() != self.drift_timing {
+            self.drift_result = None;
+            self.drift_timing.clear();
+            self.drift_error =
+                "the cue times changed since the analysis; run it again before applying a correction"
+                    .to_string();
+            self.status = format!("Drift analysis: {}", self.drift_error);
+            return;
+        }
+        if analysis.start_offset_ms == 0 && analysis.end_offset_ms == 0 {
+            self.drift_result = None;
+            self.drift_error.clear();
+            self.status = "The cues are already aligned with the audio".to_string();
+            return;
+        }
+        match self.document.shift_drift(&analysis) {
+            Ok(()) => {
+                self.drift_result = None;
+                self.drift_timing.clear();
+                self.sync_result = None;
+                self.sync_timing.clear();
+                self.refresh_editor();
+                self.drift_error.clear();
+                self.status = format!(
+                    "Corrected drift from {} to {} in one undo step",
+                    media::format_offset(analysis.start_offset_ms),
+                    media::format_offset(analysis.end_offset_ms)
+                );
+            }
+            Err(reason) => {
+                self.drift_error = reason.clone();
+                self.status = format!("Drift analysis: {reason}");
+            }
         }
     }
 
@@ -4026,18 +4252,24 @@ impl DesktopApp {
         body
     }
 
-    /// Add the constant-offset sync controls.
+    /// Add the audio sync and drift controls.
     ///
-    /// The analysis is an aid: it suggests one shift and changes nothing until
-    /// the user presses the button, which moves every cue in one undo step.
+    /// The analyses are aids: each suggests a correction and changes nothing
+    /// until the user presses its apply button, which moves cues in one undo
+    /// step. Both buttons share one row above every result so a applied
+    /// suggestion collapsing its rows cannot move another button under a
+    /// double-click.
     fn add_media_sync<'a>(&'a self, mut body: Column<'a, Message>) -> Column<'a, Message> {
-        body = body.push(text("Sync from audio").size(11));
-        // Detect sits above the suggestion on purpose: applying a shift removes
-        // the suggestion rows, and a double-click on "Shift all cues" must not
-        // land on Detect when the column contracts.
+        body = body.push(text("Sync and drift from audio").size(11));
+        let analysis_busy = self.sync_busy || self.drift_busy;
         body = body.push(
-            button("Detect sync offset")
-                .on_press_maybe((!self.sync_busy).then_some(Message::RunSyncDetection)),
+            row![
+                button("Detect sync offset")
+                    .on_press_maybe((!analysis_busy).then_some(Message::RunSyncDetection)),
+                button("Measure drift")
+                    .on_press_maybe((!analysis_busy).then_some(Message::RunDriftDetection)),
+            ]
+            .spacing(6),
         );
         if self.sync_busy {
             body = body.push(
@@ -4048,15 +4280,26 @@ impl DesktopApp {
                 ]
                 .align_y(Alignment::Center),
             );
+        } else if self.drift_busy {
+            body = body.push(
+                row![
+                    text("Measuring whether the sync offset drifts…").size(11),
+                    space::horizontal(),
+                    button("Cancel").on_press(Message::CancelDriftDetection),
+                ]
+                .align_y(Alignment::Center),
+            );
         } else if !self.sync_error.is_empty() {
             body = body.push(text(&self.sync_error).size(11));
+        } else if !self.drift_error.is_empty() {
+            body = body.push(text(&self.drift_error).size(11));
         }
         if let Some(analysis) = &self.sync_result {
             if self.sync_result_is_current() {
                 body = body.push(
                     text(format!(
                         "Suggested shift {} — {:.0}% of cue time on speech \
-                     (baseline {:.0}%, margin {:.0}%)",
+                         (baseline {:.0}%, margin {:.0}%)",
                         media::format_offset(analysis.offset_ms),
                         analysis.coverage * 100.0,
                         analysis.baseline * 100.0,
@@ -4082,15 +4325,55 @@ impl DesktopApp {
                     ))
                     .size(10),
                 );
-            } else if !self.sync_busy {
+            } else if !analysis_busy {
                 body = body
                     .push(text("The cue times changed; analyse again before shifting.").size(11));
             }
-        } else if !self.sync_busy {
+        } else if let Some(analysis) = &self.drift_result {
+            if self.drift_result_is_current() {
+                body = body.push(
+                    text(format!(
+                        "Suggested drift correction {} at {:.2} s → {} at {:.2} s — \
+                         {:.0}% of cue time on speech (constant {:.0}%, improvement +{:.0}%)",
+                        media::format_offset(analysis.start_offset_ms),
+                        analysis.anchor_start_ms as f64 / 1_000.0,
+                        media::format_offset(analysis.end_offset_ms),
+                        analysis.anchor_end_ms as f64 / 1_000.0,
+                        analysis.coverage * 100.0,
+                        analysis.constant_coverage * 100.0,
+                        analysis.improvement * 100.0,
+                    ))
+                    .size(11),
+                );
+                body = body.push(button("Correct drift").on_press(Message::ApplyDriftCorrection));
+                let ignored_note = if analysis.ignored_cues > 0 {
+                    " Ignored cues are invalid, outside the audio, or past the 5,000-cue cap."
+                } else {
+                    ""
+                };
+                let truncated_note = if analysis.truncated {
+                    " The audio was decoded only up to its 12-hour cap."
+                } else {
+                    ""
+                };
+                body = body.push(
+                    text(format!(
+                        "One undo step; shifts interpolate between the anchors and clamp outside \
+                         them. {} cue(s) compared, {} ignored.{}{}",
+                        analysis.cues, analysis.ignored_cues, ignored_note, truncated_note
+                    ))
+                    .size(10),
+                );
+            } else if !analysis_busy {
+                body = body.push(text("The cue times changed; measure drift again.").size(11));
+            }
+        } else if !analysis_busy {
             body = body.push(
                 text(
-                    "Finds one constant shift that puts the most cue time on speech. It is a \
-                     global offset, not a word-level alignment.",
+                    "Detect finds one constant shift that puts the most cue time on speech. \
+                     Measure drift compares the early and late halves and suggests a linear \
+                     correction only when it clearly beats that constant shift. These are aids, \
+                     not word-level alignments.",
                 )
                 .size(10),
             );
@@ -6496,6 +6779,7 @@ mod tests {
             "the video OCR pass did not finish",
             "the export did not finish",
             "the sync analysis did not finish",
+            "the drift analysis did not finish",
         ];
         let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
         for operation in operations {
@@ -6514,5 +6798,261 @@ mod tests {
                 "the panic payload should be carried for {operation}: {message}"
             );
         }
+    }
+
+    fn four_cue_app() -> DesktopApp {
+        let mut app = two_cue_app();
+        for (start, end, label) in [
+            ("00:00:04,000", "00:00:05,000", "Third"),
+            ("00:00:06,000", "00:00:07,000", "Fourth"),
+        ] {
+            let _ = app.update(Message::Insert);
+            let _ = app.update(Message::Edit(label.to_string()));
+            let _ = app.update(Message::TimingStartChanged(start.to_string()));
+            let _ = app.update(Message::TimingEndChanged(end.to_string()));
+            let _ = app.update(Message::ApplyTiming);
+        }
+        app
+    }
+
+    fn drift_analysis(
+        start_offset_ms: i64,
+        end_offset_ms: i64,
+        anchor_start_ms: i64,
+        anchor_end_ms: i64,
+    ) -> audio_engine::DriftAnalysis {
+        audio_engine::DriftAnalysis {
+            start_offset_ms,
+            end_offset_ms,
+            anchor_start_ms,
+            anchor_end_ms,
+            constant_offset_ms: (start_offset_ms + end_offset_ms) / 2,
+            coverage: 0.97,
+            constant_coverage: 0.61,
+            improvement: 0.36,
+            baseline: 0.4,
+            early_coverage: 0.97,
+            early_margin: 0.55,
+            late_coverage: 0.97,
+            late_margin: 0.55,
+            cues: 4,
+            ignored_cues: 0,
+            speech_ms: 12_000.0,
+            audio_ms: 80_000.0,
+            truncated: false,
+        }
+    }
+
+    /// Deliver a drift result as the background task would, against the
+    /// current cue times.
+    fn deliver_drift_result(app: &mut DesktopApp, analysis: audio_engine::DriftAnalysis) {
+        app.drift_busy = true;
+        app.drift_generation = app.drift_generation.wrapping_add(1);
+        app.drift_timing = app.timing_fingerprint();
+        let generation = app.drift_generation;
+        let _ = app.update(Message::DriftDetectionLoaded(generation, Ok(analysis)));
+    }
+
+    #[test]
+    fn drift_detection_requires_media_and_four_timed_cues() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::RunDriftDetection);
+        assert!(app.drift_error.contains("open a video"));
+        assert!(!app.drift_busy);
+
+        let mut two = two_cue_app();
+        two.media = Some(audio_asset("voice.wav", 5_000.0));
+        let _ = two.update(Message::RunDriftDetection);
+        assert!(two.drift_error.contains("four timed cues"));
+        assert!(!two.drift_busy);
+
+        let mut app = four_cue_app();
+        app.media = Some(audio_asset("voice.wav", 8_000.0));
+        let _ = app.update(Message::RunDriftDetection);
+        assert!(app.drift_busy);
+        assert_eq!(app.drift_generation, 1);
+        assert_eq!(app.drift_timing.len(), 4);
+        assert!(app.drift_error.is_empty());
+        assert!(app.drift_result.is_none());
+        assert!(app.status.contains("drifts"));
+
+        let generation = app.drift_generation;
+        let _ = app.update(Message::RunSyncDetection);
+        assert!(
+            !app.sync_busy,
+            "the sync run must wait for the drift run to finish"
+        );
+        assert!(app.status.contains("Wait for the drift analysis"));
+        let _ = app.update(Message::RunDriftDetection);
+        assert_eq!(app.drift_generation, generation);
+        assert!(app.status.contains("already running"));
+    }
+
+    #[test]
+    fn applying_a_drift_correction_shifts_cues_in_one_undo_step() {
+        let mut app = four_cue_app();
+        assert_eq!(
+            cue_times(&app),
+            vec![
+                (0.0, 1_000.0),
+                (2_000.0, 3_000.0),
+                (4_000.0, 5_000.0),
+                (6_000.0, 7_000.0),
+            ]
+        );
+        deliver_drift_result(&mut app, drift_analysis(100, 300, 1_000, 6_000));
+        assert!(app.drift_result.is_some());
+        assert!(app.status.contains("correcting drift"));
+
+        let history = app.document.history_len();
+        let _ = app.update(Message::ApplyDriftCorrection);
+
+        assert_eq!(
+            cue_times(&app),
+            vec![
+                (100.0, 1_100.0),
+                (2_140.0, 3_180.0),
+                (4_220.0, 5_260.0),
+                (6_300.0, 7_300.0),
+            ]
+        );
+        assert_eq!(
+            app.document.history_len(),
+            history + 1,
+            "the whole correction is one undo step"
+        );
+        assert!(app.drift_result.is_none());
+        assert!(app.drift_error.is_empty());
+        assert!(app.drift_timing.is_empty());
+        assert!(app.status.contains("Corrected drift"));
+
+        let _ = app.update(Message::Undo);
+        assert_eq!(
+            cue_times(&app),
+            vec![
+                (0.0, 1_000.0),
+                (2_000.0, 3_000.0),
+                (4_000.0, 5_000.0),
+                (6_000.0, 7_000.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_refused_drift_correction_keeps_the_valid_suggestion() {
+        let mut app = two_cue_app();
+        deliver_drift_result(&mut app, drift_analysis(-500, -500, 500, 2_500));
+        let before = cue_times(&app);
+        let history = app.document.history_len();
+
+        let _ = app.update(Message::ApplyDriftCorrection);
+
+        assert_eq!(cue_times(&app), before, "a correction cannot cross zero");
+        assert_eq!(app.document.history_len(), history, "no undo step is taken");
+        assert!(
+            app.drift_result.is_some(),
+            "the untouched document still matches the suggestion"
+        );
+        assert!(app.drift_error.contains("supported time range"));
+        assert!(app.status.contains("Drift analysis"));
+
+        let mut aligned = two_cue_app();
+        deliver_drift_result(&mut aligned, drift_analysis(0, 0, 500, 2_500));
+        let history = aligned.document.history_len();
+        let _ = aligned.update(Message::ApplyDriftCorrection);
+        assert_eq!(cue_times(&aligned), before);
+        assert_eq!(aligned.document.history_len(), history);
+        assert!(aligned.drift_result.is_none());
+        assert!(aligned.status.contains("already aligned"));
+    }
+
+    #[test]
+    fn a_stale_drift_result_is_refused_after_the_cue_times_change() {
+        let mut app = two_cue_app();
+        deliver_drift_result(&mut app, drift_analysis(100, 300, 1_000, 6_000));
+        let _ = app.update(Message::ShiftAllTiming(100));
+        let shifted = cue_times(&app);
+        let history = app.document.history_len();
+
+        let _ = app.update(Message::ApplyDriftCorrection);
+
+        assert_eq!(cue_times(&app), shifted);
+        assert_eq!(app.document.history_len(), history);
+        assert!(app.drift_error.contains("changed since"));
+        assert!(app.drift_result.is_none());
+        assert!(app.status.contains("Drift analysis"));
+    }
+
+    #[test]
+    fn drift_results_arriving_after_an_edit_or_from_an_old_run_are_dropped() {
+        let mut app = two_cue_app();
+        app.drift_busy = true;
+        app.drift_generation = 7;
+        app.drift_timing = app.timing_fingerprint();
+        let _ = app.update(Message::ShiftAllTiming(100));
+        let _ = app.update(Message::DriftDetectionLoaded(
+            7,
+            Ok(drift_analysis(100, 300, 1_000, 6_000)),
+        ));
+        assert!(app.drift_result.is_none());
+        assert!(!app.drift_busy);
+        assert!(app.drift_error.contains("changed"));
+        assert!(app.status.contains("Drift analysis"));
+
+        app.drift_busy = true;
+        app.drift_generation = 2;
+        let _ = app.update(Message::DriftDetectionLoaded(
+            1,
+            Ok(drift_analysis(100, 300, 1_000, 6_000)),
+        ));
+        assert!(app.drift_busy, "the newer run is still in flight");
+        assert!(app.drift_result.is_none());
+    }
+
+    #[test]
+    fn a_drift_failure_is_reported_and_a_new_document_cancels_the_run() {
+        let mut app = two_cue_app();
+        app.drift_busy = true;
+        app.drift_generation = 3;
+        let _ = app.update(Message::DriftDetectionLoaded(
+            3,
+            Err("no clear drift was found".to_string()),
+        ));
+        assert!(!app.drift_busy);
+        assert!(app.drift_result.is_none());
+        assert_eq!(app.drift_error, "no clear drift was found");
+        assert!(app.status.contains("Drift analysis failed"));
+
+        let cancel = Cancel::new();
+        app.drift_busy = true;
+        app.drift_cancel = Some(cancel.clone());
+        app.drift_result = Some(drift_analysis(100, 300, 1_000, 6_000));
+        app.drift_timing = app.timing_fingerprint();
+        let _ = app.update(Message::New);
+        assert!(!app.drift_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.drift_result.is_none());
+        assert!(app.drift_timing.is_empty());
+    }
+
+    #[test]
+    fn cancelling_a_drift_analysis_drops_its_late_result() {
+        let mut app = four_cue_app();
+        app.media = Some(audio_asset("voice.wav", 8_000.0));
+        let _ = app.update(Message::RunDriftDetection);
+        let generation = app.drift_generation;
+        let cancel = app.drift_cancel.clone().expect("a cancellation flag");
+
+        let _ = app.update(Message::CancelDriftDetection);
+        let _ = app.update(Message::DriftDetectionLoaded(
+            generation,
+            Ok(drift_analysis(100, 300, 1_000, 6_000)),
+        ));
+
+        assert!(!app.drift_busy);
+        assert!(cancel.is_cancelled());
+        assert!(app.drift_cancel.is_none());
+        assert!(app.drift_result.is_none());
+        assert!(app.status.contains("cancelled"));
     }
 }

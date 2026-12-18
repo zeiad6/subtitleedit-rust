@@ -79,11 +79,17 @@ What exists today:
   on a canvas timeline. "Detect sync offset" compares the document's cue times
   with speech detected in the decoded audio and suggests one constant shift
   between -30 s and +30 s, with coverage, baseline and margin figures;
-  "Shift all cues" applies it as one undo step. The suggestion is refused if a
-  cue time changed after the analysis, a Cancel button stops a running
-  analysis, and a new document or media file cancels the run. This is a
-  global-offset aid, not word-level alignment. Export
-  writes a new video with the document burned in through ffmpeg's real
+  "Shift all cues" applies it as one undo step. "Measure drift" searches the
+  early and late cue halves independently and suggests a linear correction
+  between their anchors only when it clearly beats that constant shift,
+  showing linear coverage, constant coverage and the improvement; "Correct
+  drift" applies it in one undo step, interpolating between the anchors and
+  clamping outside them. A suggestion is refused if a cue time changed after
+  the analysis, a Cancel button stops a running analysis, and a new document
+  or media file cancels the run. At most 5,000 cues are compared; drift needs
+  two cues and five seconds of cue time in each half. Both are aids, not
+  word-level alignment. Export writes a new video with the document burned in
+  through ffmpeg's real
   `subtitles` filter; the source is never replaced and the subtitle is copied
   to a neutral temporary name. Missing tools are reported by name; no codec is
   bundled. A playback clock/queue engine and audio/video sink traits exist
@@ -203,7 +209,8 @@ SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
 The media tests generate and probe a clip with `ffmpeg`/`ffprobe`, the burn
 test renders a subtitle into a black clip and counts the white text pixels,
 the sync test writes a WAV with tone bursts and runs the real ffmpeg analysis
-against shifted cues, and the OCR integration test runs an installed
+against shifted cues, the drift test writes a WAV with early and late tone
+bursts and runs the same real decoder, and the OCR integration test runs an installed
 `tesseract` with `eng.traineddata`. Each prints a skip and passes when the tool
 is absent, so the full suite needs no external binaries; install those tools
 to exercise the real paths. `SUBTITLE_RUST_FFMPEG`, `SUBTITLE_RUST_FFPROBE` and

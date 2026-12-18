@@ -5,6 +5,27 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 9 — audio drift correction — 2026-12-18
+
+#### Added
+
+- `audio-engine`: two-point linear drift measurement with `detect_drift`,
+  `detect_drift_cancellable`, `analyze_drift_waveform` and
+  `_cancellable`. The early and late cue halves are searched independently
+  for their own best shift with the shared speech mask, guard and lift rules;
+  each half needs two cues and 5 s of cue time, and the linear model is
+  suggested only when both halves have a clear peak, the anchor drift is at
+  least 100 ms and linear coverage beats the best constant offset by at least
+  2% of compared cue time. `DriftAnalysis::offset_at_ms` and
+  `offsets_for_span` interpolate between anchors and clamp outside them.
+- Desktop media panel: "Measure drift" and "Correct drift" apply the linear
+  model in one undo step through `Document::shift_drift`, which is
+  all-or-nothing for the supported range and start-before-end. Timing-change
+  fingerprints refuse stale suggestions, cancellation stops the run, and a
+  new document or media file clears it. Sync and drift action buttons share
+  one row above every result so applying a suggestion cannot move another
+  button under a double-click.
+
 ### Wave 8 integration — 2026-12-18
 
 #### Added

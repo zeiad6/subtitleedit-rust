@@ -204,3 +204,20 @@ no release is published by this batch.
   evidence.
 
 See `AGENT_REPORTS.md` for the historical wave record this file extends.
+
+### Wave 9 — linear drift correction, coordinator-executed, 2026-12-18
+
+- Model: `opencode/deepseek-v4.1-flash-free` (OpenCode Zen free, verified in
+  `opencode models`; no subagent or paid model called). Worktree
+  `/tmp/opencode/subtitleedit-w9-drift`, branch `engineering/wave9-drift-sync`
+  from Wave 8 head `0be178b`.
+- Implementation: `audio-engine` two-point linear drift analysis
+  (`detect_drift`, `detect_drift_cancellable`, `analyze_drift_waveform`,
+  `analyze_drift_waveform_cancellable`, `DriftAnalysis`) reusing the waveform
+  validation, speech mask, guard and lift rules; desktop `Document::shift_drift`
+  and parallel media-panel drift task state/handlers/UI, mutually exclusive
+  with constant-offset sync. Tests: 8 new `sync.rs` drift tests (including a
+  real ffmpeg-decoded WAV with early and late bursts), 2 document drift tests
+  and 7 desktop wiring tests. All workspace gates and the audit/deny/gitleaks
+  results are recorded in `AUDIT/CURRENT_STATE.md` and the final hand-off.
+- No merge to `main`, no tag, no release publication.

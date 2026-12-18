@@ -59,7 +59,7 @@ one test set covers the most identifiers.
 | 3.2 | Playback and audio output | NOT STARTED | see 2.2 |
 | 3.3 | Embedded subtitle extraction and container handling | DONE | track listing, selection and text extraction landed in wave 3; a bitmap track is refused with the OCR reason; a real end-to-end test extracts and re-reads a track |
 | 3.4 | Keyframe extraction | DONE | `keyframe_times` lists every keyframe and `extract_frame_png` returns a validated frame at any timestamp; the embedded OCR pass samples one frame at the midpoint of up to 500 eligible cues in document order |
-| 3.5 | Constant-offset audio sync | DONE, limited | `detect_sync_offset` and `analyze_sync_waveform` score ±30 s at waveform-bucket steps against an adaptive speech mask, refuse an unclear peak with typed errors, and are wired to the media panel as one undoable "Shift all cues"; 22 engine sync tests, 15 desktop app-wiring tests and one offset-format test. No drift correction, forced alignment or word timings |
+| 3.5 | Constant-offset audio sync and linear drift correction | DONE, limited | `detect_sync_offset` and `analyze_sync_waveform` score ±30 s at waveform-bucket steps against an adaptive speech mask, refuse an unclear peak with typed errors, and are wired to the media panel as one undoable "Shift all cues"; `detect_drift` and `analyze_drift_waveform` search the early and late cue halves independently and suggest a linear correction only when both peaks are clear, the drift is at least 100 ms and linear coverage beats the best constant shift by at least 2%, applied as one undoable "Correct drift" with interpolation between anchors and clamping outside them. 29 sync/drift module tests (8 drift), 2 document drift tests, 7 drift wiring tests and one offset-format test; a real ffmpeg-decoded WAV verifies linear drift. No forced alignment or word timings |
 
 ## Phase 4 — AI provider runtime — **PARTIAL**
 
@@ -74,8 +74,9 @@ one test set covers the most identifiers.
 
 Arabic ASR with a reproducible benchmark, VAD, diarization, forced alignment,
 word-level timestamps, OCR of already-timed video frames, context-aware
-translation, TTS. Image OCR, per-cue video OCR and a global constant-offset
-audio sync run now; ASR, VAD, diarization, forced alignment, word-level
+translation, TTS. Image OCR, per-cue video OCR, a global constant-offset
+audio sync and a two-point linear drift correction run now; ASR, VAD,
+diarization, forced alignment, word-level
 timestamps and TTS remain blocked until a licensed runtime and model are
 available; `AUDIT/ASR_ENGINE_EVALUATION.md` carries the figures from the
 original repository's artifacts, which are not this build's results.
@@ -117,7 +118,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P2.1 | Drift correction and word-level timing | the sync aid is one constant offset; no drift or word timing | long films whose subtitle drift changes over time stay misaligned | P1.3 for word timing | High | a two-point drift correction is undoable and a measured fixture improves | algorithm engineer |
+| P2.1 | Drift correction and word-level timing | Wave 9 adds two-point linear drift measurement (`detect_drift` / `analyze_drift_waveform`) and an undoable desktop "Measure drift" / "Correct drift" flow, proven on a real ffmpeg-decoded WAV; word-level timing remains unbuilt | long films whose subtitle drift changes over time stay misaligned without a correction; word timing is still missing | P1.3 for word timing | High | a two-point drift correction is undoable and a measured fixture improves (met for linear drift); word timing remains | algorithm engineer |
 | P2.2 | Large-file and conversion benchmarks | `BENCHMARK_RESULTS.md` has no measured run | no regression threshold for large subtitles | a benchmark fixture set | Medium | repeatable numbers for open, edit, save and convert, with a threshold | performance engineer |
 | P2.3 | Arabic RTL UI, localization and accessibility | the shell renders Arabic text; no locale switch or keyboard-only audit | non-English and keyboard users are underserved | translation review | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
 | P2.4 | Batch converter and settings screens | the CLI has batch conversion; the desktop has no batch or settings screen | desktop users fall back to the CLI | none | Medium | a batch run reports per-file outcomes and settings persist | desktop engineer |
