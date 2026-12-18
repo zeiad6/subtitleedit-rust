@@ -5,8 +5,8 @@
 //! ## Interface contract
 //! - Audio feature extraction (energy, silence detection)
 //! - Waveform extraction from a real media file through ffmpeg
-//! - Audio-driven subtitle timing adjustment: constant-offset sync against
-//!   detected speech
+//! - Audio-driven subtitle timing adjustment: constant-offset sync and linear
+//!   drift measurement against detected speech
 //!
 //! The waveform decoder runs an installed `ffmpeg` as a child process and reads
 //! a mono f32 stream from its standard output. No shell is involved, the output
@@ -23,6 +23,12 @@
 //! a waveform the caller already decoded. It is a global-offset aid, not a
 //! word-level forced aligner: it never splits or retimes a cue on its own.
 //!
+//! [`detect_drift`] measures whether that offset changes across the document:
+//! it searches the early and late cue halves independently and returns a linear
+//! correction between their anchors when it clearly beats the best constant
+//! offset. [`analyze_drift_waveform`] runs the same measurement on an already
+//! decoded waveform. Drift analysis also never writes the subtitle.
+//!
 //! # Limits
 //!
 //! - ffmpeg and the media's demuxer must support the file. This crate bundles
@@ -30,8 +36,8 @@
 //! - The waveform is sampled at 8 kHz and bucketed at 10 ms; it is for display
 //!   and silence analysis, not audio mastering.
 //! - Decoding stops after twelve hours by default. A longer file keeps the first
-//!   twelve hours and sets [`Waveform::truncated`]. Sync analysis over a
-//!   truncated waveform compares only the cues that start inside the prefix.
+//!   twelve hours and sets [`Waveform::truncated`]. Sync and drift analysis over
+//!   a truncated waveform compare only the cues that start inside the prefix.
 //! - `align_to_audio` still has no word-level aligner and reports that rather
 //!   than pretending to align speech; [`detect_sync_offset`] is the separate
 //!   constant-offset analysis.
@@ -45,10 +51,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+pub mod playback;
 mod sync;
+
+pub use playback::{
+    AudioSink, FakeAudioSink, PcmQueue, PlaybackClock, PlaybackError, PlaybackState,
+    decode_pcm_stream, decode_pcm_stream_cancellable,
+};
 pub use sync::{
-    MAX_SYNC_CUES, MAX_SYNC_OFFSET_MS, SyncAnalysis, analyze_sync_waveform,
-    analyze_sync_waveform_cancellable, detect_sync_offset, detect_sync_offset_cancellable,
+    DriftAnalysis, MAX_SYNC_CUES, MAX_SYNC_OFFSET_MS, SyncAnalysis, analyze_drift_waveform,
+    analyze_drift_waveform_cancellable, analyze_sync_waveform, analyze_sync_waveform_cancellable,
+    detect_drift, detect_drift_cancellable, detect_sync_offset, detect_sync_offset_cancellable,
     sync_error,
 };
 
@@ -283,11 +296,49 @@ pub fn decode_waveform_with(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        // Lead a private Unix process group so cancellation can signal any
+        // helper ffmpeg spawned together with the direct child.
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     let child = command
         .spawn()
         .map_err(|error| spawn_error(ffmpeg, &error))?;
 
     decode_stream(child, sample_rate, options.max_duration_ms, cancel)
+}
+
+/// Signal an entire Unix process group, ignoring failures.
+///
+/// The standard library has no signal API and the workspace adds no `libc`
+/// dependency, so the group signal goes through the `kill` command. A failed
+/// spawn or signal is harmless here: [`terminate_ffmpeg`] still kills and reaps
+/// the direct child afterwards.
+#[cfg(unix)]
+fn kill_process_group(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-9", &format!("-{pid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Kill and reap an ffmpeg child that will not be awaited normally.
+///
+/// On Unix the whole process group is signalled first: an ffmpeg child that
+/// spawned helpers leaves them holding the inherited stdout/stderr pipes, and
+/// reader threads would stay blocked past the deadline until those helpers
+/// exit. The child leads its own group by construction, so signalling the group
+/// also reaches the direct child; the direct kill below stays as the fallback
+/// for a missing `kill` command and for non-Unix platforms.
+fn terminate_ffmpeg(child: &mut Child) {
+    #[cfg(unix)]
+    kill_process_group(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn spawn_error(ffmpeg: &Path, error: &std::io::Error) -> audio_error::Error {
@@ -323,10 +374,6 @@ fn decode_stream(
     let frames_per_bucket = frames_per_bucket.max(1);
     let max_buckets = (max_duration_ms / WAVEFORM_BUCKET_MS) as usize;
     let capped = Arc::new(AtomicBool::new(false));
-    // A failed kill can mean the child already exited, which the wait below
-    // resolves; keep the error so a wait failure can report both causes.
-    let mut kill_error: Option<std::io::Error> = None;
-
     thread::scope(|scope| -> Result<Waveform, audio_error::Error> {
         // Peak collection reads on a thread of its own: a quiet ffmpeg blocks
         // that read, and the loop below has to poll the cancel flag and the
@@ -340,10 +387,11 @@ fn decode_stream(
         loop {
             if capped.load(Ordering::Relaxed) {
                 // The duration cap ended the decode: stop the child that would
-                // otherwise block writing into a pipe nobody reads. A failed
-                // kill can mean the child already exited, which the wait below
+                // otherwise block writing into a pipe nobody reads. The helper
+                // signals any Unix helper group before reaping the direct child;
+                // a failed kill can mean it already exited, which the wait below
                 // resolves.
-                kill_error = child.kill().err();
+                terminate_ffmpeg(&mut child);
                 break;
             }
             match child.try_wait() {
@@ -356,17 +404,12 @@ fn decode_stream(
                 }
             }
             if cancel.is_some_and(Cancel::is_cancelled) {
-                let kill_error = child.kill().err();
+                terminate_ffmpeg(&mut child);
                 return match child.wait() {
                     Ok(_) => Err(audio_error::Error::Cancelled),
-                    Err(error) => Err(audio_error::Error::Decode(match kill_error {
-                        Some(kill) => {
-                            format!(
-                                "cancelling ffmpeg: kill failed ({kill}); wait failed ({error})"
-                            )
-                        }
-                        None => format!("cancelling ffmpeg: {error}"),
-                    })),
+                    Err(error) => Err(audio_error::Error::Decode(format!(
+                        "cancelling ffmpeg: {error}"
+                    ))),
                 };
             }
             thread::sleep(DECODE_POLL_INTERVAL);
@@ -375,12 +418,9 @@ fn decode_stream(
         let (peaks, truncated) = reader
             .join()
             .map_err(|_| audio_error::Error::Decode("the peak reader panicked".to_string()))??;
-        let status = child.wait().map_err(|error| {
-            audio_error::Error::Decode(match kill_error {
-                Some(kill) => format!("waiting for ffmpeg after a failed kill ({kill}): {error}"),
-                None => format!("waiting for ffmpeg: {error}"),
-            })
-        })?;
+        let status = child
+            .wait()
+            .map_err(|error| audio_error::Error::Decode(format!("waiting for ffmpeg: {error}")))?;
         let stderr = stderr
             .and_then(|handle| handle.join().ok())
             .unwrap_or_default();

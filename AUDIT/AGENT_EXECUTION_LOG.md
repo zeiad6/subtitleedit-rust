@@ -204,3 +204,146 @@ no release is published by this batch.
   evidence.
 
 See `AGENT_REPORTS.md` for the historical wave record this file extends.
+
+### Wave 9 — linear drift correction, coordinator-executed, 2026-12-18
+
+- Model: `opencode/deepseek-v4.1-flash-free` (OpenCode Zen free, verified in
+  `opencode models`; no subagent or paid model called). Worktree
+  `/tmp/opencode/subtitleedit-w9-drift`, branch `engineering/wave9-drift-sync`
+  from Wave 8 head `0be178b`.
+- Implementation: `audio-engine` two-point linear drift analysis
+  (`detect_drift`, `detect_drift_cancellable`, `analyze_drift_waveform`,
+  `analyze_drift_waveform_cancellable`, `DriftAnalysis`) reusing the waveform
+  validation, speech mask, guard and lift rules; desktop `Document::shift_drift`
+  and parallel media-panel drift task state/handlers/UI, mutually exclusive
+  with constant-offset sync. Tests: 8 new `sync.rs` drift tests (including a
+  real ffmpeg-decoded WAV with early and late bursts), 2 document drift tests
+  and 7 desktop wiring tests. All workspace gates and the audit/deny/gitleaks
+  results are recorded in `AUDIT/CURRENT_STATE.md` and the final hand-off.
+- Hosted follow-up (D-095): CI `50332067280` at `6c796c4` hung in the
+  `media-ocr` job (`155262053686`) inside
+  `playback::tests::decode_pcm_stream_cancellation_stops_ffmpeg`. The old code
+  deadlocked because `PcmQueue::push`/`pop` used bare condvar waits while
+  `Cancel` is only an atomic flag; a deterministic full-queue repro failed the
+  2 s wake assertion. Fixed in `ae3ee52` with a 20 ms `wait_timeout` loop on
+  waits that carry `Cancel`, plus blocked push/pop tests and a pre-filled
+  queue in the decoder test. Full gate after the fix: fmt, clippy workspace
+  `-D warnings`, rustdoc `-D warnings`, workspace 1334 passed / 0 failed / 0
+  ignored over 65 result lines, strict media-ocr-equivalent 1260 passed / 0
+  failed / 0 ignored over 61 lines with no skip, audit (2 allowed warnings)
+  and deny clean; hosted results are recorded in the final report.
+- Hosted follow-up (D-096): CI `50339647173` at `d941c5b` hung in the
+  `test (windows-latest)` and `test (macos-latest)` jobs (`155288465714` /
+  `155288465845`) inside `playback::tests::fake_frame_decoder_respects_cancel`.
+  `FrameQueue::push`/`pop` had the same bare-condvar bug; fixed in `dc4c430`
+  with a 20 ms `wait_timeout` loop for waits carrying `Cancel`, blocked
+  push/pop cancellation tests, and a pre-filled queue in the decoder test.
+  Full gate after the fix: fmt, clippy workspace `-D warnings`, rustdoc
+  `-D warnings`, workspace 1336 passed / 0 failed / 0 ignored over 65 result
+  lines, strict media-ocr-equivalent 1262 passed / 0 failed / 0 ignored over
+  61 lines with no skip; hosted results are recorded in the final report.
+- No merge to `main`, no tag, no release publication.
+
+### Wave 10 — DVB Teletext and desktop localization, 2026-12-18
+
+- Prior baseline unchanged: Wave 9 on `engineering/wave9-drift-sync` at
+  `06deee8`, draft PR #34 open, not merged.
+- W10-01 — DVB Teletext, committed at `891d480` on
+  `engineering/wave10-teletext-l10n` (from the Wave 9 head `06deee8`):
+  `crates/subtitle-formats/src/dvb_teletext/` (`hamming`, `tables`,
+  `tables_data`, `teletext`, `parser`, `writer`, `mod`), three fixtures,
+  registered `DvbTeletext` / `DVB Teletext` (`.dvbttx`), read and write.
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json` updated to 76 total registrations
+  (69 text, 7 binary), 72 writable, 4 read-only (Adobe Premiere PrProj Xml,
+  Final Cut Pro Image, `spt`, `sptx`); 74 of 429 C# identifiers covered, 355
+  remain (previously 73 of 429, 356 remaining).
+- Verification at `891d480` is crate-scoped and local only: `cargo fmt`
+  check OK;
+  `cargo clippy -p subtitle-formats --all-targets --locked -- -D warnings`
+  OK; `cargo test -p subtitle-formats --locked` passed 549 unit + 28 + 11
+  fixture + 2 matrix tests; `cargo test -p testing --locked` passed 5 + 4;
+  rustdoc with `-D warnings` clean.
+- W10-02 — desktop Arabic/English localization, committed at `7a07ba2` on
+  `engineering/wave10-l10n` and merged into `engineering/wave10-teletext-l10n`
+  at `0b2ce33`: `crates/ui-components/src/locale.rs` expands from 429 to 478
+  message IDs per language (49 new); all desktop panels and the status/error
+  boundaries are wired through the localization helpers and the language
+  switch persists. Crate-scoped checks pass locally on `7a07ba2` (fmt, 39
+  `ui-components` tests, desktop clippy `-D warnings`, 194 desktop tests).
+- Integration fix at `221d2f7`: the first workspace test run failed
+  `app::tests::the_dialogs_offer_every_extension_the_registry_answers_for`
+  because `.dvbttx` was missing from `DIALOG_SUBTITLE_EXTENSIONS` in
+  `apps/desktop/src/app.rs`; the filter now offers it and the root cause was
+  saved to the error-memory database.
+- Full local workspace gate after `221d2f7` (integration branch):
+  `cargo fmt --all -- --check` OK; workspace clippy `-D warnings` OK; rustdoc
+  `-D warnings` OK; `cargo test --workspace --locked` 1375 passed / 0 failed /
+  0 ignored over 65 result lines; strict media-ocr-equivalent run
+  (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, excluding `asr-engine` and
+  `tts-engine`) 1301 passed / 0 failed / 0 ignored over 61 lines with no skip;
+  `cargo audit --file Cargo.lock` exit 0 with 2 allowed warnings
+  (`ttf-parser`, `lru 0.16.4`); `cargo deny check` exit 0; gitleaks 301
+  commits / 6.81 MB, no leaks.
+- Documentation reconciliation for this wave is on
+  `engineering/wave10-docs` (merged into the integration branch before the
+  final doc update). The branch is pushed as draft PR #35
+  (https://github.com/zeiad6/subtitleedit-rust/pull/35).
+- Hosted runs at `0eacbcc`: CI `50382251883` 12/12 green; Security
+  `50382444113` 5/5 green; Fuzz `50382457550` green; Release dry run
+  `50382473724` four target builds + SBOM + dry-run release green after a
+  rerun (first attempt cancelled `aarch64-apple-darwin` before any step while
+  no runner was assigned). No tag, release publication or merge to `main`.
+
+### Wave 11 — continuous video decode (playback slice), 2026-12-18
+
+- Prior baseline unchanged: Wave 10 on `engineering/wave10-teletext-l10n` at
+  `50aca8f`, draft PR #35, not merged. Wave 11 integration branch
+  `engineering/wave11-integration` is at `04e9580` (one commit after it,
+  enabling automatic compaction); no Wave 11 PR existed before this slice.
+- Coordinator model: `opencode/deepseek-v4.1-flash-free`; no subagents were
+  started and no paid inference was used. Worktree
+  `/tmp/opencode/subtitleedit-w11-playback` on branch
+  `engineering/wave11-playback`. Other Wave 11 worktrees
+  (`/tmp/opencode/subtitleedit-w11-csv`, `-chapters`, `-sony`) were not
+  modified.
+- W11-PLAYBACK — real continuous video decode, commit `5142d93`:
+  `crates/video-engine/src/playback.rs` replaces the stub
+  `decode_frame_stream`/`decode_frame_stream_cancellable` with a bounded
+  ffmpeg rawvideo pipe. `ffprobe` probes the first video stream
+  (`probe_video_with`); ffmpeg scales to at most `max_width` without
+  upscaling, runs `showinfo` with `-fps_mode passthrough`, and writes RGBA
+  frames; PTS in milliseconds is parsed from `showinfo` lines (with one-frame
+  fallback for `NOPTS`). The duration cap must be finite and positive, is
+  checked before probing, and frames with `pts_ms >= max_duration_ms` are not
+  pushed; reaching the cap terminates ffmpeg and signals EOS. Cancellation and
+  queue-generation changes are polled while waiting on pipes and the queue,
+  kill the ffmpeg process group (`kill -9 -<pid>` on Unix, `Child::kill`
+  fallback), and return typed errors. `VideoSinkError` gains `ToolNotFound`
+  and `Decode`; `From<video_error::Error>` preserves the missing-tool error
+  and maps cancellation. `decode_frame_stream_with` is the explicit-tool
+  seam. `crates/media-pipeline/src/lib.rs` adds
+  `PlaybackEngine::start_video_decode`, which requires a video sink and runs
+  `decode_frame_stream_cancellable` on a worker thread into the existing
+  queue and presentation path; `start_video_decode_fake` is explicitly the
+  deterministic test driver.
+- Tests at `5142d93`: `video-engine` 55 passed, including 24 in
+  `playback::tests` (9 new decode tests for real RGBA/PTS/EOS, no upscaling,
+  duration cap, missing ffprobe, missing ffmpeg after probing, invalid cap,
+  pre-cancelled public decode, cancellation unblocking a full queue and
+  generation invalidation); `media-pipeline` 19 passed, including the sink
+  requirement and a real decoded-frame presentation test. Platform: Linux aarch64 (Ubuntu 26.04.1 PRoot on Android/Termux), `rustc 1.100.0` / `cargo 1.100.0`, `ffmpeg`/`ffprobe` 8.0.1-3ubuntu2.
+  Local full workspace gate: `cargo fmt --check --all` OK; workspace clippy `-D warnings` OK;
+  rustdoc `-D warnings` OK; `cargo test --workspace --locked --no-fail-fast`
+  1385 passed / 0 failed / 0 ignored over 65 result lines (was 1375 before,
+  +10 tests).
+- Strict media-ocr-equivalent run (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked --exclude asr-engine --exclude tts-engine -- --nocapture`) at `5142d93`: 1311 passed / 0 failed / 0 ignored over 61 result lines with no skip.
+- Security scans at `5142d93`: `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings (`ttf-parser 0.25.1`, `lru 0.16.4`); `cargo deny check` exits 0 (`advisories ok, bans ok, licenses ok, sources ok`); gitleaks scans 306 commits / 6.86 MB, no leaks.
+- Hosted runs at `5142d93` on draft PR #42: CI `50407154283` 12/12 green
+  (fmt; clippy, check and test on Ubuntu, Windows and macOS; desktop;
+  media-ocr); Security `50407393492` 5/5 green (gitleaks, CodeQL, audit,
+  deny, SBOM); Fuzz `50407409053` green; Release dry run `50407420359` four
+  target builds, SBOM and dry-run release green.
+- Limits: desktop playback transport, seeking, audio device output and A/V
+  sync are not in this slice; no hardware decode or real-time performance
+  claim is made. The branch is pushed as draft PR #42; no merge to `main`
+  and no tag exist.

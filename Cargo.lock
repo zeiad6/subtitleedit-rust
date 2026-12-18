@@ -148,8 +148,11 @@ name = "asr-engine"
 version = "0.1.0"
 dependencies = [
  "ai-orchestrator",
+ "audio-engine",
  "core",
  "model-manager",
+ "tempfile",
+ "test-support",
  "thiserror 2.0.21",
 ]
 
@@ -658,6 +661,7 @@ name = "diarization"
 version = "0.1.0"
 dependencies = [
  "asr-engine",
+ "audio-engine",
  "core",
  "thiserror 2.0.21",
 ]
@@ -3217,6 +3221,9 @@ name = "subtitle-edit-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "serde",
+ "serde_json",
+ "subtitle-engine",
  "subtitle-formats",
  "tempfile",
  "thiserror 2.0.21",
@@ -3243,6 +3250,7 @@ dependencies = [
  "test-support",
  "thiserror 2.0.21",
  "tokio",
+ "ui-components",
  "video-engine",
 ]
 
@@ -3675,6 +3683,8 @@ name = "tts-engine"
 version = "0.1.0"
 dependencies = [
  "core",
+ "tempfile",
+ "test-support",
  "thiserror 2.0.21",
 ]
 
@@ -3689,6 +3699,7 @@ name = "ui-components"
 version = "0.1.0"
 dependencies = [
  "core",
+ "serde",
 ]
 
 [[package]]

@@ -1,5 +1,221 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 11 playback slice — 2026-12-18 (`engineering/wave11-playback`)
+
+Branch `engineering/wave11-playback` starts at the Wave 11 integration base
+`04e9580` (one commit after `origin/engineering/wave10-teletext-l10n` at
+`50aca8f`, the draft PR #35 head). The code commit is `5142d93`.
+
+- **W11-PLAYBACK — real continuous video decode** (`5142d93`):
+  `crates/video-engine/src/playback.rs` replaces the `decode_frame_stream`
+  stub with an ffmpeg rawvideo pipe. `ffprobe` probes the first video stream
+  once; ffmpeg scales to at most `max_width` without upscaling, runs
+  `showinfo` with `-fps_mode passthrough`, and emits raw RGBA frames whose
+  `pts_ms` comes from the `showinfo` `pts_time` lines. A bounded `FrameQueue`
+  plus bounded chunk and PTS channels provide backpressure; frames at or past
+  `max_duration_ms` are not pushed, and a clean cap signals EOS. Cancellation
+  and generation changes terminate the ffmpeg process group and return typed
+  errors. `VideoSinkError` gains `ToolNotFound` and `Decode` plus a conversion
+  from `video_error::Error`; `decode_frame_stream_with` is the explicit-tool
+  seam used by tests.
+  `crates/media-pipeline/src/lib.rs` adds
+  `PlaybackEngine::start_video_decode`, which starts the real decoder on a
+  worker thread into the existing video queue and presentation path;
+  `start_video_decode_fake` remains the deterministic test driver.
+- **Tests:** 9 new `video-engine` playback tests and 2 new `media-pipeline`
+  tests cover real RGBA frames and PTS/EOS, no upscaling, the duration cap,
+  missing ffprobe, missing ffmpeg after probing, invalid cap pre-probe,
+  pre-cancellation, cancellation unblocking a full queue, generation
+  invalidation, the sink requirement, and real decoded frames reaching a sink
+  through the presentation thread. `video-engine` has 55 tests (24 in
+  `playback::tests`) and `media-pipeline` has 19.
+
+Local verification at `5142d93` on Linux aarch64 (Ubuntu 26.04.1 PRoot on Android/Termux), `rustc 1.100.0` / `cargo 1.100.0`, `ffmpeg`/`ffprobe` 8.0.1-3ubuntu2:
+
+- `cargo fmt --check --all` exits 0;
+- `cargo clippy --workspace --all-targets --locked -- -D warnings` exits 0;
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` is
+  clean;
+- `cargo test --workspace --locked --no-fail-fast` passes **1385 tests over
+  65 result lines (0 failed, 0 ignored)** (was 1375 before this slice);
+- `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked --exclude asr-engine --exclude tts-engine -- --nocapture` passes **1311 tests over 61 result lines (0 failed, 0 ignored, no skip)**;
+- `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings (`ttf-parser 0.25.1` unmaintained, `lru 0.16.4` unsound); `cargo deny check` exits 0 (`advisories ok, bans ok, licenses ok, sources ok`); `gitleaks git --no-banner --redact --log-opts="HEAD" .` scans 306 commits / 6.86 MB with no leaks.
+
+Hosted runs at `5142d93` on draft PR #42
+(https://github.com/zeiad6/subtitleedit-rust/pull/42):
+
+- CI `50407154283`: 12/12 green (fmt; clippy, check and test on Ubuntu,
+  Windows and macOS; desktop; media-ocr);
+- Security `50407393492`: 5/5 green (gitleaks, CodeQL, audit, deny, SBOM);
+- Fuzz `50407409053`: `fuzz-smoke` green;
+- Release dry run `50407420359`: four target builds, SBOM and dry-run release
+  green. No merge to `main`, no tag and no release publication.
+
+The branch is pushed as draft PR #42; no merge to `main` and no tag exist.
+The desktop media panel still has no playback transport, seeking or audio
+output; those remain open under D-018 and are outside this slice.
+
+## Wave 10 snapshot — 2026-12-18 (`engineering/wave10-teletext-l10n`)
+
+Branch `engineering/wave10-teletext-l10n` starts at the Wave 9 head `06deee8`.
+W10-01 is committed here, and W10-02 was merged into this branch at `0b2ce33`
+(from `engineering/wave10-l10n` at `7a07ba2`); the documentation commits
+`fcfff73` and `d0c98a2` are included before that merge.
+
+- **W10-01 — DVB Teletext** (`891d480`):
+  `crates/subtitle-formats/src/dvb_teletext/` (`hamming`, `tables`,
+  `tables_data`, `teletext`, `parser`, `writer`, `mod`) reads and writes DVB
+  Teletext pages, registered as `DvbTeletext` with the name `DVB Teletext` and
+  the `.dvbttx` extension. Three fixtures ship under
+  `crates/subtitle-formats/tests/fixtures/`
+  (`teletext_x26_enhancements.dvbttx`, `teletext_x28_colour_map.dvbttx`,
+  `teletext_x28_national_option.dvbttx`). `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
+  is regenerated: **76 registrations (69 text, 7 binary), 72 writable, 4
+  read-only, covering 74 of the 429 C# identifiers (355 remain)**. The four
+  read-only registrations remain Adobe Premiere PrProj Xml, Final Cut Pro
+  Image, `spt` and `sptx`.
+- **W10-02 — desktop Arabic/English localization** (`engineering/wave10-l10n`,
+  merged at `0b2ce33` from `7a07ba2`): `crates/ui-components/src/locale.rs`
+  grows from 429 to **478 message IDs (49 new)** per language. All desktop
+  panels and the status/error boundaries are wired through the localization
+  helpers, and the language switch persists in preferences. The integration
+  fix `221d2f7` adds `.dvbttx` to the desktop open/save dialog filter.
+- **Integration fix** (`221d2f7`): the full desktop test
+  `the_dialogs_offer_every_extension_the_registry_answers_for` caught that the
+  new `.dvbttx` extension was missing from `DIALOG_SUBTITLE_EXTENSIONS`; the
+  filter now offers it (recorded in the error-memory database).
+
+Local verification on the Wave 10 integration branch after `221d2f7`:
+
+- `cargo fmt --all -- --check` exits 0;
+- `cargo clippy --workspace --all-targets --locked -- -D warnings` exits 0;
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` is clean;
+- `cargo test --workspace --locked` passes **1375 tests over 65 result lines
+  (0 failed, 0 ignored)**;
+- the strict media-ocr-equivalent run
+  (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked
+  --exclude asr-engine --exclude tts-engine -- --nocapture`) passes **1301
+  tests over 61 result lines (0 failed, 0 ignored, no skip)**;
+- `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings
+  (`ttf-parser`, `lru 0.16.4`); `cargo deny check` exits 0 (`advisories ok,
+  bans ok, licenses ok, sources ok`); `gitleaks` scans 301 commits / 6.81 MB
+  at `221d2f7` with no leaks.
+- Crate-scoped W10-01 checks at `891d480` pass: fmt; clippy
+  `-p subtitle-formats --all-targets --locked -- -D warnings`;
+  `cargo test -p subtitle-formats --locked` 549 unit + 28 SCC parity + 11
+  fixture-parity + 2 capability-matrix; `cargo test -p testing --locked` 5 + 4.
+- W10-02 checks: `ui-components` 39 passed and `subtitle-edit-desktop` 194
+  passed on `7a07ba2`; post-merge desktop clippy clean.
+
+Hosted runs at `0eacbcc` on draft PR #35
+(https://github.com/zeiad6/subtitleedit-rust/pull/35):
+
+- CI `50382251883`: 12/12 jobs green (fmt, clippy, check and test on Ubuntu,
+  Windows and macOS; desktop; media-ocr);
+- Security `50382444113`: 5/5 green (gitleaks, CodeQL, audit, deny, SBOM);
+- Fuzz `50382457550`: `fuzz-smoke` green;
+- Release dry run `50382473724`: four target builds and SBOM green after a
+  rerun; the first attempt's `aarch64-apple-darwin` job was cancelled before
+  any step while no runner was assigned.
+
+The branch is pushed as draft PR #35; no merge to `main` and no tag exist. The
+Wave 9 hosted record remains below for history.
+
+This supersedes the Wave 9 "still open" line: DVB Teletext has landed on this
+branch. The format long tail, installers/signing, Windows/macOS runtime
+verification and the security reviews' open items remain open.
+
+## Wave 9 snapshot — 2026-12-18 (`engineering/wave9-drift-sync`)
+
+Branch `engineering/wave9-drift-sync` starts at Wave 8 head `0be178b` and adds
+two-point linear drift correction on top of the constant-offset audio sync:
+
+- `audio-engine`: `detect_drift`, `detect_drift_cancellable`,
+  `analyze_drift_waveform`, `analyze_drift_waveform_cancellable` and
+  `DriftAnalysis` (`offset_at_ms`, `offsets_for_span`). The scored cues are
+  split by cue time at their midpoint, each half is searched independently for
+  its own best shift within -30 s to +30 s using the shared waveform
+  validation, speech mask and guard/lift rules, and a linear model is returned
+  only when each half has at least two cues and five seconds of cue time, both
+  peaks are clear, anchor drift is at least 100 ms, and linear coverage beats
+  the best constant shift by at least 2% of compared cue time. Typed refusals
+  are `InsufficientDriftEvidence` and `NoClearDrift`.
+- Desktop: `Document::shift_drift` applies the linear correction
+  all-or-nothing in one undo step, interpolating between the weighted anchor
+  midpoints and clamping outside them. The media panel adds "Measure drift"
+  and "Correct drift" alongside "Detect sync offset" / "Shift all cues"; the
+  runs are mutually exclusive, timing fingerprints refuse stale results, and a
+  new document or media file cancels and clears both. The shared action row
+  sits above every result so applying a suggestion cannot move the other button
+  under a double-click.
+- Playback fixes (D-095, `ae3ee52`; D-096, `dc4c430`): two hosted hangs
+  exposed the same condvar bug in the playback queues. `audio-engine`'s
+  `PcmQueue::push`/`pop` hung the `media-ocr` job in
+  `playback::tests::decode_pcm_stream_cancellation_stops_ffmpeg`; `video-engine`'s
+  `FrameQueue::push`/`pop` hung the Windows and macOS `test` jobs in
+  `playback::tests::fake_frame_decoder_respects_cancel`. `Cancel` is an atomic
+  flag that cannot notify a condition variable, so waits carrying a cancel
+  flag now poll `wait_timeout` every 20 ms and re-check; bare waits remain for
+  `None` and generation invalidation wakes all waiters. Deterministic blocked
+  push/pop cancellation tests pin both queues, and the decoder cancellation
+  tests start with a full queue. `audio-engine` is 67 tests and `video-engine`
+  is 47 tests.
+
+Local gate on this branch (Wave 9 code at `dc4c430`): `cargo fmt --all --
+--check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+`cargo doc --workspace --no-deps --locked` with `RUSTDOCFLAGS="-D warnings"`,
+and `cargo test --workspace --locked` all exit 0; **1336 passed, 0 failed, 0
+ignored over 65 result lines**, including a real ffmpeg-decoded WAV drift test,
+three PCM queue cancellation tests and two frame queue cancellation tests. The
+strict media-ocr-equivalent run
+(`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked
+--exclude asr-engine --exclude tts-engine -- --nocapture`) exits 0 with **1262
+passed, 0 failed, 0 ignored over 61 result lines** and no `skipping the` line.
+`cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings; `cargo deny
+check` reports advisories/bans/licenses/sources ok; gitleaks scans the pushed
+tree at `740099f` (296 commits, 6,575,586 bytes) with no leaks (recorded in
+the hand-off). Hosted CI/security/fuzz at the pushed head are recorded in the
+final report.
+
+Formats are unchanged from Wave 8: 75 registrations (69 text, 6 binary), 71
+writable, 4 read-only, covering 73 of 429 C# identifiers (356 remain), from
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json`.
+
+Still open: real whisper-cli/piper/espeak-ng execution, real audio output and
+continuous video playback, forced alignment and word-level timings, DVB
+Teletext and the remaining format long tail, installers/signing and tag-gated
+publication, Windows/macOS desktop runtime verification, and the security
+reviews' open items. See `RELEASE_READINESS.md`.
+
+## Wave 8 snapshot — 2026-12-18 (historical, `engineering/wave8-master`)
+
+The branch is ahead of `origin/main` (`54361ae`) and was verified locally at
+code head `2881327`. It carries the wave-8 slices (IMSC 1.1 and Timed Text,
+local whisper.cpp / piper-espeak adapters, VAD, diarization, playback clock
+and queues with fake sinks, OCR hardening, RTL helpers and the Arabic/English
+catalogue, CI hardening), plus PR #31 (CEA-608 styling through SCC) and PR #32
+(subtitle comparison and CLI `compare`), the cross-platform fixes their parent
+predated (asr/tts cfg gates, text-busy retries, media-ocr strict-run split),
+and desktop shell localization.
+
+Local gate at `2881327`: fmt, clippy workspace `-D warnings`, rustdoc
+`-D warnings`, and `cargo test --workspace --locked --no-fail-fast`
+(**1316 passed, 0 failed, 0 ignored over 65 result lines**) all exit 0;
+`cargo audit` exits 0 with 2 allowed warnings; `cargo deny check` reports
+advisories/bans/licenses/sources ok; gitleaks 8.30.1 scanned 289 commits
+(6.47 MB) with no leaks. Hosted CI at the pushed head is in the hand-off.
+
+Formats: 75 registrations (69 text, 6 binary), 71 writable, 4 read-only,
+covering 73 of 429 C# identifiers (356 remain), from
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json`.
+
+Still open from W8: the desktop panels' inner bodies are English; real
+whisper-cli/piper/espeak-ng execution and real audio output are unverified;
+the W8-07 shell harness was rejected (it timed sub-millisecond CLI startup on
+3-cue fixtures and marked rows unavailable). See `RELEASE_READINESS.md`.
+
+## 2026-12-15 snapshot (historical)
+
 Snapshot: 2026-12-15 UTC. Branch `engineering/wave5-ocr-timeline`, pushed as
 draft PR #12 against `main`; the wave-7 code head is `b1804f1`, the merge
 commit that brought `main` after #10/#11 into the branch, and the
@@ -53,6 +269,73 @@ Release runs at `fdf512c` at all. `5ef17de` indents that line; it was never
 pushed before this wave, so the failure was never seen on the branch head. The
 green hosted runs in the tables below belong to `78794eb`, `6dcf5de`, `0a9bfe2`,
 `e11e96b` and `ff7d84c`, and none of them is a green run at `fdf512c`.
+
+## Wave 3 snapshot — 2026-12-17 (coordinator, branch `engineering/wave3-main`)
+
+Baseline re-measured, not carried forward: `main` at `54361ae` measured
+**1047 passed, 0 failed, 0 ignored over 63 result lines**. After merging
+PR #23 (`engineering/formats-high-value`, PAC/UniPac, with the coordinator
+repairs D-090–D-092) into the integration branch, the same command
+measures **1058 passed, 0 failed, 0 ignored over 63 result lines**.
+Format registrations: **72 (66 text, 6 binary)** covering **70 distinct C#
+identifiers; 359 of the 429 remain** — generated from
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json`, which the anti-drift test keeps in
+step with the registries. PR #23's hosted CI is **12/12 green** (fmt,
+check, clippy, test on Ubuntu/Windows/macOS, desktop, media-ocr;
+SonarCloud is cancelled and is not a required gate).
+
+Open on this branch at this snapshot: D-016 (format parity, 359
+identifiers), D-017 (ASR/TTS runtimes — the whisper.cpp-compatible
+runtime, VAD, diarization and the piper/espeak-ng TTS adapter are merged
+into wave 3 at `35ae5ec`/`93d9e02`/`bf0744a`; what remains is execution
+on real binaries, which is D-094 and D-025), D-018 (no playback engine
+or audio output — verified: no audio output stack exists in the
+workspace), D-019/D-033 (installers and
+tag-gated publication — both need an authorized release action), D-022,
+D-024, D-025, D-030, D-055. Everything else in this register is FIXED or
+PARTIAL with its evidence chain.
+
+Wave-4 coordinator correction, 2026-12-17: three rows carried a stale
+status. D-086, D-088 and D-089 read `OPEN` while their evidence chains
+name merged PRs (#16, #17, #19). Each was re-verified in the tree at
+`619b0dc` before the status was changed: `PrivacyDenial::UnverifiedHostname`
+exists at `crates/ai-orchestrator/src/privacy.rs:149,313` with its
+regression test at `:857`, and `blocking_task_error` exists at
+`apps/desktop/src/app.rs:455` and is used at 13 sites with
+`every_blocking_operation_carries_a_panic_payload` at `:6415`. The rows
+now read `FIXED`. `engineering/wave3-asr` (`d15cea2`) was inspected and
+deliberately not integrated: it deletes `crates/subtitle-formats/src/pac.rs`
+(662 lines), which would regress the PAC/UniPac work PR #23 landed.
+
+## Wave 4 snapshot — 2026-12-17 (coordinator, branch `engineering/wave4-integration`)
+
+Branch head `619b0dc` = wave 3 at `35ae5ec` plus the Arabic/English
+localization merge (`engineering/wave3-ui`, `b10b691`). Re-measured
+locally, not carried forward: `cargo test --workspace --locked` reports
+**1124 passed, 0 failed, 0 ignored over 63 result lines**, and
+`cargo build --workspace --locked` finishes in 2m33s on this aarch64 host.
+Format registrations are unchanged at **72 (66 text, 6 binary)** covering
+**70 distinct C# identifiers; 359 of the 429 remain**.
+
+The localization landing is the first Arabic/RTL work in the workspace:
+`crates/ui-components/src/locale.rs` (3,995 lines) carries one
+`MessageId`-keyed catalogue for `Language::En` and `Language::Ar`, Arabic
+carrying the full CLDR plural set (`zero, one, two, few, many, other`)
+with `select_plural_form` implementing the Arabic rules rather than the
+English two-form ones, and `Language::parse` accepting a BCP-47 shaped
+code so `en-US` and `ar-SA` do not reset the UI. `apps/desktop` gains the
+language pick_list in the preferences panel, persistence through the
+existing preferences file, and an immediate re-localization of the status
+line. What the merge does **not** yet do: the catalogue is not yet applied
+to the rest of the shell, and there is no right-to-left layout or
+bidirectional text handling in the desktop. Those are the wave-4 UI
+assignment, not a claim made here.
+
+Parallel wave-4 agents run in isolated worktrees on
+`engineering/wave4-media` (playback engine and audio output, D-018) and
+`engineering/wave4-formats` (format parity batch, D-016). Their owned
+crate scopes are disjoint: `crates/video-engine/**`, `crates/audio-engine/**`
+and the desktop media panel against `crates/subtitle-formats/**` only.
 
 ## Wave 7 verification — 2026-12-15 (test integrity, capability matrix, Matroska chapters)
 
@@ -311,7 +594,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 56 families (68 identifiers), **NOT IMPLEMENTED** for 361 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), SCC (pop-on), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 398 unit + 10 fixture-parity tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 74 of 429 identifiers, **NOT IMPLEMENTED** for 355 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), DVB Teletext (binary, `.dvbttx`), SCC (pop-on with C# colour/italic/alignment and drop-frame), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 549 unit + 28 SCC C# parity + 11 fixture-parity + 2 capability-matrix tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
@@ -350,9 +633,10 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Known blockers
 
-1. **361 C# format identifiers** have no implementation; fifty-six Rust
-   families cover sixty-eight of the 429 identifiers. SCC is pop-on only
-   (D-046), EBU STL has the writer and character-table limits in D-047,
+1. **355 C# format identifiers** have no implementation; seventy-four of the
+   429 identifiers have a Rust reader or writer. SCC remains pop-on
+   only (roll-up captions are not assembled; styles, alignment and drop-frame
+   landed at `b6fda92`, D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a
    documented subset (D-052), and the Sony DVD Architect and Timed Text
@@ -399,8 +683,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    licensed runtime and model are available.
 3. Add media playback and audio output and a combined AI workspace to the
    desktop shell.
-4. Take the text formats with the widest C# fixture coverage, then the
-   remaining P0 broadcast rows: `DvbTeletext`, `Pac`/`PacUnicode` and the P0
-   aliases still unstarted.
+4. Update (2026-12-18): PAC/PacUnicode landed in PR #23 and DVB Teletext
+   landed at `891d480` on the Wave 10 branch. The remaining P0 work is the P0
+   aliases and the format long tail (D-016, 355 identifiers).
 5. Produce installers and signing when certificates and platform packaging
    toolchains are available.

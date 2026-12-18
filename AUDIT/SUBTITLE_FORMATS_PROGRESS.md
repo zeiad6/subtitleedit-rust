@@ -1,8 +1,9 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. Twenty-five format families now ship; when this page disagrees with
-> `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
+> formats. Seventy-four of the 429 C# identifiers now ship (Wave 10); when this
+> page disagrees with `IMPLEMENTATION_STATUS.md` or the tests, those are
+> authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
 were verified by running the tests cited; nothing is claimed that did not pass.
@@ -129,6 +130,19 @@ were fixed before the first hosted run: a multibyte colour value could split a
 UTF-8 boundary in `parse_color`, and a real space between two spans was dropped
 with the indentation. Both have regression tests.
 
+### SCC CEA-608 styling and drop-frame parity (`b6fda92`)
+
+The pop-on SCC support from wave 4 was extended to the C# `ScenaristClosedCaptions`
+behaviour: the reader restores the style table's foreground colours, italics and
+alignment (`{\an1}`–`{\an9}`), the writer emits mid-row style codes, centered PACs,
+extended-character fallbacks and the C# markup cleanup, the drop-frame registration
+reads and writes `;` labels on the 29.97 clock with skipped frames, and adjacent
+cues get the default 24 ms gap. A 28-test C# parity suite covers the C# regression
+cases (timing, raw-data rejection, styles, alignment, music notes, colours and
+drop-frame labels). Roll-up captions and C# truncation/space fallback remain
+documented limits; the format crate now has 494 unit, 28 SCC parity, 11 fixture
+and 2 capability-matrix tests.
+
 ## Wave 5 (2026-12-13)
 
 | Format | Scope | Tests |
@@ -165,10 +179,28 @@ tests and 572 workspace tests; the format crate's parity tests stay at 10. The
 batch CLI wave leaves the format crate unchanged and raises the workspace to
 588 tests over 59 result lines; the desktop OCR wave raises it to 601.
 
+## Wave 10 (2026-12-18)
+
+| Format | Scope | Tests |
+|---|---|---|
+| DVB Teletext (`.dvbttx`, binary) | `DvbTeletext` reads and writes DVB Teletext pages through the `dvb_teletext` module family (`hamming`, `tables`, `tables_data`, `teletext`, `parser`, `writer`), with three fixtures for X/26 enhancements and X/28 colour-map and national-option pages | 3 fixtures |
+
+The registry now measures **76 registrations (69 text, 7 binary), 72 writable,
+4 read-only, covering 74 of the 429 C# identifiers (355 remain)**. Local
+verification at `891d480` is crate-scoped: fmt, clippy `-D warnings`, rustdoc
+`-D warnings`, `cargo test -p subtitle-formats --locked` (549 unit + 28 SCC
+parity + 11 fixture-parity + 2 capability-matrix) and `cargo test -p testing
+--locked` (5 + 4). The integration branch's local workspace gate after
+`221d2f7` passes: `cargo test --workspace --locked` 1375 passed / 0 failed /
+0 ignored over 65 result lines (strict media-ocr-equivalent 1301 over 61
+lines, no skip), fmt/clippy/rustdoc clean, audit/deny exit 0, gitleaks no
+leaks. Hosted CI, push and PR have not run yet.
+
 ## Next batches (from FEATURE_PARITY.md)
 
 - The text formats with the widest C# fixture coverage.
-- The remaining P0 broadcast formats.
+- The remaining P0 broadcast formats (the P0 aliases after PAC and DVB
+  Teletext).
 - Adobe After Effects, Premiere and the long-tail text formats.
 - Image formats (VobSub/BluRaySup/CDG) and container-embedded subtitles
   (Matroska/MP4), which depend on `media-pipeline` landing first.

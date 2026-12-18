@@ -5,6 +5,7 @@
 //! ## Interface contract
 //! - Metadata extraction through ffprobe
 //! - Still-frame extraction through ffmpeg, for the editor's video preview
+//! - Continuous frame streaming through ffmpeg, for playback
 //! - Subtitle overlay positioning
 //! - Frame-rate conversion utilities matching the C# engine
 //!
@@ -24,11 +25,13 @@
 //! - No codec is bundled. The format must be one the installed ffmpeg decodes.
 //! - Frames are returned as raw RGBA at the requested width, capped so a frame
 //!   cannot exhaust memory.
-//! - There is no playback engine here. The editor extracts a still at a time;
-//!   audio playback and A/V sync are separate workstreams.
+//! - Continuous decode feeds a bounded [`playback::FrameQueue`] one raw RGBA
+//!   frame at a time with ffmpeg-reported timestamps; audio playback and A/V
+//!   sync are separate workstreams.
 
 use core::{Cancel, Paragraph};
 use std::ffi::OsString;
+pub mod playback;
 pub mod tracks;
 
 use std::fmt;
@@ -877,6 +880,11 @@ pub fn parse_resolution(s: &str) -> Option<Resolution> {
         None
     }
 }
+
+pub use playback::{
+    DecodedFrame, FakeVideoSink, FrameQueue, VideoSink, VideoSinkError, decode_frame_stream,
+    decode_frame_stream_cancellable,
+};
 
 /// Share of the frame height the default subtitle band sits at.
 const DEFAULT_BOTTOM_RATIO: f64 = 0.9;
