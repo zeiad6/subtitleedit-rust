@@ -16,6 +16,7 @@ pub mod avid_caption;
 pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
+pub mod dvb_teletext;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
@@ -312,6 +313,8 @@ pub mod formats {
 pub mod binary_formats {
     /// Avid STL — the real implementation lives in [`crate::avidstl`].
     pub use crate::avidstl::AvidStl;
+    /// DVB Teletext — the real implementation lives in [`crate::dvb_teletext`].
+    pub use crate::dvb_teletext::DvbTeletext;
     /// EBU STL — the real implementation lives in [`crate::ebu`].
     pub use crate::ebu::EbuStl;
 }
@@ -342,6 +345,9 @@ impl BinaryFormatRegistry {
             // the formats above.
             Box::new(spt::Spt),
             Box::new(spt::Sptx),
+            // DVB Teletext carries its own `.dvbttx` extension and Manzanita
+            // preamble, so it cannot collide with the records above.
+            Box::new(dvb_teletext::DvbTeletext),
         ]
     }
 
@@ -655,6 +661,7 @@ mod tests {
                 FormatId::new("PAC Unicode (UniPac)".to_string(), "fpc".to_string()),
                 FormatId::new("spt".to_string(), "spt".to_string()),
                 FormatId::new("sptx".to_string(), "sptx".to_string()),
+                FormatId::new("DVB Teletext".to_string(), "dvbttx".to_string()),
             ]
         );
 

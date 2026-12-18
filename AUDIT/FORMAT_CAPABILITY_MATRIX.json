@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 75,
+    "total": 76,
     "text": 69,
-    "binary": 6,
-    "writable": 71,
+    "binary": 7,
+    "writable": 72,
     "read_only": 4
   },
   "formats": [
@@ -186,6 +186,19 @@
       "extensions": ["stl"],
       "kind": "binary",
       "csharp_identifier": "Avid STL",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "DVB Teletext",
+      "extensions": ["dvbttx"],
+      "kind": "binary",
+      "csharp_identifier": "DVB Teletext",
       "detection": "registry",
       "read": true,
       "write": true,
