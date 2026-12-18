@@ -786,6 +786,12 @@ fn parse_transcript(bytes: &[u8]) -> Result<Vec<WordSegment>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The only uses are inside `#[cfg(unix)]` helpers and tests: the fake
+    // whisper script is published with `PermissionsExt::set_mode`, and the
+    // liveness probe runs `kill -0`. On Windows both compile out, so the
+    // import has to be gated the same way or `-D unused-imports` fails the
+    // Windows clippy job.
+    #[cfg(unix)]
     use std::fs::File;
 
     #[test]
@@ -1005,6 +1011,41 @@ mod tests {
         )
     }
 
+    /// Re-run a transcription only while the child fails to start with
+    /// `ETXTBSY` ("Text file busy").
+    ///
+    /// A test stages an executable script and execs it moments later. On a
+    /// hosted runner's overlay filesystem that exec can still be refused as
+    /// text-busy even after the staged file was synced and renamed, which
+    /// reads as a spawn error rather than the behaviour the test came to
+    /// prove. That is a filesystem transient, not a product defect: the
+    /// product already reports the refusal as a typed error. Only this
+    /// predicate classifies it as exactly that, every other error passes
+    /// through untouched, and the bound is small so a genuine refusal is still
+    /// surfaced as one.
+    #[cfg(unix)]
+    fn is_text_busy_spawn(error: &Error) -> bool {
+        // ETXTBSY surfaces as `Other`, so `spawn_error` files it under
+        // Transcription; the tool-not-found and permission-denied buckets are
+        // the NotFound/PermissionDenied kinds and must not be retried.
+        matches!(error, Error::Transcription(message) if message.contains("Text file busy"))
+    }
+
+    /// Transcribe through a fake `whisper-cli`, retrying the text-busy
+    /// transient a hosted runner's overlay filesystem can produce.
+    #[cfg(unix)]
+    fn transcribe_retrying(
+        tool: &Path,
+        model: &Path,
+        audio: &Path,
+        language: &str,
+    ) -> Result<Vec<WordSegment>, Error> {
+        test_support::retry_while_text_busy(
+            || transcribe_with(tool, model, audio, language),
+            is_text_busy_spawn,
+        )
+    }
+
     #[cfg(unix)]
     #[test]
     fn fake_whisper_produces_word_segments() {
@@ -1021,8 +1062,8 @@ mod tests {
             ),
         );
 
-        let segments =
-            transcribe_with(&tool, &model, &audio, "en").expect("the fake whisper-cli transcribes");
+        let segments = transcribe_retrying(&tool, &model, &audio, "en")
+            .expect("the fake whisper-cli transcribes");
         assert_eq!(segments.len(), 2);
         assert_eq!(segments[0].word, "hello");
         assert_eq!(segments[1].word, "world");
@@ -1044,7 +1085,7 @@ mod tests {
             ),
         );
 
-        let segments = transcribe_with(&tool, &model, &audio, "ar")
+        let segments = transcribe_retrying(&tool, &model, &audio, "ar")
             .expect("the fake whisper-cli transcribes Arabic");
         assert_eq!(segments[0].word, "مرحبا");
         assert_eq!(segments[1].word, "العالم");
@@ -1062,7 +1103,7 @@ mod tests {
         fs::write(&audio, "audio").expect("the audio stages");
         write_fake_whisper(&tool, &fake_whisper_script("not json at all"));
 
-        let segments = transcribe_with(&tool, &model, &audio, "en")
+        let segments = transcribe_retrying(&tool, &model, &audio, "en")
             .expect("garbage output still produces a result");
         assert!(segments.is_empty());
     }
@@ -1079,8 +1120,8 @@ mod tests {
         let huge = "x".repeat(MAX_TRANSCRIPT_BYTES + 1);
         write_fake_whisper(&tool, &fake_whisper_script(&huge));
 
-        let error =
-            transcribe_with(&tool, &model, &audio, "en").expect_err("oversized output is rejected");
+        let error = transcribe_retrying(&tool, &model, &audio, "en")
+            .expect_err("oversized output is rejected");
         assert!(matches!(error, Error::OutputTooLarge { .. }));
     }
 
@@ -1102,8 +1143,8 @@ mod tests {
             ),
         );
 
-        let segments =
-            transcribe_with(&tool, &model, &audio, "en").expect("the fake whisper-cli transcribes");
+        let segments = transcribe_retrying(&tool, &model, &audio, "en")
+            .expect("the fake whisper-cli transcribes");
         let subtitle = align_to_subtitle(&segments, 500.0).expect("aligned");
         assert_eq!(subtitle.len(), 1);
         assert_eq!(subtitle.paragraphs[0].text, "hello world");
@@ -1133,12 +1174,17 @@ mod tests {
         let worker = cancel.clone();
         let started = std::time::Instant::now();
         let transcribe = std::thread::spawn(move || {
-            WhisperCli::new(&tool)
-                .with_model(&model)
-                .unwrap()
-                .with_language("en")
-                .unwrap()
-                .transcribe_file(&audio, None, None, Some(&worker))
+            test_support::retry_while_text_busy(
+                || {
+                    WhisperCli::new(&tool)
+                        .with_model(&model)
+                        .unwrap()
+                        .with_language("en")
+                        .unwrap()
+                        .transcribe_file(&audio, None, None, Some(&worker))
+                },
+                is_text_busy_spawn,
+            )
         });
 
         for _ in 0..500 {
