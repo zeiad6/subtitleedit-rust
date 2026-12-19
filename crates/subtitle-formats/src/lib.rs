@@ -39,6 +39,7 @@ pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
 pub mod lrc;
+pub mod lrc_variants;
 pub mod maccaption_nci;
 mod markup;
 pub mod matroska_chapters;
@@ -58,6 +59,7 @@ mod scc_html;
 mod scc_letters;
 mod scc_style;
 pub mod scenarist;
+pub mod softni;
 pub mod sony_dvd_architect;
 pub mod spruce;
 pub mod spt;
@@ -271,6 +273,15 @@ pub mod formats {
 
     /// LRC lyrics — the real implementation lives in [`crate::lrc`].
     pub use crate::lrc::Lrc;
+
+    /// LRC lyrics with a three-digit millisecond fraction and LRC lyrics
+    /// without end times — the real implementations live in
+    /// [`crate::lrc_variants`].
+    pub use crate::lrc_variants::{Lrc3DigitsMs, LrcNoEndTime};
+
+    /// The period and colon SoftNi variants — the real implementations live
+    /// in [`crate::softni`].
+    pub use crate::softni::{SoftNiSub, SoftNicolonSub};
 
     /// SAMI — the real implementation lives in [`crate::sami`].
     pub use crate::sami::Sami;
@@ -688,6 +699,7 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+<<<<<<< HEAD
             // DVDSubtitle, DVD Subtitle System and DV Subtitle close the
             // registry: their shapes are distinct (`{T` blocks, `//` line
             // joins, `c 1` frame lines), and asking them last keeps the
@@ -780,6 +792,14 @@ impl FormatRegistry {
             // namespace with the generic TTML handler, and its `.itt`
             // extension is its own.
             Box::new(formats::ItunesTimedText),
+            // The SoftNi pair and the two LRC variants close the registry in
+            // the C# order. They sit at the very end so no existing format
+            // loses a file it claims today and the shared `.sub` / `.lrc`
+            // writers stay the ones registered above.
+            Box::new(formats::SoftNiSub),
+            Box::new(formats::SoftNicolonSub),
+            Box::new(formats::Lrc3DigitsMs),
+            Box::new(formats::LrcNoEndTime),
         ]
     }
 
