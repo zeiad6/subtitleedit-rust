@@ -18,6 +18,7 @@ pub mod avid_location_markers;
 pub mod avidstl;
 pub mod chapter_text_formats;
 pub mod csv_family;
+pub mod dfxp_ismt;
 pub mod dvb_teletext;
 pub mod ebu;
 pub mod ebu_tt;
@@ -248,6 +249,10 @@ pub mod formats {
 
     /// TTML 1.0 / DFXP — the real implementation lives in [`crate::ttml`].
     pub use crate::ttml::Ttml;
+
+    /// DFXP Basic (`.dfxp`) and ISMT DFXP / HBO GO (`.ismt`) — the real
+    /// implementations live in [`crate::dfxp_ismt`].
+    pub use crate::dfxp_ismt::{DfxpBasic, IsmtDfxp};
 
     /// RealText — the real implementation lives in [`crate::realtime`].
     pub use crate::realtime::RealTime;
@@ -580,6 +585,10 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // DFXP Basic and ISMT DFXP are appended last without reordering any
+            // existing entry, so existing detection/writer resolution is unchanged.
+            Box::new(formats::DfxpBasic),
+            Box::new(formats::IsmtDfxp),
         ]
     }
 
