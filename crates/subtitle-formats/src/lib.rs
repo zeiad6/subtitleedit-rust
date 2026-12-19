@@ -25,6 +25,7 @@ pub mod dvd_studio_pro;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
+pub mod edius_markers;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
@@ -204,6 +205,12 @@ pub mod formats {
     /// Cheetah Caption ASC — the real implementation lives in
     /// [`crate::cheetah`].
     pub use crate::cheetah::CheetahCaptionAsc;
+    /// Edius 4 marker XML and marker-list CSV formats — the real
+    /// implementations live in [`crate::edius_markers`].
+    pub use crate::edius_markers::{
+        Edius4Frames, Edius4Ms, EdiusMarkerList2Frames, EdiusMarkerList2Ms, EdiusMarkerList3Frames,
+        EdiusMarkerList3Ms,
+    };
 
     /// PAC (Screen Electronics) and UniPac / PAC Unicode — the real
     /// implementation lives in [`crate::pac`].
@@ -654,6 +661,15 @@ impl FormatRegistry {
             // existing format loses a file it claims today, and the
             // shared-extension writer lookup is unchanged.
             Box::new(formats::CheetahCaptionAsc),
+            // Edius XML and CSV marker formats are appended after the existing
+            // readers so the shared `.xml` and `.csv` writers keep their first
+            // registered format; detection itself is gated on Edius markers.
+            Box::new(formats::Edius4Frames),
+            Box::new(formats::Edius4Ms),
+            Box::new(formats::EdiusMarkerList2Frames),
+            Box::new(formats::EdiusMarkerList2Ms),
+            Box::new(formats::EdiusMarkerList3Frames),
+            Box::new(formats::EdiusMarkerList3Ms),
         ]
     }
 
