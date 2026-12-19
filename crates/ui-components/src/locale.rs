@@ -2083,6 +2083,18 @@ impl Localization {
             MessageId::new("shortcut.find"),
             LocalizedMessage::Simple("Find next".to_string()),
         );
+        cat.insert(
+            MessageId::new("shortcut.batch"),
+            LocalizedMessage::Simple("Batch converter".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.preferences"),
+            LocalizedMessage::Simple("Preferences".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.close_panel"),
+            LocalizedMessage::Simple("Close panel".to_string()),
+        );
 
         // Validation strategies
         cat.insert(
@@ -4434,6 +4446,18 @@ impl Localization {
             MessageId::new("shortcut.find"),
             LocalizedMessage::Simple("البحث التالي".to_string()),
         );
+        cat.insert(
+            MessageId::new("shortcut.batch"),
+            LocalizedMessage::Simple("محول الدفعات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.preferences"),
+            LocalizedMessage::Simple("التفضيلات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("shortcut.close_panel"),
+            LocalizedMessage::Simple("إغلاق اللوحة".to_string()),
+        );
 
         // Validation strategies
         cat.insert(
@@ -5391,6 +5415,35 @@ mod tests {
         );
         // Nothing is defined without a caller referencing it.
         assert!(loc.find_unused_ids(&english).is_empty());
+    }
+
+    /// A message added to one language but not the other is a localization
+    /// hole: the fallback hides it in release builds and panics in tests. This
+    /// asserts the key sets before either can happen.
+    #[test]
+    fn english_and_arabic_catalogues_have_identical_key_sets() {
+        let loc = Localization::new();
+        let english = loc.catalogue(Language::En).unwrap().ids();
+        let arabic = loc.catalogue(Language::Ar).unwrap().ids();
+        assert_eq!(
+            english, arabic,
+            "every message id must be translated in both languages"
+        );
+
+        // The keyboard-only pass added panel actions; their labels must be
+        // localized in both languages, not just present as identical keys.
+        for id in [
+            "shortcut.batch",
+            "shortcut.preferences",
+            "shortcut.close_panel",
+        ] {
+            let id = MessageId::new(id);
+            assert!(english.contains(&id), "{id} is missing from English");
+            assert!(
+                !loc.t_for(Language::Ar, &id, &[]).is_empty(),
+                "{id} renders empty in Arabic"
+            );
+        }
     }
 
     /// The message IDs the wave-8 catalogue slice adds.
