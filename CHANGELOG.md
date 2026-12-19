@@ -5,6 +5,115 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 12 — 21 format modules, desktop batch/RTL, keyframe sweep, benchmarks and user guide — 2026-12-19
+
+#### Added
+
+- `subtitle-formats`: 56 new registrations in 21 new modules, merged from
+  19 format branches; each module header records its C# reference and any
+  deliberate difference:
+  - `misc_p2_formats` — `AQTitle`, `BDN Xml`, `Bilibili json`, `Caraoke Xml`
+    (13 tests);
+  - `dvd_subtitle` — `DVDSubtitle`, `DVD Subtitle System`, `DV Subtitle`
+    (17 tests);
+  - `dvd_studio_pro` — the five `DVD Studio Pro` variants (`.stl`, text)
+    (11 tests);
+  - `swift_text` — `Swift text`, `Swift text line#`,
+    `Swift text line# +dur`, `Swift Interchange File V2` (21 tests);
+  - `capmaker_captionate` — `CapMaker Plus` (binary `.cap`), `Captionate`,
+    `Captionate MS` (26 tests);
+  - `edius_markers` — `Edius 4 Frames`, `Edius 4 Ms` and the four Edius
+    Marker List 2/3 frames/ms formats (19 tests);
+  - `cheetah` — `Cheetah Caption`, `Cheetah Caption Old` (binary `.cap`) and
+    `Cheetah Caption ASC` (22 tests);
+  - `maccaption_nci` — `MacCaption 1.0`, `NCI Caption` (binary read-only)
+    and `NCI Timed Roll Up Captions` (24 tests);
+  - `f4_text` — `F4 Text`, `F4 Rich Text Format`, `F4 Xml` (18 tests);
+  - `elr_studio` — `ELR Studio print` and `ELRStudio Closed Caption`
+    (read-only) (12 tests);
+  - `rhozet_harmonic` — `Rhozet Harmonic` and `Rhozet Harmonic Image`
+    (14 tests);
+  - `eztitles` — `EZT XML` and `EZTitles binary` (read-only, one of the 13
+    binary registrations) (21 tests);
+  - `dfxp_ismt` — `DFXP Basic` and `HBO GO` (read-only `.ismt`) (12 tests);
+  - `dcinema_xml` — `D-Cinema interop` and SMPTE 2007/2010/2014
+    (28 tests);
+  - `cavena890` — `Cavena 890` (binary `.890`) (11 tests);
+  - `itunes_timed_text` — `iTunes Timed Text` (`.itt`) (7 tests);
+  - `lrc_variants` — `LRC Lyrics ms` and `LRC Lyrics, no end time`
+    (9 tests);
+  - `softni` — `SoftNi sub` and `SoftNi colon sub` (8 tests);
+  - `tmpegenc_xml` — `TMPGEnc VME` (`.xsubtitle`, 8 tests);
+  - `smpte_tt2052` — `SMPTE-TT 2052` (6 tests);
+  - `rtf_legacy` — `RTF 1` and `RTF 2` (10 tests).
+  Total: 317 new module tests; 13 binary and 137 text registrations ship
+  after the wave.
+- Capability matrix regenerated: **150 registrations (137 text, 13 binary),
+  142 writable, 8 read-only**, covering **148 distinct C# identifiers of 429
+  (281 remain)**. The eight read-only registrations are Adobe Premiere
+  PrProj Xml, ELRStudio Closed Caption, EZTitles binary, Final Cut Pro
+  Image, HBO GO, NCI Caption, `spt` and `sptx`.
+- `apps/desktop`: batch converter panel (`apps/desktop/src/batch.rs`,
+  16 tests) — add files and an output directory, convert to one chosen
+  format or keep each file's extension, refuse collisions and missing
+  inputs, skip existing outputs unless overwrite is enabled, write each
+  output atomically and report one outcome per file plus a total. Batch
+  defaults (output directory, target, overwrite) persist in
+  `preferences.json`. New default shortcuts: Batch converter `Cmd/Ctrl+B`,
+  Preferences `Alt+P`, Close panel `Cmd/Ctrl+W`.
+- `apps/desktop` + `ui-components`: RTL layout wiring — `direction()`
+  follows the persisted UI language, grid windows and rows are ordered by
+  `row_order`/`logical_index_at`, controls resolve side with
+  `aligns_right`, and a bare `Escape` dismisses the topmost panel
+  (`is_dismiss_key`). The English layout is unchanged. Both catalogues now
+  carry **537 message IDs per language**.
+- `video-engine`: bounded keyframe sweep — `sweep_keyframe_times`,
+  `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500` propose ascending cue
+  starts from an already-listed keyframe list with optional half-open
+  window, minimum separation and proposal cap; malformed times are skipped
+  and unusable bounds return typed errors. The desktop exposes Propose /
+  Accept / Dismiss in the media panel; accepting inserts empty-text cues as
+  one undo step, a stale sweep (media changed) is refused, and no frame is
+  extracted during the sweep.
+- Benchmarks: `scripts/benchmark_cli.py` (stdlib-only harness) and
+  `AUDIT/BENCHMARK_RESULTS.md` with measured `info` and `convert` runs at
+  100/1,000/10,000 cues (5 runs each) on commit `37675b2`.
+- Documentation: `docs/USER_GUIDE.md` — desktop workflow, side panels,
+  preferences and on-disk files, localisation/RTL, shortcuts, CLI commands,
+  supported-format counts and troubleshooting.
+
+#### Fixed
+
+- `crates/subtitle-formats/src/swift_text.rs`: durations are quantized to
+  the declared frame clock, `SwiftText` writes `TotalSeconds`,
+  `SwiftTextLineNOAndDur` and `SwiftInterchange2` keep seconds within 0–59,
+  cue blocks are separated by a blank line, and `# ALIGN`/`# ROW` lines are
+  written separately with paragraphs flushed and reset on load; two
+  round-trip tests added (21 tests total).
+- Registry-wide round-trip test (`crates/testing/tests/registry_round_trip.rs`)
+  now documents format-inherent exceptions instead of weakening format
+  readers/writers: `READ_ONLY_*`, `LEGACY_TEXT_MAPPING_FORMATS` (the
+  `DvSubtitle` ASCII-to-Serbian-Latin chain matching the C# reader),
+  `END_TIME_ONLY_FORMATS` (the F4 family stores only end times) and
+  `DETECTOR_SIZE_MINIMUM_FORMATS` (Cheetah Caption's 200-byte `IsMine`
+  floor, asserted against its `EA 22` header). Hard-coded "last registry
+  entry" tests were relaxed to relative-order assertions because new
+  formats append at the registry tail.
+
+#### Limits
+
+- Wave 12 integration verification is local on
+  `engineering/wave12-integration` at `e22c2eb`: fmt, workspace clippy
+  `-D warnings` and rustdoc `-D warnings` clean; `cargo test --workspace
+  --locked` 1847 passed / 0 failed / 0 ignored over 65 result lines; strict
+  media-ocr-equivalent 1773 passed / 0 failed / 0 ignored over 61 lines
+  with no skip; `subtitle-formats` 1016 tests (975 unit + 2 capability
+  matrix + 11 fixture parity + 28 SCC parity); `cargo audit --file
+  Cargo.lock` exit 0 with the same 2 allowed warnings (`ttf-parser`
+  RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253), `cargo deny check`
+  exit 0, gitleaks 343 commits / 8.23 MB no leaks. The branch is local, not
+  pushed; no merge to `main` and no tag.
+
 ### Wave 11 — CSV/TSV, chapter text formats and Sony DVD Architect variants — 2026-12-19
 
 #### Added

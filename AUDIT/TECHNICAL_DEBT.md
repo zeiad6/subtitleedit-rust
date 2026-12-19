@@ -7,6 +7,17 @@ this page. Every row names the defect number in
 `AUDIT/DEFECT_REGISTER.md` where one exists, the measured evidence, and the
 cost of leaving it. Debt is ranked by what it blocks, not by line count.
 
+**Wave 12 update (2026-12-19).** `engineering/wave12-integration` at `e22c2eb`
+merges 24 local branches and passes the local workspace gate: 150 registrations
+(137 text, 13 binary), 142 writable, 8 read-only, covering 148 distinct C#
+identifiers of 429 (281 remain); 1847 tests (strict media-ocr-equivalent 1773;
+`subtitle-formats` 1016), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2
+allowed warnings, `cargo deny check` exit 0, gitleaks 343 commits / 8.23 MB no
+leaks. Wave 12 adds 56 registrations in 21 modules, the desktop batch converter
+and preferences fields, RTL layout wiring, a bounded keyframe sweep, CLI
+benchmark measurements and `docs/USER_GUIDE.md`. The branch is local and not
+pushed; no hosted run exists for Wave 12.
+
 **Wave 11 update (2026-12-19).** `engineering/wave11-integration` at `45dcf76`
 passes the local workspace gate: 94 registrations (87 text, 7 binary), 90
 writable, 4 read-only, covering 92 distinct C# identifiers of 429 (337 remain);
@@ -19,11 +30,11 @@ Severity: **BLOCKER** (stops a roadmap phase), **HIGH** (a documented feature
 that does not work), **MEDIUM** (a limit a user can hit), **LOW** (quality
 cost).
 
-## 1. Format coverage debt — 337 of 429 identifiers
+## 1. Format coverage debt — 281 of 429 identifiers
 
 | Item | Severity | Measured state | Cost | Exit |
 |---|---|---|---|---|
-| Unported C# handlers | BLOCKER | 94 registrations cover 92 distinct C# identifiers; 337 of the 429 have no reader (Wave 11, `45dcf76`; 90 writable, 4 read-only). Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
+| Unported C# handlers | BLOCKER | 150 registrations cover 148 distinct C# identifiers; 281 of the 429 have no reader (Wave 12, `e22c2eb`; 142 writable, 8 read-only). Wave 12 adds 56 registrations in 21 modules. Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
 | One module per family, one identifier each | LOW | `timed_text_drafts.rs` covers 2, `adobe_encore.rs` covers 6 | None; it is the intended shape | — |
 
 The ported families and their documented limits are listed in
@@ -45,9 +56,9 @@ reproduce.
 
 | Item | Severity | Evidence | Cost | Exit |
 |---|---|---|---|---|
-| D-018 no playback engine | HIGH | waveform, still frame, timeline and burn-in only | a user cannot watch the video inside the editor | a playback path that never blocks the render thread |
+| D-018 no playback engine | HIGH | waveform, still frame, timeline, bounded keyframe sweep and burn-in only | a user cannot watch the video inside the editor | a playback path that never blocks the render thread |
 | D-018 no audio output | HIGH | `audio-engine` decodes peaks only | no listening to the source or to TTS | an output sink per platform |
-| D-017 no word-level alignment or keyframe sweep | LOW | cue-midpoint sampling now reads up to 500 eligible cues in document order and replaces their text (`ocr_embedded_subtitles`, real burn/read-back test); constant-offset audio sync now suggests one shift with coverage and a uniqueness margin and applies it in one undo step, and a two-point linear drift correction (`detect_drift` / `analyze_drift_waveform`) suggests an undoable per-cue interpolation only when both halves have a clear peak and beat the constant shift by 2% (`detect_sync_offset`, real WAV tests); the panel inserts image text at an entered start and never assigns times from a picture | keyframe OCR that discovers new cues still needs manual timing; word timings need a real aligner and the drift model is linear; ASR/TTS remain the larger part of D-017; the sync and drift scores count cue time on any speech, so a short loud block that matches the cue spans can outscore the real dialogue and no guard can tell the content apart | detect subtitle keyframes and propose times, then diff text; add a licensed forced aligner |
+| D-017 no word-level alignment; ASR/TTS runtimes absent | LOW | cue-midpoint sampling reads up to 500 eligible cues in document order and replaces their text (`ocr_embedded_subtitles`, real burn/read-back test); constant-offset audio sync suggests one shift with coverage and a uniqueness margin and applies it in one undo step, and a two-point linear drift correction (`detect_drift` / `analyze_drift_waveform`) suggests an undoable per-cue interpolation only when both halves have a clear peak and beat the constant shift by 2% (`detect_sync_offset`, real WAV tests); Wave 12 at `e22c2eb` adds a bounded keyframe sweep (`sweep_keyframe_times`, `SweepBounds`, `MAX_SWEEP_PROPOSALS = 500`) whose desktop Accept inserts empty-text cue starts as one undo step and extracts no frame; the panel inserts image text at an entered start and never assigns times from a picture | word timings need a real aligner and the drift model is linear; ASR/TTS remain the larger part of D-017; the sweep proposes empty cues without OCR text; the sync and drift scores count cue time on any speech, so a short loud block that matches the cue spans can outscore the real dialogue and no guard can tell the content apart | add a licensed forced aligner and real ASR/TTS runtimes; optionally associate frame text with accepted sweep proposals |
 
 ## 4. AI runtime debt
 
@@ -64,7 +75,7 @@ reproduce.
 |---|---|---|---|---|
 | No installers or signing | HIGH | portable archives only | a user cannot install the product | per-platform packaging toolchains and certificates |
 | Tag-gated publication never ran | MEDIUM | 13.5 NOT VERIFIED | no SHA256SUMS or attestation exists | a tagged dispatch |
-| No benchmarks | MEDIUM | W10 NOT STARTED | scroll latency and parse throughput are unmeasured | Criterion benches in `benches/` |
+| Benchmarks limited to CLI | LOW | Wave 12 adds `scripts/benchmark_cli.py` and `AUDIT/BENCHMARK_RESULTS.md` with measured debug CLI `info`/`convert` runs at 100/1,000/10,000 cues (5 runs each) on `37675b2`; no Criterion benches, desktop timing, release profile or CI regression threshold | scroll latency and release-profile throughput are unmeasured | Criterion benches in `benches/` and a CI threshold |
 | Windows/macOS runtime unmeasured | MEDIUM | hosted runners cannot show a window | the shell may be broken on those platforms without evidence | a platform smoke test |
 | SonarCloud external check red | LOW | cancelled check run; issues API reports 0 open | a gate nobody can read | a dashboard token, or removal of the check |
 | Whole-repository independent review not obtained | MEDIUM | the named security boundaries were re-reviewed CLEAN on 2026-12-14; two earlier full attempts returned no report | no second opinion on the whole architecture | a reviewer with quota re-reads the repository |

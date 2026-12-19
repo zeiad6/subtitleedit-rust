@@ -336,3 +336,75 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   auto-generated summary files). The branch is local and not pushed; draft PR
   #42 is the separate playback slice at `62761e4`. No merge to `main`, no tag,
   no release publication.
+
+### Wave 12 — format long tail, batch/settings, RTL, keyframe sweep, benchmarks, user guide (2026-12-19)
+
+- Branch `engineering/wave12-integration` based on Wave 11 at `37675b2`, head
+  `e22c2eb`; 24 local branches merged (no push, no merge to `main`, no tag).
+  Delegated work used non-DeepSeek free models; the coordinator integrated,
+  fixed writer parity and reconciled docs.
+- **21 format modules, 56 registrations, 317 module tests**:
+  `misc_p2_formats` (AQTitle, BDN Xml, Bilibili json, Caraoke Xml; 13 tests),
+  `dvd_subtitle` (DVDSubtitle, DVD Subtitle System, DV Subtitle; 17),
+  `dvd_studio_pro` (five variants; 11), `swift_text` (Swift text, line#,
+  line# +dur, Swift Interchange File V2; 21), `capmaker_captionate` (CapMaker
+  Plus binary, Captionate, Captionate MS; 26), `edius_markers` (six formats;
+  19), `cheetah` (Cheetah Caption, Cheetah Caption Old binary, Cheetah Caption
+  ASC; 22), `maccaption_nci` (MacCaption 1.0, NCI Caption binary read-only, NCI
+  Timed Roll Up Captions; 24), `f4_text` (F4 Text, F4 Rich Text Format, F4 Xml;
+  18), `elr_studio` (ELR Studio print, ELR Studio Closed Caption read-only;
+  12), `rhozet_harmonic` (Rhozet Harmonic, Rhozet Harmonic Image; 14),
+  `eztitles` (EZT XML, EZTitles binary read-only; 21), `dfxp_ismt` (DFXP
+  Basic, HBO GO read-only; 12), `dcinema_xml` (D-Cinema interop and SMPTE
+  2007/2010/2014; 28), `cavena890` (Cavena 890 binary; 11),
+  `itunes_timed_text` (iTunes Timed Text; 7), `lrc_variants` (LRC Lyrics ms,
+  LRC Lyrics no end time; 9), `softni` (SoftNi sub, SoftNi colon sub; 8),
+  `tmpegenc_xml` (TMPGEnc VME; 8), `smpte_tt2052` (SMPTE-TT 2052; 6),
+  `rtf_legacy` (RTF 1, RTF 2; 10). Module headers record the C# reference and
+  deliberate differences.
+- **Desktop batch converter and settings** (`engineering/wave12-batch-settings`,
+  merge `c95e105`): `apps/desktop/src/batch.rs` (16 tests) plans and runs
+  batches with atomic writes, collision/missing-input refusals, overwrite
+  opt-in and one outcome per file; panel and persisted
+  `batch_output_dir`/`batch_target`/`batch_overwrite` preferences.
+- **Accessibility, shortcuts and RTL wiring** (`engineering/wave12-a11y`, merge
+  `e30b675`): `crates/ui-components/src/rtl.rs` adds `logical_index_at`,
+  `aligns_right`, `row_order`, `TextDirection` and `is_dismiss_key`; desktop
+  follows the persisted language direction for window/row ordering and control
+  alignment; both catalogues carry 537 message IDs; new default shortcuts
+  Batch Cmd/Ctrl+B, Preferences Alt+P, Close panel Cmd/Ctrl+W.
+- **Bounded keyframe sweep** (`engineering/wave12-keyframes`, merge `4bcedbf`):
+  `sweep_keyframe_times` with `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500` in
+  `video-engine/src/tracks.rs`; desktop Propose/Accept/Dismiss accepts
+  proposals as empty-text cues in one undo step, refuses a stale sweep and
+  extracts no frame.
+- **CLI benchmarks** (`engineering/wave12-benchmarks`, merge `b6c5d95`):
+  `scripts/benchmark_cli.py` and `AUDIT/BENCHMARK_RESULTS.md` record measured
+  debug CLI `info`/`convert` runs at 100/1,000/10,000 cues (5 runs each) on
+  `37675b2`.
+- **User guide** (`engineering/wave12-user-guide`, merge `42ad902`):
+  `docs/USER_GUIDE.md` (304 lines) covers desktop workflow, panels,
+  preferences, localization/RTL, shortcuts, CLI and formats.
+- **Integration fixes**: corrected `crates/subtitle-formats/src/swift_text.rs`
+  writer parity (frame-quantized duration helpers, `TotalSeconds` vs 0-59 s
+  fields, blank line between cue blocks, `# ALIGN`/`# ROW` line handling);
+  documented format-inherent exceptions in
+  `crates/testing/tests/registry_round_trip.rs` (`READ_ONLY_TEXT_FORMATS`,
+  `READ_ONLY_BINARY_FORMATS`, `LEGACY_TEXT_MAPPING_FORMATS`,
+  `END_TIME_ONLY_FORMATS`, `DETECTOR_SIZE_MINIMUM_FORMATS`); registered formats
+  at registry tails and relaxed tail-order assertions.
+- **Matrix at `e22c2eb`**: 150 registrations (137 text, 13 binary), 142
+  writable, 8 read-only, covering 148 distinct C# identifiers of 429 (281
+  remain; the two duplicate identifiers are pre-existing).
+- **Verification at `e22c2eb`** (Linux aarch64, toolchain 1.100.0): fmt,
+  workspace clippy `-D warnings` and rustdoc `-D warnings` clean;
+  `cargo test -p subtitle-formats --locked` 1016 tests (975 unit + 28 SCC
+  parity + 11 fixture-parity + 2 capability-matrix); `cargo test --workspace
+  --locked` 1847 passed / 0 failed / 0 ignored over 65 result lines; strict
+  media-ocr-equivalent run 1773 passed / 0 failed / 0 ignored over 61 lines
+  with no skip; `cargo audit --file Cargo.lock` exit 0 with 2 allowed
+  warnings; `cargo deny check` exit 0; gitleaks 343 commits / 8.23 MB, no
+  leaks.
+- Documentation reconciliation updated existing audit docs only (no new
+  auto-generated summary files). The branch is local and not pushed; no hosted
+  run exists for Wave 12. No merge to `main`, no tag, no release publication.

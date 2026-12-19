@@ -27,6 +27,18 @@ SUPERSEDED.
 > clean; audit/deny exit 0; gitleaks 308 commits / 7.07 MB no leaks). The
 > branch is local and not pushed; draft PR #42 is the separate playback slice
 > at `62761e4`.
+>
+> **Wave 12 (2026-12-19).** `engineering/wave12-integration` at `e22c2eb`
+> merges 24 local branches: **56 registrations in 21 modules** (317 module
+> tests), the desktop batch converter and preferences fields, RTL layout wiring
+> with 537 message IDs per language, a bounded keyframe sweep, measured CLI
+> benchmarks and `docs/USER_GUIDE.md`. The capability matrix measures 150
+> registrations (137 text, 13 binary), 142 writable, 8 read-only, covering 148
+> distinct C# identifiers of 429 (281 remain). The local workspace gate passes
+> (1847 tests; strict media-ocr-equivalent 1773; `subtitle-formats` 1016;
+> fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 343 commits / 8.23 MB
+> no leaks). The branch is local and not pushed; no hosted run exists for
+> Wave 12.
 
 Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by
@@ -380,3 +392,36 @@ Coordinator model: `opencode/deepseek-v4.1-flash-free`; branch
 | W11-02 — Sony DVD Architect variants | format agent branch `engineering/wave11-sony` | DONE — `f5b45b0`, merged `df5e89a` | five variants added to `sony_dvd_architect.rs` (29 tests) |
 | W11-03 — CSV family and TSV | format agent branch `engineering/wave11-csv-tsv` | DONE — `76abfc0`, merged `45dcf76` | `csv_family.rs` 45 tests, `tsv.rs` 16 tests |
 | W11-04 — integration, ordering, matrix, docs | coordinator | DONE locally at `45dcf76` | registry order puts CSV/TSV before chapter formats; `DIALOG_SUBTITLE_EXTENSIONS` adds `tsv`/`ffmeta`; matrix 94 registrations (87 text, 7 binary), 90 writable, 4 read-only, 92 distinct identifiers of 429 (337 remain); 1484 workspace tests, strict 1410, audit/deny/gitleaks clean; local branch not pushed |
+
+### Wave 12 — format long tail, batch/settings, RTL, keyframe sweep, benchmarks, user guide (2026-12-19)
+
+Branch `engineering/wave12-integration`, based on Wave 11 at `37675b2`, head
+`e22c2eb`; 24 local branches merged (no push, no merge to `main`, no tag).
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W12-01 — misc P2 text formats | branch `engineering/wave12-misc-formats` | DONE — merged `43a8967` | `misc_p2_formats.rs`: AQTitle, BDN Xml, Bilibili json, Caraoke Xml; 13 tests |
+| W12-02 — DVD subtitle family | branch `engineering/wave12-dvdsubtitle` | DONE — merged `3c1d047` | `dvd_subtitle.rs`: DVDSubtitle, DVD Subtitle System, DV Subtitle; 17 tests |
+| W12-03 — DVD Studio Pro variants | branch `engineering/wave12-dvdstudio-pro` | DONE — merged `d727504` | `dvd_studio_pro.rs`: five DVD Studio Pro text variants; 11 tests |
+| W12-04 — Swift text family | branch `engineering/wave12-swift-text` | DONE — merged `c10ba0e` | `swift_text.rs`: Swift text, line#, line# +dur, Swift Interchange File V2; 21 tests |
+| W12-05 — CapMaker and Captionate | branch `engineering/wave12-formats-p5` | DONE — merged `03da3f5` | `capmaker_captionate.rs`: CapMaker Plus (binary), Captionate, Captionate MS; 26 tests |
+| W12-06 — Edius markers | branch `engineering/wave12-formats-p4` | DONE — merged `bd6a42a` | `edius_markers.rs`: six Edius marker formats; 19 tests |
+| W12-07 — Cheetah captions | branch `engineering/wave12-formats-p3` | DONE — merged `917a7d1` | `cheetah.rs`: Cheetah Caption, Cheetah Caption Old (binary), Cheetah Caption ASC; 22 tests |
+| W12-08 — MacCaption and NCI | branch `engineering/wave12-formats-p6` | DONE — merged `b953bb5` | `maccaption_nci.rs`: MacCaption 1.0, NCI Caption (binary, read-only), NCI Timed Roll Up Captions; 24 tests |
+| W12-09 — EZTitles | branch `engineering/wave12-formats-p7` | DONE — merged `7c67e8a` | `eztitles.rs`: EZT XML, EZTitles binary (read-only); 21 tests |
+| W12-10 — F4 text family | branch `engineering/wave12-formats-p8` | DONE — merged `434683e` | `f4_text.rs`: F4 Text, F4 Rich Text Format, F4 Xml; 18 tests |
+| W12-11 — Cavena 890 | branch `engineering/wave12-formats-p9` | DONE — merged `2d12136` | `cavena890.rs`: Cavena 890 (binary); 11 tests |
+| W12-12 — D-Cinema XML | branch `engineering/wave12-formats-p10` | DONE — merged `052273c` | `dcinema_xml.rs`: D-Cinema interop and SMPTE 2007/2010/2014; 28 tests |
+| W12-13 — Rhozet Harmonic | branch `engineering/wave12-formats-p11` | DONE — merged `ee02289` | `rhozet_harmonic.rs`: Rhozet Harmonic, Rhozet Harmonic Image; 14 tests |
+| W12-14 — ELR Studio | branch `engineering/wave12-formats-p12` | DONE — merged `82e900a` | `elr_studio.rs`: ELR Studio print, ELR Studio Closed Caption (read-only); 12 tests |
+| W12-15 — DFXP and ISMT | branch `engineering/wave12-formats-p13` | DONE — merged `8445446` | `dfxp_ismt.rs`: DFXP Basic, HBO GO (read-only); 12 tests |
+| W12-16 — RTF and SMPTE-TT 2052 | branch `engineering/wave12-formats-p14` | DONE — merged `59264b2` | `rtf_legacy.rs` (RTF 1, RTF 2; 10 tests) and `smpte_tt2052.rs` (6 tests) |
+| W12-17 — iTunes Timed Text | branch `engineering/wave12-formats-p15` | DONE — merged `be7686a` | `itunes_timed_text.rs`: iTunes Timed Text; 7 tests |
+| W12-18 — TMPGEnc XML | branch `engineering/wave12-formats-p16` | DONE — merged `9deb960` | `tmpegenc_xml.rs`: TMPGEnc VME; 8 tests |
+| W12-19 — LRC variants and SoftNi | branch `engineering/wave12-formats-p17` | DONE — merged `1df4696` | `lrc_variants.rs` (LRC Lyrics ms, LRC Lyrics, no end time; 9 tests) and `softni.rs` (SoftNi sub, SoftNi colon sub; 8 tests) |
+| W12-20 — accessibility, shortcuts and RTL wiring | branch `engineering/wave12-a11y` | DONE — merged `e30b675` | `crates/ui-components/src/rtl.rs` (`logical_index_at`, `aligns_right`, `row_order`, `TextDirection`, `is_dismiss_key`); desktop direction/alignment wiring; 537 message IDs per catalogue; default shortcuts Batch Cmd/Ctrl+B, Preferences Alt+P, Close panel Cmd/Ctrl+W; 233 desktop tests |
+| W12-21 — desktop batch converter and preferences | branch `engineering/wave12-batch-settings` | DONE — merged `c95e105` | `apps/desktop/src/batch.rs` planner (16 tests), batch panel and `Message` handlers, persisted `batch_output_dir`/`batch_target`/`batch_overwrite` |
+| W12-22 — bounded keyframe sweep | branch `engineering/wave12-keyframes` | DONE — merged `4bcedbf` | `sweep_keyframe_times` in `video-engine/src/tracks.rs` with `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500`; desktop Propose/Accept/Dismiss inserts empty-text cues as one undo step, refuses a stale sweep and extracts no frame |
+| W12-23 — CLI benchmarks | branch `engineering/wave12-benchmarks` | DONE — merged `b6c5d95` | `scripts/benchmark_cli.py` (301 lines) and `AUDIT/BENCHMARK_RESULTS.md`: measured debug CLI `info`/`convert` at 100/1,000/10,000 cues, 5 runs each, on `37675b2` |
+| W12-24 — user guide | branch `engineering/wave12-user-guide` | DONE — merged `42ad902` | `docs/USER_GUIDE.md` (304 lines): opening, editing, side panels, preferences, localization/RTL, shortcuts, CLI and formats |
+| W12-25 — integration, ordering, matrix, docs, Swift fixes | coordinator | DONE locally at `e22c2eb` | 56 registrations in 21 modules; Swift writer fixes (frame-quantized durations, 0-59 s lines, cue separation, ALIGN/ROW lines) with 2 new round-trip tests; `registry_round_trip.rs` exception documentation (read-only lists, legacy mapping, end-time-only, detector minimum size); matrix 150 registrations (137 text, 13 binary), 142 writable, 8 read-only, 148 distinct identifiers of 429 (281 remain); workspace 1847 tests (strict 1773; `subtitle-formats` 1016), fmt/clippy/rustdoc/audit/deny/gitleaks clean; local branch not pushed |

@@ -1,5 +1,96 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 12 snapshot — 2026-12-19 (`engineering/wave12-integration`)
+
+The integration branch builds on Wave 11 at `37675b2` and merges 24 local
+Wave 12 branches (all local; no push, no merge to `main`, no tag), head
+`e22c2eb`:
+
+- **Format long tail** (19 branches): **56 new registrations in 21 new
+  modules** — `misc_p2_formats` (13 tests: AQTitle, BDN Xml, Bilibili json,
+  Caraoke Xml), `dvd_subtitle` (17: DVDSubtitle, DVD Subtitle System, DV
+  Subtitle), `dvd_studio_pro` (11: five DVD Studio Pro variants),
+  `swift_text` (21: Swift text, line#, line#+dur, Swift Interchange File V2),
+  `capmaker_captionate` (26: CapMaker Plus binary, Captionate, Captionate MS),
+  `edius_markers` (19: six Edius formats), `cheetah` (22: Cheetah Caption and
+  Cheetah Caption Old binary, Cheetah Caption ASC), `maccaption_nci` (24:
+  MacCaption 1.0, NCI Caption binary read-only, NCI Timed Roll Up Captions),
+  `f4_text` (18: F4 Text, F4 Rich Text Format, F4 Xml), `elr_studio` (12: ELR
+  Studio print, ELRStudio Closed Caption read-only), `rhozet_harmonic` (14:
+  Rhozet Harmonic and Image), `eztitles` (21: EZT XML, EZTitles binary
+  read-only), `dfxp_ismt` (12: DFXP Basic, HBO GO read-only), `dcinema_xml`
+  (28: D-Cinema interop and SMPTE 2007/2010/2014), `cavena890` (11: Cavena 890
+  binary), `itunes_timed_text` (7), `lrc_variants` (9), `softni` (8),
+  `tmpegenc_xml` (8: TMPGEnc VME), `smpte_tt2052` (6) and `rtf_legacy` (10:
+  RTF 1 and RTF 2). Total: 317 new module tests; module headers record the C#
+  reference and deliberate differences.
+- **Desktop batch converter and settings** (`apps/desktop/src/batch.rs`, 16
+  tests): queues files, writes to a chosen output directory keeping each
+  format or converting to one target, refuses collisions/missing inputs,
+  skips existing outputs unless overwrite is enabled, writes atomically, and
+  reports one outcome per file plus a total. Batch defaults persist in
+  `preferences.json`.
+- **RTL layout wiring and localization parity**: `crates/ui-components/src/rtl.rs`
+  adds `logical_index_at`, `aligns_right`, `row_order`, `TextDirection` and
+  `is_dismiss_key`; the desktop follows the persisted language direction for
+  window/row ordering and control alignment, and bare `Escape` closes the
+  topmost panel. Both catalogues carry **537 message IDs per language**. New
+  default shortcuts: Batch `Cmd/Ctrl+B`, Preferences `Alt+P`, Close panel
+  `Cmd/Ctrl+W` (ten rebindable actions).
+- **Bounded keyframe sweep** (`crates/video-engine/src/tracks.rs`):
+  `sweep_keyframe_times`, `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500`
+  propose cue starts from listed keyframes with optional window and minimum
+  separation; malformed times are skipped and unusable bounds return typed
+  errors. The desktop exposes Propose/Accept/Dismiss in the media panel;
+  accepting inserts empty-text cues as one undo step, a stale sweep (media
+  changed) is refused and no frame is extracted.
+- **Benchmarks**: `scripts/benchmark_cli.py` and `AUDIT/BENCHMARK_RESULTS.md`
+  with measured `info` and `convert` runs at 100/1,000/10,000 cues on commit
+  `37675b2`.
+- **User guide**: `docs/USER_GUIDE.md` documents the desktop workflow, side
+  panels, preferences and on-disk files, localization/RTL, shortcuts, CLI,
+  supported-format counts and troubleshooting.
+- **Integration fixes**: `crates/subtitle-formats/src/swift_text.rs` durations
+  quantized to the declared frame clock, `SwiftText` `TotalSeconds`,
+  line#+dur and Interchange2 seconds within 0–59, blank line between cue
+  blocks, separate `# ALIGN`/`# ROW` lines and paragraph reset on load (two
+  round-trip tests added; 21 tests). `crates/testing/tests/registry_round_trip.rs`
+  now documents format-inherent exceptions instead of weakening readers or
+  writers: `READ_ONLY_*`, `LEGACY_TEXT_MAPPING_FORMATS` (the `DvSubtitle`
+  ASCII-to-Serbian-Latin chain matching the C# reader), `END_TIME_ONLY_FORMATS`
+  (F4 family stores only end times) and `DETECTOR_SIZE_MINIMUM_FORMATS`
+  (Cheetah Caption's 200-byte `IsMine` floor, asserted against its `EA 22`
+  header). Hard-coded "last registry entry" tests were relaxed to relative
+  order because new formats append at the registry tail.
+- Capability matrix regenerated: **150 registrations (137 text, 13 binary),
+  142 writable, 8 read-only**, covering **148 distinct C# identifiers of 429
+  (281 remain)**. The eight read-only registrations are Adobe Premiere PrProj
+  Xml, ELRStudio Closed Caption, EZTitles binary, Final Cut Pro Image, HBO GO,
+  NCI Caption, `spt` and `sptx`. The two pre-existing duplicate identifiers
+  are Netflix Timed Text and Scenarist Closed Captions Drop Frame.
+
+Local verification on `engineering/wave12-integration` at `e22c2eb`:
+
+- `cargo fmt --all -- --check` exits 0;
+- `cargo clippy --workspace --all-targets --locked -- -D warnings` exits 0;
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` is clean;
+- `cargo test --workspace --locked` passes **1847 tests over 65 result lines
+  (0 failed, 0 ignored)**;
+- the strict media-ocr-equivalent run
+  (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked
+  --exclude asr-engine --exclude tts-engine -- --nocapture`) passes **1773
+  tests over 61 result lines (0 failed, 0 ignored, no skip)**;
+- `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings
+  (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253);
+  `cargo deny check` exits 0 (`advisories ok, bans ok, licenses ok, sources
+  ok`); `gitleaks` scans 343 commits / 8.23 MB with no leaks;
+- crate-scoped checks at `e22c2eb` pass: `cargo test -p subtitle-formats
+  --locked` runs **1016 tests (975 unit + 2 capability-matrix + 11
+  fixture-parity + 28 SCC-parity)**; the matrix regenerated from the example
+  output is byte-identical.
+
+The branch is local and not pushed; no hosted run exists for Wave 12.
+
 ## Wave 11 snapshot — 2026-12-19 (`engineering/wave11-integration`)
 
 The integration branch builds on Wave 10 at `50aca8f` and merges three Wave 11

@@ -1,9 +1,9 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. Ninety-two distinct of the 429 C# identifiers now ship (Wave 11); when
-> this page disagrees with `IMPLEMENTATION_STATUS.md` or the tests, those are
-> authoritative.
+> formats. 148 distinct of the 429 C# identifiers now ship (Wave 12; 150
+> registrations, 281 remain); when this page disagrees with
+> `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
 were verified by running the tests cited; nothing is claimed that did not pass.
@@ -217,6 +217,47 @@ tests; the workspace gate passes 1484 tests (strict media-ocr-equivalent 1410
 over 61 result lines, no skip), fmt/clippy/rustdoc clean, `cargo audit` exit 0
 with 2 allowed warnings, `cargo deny check` exit 0, gitleaks 308 commits /
 7.07 MB no leaks. The integration branch is local and not pushed.
+
+## Wave 12 (2026-12-19)
+
+`engineering/wave12-integration` at `e22c2eb` merges 24 local branches and adds
+**56 registrations in 21 modules** (317 module tests):
+
+| Module | Formats | Tests |
+|---|---|---|
+| `misc_p2_formats` | AQTitle, BDN Xml, Bilibili json, Caraoke Xml | 13 |
+| `dvd_subtitle` | DVDSubtitle, DVD Subtitle System, DV Subtitle | 17 |
+| `dvd_studio_pro` | five DVD Studio Pro text variants | 11 |
+| `swift_text` | Swift text, line#, line# +dur, Swift Interchange File V2 | 21 |
+| `capmaker_captionate` | CapMaker Plus (binary), Captionate, Captionate MS | 26 |
+| `edius_markers` | six Edius marker formats | 19 |
+| `cheetah` | Cheetah Caption (binary), Cheetah Caption Old (binary), Cheetah Caption ASC | 22 |
+| `maccaption_nci` | MacCaption 1.0, NCI Caption (binary, read-only), NCI Timed Roll Up Captions | 24 |
+| `f4_text` | F4 Text, F4 Rich Text Format, F4 Xml | 18 |
+| `elr_studio` | ELR Studio print, ELR Studio Closed Caption (read-only) | 12 |
+| `rhozet_harmonic` | Rhozet Harmonic, Rhozet Harmonic Image | 14 |
+| `eztitles` | EZT XML, EZTitles binary (read-only) | 21 |
+| `dfxp_ismt` | DFXP Basic, HBO GO (read-only) | 12 |
+| `dcinema_xml` | D-Cinema interop and SMPTE 2007/2010/2014 | 28 |
+| `cavena890` | Cavena 890 (binary) | 11 |
+| `itunes_timed_text` | iTunes Timed Text | 7 |
+| `lrc_variants` | LRC Lyrics ms, LRC Lyrics, no end time | 9 |
+| `softni` | SoftNi sub, SoftNi colon sub | 8 |
+| `tmpegenc_xml` | TMPGEnc VME | 8 |
+| `smpte_tt2052` | SMPTE-TT 2052 | 6 |
+| `rtf_legacy` | RTF 1, RTF 2 | 10 |
+
+The registry now measures **150 registrations (137 text, 13 binary), 142
+writable, 8 read-only, covering 148 distinct of the 429 C# identifiers (281
+remain)**; the two duplicate identifiers (Netflix Timed Text and Scenarist
+Closed Captions Drop Frame) are pre-existing. Format-inherent limits are
+documented in the registry round-trip test and the module headers. Local
+verification at `e22c2eb`: `cargo test -p subtitle-formats --locked` runs 975
+unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix = 1016 tests;
+the workspace gate passes 1847 tests (strict media-ocr-equivalent 1773 over 61
+result lines, no skip), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2
+allowed warnings, `cargo deny check` exit 0, gitleaks 343 commits / 8.23 MB no
+leaks. The integration branch is local and not pushed.
 
 ## Next batches (from FEATURE_PARITY.md)
 

@@ -1,15 +1,17 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-> **Superseded for counts** by the Wave 11 snapshot in `AUDIT/CURRENT_STATE.md`
-> (2026-12-19, branch `engineering/wave11-integration` at `45dcf76`): 94
-> registrations (87 text, 7 binary), 90 writable, 4 read-only, covering 92
-> distinct of 429 C# identifiers (337 remain). The Wave 11 integration branch
-> passes the local workspace gate (1484 tests; strict media-ocr-equivalent
-> 1410; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2 allowed
-> warnings; `cargo deny check` exit 0; gitleaks 308 commits / 7.07 MB no
-> leaks); the branch is local and not pushed, and draft PR #42 is the separate
-> playback slice at `62761e4`. This page remains the 2026-12-14 coordinator
-> snapshot.
+> **Superseded for counts** by the Wave 12 snapshot in `AUDIT/CURRENT_STATE.md`
+> (2026-12-19, branch `engineering/wave12-integration` at `e22c2eb`): 150
+> registrations (137 text, 13 binary), 142 writable, 8 read-only, covering 148
+> distinct of 429 C# identifiers (281 remain). Wave 12 merges 24 local branches
+> and adds 56 registrations in 21 modules, the desktop batch converter and
+> settings, RTL layout wiring, a bounded keyframe sweep, CLI benchmarks and
+> `docs/USER_GUIDE.md`. The Wave 12 integration branch passes the local
+> workspace gate (1847 tests; strict media-ocr-equivalent 1773;
+> `subtitle-formats` 1016; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with
+> 2 allowed warnings; `cargo deny check` exit 0; gitleaks 343 commits /
+> 8.23 MB no leaks); the branch is local and not pushed; no hosted run exists
+> for Wave 12. This page remains the 2026-12-14 coordinator snapshot.
 
 Snapshot: **2026-12-14**, host Linux x86_64, branch
 `engineering/wave5-ocr-timeline` based on `3748444`. The Wave 5 head is

@@ -21,15 +21,15 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The Wave 11 format integration branch
-  passes the local workspace gate at `45dcf76`: **1484 tests** (strict
-  media-ocr-equivalent run: **1410**), fmt, workspace clippy and rustdoc
-  clean, `cargo audit` and `cargo deny` exit 0, and gitleaks reports no
-  leaks. The branch is local, not yet pushed; the separate Wave 11 playback
-  slice is draft PR #42 at `62761e4`. The gate record is
+  edition 2024, toolchain 1.100.0. The Wave 12 integration branch passes
+  the local workspace gate at `e22c2eb`: **1847 tests** (strict
+  media-ocr-equivalent run: **1773**), fmt, workspace clippy and rustdoc
+  clean, `cargo audit` (2 allowed warnings) and `cargo deny` exit 0, and
+  gitleaks reports no leaks over 343 commits / 8.23 MB. The branch is
+  local, not yet pushed; no merge to `main` and no tag. The gate record is
   `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 94 registrations (87 text, 7 binary), 90 writable
-  and 4 read-only, covering ninety-two distinct C# identifiers: SubRip
+- **Subtitle formats** — 150 registrations (137 text, 13 binary), 142
+  writable and 8 read-only, covering 148 distinct C# identifiers: SubRip
   (`.srt`), WebVTT (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV
   (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`), LRC
   (`.lrc`), SAMI (`.smi`), TTML 1.0 (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`),
@@ -54,9 +54,22 @@ What exists today:
   variants (`.xml`) and the FCPXML 1.2–1.14 readers and writers with the X,
   Name, Gap, Captions and chapter-marker shapes (`.fcpxml`) — and the
   Matroska chapter XML document (`.xml`) that `mkvmerge --chapters` reads.
+  Wave 12 adds 56 registrations in 21 modules: AQTitle, BDN Xml, Bilibili
+  json and Caraoke Xml; DVDSubtitle, DVD Subtitle System and DV Subtitle;
+  the five DVD Studio Pro text variants; the four Swift text formats;
+  CapMaker Plus, Captionate and Captionate MS; the six Edius marker formats;
+  Cheetah Caption, Cheetah Caption Old and Cheetah Caption ASC; MacCaption
+  1.0, NCI Caption (binary, read-only) and NCI Timed Roll Up Captions; F4
+  Text, F4 Rich Text Format and F4 Xml; ELR Studio print and ELRStudio
+  Closed Caption (read-only); Rhozet Harmonic and Rhozet Harmonic Image; EZT
+  XML and EZTitles binary (read-only); DFXP Basic and HBO GO (read-only);
+  D-Cinema interop and SMPTE 2007/2010/2014; Cavena 890 (binary); iTunes
+  Timed Text; LRC Lyrics ms and LRC Lyrics, no end time; SoftNi sub and
+  SoftNi colon sub; TMPGEnc VME; SMPTE-TT 2052; and RTF 1 and RTF 2.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
-  that every registered writer keeps its cues across a write-and-read cycle;
-  **337 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  that every registered writer keeps its cues across a write-and-read cycle
+  (format-inherent limits are named in that test);
+  **281 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
@@ -86,7 +99,15 @@ What exists today:
   opens its row. All
   eleven C# character counters are selectable, every threshold is editable, an
   ASSA/SSA brace comment is ignored only in that format, and the panel repairs
-  its findings as one undo step, saying which ones stayed unfixed.
+  its findings as one undo step, saying which ones stayed unfixed. A batch
+  converter panel queues files, writes them to a chosen output directory
+  (keeping each format or converting to one chosen format), skips existing
+  outputs unless overwrite is enabled, and reports one outcome per file plus a
+  total; the batch defaults persist in `preferences.json`. New default
+  shortcuts cover Batch converter (`Cmd/Ctrl+B`), Preferences (`Alt+P`) and
+  Close panel (`Cmd/Ctrl+W`), and a bare `Escape` closes the topmost panel.
+  The shell applies the RTL layout helpers when the UI language is Arabic; the
+  English/Arabic catalogues each carry 537 message IDs.
 - **Media panel** — open or drop a video or audio file, read its first video
   stream through `ffprobe`, decode a peak waveform through `ffmpeg`, extract a
   still RGBA frame at the seek position or the selected cue, and see cue starts
@@ -106,7 +127,11 @@ What exists today:
   through ffmpeg's real
   `subtitles` filter; the source is never replaced and the subtitle is copied
   to a neutral temporary name. Missing tools are reported by name; no codec is
-  bundled. A playback clock/queue engine and audio/video sink traits exist
+  bundled. A bounded keyframe sweep (at most 500 proposals, optional window
+  and minimum separation) proposes cue starts from the listed keyframes;
+  accepting inserts empty-text cues as one undo step, and a sweep from media
+  that is no longer open is refused. No frame is extracted during the sweep.
+  A playback clock/queue engine and audio/video sink traits exist
   with fake-sink tests; no real audio device output, continuous video decode
   or desktop transport is wired yet (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
@@ -124,10 +149,11 @@ What exists today:
   document or media file cancels the pass. The integration tests OCR a
   committed PNG and burn two cues into a real video, then read them back with
   Tesseract 5.5.4. Languages must already be installed; no model is downloaded
-  and no image leaves the machine. Word-level forced alignment, keyframe-based
-  cue discovery are still absent; local whisper.cpp and piper/espeak-ng
-  adapters exist at engine level and pass fake-tool tests, but the real
-  binaries are not exercised here (D-017).
+  and no image leaves the machine. Word-level forced alignment is still
+  absent (keyframe-based cue discovery is the bounded proposal sweep in the
+  media panel, which extracts no frames); local whisper.cpp and
+  piper/espeak-ng adapters exist at engine level and pass fake-tool tests, but
+  the real binaries are not exercised here (D-017).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused
@@ -233,7 +259,7 @@ the application's privileges, so point them only at trusted tools.
 
 ## Verification
 
-`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The hosted
+`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 12 integration head `e22c2eb` passes the local gates with **1847 tests** (strict media-ocr-equivalent **1773**; `subtitle-formats` 1016) and 150 format registrations; all Wave 12 evidence is local because the branch is not pushed. The hosted
 runs attributed to heads in this section are recorded at the head that produced
 them, not at the head reading about them: the last full green set is at
 `78794eb` — CI
@@ -304,6 +330,8 @@ check is red/cancelled and is not reported as passing; details are in
 - `AUDIT/SECURITY_REVIEW.md` — posture, advisories, privacy enforcement.
 - `AUDIT/RELEASE_READINESS.md` — the readiness matrix and the blockers.
 - `AUDIT/FEATURE_PARITY.md` — the 429-identifier format matrix.
+- `docs/USER_GUIDE.md` — the desktop and CLI user guide, shortcuts, supported
+  formats and troubleshooting.
 - `docs/screenshots/` — how the desktop evidence was captured.
 
 ## License

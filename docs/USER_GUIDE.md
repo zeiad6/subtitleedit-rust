@@ -5,11 +5,12 @@ architecture: an iced desktop shell (`subtitle-edit-desktop`) and a batch CLI
 (`subtitle-edit-cli`), built from one format registry. This is an independent
 Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 
-> **Status.** This tree is engineering in progress (Wave 11). The workspace
+> **Status.** This tree is engineering in progress (Wave 12). The workspace
 > builds, its tests pass and the shell performs real editing, but the format
 > catalogue, local ASR/TTS/translation, media playback and installers are
 > incomplete. `AUDIT/` names every gap; this guide describes only what exists
-> in this tree.
+> in this tree. Wave 12 adds the desktop batch converter and preferences
+> fields, RTL layout wiring, a bounded keyframe sweep and the user guide.
 
 ## Requirements
 
@@ -71,13 +72,13 @@ Package and binary names are the ones in `Cargo.toml`: `subtitle-edit-cli` and
 
 | Area | Contents |
 |---|---|
-| Menu bar | **File**: Open, Save, Save as, New, Burn subtitles — plus *Restore draft* / *Discard drafts* whenever a draft exists. **Edit**: Undo, Redo, Insert, Delete, Split, Merge. **View**: light/dark theme, media panel, OCR panel, preferences, AI panel (each toggles). |
-| Toolbar | paragraph count, checks summary (opens the findings panel), OCR / AI / preferences buttons, the active format name, the undo/redo history label. |
+| Menu bar | **File**: Open, Save, Save as, New, Burn subtitles — plus *Restore draft* / *Discard drafts* whenever a draft exists. **Edit**: Undo, Redo, Insert, Delete, Split, Merge. **View**: light/dark theme, media panel, OCR panel, preferences, batch converter, AI panel (each toggles). |
+| Toolbar | paragraph count, checks summary (opens the findings panel), OCR / AI / preferences / batch buttons, the active format name, the undo/redo history label. |
 | Search bar | find field, replace field, **Find next**, **Replace**, **Replace all**. |
 | Grid | one row per cue — number, `start → end` time code, text with `⏎` for line breaks — virtualized, so 10,000 rows cost only the rows on screen. Click a row to select it. |
 | Editor panel | selected-row label, character count, the text field, and the timing row. |
 | Status bar | the last status message and whether the document is saved or unsaved. |
-| Side panels | preferences, AI, OCR or media — one at a time, to the right of the editor. |
+| Side panels | preferences, AI, OCR, batch or media — one at a time, to the right of the editor. |
 
 ### Editing and timing
 
@@ -132,8 +133,22 @@ and TTML writers.
   one undo step. At most 5 000 cues are compared; drift needs two cues and
   five seconds of cue time in each half. Both are aids, not word-level
   alignment. A running analysis can be cancelled, and a new document or media
-  file cancels it. **Burn subtitles** writes a new video through ffmpeg's
-  `subtitles` filter — the source is never replaced.
+  file cancels it. A **Sweep keyframes** action proposes cue starts from the
+  listed keyframe positions (bounded at 500 proposals, with an optional window
+  and minimum separation); accepting inserts empty-text cues as one undo step,
+  dismissing discards them, a sweep from media that is no longer open is
+  refused, and no frame is extracted during the sweep. **Burn subtitles**
+  writes a new video through ffmpeg's `subtitles` filter — the source is never
+  replaced.
+- **Batch converter** — queue one or more subtitle files, choose an output
+  directory, and either keep each file's format or name one target format.
+  Missing inputs, a non-directory output, unknown target formats, an input
+  with no extension and two inputs that would write the same output are
+  refused before anything is written. Existing outputs are skipped unless
+  *Overwrite* is enabled, an input is never converted onto itself, every write
+  is atomic (temporary file then rename), and the run reports one outcome per
+  file plus a total. The output directory, target and overwrite choice persist
+  in `preferences.json`.
 - **OCR** — choose an image, set a Tesseract language, run inference as a
   background task, review the text, then insert one cue per line at an entered
   start and duration, or replace the selected cue (capped at 500 lines of
@@ -156,9 +171,10 @@ and TTML writers.
 ## Preferences, settings and files on disk
 
 The preferences panel edits theme, UI language, autosave interval, the
-validation thresholds above, the counting strategy and every shortcut, then
-saves or resets the whole panel in one validated write. An invalid value is
-reported in the panel, not written.
+validation thresholds above, the counting strategy, every shortcut and the
+batch defaults (output directory, target format and overwrite), then saves or
+resets the whole panel in one validated write. An invalid value is reported in
+the panel, not written.
 
 The per-user configuration directory (a JSON sidecar each) is:
 
@@ -171,7 +187,7 @@ The per-user configuration directory (a JSON sidecar each) is:
 
 | File/directory | Purpose |
 |---|---|
-| `preferences.json` | theme, language, autosave seconds, validation rules, shortcuts, AI endpoint/model/token-variable/language-pair/consent |
+| `preferences.json` | theme, language, autosave seconds, validation rules, shortcuts, batch output directory/target/overwrite, AI endpoint/model/token-variable/language-pair/consent |
 | `recent.json` | the recent-files list, bounded to 10 entries (the strip shows up to 6) |
 | `recovery/` | autosave snapshots, one payload in the document's own format plus a JSON sidecar with the original path and format |
 
@@ -194,14 +210,17 @@ and never blocks editing or saving.
 
 The shell resolves every user-visible string through an English/Arabic
 catalogue; the language picker in Preferences (`en` / `ar`) switches it and is
-persisted immediately. Arabic plural forms follow CLDR rules. The pure RTL
-layout helpers live in `crates/ui-components/src/rtl.rs`; the desktop shell in
-this tree applies the localized strings, and no keyboard-only accessibility
-audit has been run yet.
+persisted immediately. Arabic plural forms follow CLDR rules. The RTL layout
+helpers live in `crates/ui-components/src/rtl.rs` (`logical_index_at`,
+`aligns_right`, `row_order`, `TextDirection`, and `is_dismiss_key` for the
+bare-Escape panel dismiss); the desktop shell follows the persisted language
+direction for window and row ordering and control alignment, while the
+English layout is unchanged. Both catalogues carry 537 message IDs. No
+keyboard-only accessibility audit has been run yet (roadmap P2.3).
 
 ## Keyboard shortcuts
 
-Defaults (`Cmd` is `Ctrl` on Windows/Linux and `⌘` on macOS). All seven are
+Defaults (`Cmd` is `Ctrl` on Windows/Linux and `⌘` on macOS). All ten are
 rebindable in Preferences:
 
 | Action | Default |
@@ -213,6 +232,9 @@ rebindable in Preferences:
 | Undo | `Cmd/Ctrl+Z` |
 | Redo | `Cmd/Ctrl+Shift+Z` (plain `Cmd/Ctrl+Y` is always accepted as a second redo) |
 | Find next | `Cmd/Ctrl+F` |
+| Batch converter | `Cmd/Ctrl+B` |
+| Preferences | `Alt+P` |
+| Close panel | `Cmd/Ctrl+W` (a bare `Escape` always closes the topmost panel) |
 
 A binding is one ASCII letter or digit plus `Cmd`/`Ctrl`, `Shift` and `Alt`;
 function keys, key names and multi-key chords are not supported, a binding must
@@ -255,14 +277,20 @@ usage or planning error.
 
 | Registrations | Text | Binary | Writable | Read-only |
 |---|---|---|---|---|
-| **94** | **87** | **7** | **90** | **4** |
+| **150** | **137** | **13** | **142** | **8** |
 
 These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
-(`counts`: `total 94, text 87, binary 7, writable 90, read_only 4`), covering
-92 distinct of the 429 C# identifiers. The full per-format list — extension,
-reader/writer status, priority — lives in that matrix and in
+(`counts`: `total 150, text 137, binary 13, writable 142, read_only 8`),
+covering 148 distinct of the 429 C# identifiers (281 remain; the two
+pre-existing duplicate identifiers are Netflix Timed Text and Scenarist Closed
+Captions Drop Frame). Wave 12 added 56 registrations in 21 modules, including
+DVD Studio Pro, Swift text, CapMaker/Captionate, Edius markers, Cheetah, NCI,
+F4, Rhozet Harmonic, EZTitles, D-Cinema, Cavena 890, LRC variants, SoftNi,
+TMPGEnc VME, SMPTE-TT 2052 and legacy RTF. The full per-format list —
+extension, reader/writer status, priority — lives in that matrix and in
 `AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip
-tested: write then read must keep its cues.
+tested: write then read must keep its cues; format-inherent exceptions are
+named in `crates/testing/tests/registry_round_trip.rs`.
 
 ## Troubleshooting and known limitations
 
@@ -270,10 +298,10 @@ tested: write then read must keep its cues.
 |---|---|
 | The desktop will not start on Linux | Install the X11/Wayland development packages and fonts listed under Requirements; winit's X11 backend needs `libxkbcommon-x11` at run time, not just the `-dev` package. |
 | No sound, no play/pause, no scrubbing video | Expected. Media playback and audio output (D-018) are **not started**: the media panel has a still, waveform and timeline but no play path. |
-| I want to convert a folder of files on the desktop | Not available: the CLI has batch conversion; the desktop has no batch or settings screen (roadmap P2.4). Use `subtitle-edit-cli convert`. |
+| I want to convert a folder of files on the desktop | Use the desktop **Batch** screen (toolbar button or `Cmd/Ctrl+B`, or **View → Batch converter**): add files, set an output directory and optional target format, then run; the output directory, target and overwrite choice are saved in `preferences.json`. The CLI's `convert` command accepts several inputs and an output directory as well. |
 | Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists. Local translation does not execute yet. |
 | ASR / TTS / forced alignment / word timings | Blocked on licensed runtimes and models (roadmap Phase 5); the whisper.cpp and piper/espeak-ng adapters are tested with fake tools, and the real binaries are not exercised here. |
-| A `.stl`, `.dvbttx` or other binary file | Binary formats are read and written, but four registrations are read-only by design (Adobe Premiere PrProj, Spt/Sptx and the Final Cut Pro Image variant) because the C# writers refuse. |
+| A `.stl`, `.dvbttx` or other binary file | Binary formats are read and written, but eight registrations are read-only by design — text: Adobe Premiere PrProj Xml, ELRStudio Closed Caption, Final Cut Pro Image and HBO GO; binary: `spt`, `sptx`, NCI Caption and EZTitles binary — because the C# writers refuse or omit the data. |
 | Windows/macOS behaves differently | Both targets compile and test in CI, but no window is launched there; platform behaviour is unmeasured (roadmap P1.4). |
 | An installable, signed program | There are no platform installers, and tag-gated publication/signing has not run; release artifacts are portable archives only. |
 | Recent list or preferences look empty | A missing, corrupt or oversized sidecar is treated as empty/default on purpose. |
@@ -300,5 +328,6 @@ tested: write then read must keep its cues.
 `README.md` (feature inventory), `AUDIT/UPDATED_ROADMAP.md` (live phase
 ordering), `AUDIT/FEATURE_PARITY.md` and `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
 (formats), `AUDIT/IMPLEMENTATION_STATUS.md` (exact limits),
-`AUDIT/DEFECT_REGISTER.md` (known defects), `SECURITY.md` (policy),
-`CONTRIBUTING.md` (the local gates).
+`AUDIT/DEFECT_REGISTER.md` (known defects), `AUDIT/BENCHMARK_RESULTS.md`
+(measured CLI runs), `SECURITY.md` (policy), `CONTRIBUTING.md` (the local
+gates).

@@ -1,15 +1,18 @@
 # Current Engineering Baseline — 2026-12-14
 
-> **Superseded for counts** by the Wave 11 snapshot in `AUDIT/CURRENT_STATE.md`
-> (2026-12-19, branch `engineering/wave11-integration` at `45dcf76`): 94
-> registrations (87 text, 7 binary), 90 writable, 4 read-only, covering 92
-> distinct of 429 C# identifiers (337 remain), from
-> `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. On the Wave 11 integration branch the
-> local workspace gate passes (1484 tests; strict media-ocr-equivalent 1410;
-> fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2 allowed warnings;
-> `cargo deny check` exit 0; gitleaks 308 commits / 7.07 MB no leaks); the
-> branch is local and not pushed, and draft PR #42 is the separate playback
-> slice at `62761e4`. The sections below remain the 2026-12-14 record.
+> **Superseded for counts** by the Wave 12 snapshot in `AUDIT/CURRENT_STATE.md`
+> (2026-12-19, branch `engineering/wave12-integration` at `e22c2eb`): 150
+> registrations (137 text, 13 binary), 142 writable, 8 read-only, covering 148
+> distinct of 429 C# identifiers (281 remain), from
+> `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Wave 12 merges 24 local branches and
+> adds 56 registrations in 21 modules, the desktop batch converter and
+> settings, RTL layout wiring, a bounded keyframe sweep, CLI benchmarks and
+> `docs/USER_GUIDE.md`. On the Wave 12 integration branch the local workspace
+> gate passes (1847 tests; strict media-ocr-equivalent 1773; `subtitle-formats`
+> 1016; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2 allowed warnings;
+> `cargo deny check` exit 0; gitleaks 343 commits / 8.23 MB no leaks); the
+> branch is local and not pushed; no hosted run exists for Wave 12. The
+> sections below remain the 2026-12-14 record.
 
 The one authoritative current-state report. Where another document disagrees
 with this one, this file is the measurement; the other document is history
