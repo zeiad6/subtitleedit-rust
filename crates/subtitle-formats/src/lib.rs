@@ -16,6 +16,7 @@ pub mod avid_caption;
 pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
+pub mod capmaker_captionate;
 pub mod chapter_text_formats;
 pub mod cheetah;
 pub mod csv_family;
@@ -212,6 +213,9 @@ pub mod formats {
         EdiusMarkerList3Ms,
     };
 
+    /// Captionate and Captionate MS — the real implementations live in
+    /// [`crate::capmaker_captionate`].
+    pub use crate::capmaker_captionate::{Captionate, CaptionateMs};
     /// PAC (Screen Electronics) and UniPac / PAC Unicode — the real
     /// implementation lives in [`crate::pac`].
     pub use crate::pac::{Pac, PacUnicode};
@@ -366,6 +370,8 @@ pub mod binary_formats {
     /// Cheetah Caption and Cheetah Caption Old — the real implementations
     /// live in [`crate::cheetah`].
     pub use crate::cheetah::{CheetahCaption, CheetahCaptionOld};
+    /// CapMaker Plus — the real implementation lives in [`crate::capmaker_captionate`].
+    pub use crate::capmaker_captionate::CapMakerPlus;
     /// DVB Teletext — the real implementation lives in [`crate::dvb_teletext`].
     pub use crate::dvb_teletext::DvbTeletext;
     /// EBU STL — the real implementation lives in [`crate::ebu`].
@@ -408,6 +414,9 @@ impl BinaryFormatRegistry {
             // in the C# binary registry's order.
             Box::new(binary_formats::CheetahCaption),
             Box::new(binary_formats::CheetahCaptionOld),
+            // CapMaker Plus carries its own `.cap` binary extension and marker
+            // byte, so it cannot collide with the formats above.
+            Box::new(binary_formats::CapMakerPlus),
         ]
     }
 
@@ -670,6 +679,12 @@ impl FormatRegistry {
             Box::new(formats::EdiusMarkerList2Ms),
             Box::new(formats::EdiusMarkerList3Frames),
             Box::new(formats::EdiusMarkerList3Ms),
+            // Captionate carries the `.xml` extension with `timeformat>hh:mm:ss:ff/30`;
+            // Captionate MS carries the same extension with `timeformat>ms`.
+            // They are asked after the existing `.xml` readers so those keep the
+            // shared writer that Save As and CLI extension lookup resolve to.
+            Box::new(formats::Captionate),
+            Box::new(formats::CaptionateMs),
         ]
     }
 
