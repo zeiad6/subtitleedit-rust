@@ -22,6 +22,7 @@ pub mod dvb_teletext;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
+pub mod edius_markers;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
@@ -195,6 +196,13 @@ pub mod formats {
     /// Chapter and label text formats — the real implementations live in
     /// [`crate::chapter_text_formats`].
     pub use crate::chapter_text_formats::{AudacityLabels, FfmpegMetadataChapters, OgmChapters};
+
+    /// Edius 4 marker XML and marker-list CSV formats — the real
+    /// implementations live in [`crate::edius_markers`].
+    pub use crate::edius_markers::{
+        Edius4Frames, Edius4Ms, EdiusMarkerList2Frames, EdiusMarkerList2Ms, EdiusMarkerList3Frames,
+        EdiusMarkerList3Ms,
+    };
 
     /// PAC (Screen Electronics) and UniPac / PAC Unicode — the real
     /// implementation lives in [`crate::pac`].
@@ -580,6 +588,15 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // Edius XML and CSV marker formats are appended after the existing
+            // readers so the shared `.xml` and `.csv` writers keep their first
+            // registered format; detection itself is gated on Edius markers.
+            Box::new(formats::Edius4Frames),
+            Box::new(formats::Edius4Ms),
+            Box::new(formats::EdiusMarkerList2Frames),
+            Box::new(formats::EdiusMarkerList2Ms),
+            Box::new(formats::EdiusMarkerList3Frames),
+            Box::new(formats::EdiusMarkerList3Ms),
         ]
     }
 
