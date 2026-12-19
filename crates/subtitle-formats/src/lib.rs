@@ -22,6 +22,7 @@ pub mod dvb_teletext;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
+pub mod elr_studio;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
@@ -324,6 +325,10 @@ pub mod formats {
 
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
+
+    /// ELR Studio closed caption and print formats — the real implementations
+    /// live in [`crate::elr_studio`].
+    pub use crate::elr_studio::{ELRStudioClosedCaption, ElrPrint};
 }
 
 /// The binary formats that ship with this build.
@@ -580,6 +585,11 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // ELR Studio closes the registry: the print list is another loose
+            // `.txt` cue list, and the closed caption container is claimed by
+            // its own binary header and extensions.
+            Box::new(formats::ELRStudioClosedCaption),
+            Box::new(formats::ElrPrint),
         ]
     }
 
