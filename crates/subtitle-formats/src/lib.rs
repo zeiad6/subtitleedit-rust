@@ -864,14 +864,13 @@ mod tests {
                 FormatId::new("Timed Text draft 2006-10".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text No Namespace".to_string(), "xml".to_string()),
                 FormatId::new("Adobe Premiere PrProj Xml".to_string(), "xml".to_string()),
-                // The Final Cut Pro family, in registration order.
                 FormatId::new("Final Cut Pro Xml".to_string(), "xml".to_string()),
                 FormatId::new("Final Cut Pro X Xml".to_string(), "fcpxml".to_string()),
                 FormatId::new("Final Cut Xml Gap".to_string(), "fcpxml".to_string()),
                 FormatId::new("Final Cut Pro Xml Name".to_string(), "fcpxml".to_string()),
                 FormatId::new(
                     "Final Cut Pro X Chapter Marker".to_string(),
-                    "fcpxml".to_string(),
+                    "fcpxml".to_string()
                 ),
                 FormatId::new("Final Cut Pro Xml 1.3".to_string(), "fcpxml".to_string()),
                 FormatId::new("Final Cut Pro Xml 1.4".to_string(), "fcpxml".to_string()),
@@ -951,7 +950,6 @@ mod tests {
                 FormatId::new("YouTube chapters".to_string(), "txt".to_string()),
                 FormatId::new("YouTube timed text srv3".to_string(), "ytt".to_string()),
                 FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
-                // The C# CSV family and the TSV pair, in registration order.
                 FormatId::new("Csv".to_string(), "csv".to_string()),
                 FormatId::new("Csv2".to_string(), "csv".to_string()),
                 FormatId::new("Csv3".to_string(), "csv".to_string()),
@@ -965,7 +963,66 @@ mod tests {
                 FormatId::new("Audacity labels".to_string(), "txt".to_string()),
                 FormatId::new("FFmpeg metadata chapters".to_string(), "ffmeta".to_string()),
                 FormatId::new("OGM Chapters".to_string(), "txt".to_string()),
-            ]
+                FormatId::new("DVDSubtitle".to_string(), "sub".to_string()),
+                FormatId::new("DVD Subtitle System".to_string(), "txt".to_string()),
+                FormatId::new("DV Subtitle".to_string(), "dv".to_string()),
+                FormatId::new("AQTitle".to_string(), "aqt".to_string()),
+                FormatId::new("BDN Xml".to_string(), "xml".to_string()),
+                FormatId::new("Bilibili json".to_string(), "bcc".to_string()),
+                FormatId::new("Caraoke Xml".to_string(), "crk".to_string()),
+                FormatId::new("DVD Studio Pro".to_string(), "stl".to_string()),
+                FormatId::new("DVD Studio Pro with space".to_string(), "stl".to_string()),
+                FormatId::new(
+                    "DVD Studio Pro with space (graphic)".to_string(),
+                    "stl".to_string()
+                ),
+                FormatId::new(
+                    "DVD Studio Pro with one space".to_string(),
+                    "stl".to_string()
+                ),
+                FormatId::new(
+                    "DVD Studio Pro with one space/semicolon".to_string(),
+                    "stl".to_string()
+                ),
+                FormatId::new("Swift text line#".to_string(), "txt".to_string()),
+                FormatId::new("Swift text line# +dur".to_string(), "txt".to_string()),
+                FormatId::new("Swift text".to_string(), "txt".to_string()),
+                FormatId::new("Swift Interchange File V2".to_string(), "sif".to_string()),
+                FormatId::new("Cheetah Caption ASC".to_string(), "asc".to_string()),
+                FormatId::new("Edius 4 Frames".to_string(), "xml".to_string()),
+                FormatId::new("Edius 4 Ms".to_string(), "xml".to_string()),
+                FormatId::new("Edius Marker List 2 Frames".to_string(), "csv".to_string()),
+                FormatId::new("Edius Marker List 2 Ms".to_string(), "csv".to_string()),
+                FormatId::new("Edius Marker List 3 Frames".to_string(), "csv".to_string()),
+                FormatId::new("Edius Marker List 3 Ms".to_string(), "csv".to_string()),
+                FormatId::new("Captionate".to_string(), "xml".to_string()),
+                FormatId::new("Captionate MS".to_string(), "xml".to_string()),
+                FormatId::new("F4 Text".to_string(), "txt".to_string()),
+                FormatId::new("F4 Rich Text Format".to_string(), "rtf".to_string()),
+                FormatId::new("F4 Xml".to_string(), "xml".to_string()),
+                FormatId::new("Rhozet Harmonic".to_string(), "xml".to_string()),
+                FormatId::new("Rhozet Harmonic Image".to_string(), "xml".to_string()),
+                FormatId::new("ELRStudio Closed Caption".to_string(), "elr".to_string()),
+                FormatId::new("ELR Studio print".to_string(), "txt".to_string()),
+                FormatId::new("D-Cinema interop".to_string(), "xml".to_string()),
+                FormatId::new("D-Cinema SMPTE 2007".to_string(), "xml".to_string()),
+                FormatId::new("D-Cinema SMPTE 2010".to_string(), "xml".to_string()),
+                FormatId::new("D-Cinema SMPTE 2014".to_string(), "xml".to_string()),
+                FormatId::new("DFXP Basic".to_string(), "dfxp".to_string()),
+                FormatId::new("HBO GO".to_string(), "ismt".to_string()),
+                FormatId::new("MacCaption 1.0".to_string(), "mcc".to_string()),
+                FormatId::new("NCI Timed Roll Up Captions".to_string(), "flc".to_string()),
+                FormatId::new("EZT XML".to_string(), "eztxml".to_string()),
+                FormatId::new("iTunes Timed Text".to_string(), "itt".to_string()),
+                FormatId::new("SoftNi sub".to_string(), "sub".to_string()),
+                FormatId::new("SoftNi colon sub".to_string(), "sub".to_string()),
+                FormatId::new("LRC Lyrics ms".to_string(), "lrc".to_string()),
+                FormatId::new("LRC Lyrics, no end time".to_string(), "lrc".to_string()),
+                FormatId::new("TMPGEnc VME".to_string(), "xsubtitle".to_string()),
+                FormatId::new("SMPTE-TT 2052".to_string(), "xml".to_string()),
+                FormatId::new("RTF 1".to_string(), "rtf".to_string()),
+                FormatId::new("RTF 2".to_string(), "rtf".to_string()),
+            ],
         );
     }
 
@@ -982,7 +1039,13 @@ mod tests {
                 FormatId::new("spt".to_string(), "spt".to_string()),
                 FormatId::new("sptx".to_string(), "sptx".to_string()),
                 FormatId::new("DVB Teletext".to_string(), "dvbttx".to_string()),
-            ]
+                FormatId::new("Cheetah Caption".to_string(), "cap".to_string()),
+                FormatId::new("Cheetah Caption Old".to_string(), "cap".to_string()),
+                FormatId::new("CapMaker Plus".to_string(), "cap".to_string()),
+                FormatId::new("NCI Caption".to_string(), "cap".to_string()),
+                FormatId::new("EZTitles binary".to_string(), "ezt".to_string()),
+                FormatId::new("Cavena 890".to_string(), "890".to_string()),
+            ],
         );
 
         let mut subtitle = Subtitle::empty();
