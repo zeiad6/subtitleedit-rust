@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 152,
-    "text": 139,
+    "total": 153,
+    "text": 140,
     "binary": 13,
-    "writable": 144,
+    "writable": 145,
     "read_only": 8
   },
   "formats": [
@@ -868,6 +868,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "FAB Subtitler",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "FAB Subtitler",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
