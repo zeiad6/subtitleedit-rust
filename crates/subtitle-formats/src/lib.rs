@@ -31,6 +31,7 @@ pub mod ebuttd;
 pub mod edius_markers;
 pub mod f4_text;
 pub mod elr_studio;
+pub mod eztitles;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
@@ -391,6 +392,8 @@ pub mod formats {
     pub use crate::dcinema_xml::{
         DCinemaInterop, DCinemaSmpte2007, DCinemaSmpte2010, DCinemaSmpte2014,
     };
+    /// EZT XML (`.eztxml`) — the real implementation lives in [`crate::eztitles`].
+    pub use crate::eztitles::EZTSubtitlesProject;
 }
 
 /// The binary formats that ship with this build.
@@ -408,6 +411,8 @@ pub mod binary_formats {
     pub use crate::ebu::EbuStl;
     /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
     pub use crate::maccaption_nci::NciCaption;
+    /// EZTitles binary (`.ezt`) — the real implementation lives in [`crate::eztitles`].
+    pub use crate::eztitles::EZTitlesBinary;
 }
 
 /// The binary formats this build knows about, and detection over them.
@@ -451,6 +456,9 @@ impl BinaryFormatRegistry {
             Box::new(binary_formats::CapMakerPlus),
             // NCI Caption (.cap) is a binary record format with CAPT magic.
             Box::new(binary_formats::NciCaption),
+            // EZTitles binary carries its own `.ezt` extension and EZTZ zlib
+            // magic; it is appended last so no earlier binary writer moves.
+            Box::new(eztitles::EZTitlesBinary),
         ]
     }
 
@@ -751,6 +759,9 @@ impl FormatRegistry {
             // NciCaption.cs, NciTimedRollUpCaptions.cs).
             Box::new(formats::MacCaption10),
             Box::new(formats::NciTimedRollUpCaptions),
+            // EZT XML has a unique `.eztxml` extension and an `<EZTSubtitlesProject>`
+            // marker; it is appended last so every earlier `.xml` writer stays first.
+            Box::new(formats::EZTSubtitlesProject),
         ]
     }
 
