@@ -261,7 +261,10 @@ pub mod formats {
 
     /// Sony DVD Architect — the real implementation lives in
     /// [`crate::sony_dvd_architect`].
-    pub use crate::sony_dvd_architect::SonyDvdArchitect;
+    pub use crate::sony_dvd_architect::{
+        SonyDvdArchitect, SonyDvdArchitectExplicitDuration, SonyDvdArchitectLineAndDuration,
+        SonyDvdArchitectLineDurationLength, SonyDvdArchitectTabs, SonyDvdArchitectWithLineNumbers,
+    };
 
     /// Timed Text draft 2006-04 — the real implementation lives in
     /// [`crate::timed_text_drafts`].
@@ -495,6 +498,16 @@ impl FormatRegistry {
             // its `hh:mm:ss:cs - hh:mm:ss:cs` line is also a loose TMPlayer
             // line. It is specific enough to claim before those fallbacks.
             Box::new(formats::SonyDvdArchitect),
+            // Sony variants: explicit duration, tabs, and line numbers all share `.sub`
+            // and use centisecond or millisecond clocks. They must be registered
+            // after the base format so the base claims first for its specific shape.
+            Box::new(formats::SonyDvdArchitectExplicitDuration),
+            Box::new(formats::SonyDvdArchitectTabs),
+            Box::new(formats::SonyDvdArchitectWithLineNumbers),
+            // Line-and-duration formats use `.txt` extension and frame clocks at 23.976 fps.
+            // They have a distinctive header so they won't collide with other `.txt` formats.
+            Box::new(formats::SonyDvdArchitectLineAndDuration),
+            Box::new(formats::SonyDvdArchitectLineDurationLength),
             Box::new(formats::JacoSub),
             Box::new(formats::AdobeEncore::new(
                 formats::AdobeEncoreVariant::Standard,
@@ -643,6 +656,20 @@ mod tests {
                 FormatId::new("Spruce Subtitle File".to_string(), "stl".to_string()),
                 FormatId::new("Spruce Subtitle With Space".to_string(), "stl".to_string()),
                 FormatId::new("Sony DVDArchitect".to_string(), "sub".to_string()),
+                FormatId::new(
+                    "Sony DVDArchitect Explicit duration".to_string(),
+                    "sub".to_string()
+                ),
+                FormatId::new("Sony DVDArchitect Tabs".to_string(), "sub".to_string()),
+                FormatId::new("Sony DVDArchitect w. line#".to_string(), "sub".to_string()),
+                FormatId::new(
+                    "Sony DVDArchitect line/duration".to_string(),
+                    "txt".to_string()
+                ),
+                FormatId::new(
+                    "Sony DVDArchitect line/dur/length".to_string(),
+                    "txt".to_string()
+                ),
                 FormatId::new("JACOsub".to_string(), "jss".to_string()),
                 FormatId::new("Adobe Encore".to_string(), "txt".to_string()),
                 FormatId::new("Adobe Encore (line#/tabs/n)".to_string(), "txt".to_string()),
