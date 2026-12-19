@@ -19,6 +19,7 @@ pub mod avidstl;
 pub mod chapter_text_formats;
 pub mod csv_family;
 pub mod dvb_teletext;
+pub mod dvd_subtitle;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
@@ -324,6 +325,10 @@ pub mod formats {
 
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
+
+    /// DVDSubtitle, DVD Subtitle System and DV Subtitle — the real
+    /// implementations live in [`crate::dvd_subtitle`].
+    pub use crate::dvd_subtitle::{DvSubtitle, DvdSubtitle, DvdSubtitleSystem};
 }
 
 /// The binary formats that ship with this build.
@@ -580,6 +585,15 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // DVDSubtitle, DVD Subtitle System and DV Subtitle close the
+            // registry: their shapes are distinct (`{T` blocks, `//` line
+            // joins, `c 1` frame lines), and asking them last keeps the
+            // shared-extension writers unchanged — the first `.sub` writer
+            // stays SubViewer 2.0 and the first `.txt` writer stays
+            // Scenarist.
+            Box::new(formats::DvdSubtitle),
+            Box::new(formats::DvdSubtitleSystem),
+            Box::new(formats::DvSubtitle),
         ]
     }
 
