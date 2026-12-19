@@ -293,3 +293,46 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `50382473724` four target builds + SBOM + dry-run release green after a
   rerun (first attempt cancelled `aarch64-apple-darwin` before any step while
   no runner was assigned). No tag, release publication or merge to `main`.
+
+### Wave 11 — format integration (CSV/TSV, chapter text formats, Sony DVD Architect), 2026-12-19
+
+- Coordinator model: `opencode/deepseek-v4.1-flash-free`; the three feature
+  branches were merged into the local integration branch
+  `engineering/wave11-integration` without touching `main`.
+- W11-01 — chapter text formats, `crates/subtitle-formats/src/chapter_text_formats.rs`:
+  `AudacityLabels` (`.txt`), `FfmpegMetadataChapters` (`.ffmeta`) and
+  `OgmChapters` (`.txt`), 25 tests; branch `75371c6`, merged at `9dbcd12`.
+- W11-02 — Sony DVD Architect variants in `sony_dvd_architect.rs`:
+  `SonyDvdArchitectExplicitDuration`, `SonyDvdArchitectTabs`,
+  `SonyDvdArchitectWithLineNumbers`, `SonyDvdArchitectLineAndDuration` and
+  `SonyDvdArchitectLineDurationLength` join `SonyDvdArchitect` (29 tests);
+  branch `f5b45b0`, merged at `df5e89a`.
+- W11-03 — CSV family in `csv_family.rs` (`Csv`, `Csv2`, `Csv3`, `Csv4`,
+  `Csv5`, `Csv DaVinci`, `Csv Excel`, `CsvNuendo`, 45 tests) and TSV in
+  `tsv.rs` (`Tsv1`, `Tsv2`, 16 tests); branch `76abfc0`, merged at `45dcf76`.
+  Module headers document the deliberate differences from the C# readers and
+  writers.
+- Integration fixes: registered the CSV family and TSV before the chapter text
+  formats so `AudacityLabels` does not claim integer tab-separated rows such as
+  `Tsv2`'s sample (error-memory row saved); updated
+  `the_registry_lists_the_shipped_formats`; added `"tsv"` and `"ffmeta"` to
+  `DIALOG_SUBTITLE_EXTENSIONS` in `apps/desktop/src/app.rs` for
+  `the_dialogs_offer_every_extension_the_registry_answers_for`; regenerated
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json` at every integration point.
+- Matrix at `45dcf76`: 94 registrations (87 text, 7 binary), 90 writable, 4
+  read-only, covering 92 distinct C# identifiers of 429 (337 remain; the two
+  duplicate identifiers — Netflix Timed Text and Scenarist Closed Captions Drop
+  Frame — are pre-existing).
+- Verification at `45dcf76` (Linux aarch64, toolchain 1.100.0): fmt,
+  workspace clippy `-D warnings` and rustdoc `-D warnings` clean;
+  `cargo test -p subtitle-formats --locked` 658 unit + 2 capability-matrix + 11
+  fixture-parity + 28 SCC-parity, matrix example byte-identical;
+  `cargo test --workspace --locked` 1484 passed / 0 failed / 0 ignored over 65
+  result lines; strict media-ocr-equivalent run 1410 passed / 0 failed / 0
+  ignored over 61 lines with no skip; `cargo audit --file Cargo.lock` exit 0
+  with 2 allowed warnings; `cargo deny check` exit 0; gitleaks 308 commits /
+  7.07 MB, no leaks.
+- Documentation reconciliation updated existing audit docs only (no new
+  auto-generated summary files). The branch is local and not pushed; draft PR
+  #42 is the separate playback slice at `62761e4`. No merge to `main`, no tag,
+  no release publication.

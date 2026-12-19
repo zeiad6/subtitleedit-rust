@@ -1,12 +1,15 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-> **Superseded for counts** by the Wave 10 snapshot in `AUDIT/CURRENT_STATE.md`
-> (2026-12-18, branch `engineering/wave10-teletext-l10n`): 76 registrations
-> (69 text, 7 binary), 72 writable, 4 read-only, covering 74 of 429 C#
-> identifiers (355 remain). The Wave 10 integration branch passes the local
-> workspace gate (1375 tests; strict media-ocr-equivalent 1301; audit/deny
-> exit 0; gitleaks no leaks); hosted CI, push and PR are pending. This page
-> remains the 2026-12-14 coordinator snapshot.
+> **Superseded for counts** by the Wave 11 snapshot in `AUDIT/CURRENT_STATE.md`
+> (2026-12-19, branch `engineering/wave11-integration` at `45dcf76`): 94
+> registrations (87 text, 7 binary), 90 writable, 4 read-only, covering 92
+> distinct of 429 C# identifiers (337 remain). The Wave 11 integration branch
+> passes the local workspace gate (1484 tests; strict media-ocr-equivalent
+> 1410; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2 allowed
+> warnings; `cargo deny check` exit 0; gitleaks 308 commits / 7.07 MB no
+> leaks); the branch is local and not pushed, and draft PR #42 is the separate
+> playback slice at `62761e4`. This page remains the 2026-12-14 coordinator
+> snapshot.
 
 Snapshot: **2026-12-14**, host Linux x86_64, branch
 `engineering/wave5-ocr-timeline` based on `3748444`. The Wave 5 head is

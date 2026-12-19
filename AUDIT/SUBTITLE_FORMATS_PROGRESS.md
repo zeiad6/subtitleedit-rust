@@ -1,8 +1,8 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. Seventy-four of the 429 C# identifiers now ship (Wave 10); when this
-> page disagrees with `IMPLEMENTATION_STATUS.md` or the tests, those are
+> formats. Ninety-two distinct of the 429 C# identifiers now ship (Wave 11); when
+> this page disagrees with `IMPLEMENTATION_STATUS.md` or the tests, those are
 > authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
@@ -195,6 +195,28 @@ parity + 11 fixture-parity + 2 capability-matrix) and `cargo test -p testing
 0 ignored over 65 result lines (strict media-ocr-equivalent 1301 over 61
 lines, no skip), fmt/clippy/rustdoc clean, audit/deny exit 0, gitleaks no
 leaks. Hosted CI, push and PR have not run yet.
+
+## Wave 11 (2026-12-19)
+
+| Format | Scope | Tests |
+|---|---|---|
+| CSV family (`.csv`) | `Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`, `Csv Excel` and `Csv Nuendo` in `csv_family.rs`; module header documents the deliberate differences from the C# readers and writers | 45 |
+| TSV (`.tsv`) | `Tsv1` and `Tsv2` in `tsv.rs` | 16 |
+| Chapter text formats (`.txt`, `.ffmeta`) | `AudacityLabels`, `FfmpegMetadataChapters` and `OgmChapters` in `chapter_text_formats.rs` | 25 |
+| Sony DVD Architect (`.sub`, `.txt`) | `SonyDvdArchitect` plus `SonyDvdArchitectExplicitDuration`, `SonyDvdArchitectTabs`, `SonyDvdArchitectWithLineNumbers`, `SonyDvdArchitectLineAndDuration` and `SonyDvdArchitectLineDurationLength` in `sony_dvd_architect.rs` | 29 |
+
+The registry now measures **94 registrations (87 text, 7 binary), 90 writable,
+4 read-only, covering 92 distinct of the 429 C# identifiers (337 remain)**;
+the two duplicate identifiers are pre-existing (Netflix Timed Text and
+Scenarist Closed Captions Drop Frame). The CSV family and TSV registrations
+precede the chapter text formats so `AudacityLabels` does not claim integer
+tab-separated rows; the desktop dialog filter adds `"tsv"` and `"ffmeta"`.
+Local verification at `45dcf76`: `cargo test -p subtitle-formats --locked`
+runs 658 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix
+tests; the workspace gate passes 1484 tests (strict media-ocr-equivalent 1410
+over 61 result lines, no skip), fmt/clippy/rustdoc clean, `cargo audit` exit 0
+with 2 allowed warnings, `cargo deny check` exit 0, gitleaks 308 commits /
+7.07 MB no leaks. The integration branch is local and not pushed.
 
 ## Next batches (from FEATURE_PARITY.md)
 

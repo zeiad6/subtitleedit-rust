@@ -30,6 +30,16 @@ is retained as history.
 > exit 0, gitleaks no leaks. Hosted CI, push and PR are pending; the snapshot
 > below remains the wave-7 record except where a row says otherwise.
 
+> **Wave 11 (2026-12-19).** `engineering/wave11-integration` at `45dcf76`
+> merges the chapter text formats (`75371c6`), Sony DVD Architect variants
+> (`f5b45b0`) and CSV/TSV formats (`76abfc0`) and passes the local workspace
+> gate: **94 registrations (87 text, 7 binary), 90 writable, 4 read-only,
+> 92 distinct C# identifiers of 429 (337 remain)**; 1484 tests (strict
+> media-ocr-equivalent 1410), fmt/clippy/rustdoc clean, `cargo audit` exit 0
+> with 2 allowed warnings, `cargo deny check` exit 0, gitleaks 308 commits /
+> 7.07 MB no leaks. The branch is local and not pushed; draft PR #42 is the
+> separate playback slice at `62761e4`.
+
 ## Workspace
 
 | Area | Status | Evidence and exact limit |
@@ -50,7 +60,7 @@ is retained as history.
 
 | Area | Status | Evidence and exact limit |
 |---|---|---|
-| Format list | Done | `formats` prints all 70 registrations (66 text, 4 binary) with a split count |
+| Format list | Done | `formats` prints all 94 registrations (87 text, 7 binary) with a split count |
 | Inspection | Done | `info` reports detected format/extension, cue and comment counts, first-to-last range, span and encoding (`binary` for STL); one file or several |
 | Batch conversion | Done | `convert` accepts one input and a file output, or many inputs and a directory; each output takes the input stem. Writer resolution checks exact name, then extension, with `ssa`/`dfxp` aliases. Including binary Avid/EBU STL input and output |
 | Write safety | Done | batch planned before writing; collisions, missing inputs, same-file and output-extension mismatches refused; atomic sibling-temp rename; existing outputs need `--force`; a failed input leaves the other outputs intact |
@@ -86,13 +96,16 @@ is retained as history.
 | SubViewer 1.0 | Done, verified | header directives, hundredths carry, blank-line cue separation and round trip |
 | EBU-TT Part 1 | Done for the documented subset | `documentEbuttVersion`, TTML clock/offset/frame times, spans to box/font/italic/bold/underline, cell-grid regions, `{\anX}` mapping, referential style writer; teletext global settings, images, fonts, animation, span timing and deep inheritance are not interpreted (D-052) |
 | Scenarist | Done, verified | `hh:mm:ss:ff` cue lines at the C# default 23.976 rate, the C# 24 ms end-time adjustment, blank-line separation and round trip; shape-based detection ordered ahead of the `.txt` readers (D-051) |
-| Sony DVD Architect | Done, verified | `hh:mm:ss:cs` cue pairs, `|` line breaks, continuation lines and round trip; covers the primary `SonyDVDArchitect` identifier, not the explicit-duration, tabs or line-number variants |
+| Sony DVD Architect | Done, verified | `SonyDvdArchitect` (`hh:mm:ss:cs` cue pairs, `|` line breaks, continuation lines and round trip) plus the five variants `SonyDvdArchitectExplicitDuration`, `SonyDvdArchitectTabs`, `SonyDvdArchitectWithLineNumbers`, `SonyDvdArchitectLineAndDuration` and `SonyDvdArchitectLineDurationLength`; 29 tests in `sony_dvd_architect.rs` |
+| CSV family | Done, verified | `Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`, `Csv Excel` and `Csv Nuendo` in `crates/subtitle-formats/src/csv_family.rs` (`.csv`, 45 tests); the module header documents the deliberate differences from the C# readers and writers |
+| TSV | Done, verified | `Tsv1` and `Tsv2` in `crates/subtitle-formats/src/tsv.rs` (`.tsv`, 16 tests); registered before the chapter text formats so `AudacityLabels` does not claim integer tab-separated rows |
+| Chapter text formats | Done, verified | `AudacityLabels` (`.txt`), `FfmpegMetadataChapters` (`.ffmeta`) and `OgmChapters` (`.txt`) in `crates/subtitle-formats/src/chapter_text_formats.rs`, 25 tests |
 | Timed Text drafts | Done, verified | 2006-04 and 2006-10 namespaces, `<br>`, italic spans, style references and XML entities; each draft is its own registered identifier and detection shape |
 | Matroska chapters | Done, verified | the `Chapters`/`ChapterAtom` document `mkvmerge --chapters` reads and `mkvextract` writes: next-start derived ends, last chapter +4 s, first display title, ignored `ChapterTimeEnd`/UID/language, sequential UIDs and `HH:MM:SS.mmm000000` on write, nested atoms flattened as the C# `ToText` does; bounded XML subset with DTDs refused (D-085) |
 | Legacy encodings | Done, verified | `chardetng` + `encoding_rs` detect and decode windows-1251 Cyrillic and windows-1256 Arabic fixtures; UTF-8/UTF-16 BOM paths unchanged |
-| Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests at the wave-7 head; 549 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 10 head `891d480` |
-| Remaining formats | **Not started** | Seventy-four of the 429 C# identifiers are implemented, so 355 remain; counted from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` |
-| Parity matrix | Done | 429 identifiers listed; the 76 shipped registrations are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
+| Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests at the wave-7 head; 549 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 10 head `891d480`; 658 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 11 integration head `45dcf76` |
+| Remaining formats | **Not started** | 92 distinct of the 429 C# identifiers are implemented, so 337 remain; counted from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (94 rows with two pre-existing duplicate identifiers) |
+| Parity matrix | Done | 429 identifiers listed; the 94 shipped registrations (87 text, 7 binary; 90 writable, 4 read-only) are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
 
 ## Engine
 
@@ -127,8 +140,8 @@ is retained as history.
 | Area | Status | Evidence and exact limit |
 |---|---|---|
 | Framework decision | Done | `UI_FRAMEWORK_DECISION.md`: iced, on measured numbers; scroll latency and Slint remain unmeasured (see blockers) |
-| Desktop shell | Done, limited | iced app; 11,962 lines across `app.rs`, `burn.rs`, `document.rs`, `main.rs`, `media.rs`, `ocr.rs`, `preferences.rs`, `recent.rs`, `recovery.rs`, `translate.rs` and `fsutil.rs`. Opens a file from a dialog, a drop, the environment or the recent list, virtualized grid, text editor, media panel, OCR panel, AI panel, preferences panel, timing and text checks, status bar; 176 tests |
-| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, configurable command shortcuts, drag-and-drop routing, and a checks panel that opens a finding's row; every C# counter and threshold is editable, and the checks panel repairs its findings as one undo step; 176 tests in the desktop suite |
+| Desktop shell | Done, limited | iced app; 11,962 lines across `app.rs`, `burn.rs`, `document.rs`, `main.rs`, `media.rs`, `ocr.rs`, `preferences.rs`, `recent.rs`, `recovery.rs`, `translate.rs` and `fsutil.rs`. Opens a file from a dialog, a drop, the environment or the recent list, virtualized grid, text editor, media panel, OCR panel, AI panel, preferences panel, timing and text checks, status bar; 194 tests |
+| Editing workflows | Done, limited | search next, replace one/all, exact and relative timing, per-row and whole-document shifts, insert/delete/split/merge, undo/redo with a 256-snapshot bound, configurable command shortcuts, drag-and-drop routing, and a checks panel that opens a finding's row; every C# counter and threshold is editable, and the checks panel repairs its findings as one undo step; 194 tests in the desktop suite |
 | Media panel | Done, limited | open a video or audio file; `ffprobe` metadata, `ffmpeg` display waveform, still RGBA frame at the seek position or selected cue, cue markers and playhead on a canvas timeline, and a slider. Exports a hard-subtitled copy through ffmpeg's real `subtitles` filter from a private temporary workspace; the source is never replaced. "Sync from audio" scores every constant shift from -30 s to +30 s against the decoded waveform, shows coverage, baseline and margin, and applies the chosen offset through one undo snapshot or none for zero. "Measure drift" searches the early and late cue halves independently and suggests a linear correction between their anchors only when it clearly beats that constant shift, showing linear coverage, constant coverage and the improvement; "Correct drift" applies `Document::shift_drift` in one undo step, interpolating between the anchors and clamping outside them. A timing-change fingerprint refuses a stale result, and a new document or media file cancels the run. Analysis, extraction and export run as iced tasks with generation guards. There is no playback engine or audio output; keyframe positions are listed and a still can be extracted at a supplied timestamp, but no keyframe sweep proposes cue times. Sync and drift are global aids, not word-level alignment (D-018) |
 | Save/load | Done | format chosen by detected identity; Save-As by extension; shared-extension collision and MPlayer2 regression tested |
 | Recovery | Done, limited | dirty documents snapshot in their own format once per 5 s interval, with a JSON sidecar naming the source and format; stale payloads are replaced, saved/opened documents drop their snapshot, and a corrupt sidecar or missing payload is skipped. Non-UTF-8 source paths restore as unnamed documents, and the directory is not encrypted beyond the user's config-directory permissions |

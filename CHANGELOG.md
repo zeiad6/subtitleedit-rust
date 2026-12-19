@@ -5,6 +5,52 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 11 — CSV/TSV, chapter text formats and Sony DVD Architect variants — 2026-12-19
+
+#### Added
+
+- `subtitle-formats`: CSV family in
+  `crates/subtitle-formats/src/csv_family.rs` — `Csv`, `Csv2`, `Csv3`, `Csv4`,
+  `Csv5`, `Csv DaVinci`, `Csv Excel` and `Csv Nuendo` (`.csv`, 45 tests) — and
+  the TSV pair `Tsv1` and `Tsv2` in `crates/subtitle-formats/src/tsv.rs`
+  (`.tsv`, 16 tests), merged at `45dcf76` from `76abfc0`. Module headers
+  document the deliberate differences from the C# readers and writers.
+- `subtitle-formats`: chapter text formats in
+  `crates/subtitle-formats/src/chapter_text_formats.rs` — `AudacityLabels`
+  (`.txt`), `FfmpegMetadataChapters` (`.ffmeta`) and `OgmChapters` (`.txt`,
+  25 tests), merged at `9dbcd12` from `75371c6`.
+- `subtitle-formats`: the five remaining Sony DVD Architect variants
+  `SonyDvdArchitectExplicitDuration`, `SonyDvdArchitectTabs`,
+  `SonyDvdArchitectWithLineNumbers`, `SonyDvdArchitectLineAndDuration` and
+  `SonyDvdArchitectLineDurationLength` join `SonyDvdArchitect` (`.sub`/`.txt`,
+  29 tests), merged at `df5e89a` from `f5b45b0`.
+- Capability matrix regenerated: 94 registrations (87 text, 7 binary), 90
+  writable, 4 read-only, covering 92 distinct C# identifiers of 429 (337
+  remain; the two duplicate identifiers are pre-existing — Netflix Timed Text
+  and Scenarist Closed Captions Drop Frame).
+
+#### Fixed
+
+- Registry order now registers the CSV family and TSV formats before the
+  chapter text formats, so `AudacityLabels` no longer claims integer
+  tab-separated rows such as `Tsv2`'s sample; `the_registry_lists_the_shipped_formats`
+  carries the new order.
+- Desktop open/save dialog filter now offers `.tsv` and `.ffmeta`
+  (`DIALOG_SUBTITLE_EXTENSIONS`); `the_dialogs_offer_every_extension_the_registry_answers_for`
+  requires every registered extension.
+
+#### Limits
+
+- Wave 11 integration verification is local on `engineering/wave11-integration`
+  at `45dcf76`: fmt, workspace clippy `-D warnings` and rustdoc `-D warnings`
+  clean; `cargo test --workspace --locked` 1484 passed / 0 failed / 0 ignored
+  over 65 result lines; strict media-ocr-equivalent 1410 passed / 0 failed / 0
+  ignored over 61 lines with no skip; `cargo audit` exit 0 with 2 allowed
+  warnings (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253),
+  `cargo deny check` exit 0, gitleaks 308 commits / 7.07 MB no leaks. The
+  branch is local, not yet pushed; the separate playback slice is draft PR #42
+  at `62761e4` and is not part of this integration branch.
+
 ### Wave 10 — DVB Teletext and desktop localization — 2026-12-18
 
 #### Added

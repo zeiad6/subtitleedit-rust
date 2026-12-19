@@ -21,38 +21,42 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The Wave 10 integration branch passes the
-  local workspace gate: **1375 tests** (strict media-ocr-equivalent run:
-  **1301**), fmt, workspace clippy and rustdoc clean, `cargo audit` and
-  `cargo deny` exit 0, and gitleaks reports no leaks. Draft PR #35 is open;
-  hosted CI, Security and Fuzz are green at `0eacbcc`, and the Release dry run
-  passed on a rerun after its `aarch64-apple-darwin` job was cancelled before
-  steps. The gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 76 registrations (69 text, 7 binary) covering
-  seventy-four C# identifiers: SubRip (`.srt`), WebVTT (`.vtt`), SubStation Alpha
-  (`.ass`/`.ssa`), YouTube SBV (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`),
-  TMPlayer (`.txt`), LRC (`.lrc`), SAMI (`.smi`), TTML 1.0
-  (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`), EBU-TT Part 1 (`.xml`), Timed Text
-  draft 2006-04 and 2006-10 (`.xml`), Netflix Timed Text (`.dfxp`) and Netflix
-  IMSC 1.1 Japanese (`.xml`), RealText (`.rt`), SubViewer 1.0 and 2.0
-  (`.sub`), Avid STL (`.stl`, binary), EBU STL (`.stl`, binary, open and
-  teletext subtitles), DVB Teletext (`.dvbttx`, binary), Scenarist Closed
-  Captions (`.scc`, pop-on captions),
-  Scenarist (`.txt`, frame clocks), Sony DVD Architect (`.sub`, centisecond
-  clocks), Avid Caption and Avid Caption Drop Frame (`.txt`), Avid DVD
-  (`.txt`), Avid location markers (`.txt`), Adobe Premiere Markers (`.csv`),
-  Adobe Premiere PrProj (`.xml`, read-only), Softiture/DVD Studio Pro `spt`
-  and `sptx` (`.spt`/`.sptx`, read-only), Spruce and Spruce With Space
-  (`.stl`, text), JACOsub (`.jss`), SubUrbia (`.json`), YouTube chapters
-  (`.txt`), YouTube timed text srv3 (`.ytt`), the six Adobe Encore `.txt`
-  line layouts, and the Final Cut Pro XML family — the xmeml v5 base with
-  its Test, Test2 and Image variants (`.xml`) and the FCPXML 1.2–1.14
-  readers and writers with the X, Name, Gap, Captions and chapter-marker
-  shapes (`.fcpxml`), and the Matroska chapter XML document (`.xml`) that
-  `mkvmerge --chapters` reads.
+  edition 2024, toolchain 1.100.0. The Wave 11 format integration branch
+  passes the local workspace gate at `45dcf76`: **1484 tests** (strict
+  media-ocr-equivalent run: **1410**), fmt, workspace clippy and rustdoc
+  clean, `cargo audit` and `cargo deny` exit 0, and gitleaks reports no
+  leaks. The branch is local, not yet pushed; the separate Wave 11 playback
+  slice is draft PR #42 at `62761e4`. The gate record is
+  `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — 94 registrations (87 text, 7 binary), 90 writable
+  and 4 read-only, covering ninety-two distinct C# identifiers: SubRip
+  (`.srt`), WebVTT (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV
+  (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`), LRC
+  (`.lrc`), SAMI (`.smi`), TTML 1.0 (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`),
+  EBU-TT Part 1 (`.xml`), Timed Text draft 2006-04 and 2006-10 (`.xml`),
+  Netflix Timed Text (`.dfxp`) and Netflix IMSC 1.1 Japanese (`.xml`),
+  RealText (`.rt`), SubViewer 1.0 and 2.0 (`.sub`), Avid STL (`.stl`,
+  binary), EBU STL (`.stl`, binary, open and teletext subtitles), DVB
+  Teletext (`.dvbttx`, binary), Scenarist Closed Captions (`.scc`, pop-on
+  captions), Scenarist (`.txt`, frame clocks), the six Sony DVD Architect
+  variants (`.sub`/`.txt`, centisecond, millisecond and frame clocks), Avid
+  Caption and Avid Caption Drop Frame (`.txt`), Avid DVD (`.txt`), Avid
+  location markers (`.txt`), Adobe Premiere Markers (`.csv`), the eight
+  CSV-family formats — `Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`,
+  `Csv Excel` and `Csv Nuendo` (`.csv`) — the TSV pair `Tsv1` and `Tsv2`
+  (`.tsv`), Adobe Premiere PrProj (`.xml`, read-only), Softiture/DVD Studio
+  Pro `spt` and `sptx` (`.spt`/`.sptx`, read-only), Spruce and Spruce With
+  Space (`.stl`, text), JACOsub (`.jss`), SubUrbia (`.json`), YouTube
+  chapters (`.txt`), YouTube timed text srv3 (`.ytt`), the six Adobe Encore
+  `.txt` line layouts, the chapter text formats Audacity labels (`.txt`),
+  FFmpeg metadata chapters (`.ffmeta`) and OGM Chapters (`.txt`), the Final
+  Cut Pro XML family — the xmeml v5 base with its Test, Test2 and Image
+  variants (`.xml`) and the FCPXML 1.2–1.14 readers and writers with the X,
+  Name, Gap, Captions and chapter-marker shapes (`.fcpxml`) — and the
+  Matroska chapter XML document (`.xml`) that `mkvmerge --chapters` reads.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle;
-  **355 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **337 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.

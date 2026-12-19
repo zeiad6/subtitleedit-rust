@@ -1,15 +1,15 @@
 # Current Engineering Baseline — 2026-12-14
 
-> **Superseded for counts** by the Wave 10 snapshot in `AUDIT/CURRENT_STATE.md`
-> (2026-12-18, branch `engineering/wave10-teletext-l10n`): 76 registrations
-> (69 text, 7 binary), 72 writable, 4 read-only, covering 74 of 429 C#
-> identifiers (355 remain), from `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. The
-> Wave 9 hosted measurement (1336 tests). On the Wave 10 integration branch
-> the local workspace gate after `221d2f7` passes (1375 tests; strict
-> media-ocr-equivalent 1301; fmt/clippy/rustdoc clean; audit/deny exit 0;
-> gitleaks no leaks); W10-02 localization is merged at `0b2ce33` (478 message
-> IDs per language, 49 new). Hosted CI, push and PR are pending. The sections
-> below remain the 2026-12-14 record.
+> **Superseded for counts** by the Wave 11 snapshot in `AUDIT/CURRENT_STATE.md`
+> (2026-12-19, branch `engineering/wave11-integration` at `45dcf76`): 94
+> registrations (87 text, 7 binary), 90 writable, 4 read-only, covering 92
+> distinct of 429 C# identifiers (337 remain), from
+> `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. On the Wave 11 integration branch the
+> local workspace gate passes (1484 tests; strict media-ocr-equivalent 1410;
+> fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2 allowed warnings;
+> `cargo deny check` exit 0; gitleaks 308 commits / 7.07 MB no leaks); the
+> branch is local and not pushed, and draft PR #42 is the separate playback
+> slice at `62761e4`. The sections below remain the 2026-12-14 record.
 
 The one authoritative current-state report. Where another document disagrees
 with this one, this file is the measurement; the other document is history

@@ -15,10 +15,11 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Seventy-four of the 429 C# identifiers now have a Rust implementation (355
-remain). The matrix below still describes the C# source; this table is the Rust
-status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative
-registration list (76 registrations: 69 text, 7 binary).
+Ninety-two distinct of the 429 C# identifiers now have a Rust implementation
+(337 remain; two matrix identifiers are pre-existing duplicates). The matrix
+below still describes the C# source; this table is the Rust status, and
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative registration list
+(94 registrations: 87 text, 7 binary; 90 writable, 4 read-only).
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|
@@ -46,7 +47,10 @@ registration list (76 registrations: 69 text, 7 binary).
 | `SubViewer10` | `subviewer1` | Done; header directives, hundredths carry and round trip | unit |
 | `EbuTt` | `ebu_tt` | Done as a documented subset: document structure, timing, spans, cell-grid regions and referential styles; teletext global settings, images, embedded fonts, animation, span timing and deep inheritance are not interpreted (D-052) | unit + detection |
 | `Scenarist` | `scenarist` | Done for `hh:mm:ss:ff` cue lines at the C# default 23.976 rate, with the C# 24 ms end-time adjustment (D-051) | unit + detection |
-| `SonyDVDArchitect` | `sony_dvd_architect` | Done for the primary centisecond family (`hh:mm:ss:cs`, `|` line breaks, continuation lines). The explicit-duration, tabs and line-number variants are not implemented | unit + detection |
+| `SonyDVDArchitect`, `SonyDVDArchitectExplicitDuration`, `SonyDVDArchitectTabs`, `SonyDVDArchitectWithLineNumbers`, `SonyDVDArchitectLineAndDuration`, `SonyDVDArchitectLineDurationLength` | `sony_dvd_architect` | Done for all six centisecond, millisecond and frame variants; the module header records the deliberate C# differences | unit + detection |
+| `Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `CsvDaVinci`, `CsvExcel`, `CsvNuendo` | `csv_family` | Done for the eight `.csv` variants; the module header records the deliberate C# differences | unit + detection |
+| `Tsv1`, `Tsv2` | `tsv` | Done for the two `.tsv` variants; registered before the chapter text formats so `AudacityLabels` does not claim integer tab-separated rows | unit + detection |
+| `AudacityLabels`, `FfmpegMetadataChapters`, `OgmChapters` | `chapter_text_formats` | Done for `.txt` labels, `.ffmeta` metadata chapters and `.txt` OGM chapters | unit + detection |
 | `TimedText200604` | `timed_text_drafts` | Done for the 2006-04 namespace subset: `<br>`, italic spans, style references and XML entities; the CData and Ooyala variants are not implemented | unit + detection |
 | `TimedText` | `timed_text_drafts` | Done for the 2006-10 namespace subset: `<br>`, italic spans, style references and XML entities | unit + detection |
 | `AvidDvd` | `avid_dvd` | Done for `number start end` cue lines with `.tif/.tiff/.png/.bmp` bitmaps and the Sonic Scenarist exclusion | unit + detection |
@@ -69,7 +73,7 @@ registration list (76 registrations: 69 text, 7 binary).
 | `FinalCutProXml114` | `fcp_fcpxml` | Done, including the future-version rule its `VersionRegex` carries | unit + round trip |
 | `MatroskaChaptersXml` | `matroska_chapters` | Done for the `Chapters`/`ChapterAtom` document: start times, the first display title, the nested flag and the C# derived ends (next start, last chapter plus 4 s). `ChapterTimeEnd`, UIDs and language metadata are ignored exactly as the C# reader does. The writer emits sequential UIDs, `HH:MM:SS.mmm000000` starts and `und`, and flattens nested atoms as the C# writer does. Parsing is a bounded XML subset with DTDs refused, not a full `XmlDocument` | unit + fixture parity |
 
-The remaining 355 identifiers have no Rust implementation. A family count and
+The remaining 337 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
@@ -115,7 +119,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 13 | AribB24Decoder | AribB24Decoder.cs | <see Name property> | Text | Yes | Yes | P2 |  |
 | 14 | AribB24Tables | AribB24Tables.cs | <see Name property> | Text | Yes | Yes | P2 |  |
 | 15 | AribB36 | AribB36.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 16 | AudacityLabels | AudacityLabels.cs | Audacity labels | Text | Yes | Yes | P2 |  |
+| 16 | AudacityLabels | AudacityLabels.cs | Audacity labels | Text | Yes | Yes | P2 | Rust: `chapter_text_formats` |
 | 17 | AvidCaption | AvidCaption.cs | Avid Caption | Text | Yes | Yes | P1 |  |
 | 18 | AvidCaptionDropFrame | AvidCaptionDropFrame.cs | Avid Caption Drop Frame | Text | Yes | Yes | P1 |  |
 | 19 | AvidDvd | AvidDvd.cs | Avid DVD | Text | Yes | Yes | P1 |  |
@@ -143,14 +147,14 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 41 | ClqttJson | ClqttJson.cs | CLQTT JSON | Text | Yes | Yes | P2 |  |
 | 42 | Cmaft | Cmaft.cs | CMAF Text | Text | Yes | Yes | P2 |  |
 | 43 | CombinedXml | CombinedXml.cs | Combined xml | Text | Yes | Yes | P2 |  |
-| 44 | Csv2 | Csv2.cs | Csv2 | Text | Yes | Yes | P2 |  |
-| 45 | Csv3 | Csv3.cs | Csv3 | Text | Yes | Yes | P2 |  |
-| 46 | Csv4 | Csv4.cs | Csv4 | Text | Yes | Yes | P2 |  |
-| 47 | Csv5 | Csv5.cs | Csv5 | Text | Yes | Yes | P2 |  |
-| 48 | Csv | Csv.cs | Csv | Text | Yes | Yes | P2 |  |
-| 49 | CsvDaVinci | CsvDaVinci.cs | Csv DaVinci | Text | Yes | Yes | P2 |  |
-| 50 | CsvExcel | CsvExcel.cs | Csv Excel | Text | Yes | Yes | P2 |  |
-| 51 | CsvNuendo | CsvNuendo.cs | Csv Nuendo | Text | Yes | Yes | P2 |  |
+| 44 | Csv2 | Csv2.cs | Csv2 | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 45 | Csv3 | Csv3.cs | Csv3 | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 46 | Csv4 | Csv4.cs | Csv4 | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 47 | Csv5 | Csv5.cs | Csv5 | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 48 | Csv | Csv.cs | Csv | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 49 | CsvDaVinci | CsvDaVinci.cs | Csv DaVinci | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 50 | CsvExcel | CsvExcel.cs | Csv Excel | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 51 | CsvNuendo | CsvNuendo.cs | Csv Nuendo | Text | Yes | Yes | P2 | Rust: `csv_family` |
 | 52 | DaVinciResolveMarkerEdl | DaVinciResolveMarkerEdl.cs | DaVinci Resolve Marker EDL | Text | Yes | Yes | P2 |  |
 | 53 | DCinemaEditRate | DCinemaEditRate.cs | <see Name property> | Text | Yes | Yes | P2 |  |
 | 54 | DCinemaInterop | DCinemaInterop.cs | D-Cinema interop | Text | Yes | Yes | P2 |  |
@@ -191,7 +195,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 89 | F4Text | F4Text.cs | F4 Xml | Text | Yes | Yes | P2 |  |
 | 90 | F4Xml | F4Xml.cs | <see Name property> | Text | Yes | Yes | P2 |  |
 | 91 | FabSubtitler | FabSubtitler.cs | FAB Subtitler | Text | Yes | Yes | P2 |  |
-| 92 | FfmpegMetadataChapters | FfmpegMetadataChapters.cs | FFmpeg metadata chapters | Text | Yes | Yes | P2 |  |
+| 92 | FfmpegMetadataChapters | FfmpegMetadataChapters.cs | FFmpeg metadata chapters | Text | Yes | Yes | P2 | Rust: `chapter_text_formats` |
 | 93 | FilmEditXml | FilmEditXml.cs | Film Edit xml | Text | Yes | Yes | P2 |  |
 | 94 | FinalCutProImage | FinalCutProImage.cs | Final Cut Pro Image | Image | Yes | Yes | P1 |  |
 | 95 | FinalCutProTest2Xml | FinalCutProTest2Xml.cs | Final Cut Pro Test2 Xml | Text | Yes | Yes | P1 |  |
@@ -290,7 +294,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 188 | NinsightXml | NinsightXml.cs | Ninsight Xml | Text | Yes | Yes | P2 |  |
 | 189 | NkhCuePoints | NkhCuePoints.cs | NkhCuePoints | Text | Yes | Yes | P2 |  |
 | 190 | NVivoTranscript | NVivoTranscript.cs | nVivo transcript | Text | Yes | Yes | P2 |  |
-| 191 | OgmChapters | OgmChapters.cs | OGM Chapters | Text | Yes | Yes | P2 |  |
+| 191 | OgmChapters | OgmChapters.cs | OGM Chapters | Text | Yes | Yes | P2 | Rust: `chapter_text_formats` |
 | 192 | OpenDvt | OpenDvt.cs | OpenDVT | Text | Yes | Yes | P2 |  |
 | 193 | Oresme | Oresme.cs | Oresme | Text | Yes | Yes | P2 |  |
 | 194 | OresmeDocXDocument | OresmeDocXDocument.cs | Oresme Docx document | Text | Yes | Yes | P2 |  |
@@ -332,12 +336,12 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 230 | Son | Son.cs | SON | Text | Yes | Yes | P2 |  |
 | 231 | SonicDvdProducer | SonicDvdProducer.cs | Sonic DVD Producer | Image | Yes | Yes | P2 |  |
 | 232 | SonicScenaristBitmaps | SonicScenaristBitmaps.cs | Sonic Scenarist Bitmaps | Image | Yes | Yes | P2 |  |
-| 233 | SonyDVDArchitect | SonyDVDArchitect.cs | Sony DVDArchitect | Text | Yes | Yes | P0 | Rust: `sony_dvd_architect`, primary family only |
-| 234 | SonyDVDArchitectExplicitDuration | SonyDVDArchitectExplicitDuration.cs | Sony DVDArchitect Explicit duration | Text | Yes | Yes | P2 |  |
-| 235 | SonyDVDArchitectLineAndDuration | SonyDVDArchitectLineAndDuration.cs | Sony DVDArchitect line/duration | Text | Yes | Yes | P2 |  |
-| 236 | SonyDVDArchitectLineDurationLength | SonyDVDArchitectLineDurationLength.cs | Sony DVDArchitect line/dur/length | Text | Yes | Yes | P2 |  |
-| 237 | SonyDVDArchitectTabs | SonyDVDArchitectTabs.cs | Sony DVDArchitect Tabs | Text | Yes | Yes | P2 |  |
-| 238 | SonyDVDArchitectWithLineNumbers | SonyDVDArchitectWithLineNumbers.cs | Sony DVDArchitect w. line# | Text | Yes | Yes | P2 |  |
+| 233 | SonyDVDArchitect | SonyDVDArchitect.cs | Sony DVDArchitect | Text | Yes | Yes | P0 | Rust: `sony_dvd_architect` |
+| 234 | SonyDVDArchitectExplicitDuration | SonyDVDArchitectExplicitDuration.cs | Sony DVDArchitect Explicit duration | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
+| 235 | SonyDVDArchitectLineAndDuration | SonyDVDArchitectLineAndDuration.cs | Sony DVDArchitect line/duration | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
+| 236 | SonyDVDArchitectLineDurationLength | SonyDVDArchitectLineDurationLength.cs | Sony DVDArchitect line/dur/length | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
+| 237 | SonyDVDArchitectTabs | SonyDVDArchitectTabs.cs | Sony DVDArchitect Tabs | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
+| 238 | SonyDVDArchitectWithLineNumbers | SonyDVDArchitectWithLineNumbers.cs | Sony DVDArchitect w. line# | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
 | 239 | Spc | Spc.cs | DVD Junior SPC | Text | Yes | Yes | P2 |  |
 | 240 | Speechmatics | Speechmatics.cs | Speechmatics | Text | Yes | Yes | P2 |  |
 | 241 | Spruce | Spruce.cs | Spruce Subtitle File | Text | Yes | Yes | P1 |  |
@@ -387,8 +391,8 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 285 | TranscriberXml | TranscriberXml.cs | Transcriber Xml | Text | Yes | Yes | P2 |  |
 | 286 | TranscriptiveJson | TranscriptiveJson.cs | Transcriptive Json | Text | Yes | Yes | P2 |  |
 | 287 | TSB4 | TSB4.cs | TSB4 | Text | Yes | Yes | P2 |  |
-| 288 | Tsv1 | Tsv1.cs | Tsv1 | Text | Yes | Yes | P2 |  |
-| 289 | Tsv2 | Tsv2.cs | Tsv2 | Text | Yes | Yes | P2 |  |
+| 288 | Tsv1 | Tsv1.cs | Tsv1 | Text | Yes | Yes | P2 | Rust: `tsv` |
+| 289 | Tsv2 | Tsv2.cs | Tsv2 | Text | Yes | Yes | P2 | Rust: `tsv` |
 | 290 | TtmlHeadIndex | TtmlHeadIndex.cs | <see Name property> | Text | Yes | Yes | P2 |  |
 | 291 | TurboTitler | TurboTitler.cs | TurboTitler | Text | Yes | Yes | P2 |  |
 | 292 | TwentyThreeJson | TwentyThreeJson.cs | TwentyThree json | Text | Yes | Yes | P2 |  |

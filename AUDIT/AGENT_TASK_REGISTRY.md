@@ -17,6 +17,16 @@ SUPERSEDED.
 > no leaks). Pushed as draft PR #35; hosted CI `50382251883` 12/12, Security
 > `50382444113` 5/5, Fuzz `50382457550` and Release dry run `50382473724`
 > (after one cancelled-runner rerun) are green at `0eacbcc`.
+>
+> **Wave 11 (2026-12-19).** `engineering/wave11-integration` at `45dcf76`
+> merges chapter text formats (`75371c6` / merge `9dbcd12`), Sony DVD Architect
+> variants (`f5b45b0` / merge `df5e89a`) and CSV/TSV (`76abfc0` / merge
+> `45dcf76`): 94 registrations (87 text, 7 binary), 90 writable, 4 read-only,
+> covering 92 distinct C# identifiers of 429 (337 remain). The local workspace
+> gate passes (1484 tests; strict media-ocr-equivalent 1410; fmt/clippy/rustdoc
+> clean; audit/deny exit 0; gitleaks 308 commits / 7.07 MB no leaks). The
+> branch is local and not pushed; draft PR #42 is the separate playback slice
+> at `62761e4`.
 
 Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by
@@ -358,3 +368,15 @@ in this slice). Branch `engineering/wave9-drift-sync` starts at Wave 8 head
 Historical Wave 8 task records remain in `AUDIT/WAVE8_TASK_REGISTRY.md`; the
 Wave 9 branch is a separate integration branch and no merge to `main` or tag
 publication was performed.
+
+### Wave 11 — format integration (2026-12-19)
+
+Coordinator model: `opencode/deepseek-v4.1-flash-free`; branch
+`engineering/wave11-integration` based on Wave 10 at `50aca8f`.
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W11-01 — chapter text formats | format agent branch `engineering/wave11-chapters-sony` | DONE — `75371c6`, merged `9dbcd12` | `chapter_text_formats.rs`: `AudacityLabels`, `FfmpegMetadataChapters`, `OgmChapters`, 25 tests |
+| W11-02 — Sony DVD Architect variants | format agent branch `engineering/wave11-sony` | DONE — `f5b45b0`, merged `df5e89a` | five variants added to `sony_dvd_architect.rs` (29 tests) |
+| W11-03 — CSV family and TSV | format agent branch `engineering/wave11-csv-tsv` | DONE — `76abfc0`, merged `45dcf76` | `csv_family.rs` 45 tests, `tsv.rs` 16 tests |
+| W11-04 — integration, ordering, matrix, docs | coordinator | DONE locally at `45dcf76` | registry order puts CSV/TSV before chapter formats; `DIALOG_SUBTITLE_EXTENSIONS` adds `tsv`/`ffmeta`; matrix 94 registrations (87 text, 7 binary), 90 writable, 4 read-only, 92 distinct identifiers of 429 (337 remain); 1484 workspace tests, strict 1410, audit/deny/gitleaks clean; local branch not pushed |

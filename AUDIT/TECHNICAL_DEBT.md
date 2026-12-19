@@ -7,15 +7,23 @@ this page. Every row names the defect number in
 `AUDIT/DEFECT_REGISTER.md` where one exists, the measured evidence, and the
 cost of leaving it. Debt is ranked by what it blocks, not by line count.
 
+**Wave 11 update (2026-12-19).** `engineering/wave11-integration` at `45dcf76`
+passes the local workspace gate: 94 registrations (87 text, 7 binary), 90
+writable, 4 read-only, covering 92 distinct C# identifiers of 429 (337 remain);
+1484 tests (strict media-ocr-equivalent 1410), fmt/clippy/rustdoc clean,
+`cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0,
+gitleaks 308 commits / 7.07 MB no leaks. The branch is local and not pushed;
+draft PR #42 is the separate playback slice at `62761e4`.
+
 Severity: **BLOCKER** (stops a roadmap phase), **HIGH** (a documented feature
 that does not work), **MEDIUM** (a limit a user can hit), **LOW** (quality
 cost).
 
-## 1. Format coverage debt — 355 of 429 identifiers
+## 1. Format coverage debt — 337 of 429 identifiers
 
 | Item | Severity | Measured state | Cost | Exit |
 |---|---|---|---|---|
-| Unported C# handlers | BLOCKER | 76 registrations cover 74 distinct C# identifiers; 355 of the 429 have no reader (Wave 10, `891d480`). Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
+| Unported C# handlers | BLOCKER | 94 registrations cover 92 distinct C# identifiers; 337 of the 429 have no reader (Wave 11, `45dcf76`; 90 writable, 4 read-only). Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
 | One module per family, one identifier each | LOW | `timed_text_drafts.rs` covers 2, `adobe_encore.rs` covers 6 | None; it is the intended shape | — |
 
 The ported families and their documented limits are listed in

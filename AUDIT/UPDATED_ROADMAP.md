@@ -19,6 +19,18 @@ gitleaks no leaks); hosted CI, push and PR are pending. Desktop localization
 W10-02 is merged at `0b2ce33` (from `7a07ba2`, 478 message IDs per language,
 49 new). Rows 1.5, 1.7, P1.1, P2.3 and P3.1 carry the updated state below.
 
+**Wave 11 update (2026-12-19).** CSV family, TSV, chapter text formats and
+five Sony DVD Architect variants are merged into
+`engineering/wave11-integration` at `45dcf76` (chapter formats `75371c6` /
+merge `9dbcd12`, Sony `f5b45b0` / merge `df5e89a`, CSV/TSV `76abfc0` / merge
+`45dcf76`): 94 registrations (87 text, 7 binary), 90 writable, 4 read-only,
+92 distinct of 429 identifiers (337 remain). The local workspace gate passes
+(1484 tests; strict media-ocr-equivalent 1410; fmt/clippy/rustdoc clean;
+`cargo audit` exit 0 with 2 allowed warnings; `cargo deny check` exit 0;
+gitleaks 308 commits / 7.07 MB no leaks). The branch is local and not pushed;
+draft PR #42 is the separate playback slice at `62761e4`. Rows 1.5, 1.7,
+P1.1 and P3.1 carry the updated state below.
+
 Phases are the mission's phases. A phase is closed when its acceptance command
 passes on GitHub Actions, not when an agent reports it.
 
@@ -43,7 +55,7 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.4 | Registry integration, ordering and shared-extension identity | **DONE** — `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011. D-026 is closed at `4af3089`: a committed JSON matrix is compared field by field with both registries, and the test refuses a stale row, count or order |
 | 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. DVB Teletext landed at `891d480` on the Wave 10 branch; PAC/UniPac landed in PR #23. The P0 aliases and the format long tail remain | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
 | 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
-| 1.7 | P2 long tail (355 identifiers remain in total) | NOT STARTED | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
+| 1.7 | P2 long tail (337 identifiers remain in total) | **PARTIAL** — Wave 11 adds the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; 92 distinct identifiers of 429 are covered | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -54,7 +66,7 @@ one test set covers the most identifiers.
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 176 desktop tests; the `desktop` job is green in CI `49444685067` at `90edeba`; the wave-7 test and format changes are local until the final head is pushed |
+| 2.1 | Editing shell, panels, undo/redo, preferences, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 194 desktop tests; the `desktop` job is green in CI `49444685067` at `90edeba`; the wave-7 test and format changes are local until the final head is pushed |
 | 2.2 | Media playback and audio output (D-018) | NOT STARTED | a play path that does not block the render thread |
 | 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four |
 | 2.4 | Arabic RTL and localization | PARTIAL | the shell renders Arabic subtitles; no locale switch |
@@ -118,7 +130,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P1.1 | Remaining P0/P1 format families (355 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 74 identifiers are covered after the Wave 10 DVB Teletext port | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
+| P1.1 | Remaining P0/P1 format families (337 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 92 distinct identifiers are covered after Wave 11 | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
 | P1.2 | Video playback and audio output (D-018) | the media panel has a still, waveform and timeline but no play path | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
 | P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; ASR/TTS report no backend | the AI workspace is translation and OCR only | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
 | P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
@@ -137,7 +149,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P3.1 | Format long tail beyond the P0/P1 rows | 355 identifiers remain; the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.1 | Format long tail beyond the P0/P1 rows | 337 identifiers remain; the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
 | P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
 | P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
 | P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |

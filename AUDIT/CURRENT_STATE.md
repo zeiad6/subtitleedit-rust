@@ -1,5 +1,61 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 11 snapshot — 2026-12-19 (`engineering/wave11-integration`)
+
+The integration branch builds on Wave 10 at `50aca8f` and merges three Wave 11
+slices (all local; no push, no merge to `main`, no tag):
+
+- **Chapters text formats** (`engineering/wave11-chapters-sony` at `75371c6`,
+  merged at `9dbcd12`): `crates/subtitle-formats/src/chapter_text_formats.rs`
+  implements `AudacityLabels` (`.txt`), `FfmpegMetadataChapters` (`.ffmeta`)
+  and `OgmChapters` (`.txt`), 25 tests.
+- **Sony DVD Architect variants** (`engineering/wave11-sony` at `f5b45b0`,
+  merged at `df5e89a`): `SonyDvdArchitectExplicitDuration`,
+  `SonyDvdArchitectTabs`, `SonyDvdArchitectWithLineNumbers`,
+  `SonyDvdArchitectLineAndDuration` and `SonyDvdArchitectLineDurationLength`
+  join `SonyDvdArchitect` in `crates/subtitle-formats/src/sony_dvd_architect.rs`
+  (29 tests; the file was 6 tests before the wave).
+- **CSV family and TSV** (`engineering/wave11-csv-tsv` at `76abfc0`, merged at
+  `45dcf76`): `crates/subtitle-formats/src/csv_family.rs` implements `Csv`,
+  `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`, `Csv Excel` and
+  `Csv Nuendo` (`.csv`, 45 tests); `crates/subtitle-formats/src/tsv.rs`
+  implements `Tsv1` and `Tsv2` (`.tsv`, 16 tests). Module headers document the
+  deliberate differences from the C# readers and writers.
+- **Integration fixes**: the CSV family and TSV registrations precede the
+  chapter text formats so `AudacityLabels` no longer claims integer
+  tab-separated rows such as `Tsv2`'s sample;
+  `the_registry_lists_the_shipped_formats` carries the order. The desktop
+  dialog filter `DIALOG_SUBTITLE_EXTENSIONS` adds `"tsv"` and `"ffmeta"`
+  because `the_dialogs_offer_every_extension_the_registry_answers_for`
+  requires every registered extension.
+- Capability matrix regenerated: **94 registrations (87 text, 7 binary), 90
+  writable, 4 read-only**, covering **92 distinct C# identifiers of 429 (337
+  remain)**. The two pre-existing duplicate identifiers are Netflix Timed
+  Text and Scenarist Closed Captions Drop Frame.
+
+Local verification on `engineering/wave11-integration` at `45dcf76`:
+
+- `cargo fmt --all -- --check` exits 0;
+- `cargo clippy --workspace --all-targets --locked -- -D warnings` exits 0;
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` is clean;
+- `cargo test --workspace --locked` passes **1484 tests over 65 result lines
+  (0 failed, 0 ignored)**;
+- the strict media-ocr-equivalent run
+  (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test --workspace --locked
+  --exclude asr-engine --exclude tts-engine -- --nocapture`) passes **1410
+  tests over 61 result lines (0 failed, 0 ignored, no skip)**;
+- `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings
+  (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253);
+  `cargo deny check` exits 0 (`advisories ok, bans ok, licenses ok, sources
+  ok`); `gitleaks` scans 308 commits / 7.07 MB with no leaks.
+- Crate-scoped checks at `45dcf76` pass: `cargo test -p subtitle-formats
+  --locked` runs 658 unit + 2 capability-matrix + 11 fixture-parity + 28
+  SCC-parity tests; the matrix regenerated from the example output is
+  byte-identical.
+
+The separate Wave 11 playback slice is draft PR #42 at `62761e4` and is not
+part of this integration branch.
+
 ## Wave 10 snapshot — 2026-12-18 (`engineering/wave10-teletext-l10n`)
 
 Branch `engineering/wave10-teletext-l10n` starts at the Wave 9 head `06deee8`.
@@ -539,12 +595,12 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 74 of 429 identifiers, **NOT IMPLEMENTED** for 355 | SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), DVB Teletext (binary, `.dvbttx`), SCC (pop-on with C# colour/italic/alignment and drop-frame), Scenarist, Sony DVD Architect, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 549 unit + 28 SCC C# parity + 11 fixture-parity + 2 capability-matrix tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 92 of 429 identifiers, **NOT IMPLEMENTED** for 337 | 94 registrations (87 text, 7 binary; 90 writable, 4 read-only): SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, the eight CSV-family formats (`Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`, `Csv Excel`, `Csv Nuendo`, `.csv`), `Tsv1` and `Tsv2` (`.tsv`), Audacity labels (`.txt`), FFmpeg metadata chapters (`.ffmeta`) and OGM chapters (`.txt`), Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), DVB Teletext (binary, `.dvbttx`), SCC (pop-on with C# colour/italic/alignment and drop-frame), Scenarist, the six Sony DVD Architect variants, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 658 unit + 28 SCC C# parity + 11 fixture-parity + 2 capability-matrix tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
 | Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. No subtitle editing, sync, or AI subcommands |
-| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 176 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
+| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 194 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, drag-and-drop routed by extension, a bounded recent list, configurable command shortcuts, and autosave recovery in the document's own format. A live timing/text checks panel opens findings, the preferences panel edits every validation threshold and character counter, and saving validates the whole set before writing |
 | Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. "Sync from audio" compares cue times with speech in the decoded waveform and suggests one constant shift between -30 s and +30 s; "Shift all cues" applies it as one undo step, a timing fingerprint refuses a stale suggestion, and a document or media switch cancels the run. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. There is no playback engine or audio output; the media panel lists the video's keyframe positions and can extract a still at a supplied timestamp, but no keyframe sweep proposes cue times. The sync is a global offset, not alignment (D-018) |
 | Timing and text checks | PASS | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags, and repairs those findings; 51 tests. All eleven C# character counters are ported and selected by stored C# class name, the preferences panel edits every threshold, and the panel's Fix all action applies the repairs as one undo step, reporting what stayed unfixed. Spacing is measured against the previous cue in start-time order, the short-gap repair walks the same order, and the minimum gap defaults to the C# profile's 24 ms; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
@@ -578,14 +634,14 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Known blockers
 
-1. **355 C# format identifiers** have no implementation; seventy-four of the
+1. **337 C# format identifiers** have no implementation; 92 distinct of the
    429 identifiers have a Rust reader or writer. SCC remains pop-on
    only (roll-up captions are not assembled; styles, alignment and drop-frame
    landed at `b6fda92`, D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a
-   documented subset (D-052), and the Sony DVD Architect and Timed Text
-   families cover their primary identifiers, not every C# variant.
+   documented subset (D-052), and the Sony DVD Architect family covers the
+   six C# variants with the module-level documented limits.
 2. **Local ASR and TTS execution** still needs licensed runtimes and models;
    local OCR now runs Tesseract and is wired to a desktop panel for timed cue
    insertion, and Wave 5 reads the text of up to 500 eligible cues from the
@@ -630,6 +686,6 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    desktop shell.
 4. Update (2026-12-18): PAC/PacUnicode landed in PR #23 and DVB Teletext
    landed at `891d480` on the Wave 10 branch. The remaining P0 work is the P0
-   aliases and the format long tail (D-016, 355 identifiers).
+   aliases and the format long tail (D-016, 337 identifiers).
 5. Produce installers and signing when certificates and platform packaging
    toolchains are available.
