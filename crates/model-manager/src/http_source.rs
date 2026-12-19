@@ -177,6 +177,7 @@ mod tests {
     use std::io::Read as _;
     use std::net::TcpListener;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
 
     fn block_on<F: std::future::Future>(future: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
@@ -350,5 +351,295 @@ mod tests {
             reqwest::header::HeaderValue::from_static("bytes 0-2047/*"),
         );
         assert_eq!(total_from_content_range(&unknown), None);
+    }
+
+    //======================================================================
+    // Live HTTPS tests: a loopback TLS listener with a test certificate.
+    //======================================================================
+
+    /// The test certificate and key under `tests/fixtures/` are valid for
+    /// 127.0.0.1 and localhost. They are test-only material and never used by
+    /// production code.
+    const TEST_CA_PEM: &str = include_str!("../tests/fixtures/ca-cert.pem");
+    const TEST_CERT_PEM: &str = include_str!("../tests/fixtures/test-cert.pem");
+    const TEST_KEY_PEM: &str = include_str!("../tests/fixtures/test-key.pem");
+
+    /// Decode the base64 body of one PEM block without adding a dependency.
+    fn pem_der(pem: &str) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut buffer: u32 = 0;
+        let mut bits: u32 = 0;
+        let body: String = pem
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("-----"))
+            .collect();
+        for byte in body.bytes() {
+            let value = match byte {
+                b'A'..=b'Z' => byte - b'A',
+                b'a'..=b'z' => byte - b'a' + 26,
+                b'0'..=b'9' => byte - b'0' + 52,
+                b'+' => 62,
+                b'/' => 63,
+                _ => continue,
+            };
+            buffer = (buffer << 6) | u32::from(value);
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                out.push((buffer >> bits) as u8);
+                buffer &= (1u32 << bits) - 1;
+            }
+        }
+        out
+    }
+
+    /// A loopback HTTPS server that honours `Range` and records the requests
+    /// it actually received, so a test can prove the TLS path was exercised.
+    struct TlsRangeServer {
+        base_url: String,
+        requests: Arc<AtomicUsize>,
+        stop: Arc<AtomicBool>,
+        thread: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl TlsRangeServer {
+        fn start(body: Vec<u8>) -> Self {
+            use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+
+            let certificate = CertificateDer::from(pem_der(TEST_CERT_PEM));
+            let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pem_der(TEST_KEY_PEM)));
+            let config = rustls::ServerConfig::builder()
+                .with_no_client_auth()
+                .with_single_cert(vec![certificate], key)
+                .expect("the test certificate and key form a valid server config");
+            let config = Arc::new(config);
+
+            let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+            listener
+                .set_nonblocking(true)
+                .expect("the listener can be polled");
+            let port = listener.local_addr().expect("an address").port();
+            let stop = Arc::new(AtomicBool::new(false));
+            let requests = Arc::new(AtomicUsize::new(0));
+            let stop_thread = Arc::clone(&stop);
+            let requests_thread = Arc::clone(&requests);
+            let thread = std::thread::spawn(move || {
+                loop {
+                    if stop_thread.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    match listener.accept() {
+                        Ok((stream, _)) => {
+                            let config = Arc::clone(&config);
+                            let body = body.clone();
+                            let requests = Arc::clone(&requests_thread);
+                            std::thread::spawn(move || {
+                                let _ = serve_tls_request(stream, config, body, requests);
+                            });
+                        }
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(std::time::Duration::from_millis(2));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+            Self {
+                base_url: format!("https://127.0.0.1:{port}"),
+                requests,
+                stop,
+                thread: Some(thread),
+            }
+        }
+
+        fn served_requests(&self) -> usize {
+            self.requests.load(std::sync::atomic::Ordering::Relaxed)
+        }
+    }
+
+    impl Drop for TlsRangeServer {
+        fn drop(&mut self) {
+            self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// Read one HTTP request from a TLS stream and answer it with `206` for
+    /// the requested byte range (or `416` past the end).
+    fn serve_tls_request(
+        stream: std::net::TcpStream,
+        config: Arc<rustls::ServerConfig>,
+        body: Vec<u8>,
+        requests: Arc<AtomicUsize>,
+    ) -> std::io::Result<()> {
+        let connection = rustls::ServerConnection::new(config).map_err(|error| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, error.to_string())
+        })?;
+        let mut tls = rustls::StreamOwned::new(connection, stream);
+        let mut request = Vec::new();
+        let mut buffer = [0u8; 1024];
+        loop {
+            let read = std::io::Read::read(&mut tls, &mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            request.extend_from_slice(&buffer[..read]);
+            if request.windows(4).any(|window| window == b"\r\n\r\n") || request.len() > 16 * 1024 {
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&request);
+        let offset = text
+            .lines()
+            .find_map(|line| {
+                line.trim()
+                    .to_ascii_lowercase()
+                    .strip_prefix("range: bytes=")
+                    .and_then(|value| {
+                        value
+                            .split('-')
+                            .next()
+                            .and_then(|start| start.parse::<usize>().ok())
+                    })
+            })
+            .unwrap_or(0);
+        requests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
+        let total = body.len();
+        let response = if offset >= total {
+            format!(
+                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{total}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            )
+            .into_bytes()
+        } else {
+            let served = &body[offset..];
+            let mut response = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                offset,
+                total - 1,
+                total,
+                served.len()
+            )
+            .into_bytes();
+            response.extend_from_slice(served);
+            response
+        };
+        std::io::Write::write_all(&mut tls, &response)?;
+        std::io::Write::flush(&mut tls)?;
+        Ok(())
+    }
+
+    /// A client that trusts exactly the test certificate, leaving production
+    /// certificate validation untouched.
+    fn trusted_client() -> reqwest::Client {
+        let certificate =
+            reqwest::Certificate::from_pem(TEST_CA_PEM.as_bytes()).expect("the test CA parses");
+        reqwest::Client::builder()
+            .add_root_certificate(certificate)
+            .build()
+            .expect("a client with the test root builds")
+    }
+
+    /// Construct the source with an injected client for the test only. The
+    /// production constructor keeps using the default, fully validating client.
+    fn source_with_client(url: &str, client: reqwest::Client) -> HttpRangeSource {
+        HttpRangeSource {
+            client,
+            url: url.to_string(),
+        }
+    }
+
+    #[test]
+    fn an_https_download_writes_every_byte_over_a_real_tls_connection() {
+        block_on(async {
+            let body: Vec<u8> = (0..200_000u32).map(|index| index as u8).collect();
+            let server = TlsRangeServer::start(body.clone());
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("model.partial");
+            let control = DownloadControl::new();
+
+            let source = source_with_client(&server.base_url, trusted_client());
+            let mut downloader = Downloader::new(
+                Arc::new(source) as Arc<dyn ByteSource>,
+                control.clone(),
+                &partial,
+            );
+            let progress = downloader
+                .run()
+                .await
+                .expect("the HTTPS download completes");
+
+            assert_eq!(progress.received_bytes, body.len() as u64);
+            assert_eq!(progress.total_bytes, Some(body.len() as u64));
+            assert_eq!(control.state(), crate::store::DownloadState::Finished);
+            assert!(
+                server.served_requests() > 0,
+                "the TLS listener served the request"
+            );
+            let mut file = std::fs::File::open(&partial).expect("the downloaded file");
+            let mut written = Vec::new();
+            let mut chunk = vec![0u8; 64 * 1024];
+            loop {
+                let read = file.read(&mut chunk).expect("the capped read");
+                if read == 0 {
+                    break;
+                }
+                written.extend_from_slice(&chunk[..read]);
+            }
+            assert_eq!(written, body);
+        });
+    }
+
+    #[test]
+    fn an_https_range_request_returns_the_requested_slice() {
+        block_on(async {
+            let body: Vec<u8> = (0..200_000u32).map(|index| index as u8).collect();
+            let server = TlsRangeServer::start(body.clone());
+            let source = source_with_client(&server.base_url, trusted_client());
+
+            assert_eq!(source.length().await.expect("length"), Some(200_000));
+
+            let mut stream = source
+                .bytes_from(100_000)
+                .await
+                .expect("the range request succeeds");
+            let mut received = Vec::new();
+            loop {
+                let (next, chunk) = stream.next().await;
+                stream = next;
+                match chunk {
+                    Some(Ok(bytes)) => received.extend_from_slice(&bytes),
+                    Some(Err(error)) => panic!("the range stream failed: {error}"),
+                    None => break,
+                }
+            }
+            assert_eq!(received, body[100_000..]);
+            assert!(server.served_requests() >= 2, "both requests crossed TLS");
+        });
+    }
+
+    #[test]
+    fn the_default_client_refuses_the_self_signed_test_certificate() {
+        block_on(async {
+            let body: Vec<u8> = (0..8_192u32).map(|index| index as u8).collect();
+            let server = TlsRangeServer::start(body);
+
+            // Production construction: the default client, with normal root
+            // validation and no test trust anchor.
+            let source = HttpRangeSource::new(&server.base_url);
+            let error = source
+                .length()
+                .await
+                .expect_err("an untrusted certificate is refused");
+
+            assert_eq!(error, DownloadError::Unavailable);
+            assert_eq!(
+                server.served_requests(),
+                0,
+                "the TLS handshake failed before any HTTP request was sent"
+            );
+        });
     }
 }
