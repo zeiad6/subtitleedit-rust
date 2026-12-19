@@ -133,6 +133,14 @@ pub struct DesktopApp {
     media_tracks: Vec<video_engine::tracks::StreamInfo>,
     /// The video's keyframe positions in seconds, once they have been listed.
     media_keyframes: Vec<f64>,
+    /// The cue starts the last keyframe sweep proposed, in milliseconds.
+    media_sweep: Vec<f64>,
+    /// The media generation the sweep was computed against.
+    ///
+    /// A sweep is only accepted while the media it came from is still open:
+    /// proposals from another file's keyframes are times this document's
+    /// media never had.
+    sweep_generation: u64,
     /// Why the track listing failed, or an empty string.
     media_tracks_error: String,
     /// What the last track extraction answered.
@@ -365,6 +373,12 @@ pub enum Message {
     SubtitleTrackExtracted(Result<std::path::PathBuf, String>),
     /// The media's keyframe listing finished, with its media generation.
     MediaKeyframesLoaded(u64, Result<Vec<f64>, String>),
+    /// Sweep the listed keyframes into proposed cue starts.
+    SweepKeyframes,
+    /// Insert every sweep proposal as cues in one undo step.
+    AcceptSweep,
+    /// Clear the sweep's proposals.
+    DismissSweep,
     /// Show or hide the media panel.
     ToggleMedia,
     /// Show or hide the OCR panel.
@@ -569,6 +583,8 @@ impl DesktopApp {
             preview_cancel: None,
             media_tracks: Vec::new(),
             media_keyframes: Vec::new(),
+            media_sweep: Vec::new(),
+            sweep_generation: 0,
             media_tracks_error: String::new(),
             media_extract_status: String::new(),
             sync_busy: false,
@@ -1181,10 +1197,25 @@ impl DesktopApp {
                 if generation != self.media_generation {
                     return Task::none();
                 }
+                // The sweep's proposals describe the keyframe list being
+                // replaced, so they go with it.
+                self.media_sweep.clear();
                 match result {
                     Ok(times) => self.media_keyframes = times,
                     Err(_) => self.media_keyframes.clear(),
                 }
+                Task::none()
+            }
+            Message::SweepKeyframes => {
+                self.sweep_keyframes();
+                Task::none()
+            }
+            Message::AcceptSweep => {
+                self.accept_sweep();
+                Task::none()
+            }
+            Message::DismissSweep => {
+                self.dismiss_sweep();
                 Task::none()
             }
             Message::ExtractSubtitleTrack(stream_index) => {
@@ -2577,6 +2608,7 @@ impl DesktopApp {
                 // another media file held.
                 self.media_tracks.clear();
                 self.media_keyframes.clear();
+                self.media_sweep.clear();
                 let track_listing = self.list_media_tracks(&asset.path);
                 let keyframe_listing = self.list_media_keyframes(&asset.path);
                 self.media = Some(asset);
@@ -2608,6 +2640,7 @@ impl DesktopApp {
                 self.media = None;
                 self.media_tracks.clear();
                 self.media_keyframes.clear();
+                self.media_sweep.clear();
                 self.media_tracks_error.clear();
                 self.media_extract_status.clear();
                 self.media_preview = None;
@@ -2656,6 +2689,81 @@ impl DesktopApp {
             },
             move |result| Message::MediaKeyframesLoaded(generation, result),
         )
+    }
+
+    /// Sweep the listed keyframes into bounded cue-start proposals.
+    ///
+    /// The sweep is arithmetic over a list ffprobe already produced in the
+    /// background, so it runs here: there is no child process to cancel and
+    /// no I/O to block. The proposals remember the media generation, and the
+    /// accept path checks it, so a sweep from a file the user has since
+    /// replaced can never be inserted. No frames are extracted - a proposal
+    /// is a position to review, not a picture.
+    fn sweep_keyframes(&mut self) {
+        if self.media.is_none() {
+            self.status = self.t("sweep.needs_media");
+            return;
+        }
+        if self.media_keyframes.is_empty() {
+            self.status = self.t("sweep.no_keyframes");
+            return;
+        }
+        match media::sweep_proposals(&self.media_keyframes, &media::sweep_bounds()) {
+            Ok(proposals) if proposals.is_empty() => {
+                self.media_sweep.clear();
+                self.status = self.t("sweep.no_proposals");
+            }
+            Ok(proposals) => {
+                let count = proposals.len();
+                self.media_sweep = proposals;
+                self.sweep_generation = self.media_generation;
+                self.status = self.tf("sweep.proposed", &[("count", &count.to_string())]);
+            }
+            Err(error) => {
+                self.media_sweep.clear();
+                self.status = self.tf("sweep.failed", &[("error", &error)]);
+            }
+        }
+    }
+
+    /// Clear the sweep's proposals; nothing to clear is a no-op.
+    fn dismiss_sweep(&mut self) {
+        if self.media_sweep.is_empty() {
+            return;
+        }
+        self.media_sweep.clear();
+        self.status = self.t("sweep.dismissed");
+    }
+
+    /// Insert every proposal as a cue, in one undo step.
+    ///
+    /// The proposals are only inserted while the media that produced them is
+    /// still open: opening another file clears them, and the generation check
+    /// covers a proposal that raced the clear.
+    fn accept_sweep(&mut self) {
+        if self.media_sweep.is_empty() {
+            self.status = self.t("sweep.nothing_to_accept");
+            return;
+        }
+        if self.media.is_none() || self.sweep_generation != self.media_generation {
+            self.media_sweep.clear();
+            self.status = self.t("sweep.stale");
+            return;
+        }
+        let count = self.media_sweep.len();
+        let times = self.media_sweep.clone();
+        match self.document.insert_swept_cues(None, &times) {
+            Some(index) => {
+                self.media_sweep.clear();
+                self.selected = Some(index);
+                self.refresh_editor();
+                self.status = self.tf("sweep.accepted", &[("count", &count.to_string())]);
+            }
+            None => {
+                self.media_sweep.clear();
+                self.status = self.t("sweep.nothing_to_accept");
+            }
+        }
     }
 
     /// Extract an embedded subtitle track to a file beside the media.
@@ -4541,6 +4649,7 @@ impl DesktopApp {
         body = self.add_media_timeline(asset, body);
         body = self.add_media_waveform(asset, body);
         body = self.add_media_tracks(body);
+        body = self.add_media_sweep(body);
 
         for note in asset.notes.iter().take(2) {
             body = body.push(text(self.tf("media.note", &[("note", note)])).size(10));
@@ -4548,6 +4657,49 @@ impl DesktopApp {
         // The sync section goes last on purpose: applying a shift removes its
         // suggestion rows, and no other control may move under a double-click.
         body = self.add_media_sync(body);
+        body
+    }
+
+    /// Add the keyframe sweep controls: propose cue starts, then accept or
+    /// dismiss them.
+    ///
+    /// The keyframe count is shown here rather than beside the tracks because
+    /// it is the sweep's input: a user reading "3 keyframes" wants the button
+    /// that turns them into cues.
+    fn add_media_sweep<'a>(&'a self, mut body: Column<'a, Message>) -> Column<'a, Message> {
+        if self.media_keyframes.is_empty() && self.media_sweep.is_empty() {
+            return body;
+        }
+        body = body.push(text(self.t("media.sweep_title")).size(12));
+        if !self.media_keyframes.is_empty() {
+            body = body.push(
+                text(self.tf(
+                    "media.keyframes",
+                    &[("count", &self.media_keyframes.len().to_string())],
+                ))
+                .size(10),
+            );
+        }
+        body =
+            body.push(button(text(self.t("media.sweep_propose"))).on_press_maybe(
+                (!self.media_keyframes.is_empty()).then_some(Message::SweepKeyframes),
+            ));
+        if !self.media_sweep.is_empty() {
+            body = body.push(
+                text(self.tf(
+                    "media.sweep_count",
+                    &[("count", &self.media_sweep.len().to_string())],
+                ))
+                .size(10),
+            );
+            body = body.push(
+                row![
+                    button(text(self.t("media.sweep_accept"))).on_press(Message::AcceptSweep),
+                    button(text(self.t("media.sweep_dismiss"))).on_press(Message::DismissSweep),
+                ]
+                .spacing(6),
+            );
+        }
         body
     }
 
@@ -4570,15 +4722,6 @@ impl DesktopApp {
             return body;
         }
         body = body.push(text(self.t("media.tracks")).size(12));
-        if !self.media_keyframes.is_empty() {
-            body = body.push(
-                text(self.tf(
-                    "media.keyframes",
-                    &[("count", &self.media_keyframes.len().to_string())],
-                ))
-                .size(10),
-            );
-        }
         for track in &self.media_tracks {
             let label = text(track.label()).size(10);
             if track.kind == video_engine::tracks::StreamKind::Subtitle {
@@ -5416,6 +5559,21 @@ mod tests {
         }
     }
 
+    fn video_asset(path: &str, duration_ms: f64) -> MediaAsset {
+        MediaAsset {
+            path: PathBuf::from(path),
+            video: Some(video_engine::VideoInfo {
+                width: 320,
+                height: 240,
+                duration_ms: Some(duration_ms),
+                frame_rate: Some(25.0),
+            }),
+            waveform: None,
+            duration_ms,
+            notes: Vec::new(),
+        }
+    }
+
     #[test]
     fn a_dropped_file_is_routed_by_its_extension() {
         assert_eq!(drop_target(Path::new("captions.PNG")), DropTarget::Image);
@@ -5433,6 +5591,34 @@ mod tests {
             "an unknown extension is still tried as a subtitle rather than ignored"
         );
         assert_eq!(drop_target(Path::new("no-extension")), DropTarget::Subtitle);
+    }
+
+    #[test]
+    fn accepting_a_sweep_inserts_its_proposals_as_one_undo_step() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        app.media = Some(video_asset("clip.mp4", 10_000.0));
+        app.media_generation = 4;
+        app.media_keyframes = vec![0.5, 2.0, 4.0];
+        let before = app.document.paragraph_count();
+        let snapshots = app.document.history_len();
+
+        let _ = app.update(Message::SweepKeyframes);
+        assert_eq!(app.media_sweep, vec![500.0, 2_000.0, 4_000.0]);
+        assert_eq!(app.sweep_generation, 4);
+
+        let _ = app.update(Message::AcceptSweep);
+        assert_eq!(app.document.paragraph_count(), before + 3);
+        assert_eq!(app.document.history_len(), snapshots + 1, "one undo step");
+        assert!(app.media_sweep.is_empty());
+        assert_eq!(app.selected, Some(before));
+
+        let _ = app.update(Message::Undo);
+        assert_eq!(
+            app.document.paragraph_count(),
+            before,
+            "one undo removes all"
+        );
     }
 
     #[test]
@@ -6734,6 +6920,83 @@ mod tests {
         assert!(app.media_keyframes.is_empty());
         let _ = app.update(Message::MediaKeyframesLoaded(3, Ok(vec![0.0])));
         assert_eq!(app.media_keyframes, vec![0.0]);
+    }
+
+    #[test]
+    fn dismissing_or_accepting_an_empty_sweep_changes_nothing() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        let before = app.document.paragraph_count();
+        let snapshots = app.document.history_len();
+        let status = app.status.clone();
+
+        let _ = app.update(Message::DismissSweep);
+        assert_eq!(app.status, status, "dismissing nothing says nothing");
+        assert_eq!(app.document.history_len(), snapshots);
+
+        let _ = app.update(Message::AcceptSweep);
+        assert!(app.media_sweep.is_empty());
+        assert_eq!(app.document.paragraph_count(), before);
+        assert_eq!(app.document.history_len(), snapshots);
+        assert_eq!(app.status, app.t("sweep.nothing_to_accept"));
+
+        // Existing proposals are dismissed without touching the document.
+        app.media = Some(video_asset("clip.mp4", 10_000.0));
+        app.media_generation = 1;
+        app.media_keyframes = vec![1.0];
+        let _ = app.update(Message::SweepKeyframes);
+        assert_eq!(app.media_sweep, vec![1_000.0]);
+        let _ = app.update(Message::DismissSweep);
+        assert!(app.media_sweep.is_empty());
+        assert_eq!(app.document.paragraph_count(), before);
+        assert_eq!(app.document.history_len(), snapshots);
+        assert_eq!(app.status, app.t("sweep.dismissed"));
+    }
+
+    #[test]
+    fn a_stale_sweep_is_refused_and_a_long_one_is_bounded() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::Insert);
+        app.media = Some(video_asset("clip.mp4", 600_000.0));
+        app.media_generation = 7;
+        app.media_keyframes = (0..2_000).map(|step| step as f64 * 0.5).collect();
+
+        let _ = app.update(Message::SweepKeyframes);
+        assert_eq!(
+            app.media_sweep.len(),
+            media::MAX_SWEEP_PROPOSALS,
+            "the sweep is bounded"
+        );
+
+        // The user opens another file before accepting.
+        app.media_generation = 8;
+        let before = app.document.paragraph_count();
+        let snapshots = app.document.history_len();
+        let _ = app.update(Message::AcceptSweep);
+        assert_eq!(
+            app.document.paragraph_count(),
+            before,
+            "a stale sweep inserts nothing"
+        );
+        assert_eq!(app.document.history_len(), snapshots);
+        assert!(
+            app.media_sweep.is_empty(),
+            "the stale proposals are dropped"
+        );
+        assert_eq!(app.status, app.t("sweep.stale"));
+    }
+
+    #[test]
+    fn a_sweep_needs_media_with_listed_keyframes() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::SweepKeyframes);
+        assert!(app.media_sweep.is_empty());
+        assert_eq!(app.status, app.t("sweep.needs_media"));
+
+        app.media = Some(video_asset("clip.mp4", 5_000.0));
+        let _ = app.update(Message::SweepKeyframes);
+        assert!(app.media_sweep.is_empty());
+        assert_eq!(app.status, app.t("sweep.no_keyframes"));
     }
 
     #[test]
