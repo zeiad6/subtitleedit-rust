@@ -17,6 +17,7 @@ pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
 pub mod chapter_text_formats;
+pub mod csv_family;
 pub mod dvb_teletext;
 pub mod ebu;
 pub mod ebu_tt;
@@ -53,6 +54,7 @@ pub mod subviewer1;
 pub mod text;
 pub mod timed_text_drafts;
 pub mod tmplayer;
+pub mod tsv;
 pub mod ttml;
 pub mod vtt;
 pub mod vtt_line_number;
@@ -315,6 +317,13 @@ pub mod formats {
 
     /// SubViewer 1.0 — the real implementation lives in [`crate::subviewer1`].
     pub use crate::subviewer1::SubViewer1;
+
+    /// The eight C# `.csv` identifiers — the real implementations live in
+    /// [`crate::csv_family`].
+    pub use crate::csv_family::{Csv, Csv2, Csv3, Csv4, Csv5, CsvDaVinci, CsvExcel, CsvNuendo};
+
+    /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
+    pub use crate::tsv::{Tsv1, Tsv2};
 }
 
 /// The binary formats that ship with this build.
@@ -542,15 +551,35 @@ impl FormatRegistry {
             // element, so it is claimed by that marker before any of the text
             // fallbacks below can take its `<p>` cue line for theirs.
             Box::new(formats::YouTubeTimedText),
+            Box::new(formats::Lrc),
+            // The C# CSV family and the TSV pair close the plain-text readers.
+            // They sit last so no existing format loses a file it claims
+            // today, and the `.csv` writer stays Adobe Premiere Markers
+            // (registered above), so a Save As to `.csv` is unchanged. Within
+            // the family the C# reader order is kept — the stricter dialects
+            // (Csv2's number column, Csv3's two time columns, the header-gated
+            // Excel and Nuendo) are asked before the looser ones. Tsv1 is the
+            // first `.tsv` registration and therefore the `.tsv` writer;
+            // Tsv2 stays reachable by name.
+            Box::new(formats::Csv),
+            Box::new(formats::Csv2),
+            Box::new(formats::Csv3),
+            Box::new(formats::Csv4),
+            Box::new(formats::Csv5),
+            Box::new(formats::CsvDaVinci),
+            Box::new(formats::CsvExcel),
+            Box::new(formats::CsvNuendo),
+            Box::new(formats::Tsv1),
+            Box::new(formats::Tsv2),
             // Chapter text formats are point lists: Audacity labels and OGM
             // chapters share `.txt` with the cue readers above, and FFmpeg
             // metadata chapters carry their own `.ffmeta` extension. They are
-            // asked after the existing `.txt` readers so those keep the writer
-            // the shared extension resolves to.
+            // asked after the cue and TSV readers so those keep their claims
+            // (an integer `start<TAB>end<TAB>text` row is also an Audacity
+            // label) and the shared extension writer stays unchanged.
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
-            Box::new(formats::Lrc),
         ]
     }
 
@@ -684,10 +713,21 @@ mod tests {
                 FormatId::new("SubUrbia".to_string(), "json".to_string()),
                 FormatId::new("YouTube chapters".to_string(), "txt".to_string()),
                 FormatId::new("YouTube timed text srv3".to_string(), "ytt".to_string()),
+                FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
+                // The C# CSV family and the TSV pair, in registration order.
+                FormatId::new("Csv".to_string(), "csv".to_string()),
+                FormatId::new("Csv2".to_string(), "csv".to_string()),
+                FormatId::new("Csv3".to_string(), "csv".to_string()),
+                FormatId::new("Csv4".to_string(), "csv".to_string()),
+                FormatId::new("Csv5".to_string(), "csv".to_string()),
+                FormatId::new("Csv DaVinci".to_string(), "csv".to_string()),
+                FormatId::new("Csv Excel".to_string(), "csv".to_string()),
+                FormatId::new("Csv Nuendo".to_string(), "csv".to_string()),
+                FormatId::new("Tsv1".to_string(), "tsv".to_string()),
+                FormatId::new("Tsv2".to_string(), "tsv".to_string()),
                 FormatId::new("Audacity labels".to_string(), "txt".to_string()),
                 FormatId::new("FFmpeg metadata chapters".to_string(), "ffmeta".to_string()),
                 FormatId::new("OGM Chapters".to_string(), "txt".to_string()),
-                FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
             ]
         );
     }
@@ -744,7 +784,7 @@ mod tests {
 
     #[test]
     fn each_new_format_is_detected_from_its_own_shape() {
-        let cases: [(&str, &str, &str); 20] = [
+        let cases: [(&str, &str, &str); 29] = [
             ("0:00:07.500,0:00:13.500\nhello", "a.sbv", "YouTube sbv"),
             ("{0}{48}hello", "a.sub", "MicroDVD"),
             ("[0][48]hello", "a.txt", "MPlayer2"),
@@ -813,6 +853,49 @@ mod tests {
                 "a.xml",
                 "Matroska chapters",
             ),
+            // The CSV family and the TSV pair. Csv4 is not here: Csv3 is
+            // registered before it and claims every file Csv4 could claim,
+            // which is the C# registry's own order.
+            (
+                "1;1000;4000;\"Hello world\"\n2;5000;8000;\"Goodbye world\"",
+                "a.csv",
+                "Csv",
+            ),
+            ("1,00:00:01:00,00:00:04:00,\"Hello world\"", "a.csv", "Csv2"),
+            // The header line matters twice: TMPlayer, registered above,
+            // parses a bare `dd:dd:dd:ff` cue line, and its own detection
+            // then fails on this unparseable header, leaving the file to
+            // Csv3 — whose fine > failed rule needs the two cues to
+            // outnumber the header.
+            (
+                "Start time (hh:mm:ss:ff),End time (hh:mm:ss:ff),\"Line 1\",\"Line 2\"\n\
+                 00:00:01:00,00:00:04:00,\"Hello world\",\"\"\n\
+                 00:00:05:00,00:00:08:00,\"Goodbye world\",\"\"",
+                "a.csv",
+                "Csv3",
+            ),
+            (
+                "00:00:01.00,00:00:04.00,Hello world\n00:00:05.00,00:00:08.00,Goodbye world",
+                "a.csv",
+                "Csv5",
+            ),
+            (
+                "\"1\",\"00:00:01:00\",\"00:00:04:00\",\"\",\"Hello world\",\"False\"",
+                "a.csv",
+                "Csv DaVinci",
+            ),
+            (
+                "\"Number\",\"Start time\",\"End time\",\"Text\",\"Actor\",\"Forced\"\n\"1\",\"00:00:01.000\",\"00:00:04.000\",\"Hello world\",\"\",\"False\"",
+                "a.csv",
+                "Csv Excel",
+            ),
+            (
+                "\"Character\",\"Timecode In\",\"Timecode Out\",\"Dialogue\"\n,00:00:01:00,00:00:04:00,\"Hello world\"",
+                "a.csv",
+                "Csv Nuendo",
+            ),
+            ("1\t1000\t4000\tHello world", "a.tsv", "Tsv1"),
+            ("1000\t4000\tHello world", "a.tsv", "Tsv2"),
         ];
         for (source, file_name, expected) in cases {
             let lines: Vec<String> = source.lines().map(str::to_string).collect();

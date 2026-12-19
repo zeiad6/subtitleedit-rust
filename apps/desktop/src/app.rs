@@ -61,8 +61,8 @@ const ARABIC_SAMPLE: &str = "مرحبا بالعالم — هذا نص تجرب�
 /// offered so a Save-As to them still resolves a writer.
 const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "srt", "vtt", "ass", "ssa", "sbv", "sub", "smi", "xml", "ttml", "dfxp", "rt", "lrc", "txt",
-    "scc", "stl", "dvbttx", "csv", "json", "ytt", "jss", "fcpxml", "spt", "sptx", "pac", "fpc",
-    "imscr",
+    "scc", "stl", "dvbttx", "csv", "tsv", "json", "ytt", "jss", "fcpxml", "spt", "sptx", "pac",
+    "fpc", "imscr", "ffmeta",
 ];
 
 /// The shell's state.
