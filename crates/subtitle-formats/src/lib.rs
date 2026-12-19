@@ -23,15 +23,15 @@ pub mod csv_family;
 pub mod dcinema_xml;
 pub mod dfxp_ismt;
 pub mod dvb_teletext;
-pub mod dvd_subtitle;
 pub mod dvd_studio_pro;
+pub mod dvd_subtitle;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
 pub mod edius_markers;
-pub mod f4_text;
 pub mod elr_studio;
 pub mod eztitles;
+pub mod f4_text;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
@@ -370,49 +370,49 @@ pub mod formats {
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
 
-    /// DVDSubtitle, DVD Subtitle System and DV Subtitle — the real
-    /// implementations live in [`crate::dvd_subtitle`].
-    pub use crate::dvd_subtitle::{DvSubtitle, DvdSubtitle, DvdSubtitleSystem};
-    /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
-    pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
+    /// D-Cinema interop and SMPTE XML — the real implementations live
+    /// in [`crate::dcinema_xml`].
+    pub use crate::dcinema_xml::{
+        DCinemaInterop, DCinemaSmpte2007, DCinemaSmpte2010, DCinemaSmpte2014,
+    };
     /// The five DVD Studio Pro variants — the real implementations live in
     /// [`crate::dvd_studio_pro`].
     pub use crate::dvd_studio_pro::{
         DvdStudioPro, DvdStudioProSpace, DvdStudioProSpaceGraphic, DvdStudioProSpaceOne,
         DvdStudioProSpaceOneSemicolon,
     };
-    /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
-    /// [`crate::rhozet_harmonic`].
-    pub use crate::rhozet_harmonic::{RhozetHarmonic, RhozetHarmonicImage};
+    /// DVDSubtitle, DVD Subtitle System and DV Subtitle — the real
+    /// implementations live in [`crate::dvd_subtitle`].
+    pub use crate::dvd_subtitle::{DvSubtitle, DvdSubtitle, DvdSubtitleSystem};
     /// ELR Studio closed caption and print formats — the real implementations
     /// live in [`crate::elr_studio`].
     pub use crate::elr_studio::{ELRStudioClosedCaption, ElrPrint};
-    /// D-Cinema interop and SMPTE XML — the real implementations live
-    /// in [`crate::dcinema_xml`].
-    pub use crate::dcinema_xml::{
-        DCinemaInterop, DCinemaSmpte2007, DCinemaSmpte2010, DCinemaSmpte2014,
-    };
     /// EZT XML (`.eztxml`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTSubtitlesProject;
+    /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
+    pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
+    /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
+    /// [`crate::rhozet_harmonic`].
+    pub use crate::rhozet_harmonic::{RhozetHarmonic, RhozetHarmonicImage};
 }
 
 /// The binary formats that ship with this build.
 pub mod binary_formats {
     /// Avid STL — the real implementation lives in [`crate::avidstl`].
     pub use crate::avidstl::AvidStl;
+    /// CapMaker Plus — the real implementation lives in [`crate::capmaker_captionate`].
+    pub use crate::capmaker_captionate::CapMakerPlus;
     /// Cheetah Caption and Cheetah Caption Old — the real implementations
     /// live in [`crate::cheetah`].
     pub use crate::cheetah::{CheetahCaption, CheetahCaptionOld};
-    /// CapMaker Plus — the real implementation lives in [`crate::capmaker_captionate`].
-    pub use crate::capmaker_captionate::CapMakerPlus;
     /// DVB Teletext — the real implementation lives in [`crate::dvb_teletext`].
     pub use crate::dvb_teletext::DvbTeletext;
     /// EBU STL — the real implementation lives in [`crate::ebu`].
     pub use crate::ebu::EbuStl;
-    /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
-    pub use crate::maccaption_nci::NciCaption;
     /// EZTitles binary (`.ezt`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTitlesBinary;
+    /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
+    pub use crate::maccaption_nci::NciCaption;
 }
 
 /// The binary formats this build knows about, and detection over them.
