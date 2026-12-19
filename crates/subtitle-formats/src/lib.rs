@@ -27,6 +27,7 @@ pub mod fcp_xmeml;
 pub mod imsc;
 pub mod jacosub;
 pub mod lrc;
+pub mod maccaption_nci;
 mod markup;
 pub mod matroska_chapters;
 pub mod microdvd;
@@ -227,6 +228,10 @@ pub mod formats {
 
     /// MPlayer2 — the real implementation lives in [`crate::mpl2`].
     pub use crate::mpl2::MPlayer2;
+
+    /// MacCaption 1.0 / NCI caption family — the real implementation lives in
+    /// [`crate::maccaption_nci`].
+    pub use crate::maccaption_nci::{MacCaption10, NciCaption, NciTimedRollUpCaptions};
 
     /// TMPlayer — the real implementation lives in [`crate::tmplayer`].
     pub use crate::tmplayer::TmPlayer;
@@ -580,6 +585,11 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // MacCaption 1.0 / NCI caption family (ported from C# MacCaption10.cs,
+            // NciCaption.cs, NciTimedRollUpCaptions.cs).
+            Box::new(formats::MacCaption10),
+            Box::new(formats::NciCaption),
+            Box::new(formats::NciTimedRollUpCaptions),
         ]
     }
 
