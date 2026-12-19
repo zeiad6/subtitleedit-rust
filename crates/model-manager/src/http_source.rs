@@ -430,6 +430,12 @@ mod tests {
                     }
                     match listener.accept() {
                         Ok((stream, _)) => {
+                            // macOS and Windows inherit the listener's
+                            // non-blocking flag on accepted sockets; the TLS
+                            // handler reads and writes expect blocking I/O.
+                            if stream.set_nonblocking(false).is_err() {
+                                continue;
+                            }
                             let config = Arc::clone(&config);
                             let body = body.clone();
                             let requests = Arc::clone(&requests_thread);
