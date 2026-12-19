@@ -16,8 +16,10 @@ pub mod avid_caption;
 pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
+pub mod aws_transcribe_json;
 pub mod capmaker_captionate;
 pub mod cavena890;
+pub mod cc_extractor_timed_transcript;
 pub mod chapter_text_formats;
 pub mod cheetah;
 pub mod csv_family;
@@ -396,6 +398,12 @@ pub mod formats {
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
 
+    /// AWS Transcribe JSON — the real implementation lives in
+    /// [`crate::aws_transcribe_json`].
+    pub use crate::aws_transcribe_json::AwsTranscribeJson;
+    /// CCExtractor Timed Transcript — the real implementation lives in
+    /// [`crate::cc_extractor_timed_transcript`].
+    pub use crate::cc_extractor_timed_transcript::CcExtractorTimedTranscript;
     /// D-Cinema interop and SMPTE XML — the real implementations live
     /// in [`crate::dcinema_xml`].
     pub use crate::dcinema_xml::{
@@ -817,6 +825,11 @@ impl FormatRegistry {
             Box::new(formats::SmpteTt2052),
             Box::new(formats::Rtf1),
             Box::new(formats::Rtf2),
+            // Wave 13 transcript pack: AWS Transcribe JSON and CCExtractor
+            // Timed Transcript. Both are appended last so existing `.json`
+            // and `.txt`/`.ttxt` writer lookups keep their earlier claims.
+            Box::new(formats::AwsTranscribeJson),
+            Box::new(formats::CcExtractorTimedTranscript),
         ]
     }
 
@@ -1022,6 +1035,11 @@ mod tests {
                 FormatId::new("SMPTE-TT 2052".to_string(), "xml".to_string()),
                 FormatId::new("RTF 1".to_string(), "rtf".to_string()),
                 FormatId::new("RTF 2".to_string(), "rtf".to_string()),
+                FormatId::new("AWS Transcribe".to_string(), "json".to_string()),
+                FormatId::new(
+                    "CCExtractor Timed Transcript".to_string(),
+                    "ttxt".to_string()
+                ),
             ],
         );
     }
