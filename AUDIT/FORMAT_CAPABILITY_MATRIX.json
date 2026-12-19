@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 152,
-    "text": 139,
+    "total": 160,
+    "text": 147,
     "binary": 13,
-    "writable": 144,
+    "writable": 152,
     "read_only": 8
   },
   "formats": [
@@ -1859,6 +1859,32 @@
       "read_only": false
     },
     {
+      "name": "Transcriber Xml",
+      "extensions": ["trs"],
+      "kind": "text",
+      "csharp_identifier": "Transcriber Xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Translation Memory xml",
+      "extensions": ["tmx"],
+      "kind": "text",
+      "csharp_identifier": "Translation Memory xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "Tsv1",
       "extensions": ["tsv"],
       "kind": "text",
@@ -1882,6 +1908,84 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "Tsv1",
+      "read_only": false
+    },
+    {
+      "name": "TurboTitler",
+      "extensions": ["tts"],
+      "kind": "text",
+      "csharp_identifier": "TurboTitler",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "TwentyThree json",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "TwentyThree json",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "TwentyThree json embed",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "TwentyThree json embed",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "Ulead subtitle format",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Ulead subtitle format",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 100",
+      "extensions": ["vid"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 100",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Unknown 102",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 102",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {

@@ -77,8 +77,16 @@ pub mod text;
 pub mod timed_text_drafts;
 pub mod tmpegenc_xml;
 pub mod tmplayer;
+pub mod tmx14;
+pub mod transcriber_xml;
 pub mod tsv;
 pub mod ttml;
+pub mod turbo_titler;
+pub mod twenty_three_json;
+pub mod twenty_three_json_embed;
+pub mod ulead_subtitle_format;
+pub mod unknown_subtitle_100;
+pub mod unknown_subtitle_102;
 pub mod vtt;
 pub mod vtt_line_number;
 pub mod youtube_chapters;
@@ -430,6 +438,22 @@ pub mod formats {
     pub use crate::rhozet_harmonic::{RhozetHarmonic, RhozetHarmonicImage};
     /// TMPGEnc VME — the real implementation lives in [`crate::tmpegenc_xml`].
     pub use crate::tmpegenc_xml::TmpegEncXml;
+    /// TMX 1.4 — the real implementation lives in [`crate::tmx14`].
+    pub use crate::tmx14::Tmx14;
+    /// Transcriber XML — the real implementation lives in [`crate::transcriber_xml`].
+    pub use crate::transcriber_xml::TranscriberXml;
+    /// TurboTitler — the real implementation lives in [`crate::turbo_titler`].
+    pub use crate::turbo_titler::TurboTitler;
+    /// TwentyThree json — the real implementation lives in [`crate::twenty_three_json`].
+    pub use crate::twenty_three_json::TwentyThreeJson;
+    /// TwentyThree json embed — the real implementation lives in [`crate::twenty_three_json_embed`].
+    pub use crate::twenty_three_json_embed::TwentyThreeJsonEmbed;
+    /// Ulead subtitle format — the real implementation lives in [`crate::ulead_subtitle_format`].
+    pub use crate::ulead_subtitle_format::UleadSubtitleFormat;
+    /// Unknown 100 — the real implementation lives in [`crate::unknown_subtitle_100`].
+    pub use crate::unknown_subtitle_100::UnknownSubtitle100;
+    /// Unknown 102 — the real implementation lives in [`crate::unknown_subtitle_102`].
+    pub use crate::unknown_subtitle_102::UnknownSubtitle102;
 }
 
 /// The binary formats that ship with this build.
@@ -830,6 +854,16 @@ impl FormatRegistry {
             // and `.txt`/`.ttxt` writer lookups keep their earlier claims.
             Box::new(formats::AwsTranscribeJson),
             Box::new(formats::CcExtractorTimedTranscript),
+            // Wave 14 F3 text formats (minimal batch): appended last so existing
+            // shared-extension writer lookups remain unchanged.
+            Box::new(formats::TurboTitler),
+            Box::new(formats::UnknownSubtitle100),
+            Box::new(formats::UnknownSubtitle102),
+            Box::new(formats::UleadSubtitleFormat),
+            Box::new(formats::Tmx14),
+            Box::new(formats::TranscriberXml),
+            Box::new(formats::TwentyThreeJson),
+            Box::new(formats::TwentyThreeJsonEmbed),
         ]
     }
 
@@ -1040,6 +1074,14 @@ mod tests {
                     "CCExtractor Timed Transcript".to_string(),
                     "ttxt".to_string()
                 ),
+                FormatId::new("TurboTitler".to_string(), "tts".to_string()),
+                FormatId::new("Unknown 100".to_string(), "vid".to_string()),
+                FormatId::new("Unknown 102".to_string(), "txt".to_string()),
+                FormatId::new("Ulead subtitle format".to_string(), "txt".to_string()),
+                FormatId::new("Translation Memory xml".to_string(), "tmx".to_string()),
+                FormatId::new("Transcriber Xml".to_string(), "trs".to_string()),
+                FormatId::new("TwentyThree json".to_string(), "json".to_string()),
+                FormatId::new("TwentyThree json embed".to_string(), "json".to_string()),
             ],
         );
     }
