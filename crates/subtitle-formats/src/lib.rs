@@ -16,6 +16,7 @@ pub mod avid_caption;
 pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
+pub mod capmaker_captionate;
 pub mod chapter_text_formats;
 pub mod csv_family;
 pub mod dvb_teletext;
@@ -196,6 +197,9 @@ pub mod formats {
     /// [`crate::chapter_text_formats`].
     pub use crate::chapter_text_formats::{AudacityLabels, FfmpegMetadataChapters, OgmChapters};
 
+    /// Captionate and Captionate MS — the real implementations live in
+    /// [`crate::capmaker_captionate`].
+    pub use crate::capmaker_captionate::{Captionate, CaptionateMs};
     /// PAC (Screen Electronics) and UniPac / PAC Unicode — the real
     /// implementation lives in [`crate::pac`].
     pub use crate::pac::{Pac, PacUnicode};
@@ -330,6 +334,8 @@ pub mod formats {
 pub mod binary_formats {
     /// Avid STL — the real implementation lives in [`crate::avidstl`].
     pub use crate::avidstl::AvidStl;
+    /// CapMaker Plus — the real implementation lives in [`crate::capmaker_captionate`].
+    pub use crate::capmaker_captionate::CapMakerPlus;
     /// DVB Teletext — the real implementation lives in [`crate::dvb_teletext`].
     pub use crate::dvb_teletext::DvbTeletext;
     /// EBU STL — the real implementation lives in [`crate::ebu`].
@@ -365,6 +371,9 @@ impl BinaryFormatRegistry {
             // DVB Teletext carries its own `.dvbttx` extension and Manzanita
             // preamble, so it cannot collide with the records above.
             Box::new(dvb_teletext::DvbTeletext),
+            // CapMaker Plus carries its own `.cap` binary extension and marker
+            // byte, so it cannot collide with the formats above.
+            Box::new(binary_formats::CapMakerPlus),
         ]
     }
 
@@ -580,6 +589,12 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // Captionate carries the `.xml` extension with `timeformat>hh:mm:ss:ff/30`;
+            // Captionate MS carries the same extension with `timeformat>ms`.
+            // They are asked after the existing `.xml` readers so those keep the
+            // shared writer that Save As and CLI extension lookup resolve to.
+            Box::new(formats::Captionate),
+            Box::new(formats::CaptionateMs),
         ]
     }
 
