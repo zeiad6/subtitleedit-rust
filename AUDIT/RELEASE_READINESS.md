@@ -116,9 +116,9 @@ was cancelled before steps while no runner was assigned).
 
 1. Tag-gated publication has never run.
 2. No installer and no signing.
-3. 281 C# format identifiers unimplemented.
+3. 279 C# format identifiers unimplemented (150 distinct of 429 covered; 152 registrations).
 4. Real ASR/TTS binaries and any real audio output unverified; no continuous video playback.
-5. Hosted CI has not been re-run at this head; cross-platform runtime unmeasured.
+5. Cross-platform desktop runtime unmeasured (hosted CI `50511684488` 13/13 and docs-only CI `50513637815` at `5de3c5b` are green for compile/test; the recorded `6db464c` runs remain the code-head evidence).
 6. No independent review of the whole codebase; the wave-8 security review
    covers the merged slice (`crates/security/WAVE8_SECURITY_REVIEW.md`).
 
