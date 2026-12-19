@@ -303,10 +303,7 @@ fn parse_time_ms(s: &str) -> Option<f64> {
         return Some(secs * 1000.0);
     }
 
-    let parts: Vec<&str> = s
-        .split([':', '.', ','])
-        .filter(|p| !p.is_empty())
-        .collect();
+    let parts: Vec<&str> = s.split([':', '.', ',']).filter(|p| !p.is_empty()).collect();
     if parts.len() != 4 {
         return None;
     }
@@ -827,9 +824,11 @@ mod tests {
             .load_subtitle(&mut subtitle, &lines(SAMPLE), "test.xsubtitle")
             .unwrap();
         assert_eq!(subtitle.paragraphs.len(), 1);
-        assert!(subtitle.paragraphs[0]
-            .text
-            .contains("These hills here are full of Apaches."));
+        assert!(
+            subtitle.paragraphs[0]
+                .text
+                .contains("These hills here are full of Apaches.")
+        );
         // Position 0 (top-left) maps to {\an7}, matching C# GetAssAlignmentFromPositionCode.
         assert!(subtitle.paragraphs[0].text.starts_with("{\\an7}"));
         assert!((subtitle.paragraphs[0].start_time.total_milliseconds() - 117_269.0).abs() < 1.0);

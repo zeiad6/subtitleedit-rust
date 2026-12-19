@@ -1433,7 +1433,18 @@ mod tests {
     fn xml_is_registered_after_ogm_and_wins_only_on_its_own_file() {
         let registry = FormatRegistry::all();
         let names: Vec<&str> = registry.iter().map(|format| format.name()).collect();
-        assert_eq!(names.last(), Some(&"EZT XML"));
+        let ogm = names
+            .iter()
+            .position(|name| *name == "OGM Chapters")
+            .expect("OGM Chapters is registered");
+        let ezt = names
+            .iter()
+            .position(|name| *name == "EZT XML")
+            .expect("EZT XML is registered");
+        assert!(
+            ezt > ogm,
+            "EZT XML must stay after OGM Chapters in the registry"
+        );
         let detected = FormatRegistry::detect_best(&lines(&xml_sample()), "clip.eztxml")
             .expect("the EZT XML sample is detected");
         assert_eq!(detected.name(), "EZT XML");
