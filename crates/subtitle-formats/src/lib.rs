@@ -43,6 +43,7 @@ pub mod pac;
 pub mod premiere_markers;
 pub mod premiere_prproj;
 pub mod realtime;
+pub mod rhozet_harmonic;
 pub mod sami;
 pub mod sbv;
 pub mod scc;
@@ -366,6 +367,9 @@ pub mod formats {
         DvdStudioPro, DvdStudioProSpace, DvdStudioProSpaceGraphic, DvdStudioProSpaceOne,
         DvdStudioProSpaceOneSemicolon,
     };
+    /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
+    /// [`crate::rhozet_harmonic`].
+    pub use crate::rhozet_harmonic::{RhozetHarmonic, RhozetHarmonicImage};
 }
 
 /// The binary formats that ship with this build.
@@ -697,6 +701,8 @@ impl FormatRegistry {
             Box::new(formats::F4Text),
             Box::new(formats::F4Rtf),
             Box::new(formats::F4Xml),
+            Box::new(formats::RhozetHarmonic),
+            Box::new(formats::RhozetHarmonicImage),
         ]
     }
 
