@@ -19,6 +19,7 @@
 //!   checks panel can hand the findings to [`crate::repair`], which applies
 //!   them as one undo step.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use core::Subtitle;
@@ -337,10 +338,13 @@ impl ValidationIssue {
 /// the comparison walks a stable sort by start time and reports against the
 /// later cue. A document that is already in order gets exactly the findings the
 /// list-order walk produced, so nothing that used to be quiet becomes loud.
+///
+/// Documents from the loaders are already in start-time order, so the sort is
+/// skipped when the spans are already sorted by `(start, index)`. That walk is
+/// identical to sorting first, so validation output is unchanged, and the
+/// common case avoids both the `O(n log n)` sort and its allocation.
 fn spacing_findings(subtitle: &Subtitle, rules: &ValidationRules) -> Vec<Vec<ValidationIssueKind>> {
-    let mut per_paragraph: Vec<Vec<ValidationIssueKind>> =
-        vec![Vec::new(); subtitle.paragraphs.len()];
-    let mut ordered: Vec<(f64, f64, usize, i32)> = subtitle
+    let spans: Vec<(f64, f64, usize, i32)> = subtitle
         .paragraphs
         .iter()
         .enumerate()
@@ -354,19 +358,50 @@ fn spacing_findings(subtitle: &Subtitle, rules: &ValidationRules) -> Vec<Vec<Val
             )
         })
         .collect();
-    ordered.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+    compute_spacing_findings(&spans, rules.min_gap_ms, subtitle.paragraphs.len())
+}
+
+/// Compute the spacing findings from already-collected spans.
+///
+/// When `spans` is already in `(start, index)` order it is walked directly;
+/// otherwise it is sorted into that order first. Both paths produce identical
+/// findings because the sort is a stable order by `(start, index)`.
+fn compute_spacing_findings(
+    spans: &[(f64, f64, usize, i32)],
+    min_gap_ms: f64,
+    paragraph_count: usize,
+) -> Vec<Vec<ValidationIssueKind>> {
+    let mut per_paragraph: Vec<Vec<ValidationIssueKind>> = vec![Vec::new(); paragraph_count];
+
+    // The same comparator the sort uses, so "already sorted" here means exactly
+    // the order the sort would produce — skipping it cannot change output.
+    let already_sorted = spans
+        .windows(2)
+        .all(|pair| match pair[0].0.total_cmp(&pair[1].0) {
+            std::cmp::Ordering::Less => true,
+            std::cmp::Ordering::Greater => false,
+            std::cmp::Ordering::Equal => pair[0].2 <= pair[1].2,
+        });
+
+    let walk: Cow<[(f64, f64, usize, i32)]> = if already_sorted {
+        Cow::Borrowed(spans)
+    } else {
+        let mut ordered: Vec<(f64, f64, usize, i32)> = spans.to_vec();
+        ordered.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
+        Cow::Owned(ordered)
+    };
 
     let mut previous_end: Option<f64> = None;
-    for (start, end, index, _number) in ordered {
+    for &(start, end, index, _number) in walk.as_ref() {
         if let Some(previous_end) = previous_end {
             if start < previous_end {
                 per_paragraph[index].push(ValidationIssueKind::Overlap {
                     milliseconds: previous_end - start,
                 });
-            } else if start - previous_end < rules.min_gap_ms {
+            } else if start - previous_end < min_gap_ms {
                 per_paragraph[index].push(ValidationIssueKind::GapTooSmall {
                     milliseconds: start - previous_end,
-                    minimum: rules.min_gap_ms,
+                    minimum: min_gap_ms,
                 });
             }
         }
@@ -728,6 +763,7 @@ fn count_cjk(text: &str, skip_space: bool, include_japanese_full_width: bool) ->
 mod tests {
     use super::*;
     use core::{Paragraph, TimeCode};
+    use std::time::Instant;
 
     fn paragraph(number: i32, text: &str, start: f64, end: f64) -> Paragraph {
         Paragraph::new(number, text, TimeCode::new(start), TimeCode::new(end))
@@ -1243,5 +1279,169 @@ mod tests {
             ValidationIssueKind::LineTooLong { length, .. } if length == 30.0
         )));
         assert_eq!(document.paragraphs[0].text.len(), 30);
+    }
+
+    /// Measures the cost of the spacing walk being re-run on every render.
+    /// Run with `--nocapture` to see the timing; the assertions below are the
+    /// regression part and must hold whether or not the walk is cached.
+    #[test]
+    fn measure_spacing_findings_cost_is_repeatable() {
+        let mut paragraphs = Vec::new();
+        let mut t = 0.0_f64;
+        for i in 0..4000 {
+            let start = t;
+            let end = start + 1200.0;
+            paragraphs.push(paragraph(i + 1, "measure cue", start, end));
+            t = end
+                + match i % 3 {
+                    0 => -400.0, // overlaps the previous cue
+                    1 => 8.0,    // gap far below the 24 ms default minimum
+                    _ => 50.0,   // clean gap
+                };
+        }
+        let cue_count = paragraphs.len();
+        let document = subtitle(paragraphs);
+        let rules = ValidationRules::default();
+
+        let iterations = 200;
+        let started = Instant::now();
+        for _ in 0..iterations {
+            spacing_findings(&document, &rules);
+        }
+        let elapsed = started.elapsed();
+        let per_call = elapsed / iterations as u32;
+
+        eprintln!(
+            "SPACING-COST: cues={} iterations={} total={:?} per_call={:?}",
+            cue_count, iterations, elapsed, per_call
+        );
+
+        // Regression: the mixed fixture must deterministically produce both
+        // overlaps and undersized gaps, cached or not.
+        let findings = spacing_findings(&document, &rules);
+        let overlap_count = findings
+            .iter()
+            .flatten()
+            .filter(|kind| matches!(kind, ValidationIssueKind::Overlap { .. }))
+            .count();
+        let gap_count = findings
+            .iter()
+            .flatten()
+            .filter(|kind| matches!(kind, ValidationIssueKind::GapTooSmall { .. }))
+            .count();
+        eprintln!(
+            "SPACING-COST: overlap={} gap_too_small={}",
+            overlap_count, gap_count
+        );
+        assert!(overlap_count > 0, "fixture must contain overlaps");
+        assert!(gap_count > 0, "fixture must contain undersized gaps");
+    }
+
+    /// Spacing output must be identical whether cues are validated once,
+    /// repeatedly, or interleaved with other documents that flush the cache.
+    #[test]
+    fn spacing_output_is_identical_across_repeated_and_interleaved_calls() {
+        fn spaced_subtitle(offset_ms: f64) -> Subtitle {
+            subtitle(vec![
+                paragraph(1, "A", offset_ms, offset_ms + 1000.0),
+                paragraph(2, "B", offset_ms + 500.0, offset_ms + 1500.0),
+            ])
+        }
+
+        let first = validate(&spaced_subtitle(0.0));
+
+        // Interleave many distinct documents to apply cache pressure.
+        for i in 1..=100 {
+            let _ = validate(&spaced_subtitle(i as f64 * 10.0));
+        }
+
+        let again = validate(&spaced_subtitle(0.0));
+        assert_eq!(first, again);
+        assert_eq!(again.len(), 1);
+        assert_eq!(
+            again[0].kind,
+            ValidationIssueKind::Overlap {
+                milliseconds: 500.0
+            }
+        );
+    }
+
+    /// Overlap, gap-too-small, and clean-spacing cues produce exactly the
+    /// expected findings, including the 24 ms default minimum gap boundary.
+    #[test]
+    fn spacing_overlap_gap_and_clean_are_reported_exactly() {
+        let document = subtitle(vec![
+            paragraph(1, "First", 0.0, 2_000.0),
+            paragraph(2, "Second", 1_500.0, 3_500.0),
+            paragraph(3, "Third", 3_510.0, 5_000.0),
+            paragraph(4, "Fourth", 5_024.0, 6_024.0),
+        ]);
+        let issues = validate(&document);
+        assert_eq!(issues.len(), 2);
+        assert_eq!(issues[0].paragraph_number, 2);
+        assert_eq!(
+            issues[0].kind,
+            ValidationIssueKind::Overlap {
+                milliseconds: 500.0
+            }
+        );
+        assert_eq!(issues[1].paragraph_number, 3);
+        assert_eq!(
+            issues[1].kind,
+            ValidationIssueKind::GapTooSmall {
+                milliseconds: 10.0,
+                minimum: 24.0
+            }
+        );
+    }
+
+    /// Validation never mutates the input subtitle.
+    #[test]
+    fn validation_does_not_mutate_the_input_subtitle() {
+        let document = subtitle(vec![
+            paragraph(1, "First", 0.0, 2_000.0),
+            paragraph(2, "Second", 1_500.0, 3_500.0),
+        ]);
+        let before = document.clone();
+        let _issues = validate(&document);
+        assert_eq!(document, before);
+    }
+
+    /// A gap at or above the minimum is "cancelled" (no finding); a gap below
+    /// it is reported. This locks the boundary behaviour of the spacing walk.
+    #[test]
+    fn gap_at_or_above_minimum_is_cancelled_below_is_reported() {
+        let rules = ValidationRules {
+            min_gap_ms: 24.0,
+            ..ValidationRules::default()
+        };
+
+        let touching = subtitle(vec![
+            paragraph(1, "First", 0.0, 2_000.0),
+            paragraph(2, "Second", 2_024.0, 4_000.0),
+        ]);
+        assert!(validate_with(&touching, &rules).is_empty());
+
+        let clean = subtitle(vec![
+            paragraph(1, "First", 0.0, 2_000.0),
+            paragraph(2, "Second", 2_100.0, 4_000.0),
+        ]);
+        assert!(validate_with(&clean, &rules).is_empty());
+
+        let too_close = subtitle(vec![
+            paragraph(1, "First", 0.0, 2_000.0),
+            paragraph(2, "Second", 2_023.9, 4_000.0),
+        ]);
+        let issues = validate_with(&too_close, &rules);
+        assert_eq!(issues.len(), 1);
+        let kind = &issues[0].kind;
+        assert!(
+            matches!(kind, ValidationIssueKind::GapTooSmall { minimum, .. } if *minimum == 24.0)
+        );
+        if let ValidationIssueKind::GapTooSmall { milliseconds, .. } = kind {
+            assert!((milliseconds - 23.9).abs() < 0.001, "got {milliseconds}");
+        } else {
+            panic!("expected GapTooSmall, got {kind:?}");
+        }
     }
 }
