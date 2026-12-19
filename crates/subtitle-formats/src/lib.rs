@@ -30,6 +30,7 @@ pub mod lrc;
 mod markup;
 pub mod matroska_chapters;
 pub mod microdvd;
+pub mod misc_p2_formats;
 pub mod mpl2;
 pub mod netflix_tt;
 pub mod pac;
@@ -324,6 +325,9 @@ pub mod formats {
 
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
+
+    /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
+    pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
 }
 
 /// The binary formats that ship with this build.
@@ -580,6 +584,13 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // Wave 12 misc pack 2: appended at the end so existing extension-writer
+            // lookups stay unchanged. BDN XML (.xml) is detection-only for real BDN
+            // documents and must not precede existing .xml writers/readers.
+            Box::new(formats::AQTitle),
+            Box::new(formats::BdnXml),
+            Box::new(formats::Bilibili),
+            Box::new(formats::CaraokeXml),
         ]
     }
 
