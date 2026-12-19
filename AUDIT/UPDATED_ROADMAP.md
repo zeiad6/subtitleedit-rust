@@ -43,6 +43,23 @@ fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2 allowed warnings;
 is local and not pushed; no hosted run exists for Wave 12. Rows 1.7,
 2.1–2.5, 3.4, 6.3, 6.6, P1.1, P2.2–P2.5 and P3.1 carry the updated state below.
 
+**Wave 13 update (2026-12-19).** `engineering/wave12-integration` continues from
+`e22c2eb` to code head `6db464c`: SCC roll-up caption loading and EBU STL
+header-only detection rejection (`9c90160` / merge `0a738bf`), AWS Transcribe
+JSON and CCExtractor Timed Transcript formats (`9408a3f` / merge `2723808`),
+playback RGBA frame streaming (`406eac3` / merge `4e51b02`), CLI `edit`/`repair`
+and repeatable benchmark harness (`3e3d922` / merge `afb379f`), and the HTTPS
+range loopback TLS test (`7a8cb5d`). Capability matrix at `62ea45e`: 152
+registrations (139 text, 13 binary; 144 writable, 8 read-only), 150 distinct
+identifiers of 429 (279 remain). Local gates pass at `6db464c` (1890 tests;
+strict media-ocr-equivalent 1816; `subtitle-formats` 1033; fmt/clippy/rustdoc
+clean; `cargo audit` exit 0 with 2 allowed warnings; `cargo deny check` exit 0;
+gitleaks 352 commits / 8.44 MB no leaks). Pushed as draft PR #43; hosted runs
+at `6db464c` are recorded in `CURRENT_STATE.md` (CI `50511684488` 13/13,
+Security `50511692724` 5/5, Fuzz `50511699137`, Release `50511705361`). Rows
+1.7, 2.1, 2.2, 3.2, 6.3, 6.6, P0.1, P1.1, P1.2, P2.2 and P3.1 carry the updated
+state below.
+
 Phases are the mission's phases. A phase is closed when its acceptance command
 passes on GitHub Actions, not when an agent reports it.
 
@@ -67,7 +84,7 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.4 | Registry integration, ordering and shared-extension identity | **DONE** — `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011. D-026 is closed at `4af3089`: a committed JSON matrix is compared field by field with both registries, and the test refuses a stale row, count or order |
 | 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. DVB Teletext landed at `891d480` on the Wave 10 branch; PAC/UniPac landed in PR #23. The P0 aliases and the format long tail remain | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
 | 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
-| 1.7 | P2 long tail (281 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 adds **56 registrations in 21 modules** at `e22c2eb`; 150 registrations (137 text, 13 binary; 142 writable, 8 read-only), 148 distinct identifiers of 429 are covered (281 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
+| 1.7 | P2 long tail (279 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; 152 registrations (139 text, 13 binary; 144 writable, 8 read-only), 150 distinct identifiers of 429 are covered (279 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -78,8 +95,8 @@ one test set covers the most identifiers.
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 2.1 | Editing shell, panels, undo/redo, preferences, batch converter, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 233 desktop tests at `e22c2eb` (Wave 12 local; no hosted run); the wave-7 `desktop` job is green in CI `49444685067` at `90edeba` |
-| 2.2 | Media playback and audio output (D-018) | NOT STARTED | a play path that does not block the render thread; the desktop still has no playback engine or audio output |
+| 2.1 | Editing shell, panels, undo/redo, preferences, batch converter, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 233 desktop tests at `6db464c` (pushed as draft PR #43; hosted runs recorded in `AUDIT/CURRENT_STATE.md`); the wave-7 `desktop` job is green in CI `49444685067` at `90edeba` |
+| 2.2 | Media playback and audio output (D-018) | **PARTIAL** | `video-engine` decodes RGBA frame streams through ffmpeg into a bounded `FrameQueue` with timestamps, backpressure and cancellation (`406eac3`, nine playback tests); the desktop still has no play path and there is no audio output |
 | 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four; ASR and TTS runtimes still execute no local backend |
 | 2.4 | Arabic RTL and localization | DONE | `en`/`ar` language picker in Preferences persists immediately; both catalogues carry 537 message IDs; RTL layout helpers in `crates/ui-components/src/rtl.rs` drive window/row ordering and control alignment at `e22c2eb`; keyboard-only accessibility is tracked under 2.5 |
 | 2.5 | Accessibility and responsive behaviour | NOT STARTED | no keyboard-only audit has been run; bare Escape closes the topmost panel, but that is not a full keyboard-only pass |
@@ -89,7 +106,7 @@ one test set covers the most identifiers.
 | # | Work | State | Acceptance |
 |---|---|---|---|
 | 3.1 | ffprobe metadata, ffmpeg waveform, RGBA still, timeline, burn-in | DONE | real ffmpeg tests; hosted media tests pass |
-| 3.2 | Playback and audio output | NOT STARTED | see 2.2 |
+| 3.2 | Playback and audio output | **PARTIAL** | `decode_frame_stream` / `decode_frame_stream_with` decode real RGBA frames with `showinfo` timestamps at `406eac3`; no desktop play path and no audio output (see 2.2) |
 | 3.3 | Embedded subtitle extraction and container handling | DONE | track listing, selection and text extraction landed in wave 3; a bitmap track is refused with the OCR reason; a real end-to-end test extracts and re-reads a track |
 | 3.4 | Keyframe extraction | DONE, limited | `keyframe_times` lists every keyframe and `extract_frame_png` returns a validated frame at any timestamp; the embedded OCR pass samples one frame at the midpoint of up to 500 eligible cues in document order. Wave 12 adds a bounded sweep (`sweep_keyframe_times`, `SweepBounds`, `MAX_SWEEP_PROPOSALS = 500`) that proposes cue starts from listed keyframes; the desktop Accept inserts empty-text cues as one undo step and extracts no frame |
 | 3.5 | Constant-offset audio sync and linear drift correction | DONE, limited | `detect_sync_offset` and `analyze_sync_waveform` score ±30 s at waveform-bucket steps against an adaptive speech mask, refuse an unclear peak with typed errors, and are wired to the media panel as one undoable "Shift all cues"; `detect_drift` and `analyze_drift_waveform` search the early and late cue halves independently and suggest a linear correction only when both peaks are clear, the drift is at least 100 ms and linear coverage beats the best constant shift by at least 2%, applied as one undoable "Correct drift" with interpolation between anchors and clamping outside them. 29 sync/drift module tests (8 drift), 2 document drift tests, 7 drift wiring tests and one offset-format test; a real ffmpeg-decoded WAV verifies linear drift. No forced alignment or word timings |
@@ -118,12 +135,12 @@ original repository's artifacts, which are not this build's results.
 
 | # | Work | State | Acceptance |
 |---|---|---|---|
-| 6.1 | Cross-platform gates on Ubuntu, Windows, macOS | DONE for compile and test | 11/11 CI jobs in `49444685067` at `90edeba`; the wave-7 head is re-run before hand-off |
+| 6.1 | Cross-platform gates on Ubuntu, Windows, macOS | DONE for compile and test | 13/13 CI jobs in `50511684488` at `6db464c` (check, test and clippy on Ubuntu, Windows and macOS, plus fmt, desktop, media-ocr and benchmark); the first push at `f8e6237` failed only two model-manager TLS tests on macOS/Windows, fixed at `6db464c` |
 | 6.2 | Dependency and licence review | DONE | cargo-audit and cargo-deny |
-| 6.3 | Benchmark evidence | DONE, limited | `scripts/benchmark_cli.py` and `AUDIT/BENCHMARK_RESULTS.md` record measured debug CLI `info` and `convert` runs at 100/1,000/10,000 cues (5 runs each) on `37675b2`; no Criterion benches, desktop timing, release profile or CI regression threshold |
+| 6.3 | Benchmark evidence | DONE, limited | `scripts/benchmark_cli.py` now covers info/edit/repair/convert at 100/1,000/10,000 cues with an optional median threshold (`3e3d922`), thin LTO is in the release profile and a `benchmark` CI job publishes metrics; `AUDIT/BENCHMARK_RESULTS.md` holds Wave 12 debug info/convert measurements at `37675b2`; no Criterion benches or desktop timing |
 | 6.4 | Installers and signing | NOT STARTED | a hosted artifact verified end to end |
 | 6.5 | Tag-gated publication | NOT STARTED | SHA256SUMS and an attestation exist |
-| 6.6 | User and developer documentation | DONE | `docs/USER_GUIDE.md` documents the desktop workflow, side panels, preferences, localization/RTL, shortcuts, CLI and formats; README, CHANGELOG and AUDIT/ reconcile at `e22c2eb` |
+| 6.6 | User and developer documentation | DONE | `docs/USER_GUIDE.md` documents the desktop workflow, side panels, preferences, localization/RTL, shortcuts, CLI and formats; README, CHANGELOG and AUDIT/ reconcile at `6db464c` |
 
 ## Prioritized remaining work — P0 to P3
 
@@ -134,7 +151,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head — **DONE at `90edeba`; Wave 12 is local only** | CI `49444685067` is 11/11 green; Security `49445073771` is 5/5 green; Fuzz `49445079485` passes; Release `49445084889` builds all four targets plus the SBOM and correctly skips the tag-gated publication, all at the wave-7 head `90edeba`. Wave 12 at `e22c2eb` passed the local gates only (1847 tests; strict media-ocr-equivalent 1773; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 343 commits / 8.23 MB no leaks) and is not pushed | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
+| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head — **DONE at `90edeba`; Wave 13 pushed as draft PR #43** | CI `49444685067` is 11/11 green; Security `49445073771` is 5/5 green; Fuzz `49445079485` passes; Release `49445084889` builds all four targets plus the SBOM and correctly skips the tag-gated publication, all at the wave-7 head `90edeba`. Wave 13 at `6db464c` is pushed as draft PR #43: local gates pass (1890 tests; strict media-ocr-equivalent 1816; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 352 commits / 8.44 MB no leaks) and hosted runs at `6db464c`: CI `50511684488` 13/13 green, Security `50511692724` 5/5 green, Fuzz `50511699137` green, Release `50511705361` green (four builds, SBOM, publish skipped by design) | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
 | P0.2 | Rotate the exposed Google Lens credential (D-015) | documented in `DEFECT_REGISTER.md`; the secret is not in this tree | an exposed credential remains valid until rotated | account owner | Low | old credential revoked, new one stored only in the approved secret store | owner |
 | P0.3 | Produce a signed installer with provenance (D-019) | no installer, signature or attestation exists; the `release` job is tag-gated | users cannot verify what they install | signing identity, packaging work, P0.1 | High | a clean machine installs the signed artifact and verifies its provenance | release engineer |
 
@@ -142,8 +159,8 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P1.1 | Remaining P0/P1 format families (281 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 148 distinct identifiers are covered after Wave 12 (150 registrations) | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
-| P1.2 | Video playback and audio output (D-018) | the media panel has a still, waveform and timeline but no play path | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
+| P1.1 | Remaining P0/P1 format families (279 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 150 distinct identifiers are covered after Wave 13 (152 registrations) | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
+| P1.2 | Video playback and audio output (D-018) | `406eac3` adds RGBA frame streaming in `video-engine`/`media-pipeline` (real ffmpeg decode, `showinfo` timestamps, bounded `FrameQueue`, cancellation); the media panel has a still, waveform and timeline but no play path and there is no audio output | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
 | P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; ASR/TTS report no backend | the AI workspace is translation and OCR only | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
 | P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
 
@@ -152,7 +169,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
 | P2.1 | Drift correction and word-level timing | Wave 9 adds two-point linear drift measurement (`detect_drift` / `analyze_drift_waveform`) and an undoable desktop "Measure drift" / "Correct drift" flow, proven on a real ffmpeg-decoded WAV; word-level timing remains unbuilt | long films whose subtitle drift changes over time stay misaligned without a correction; word timing is still missing | P1.3 for word timing | High | a two-point drift correction is undoable and a measured fixture improves (met for linear drift); word timing remains | algorithm engineer |
-| P2.2 | Large-file and conversion benchmarks | Wave 12 adds `scripts/benchmark_cli.py` and `AUDIT/BENCHMARK_RESULTS.md` with debug CLI `info`/`convert` numbers at 100/1,000/10,000 cues (5 runs each) on `37675b2` and an optional `--max-median-ms` threshold; no edit/repair CLI commands, desktop timing, release profile or CI threshold | no CI regression threshold for large subtitles | a benchmark fixture set and CI wiring | Medium | repeatable numbers for open, edit, save and convert, with a threshold | performance engineer |
+| P2.2 | Large-file and conversion benchmarks | Wave 12 adds `scripts/benchmark_cli.py` and `AUDIT/BENCHMARK_RESULTS.md` with debug CLI `info`/`convert` numbers at 100/1,000/10,000 cues (5 runs each) on `37675b2` and an optional `--max-median-ms` threshold; Wave 13 adds `edit`/`repair` CLI commands and extends the harness to info/edit/repair/convert at 100/1,000/10,000 cues with a median threshold, thin LTO release profile and a `benchmark` CI job (`3e3d922`); no desktop timing or Criterion benches | no CI regression threshold for large subtitles | a benchmark fixture set and CI wiring | Medium | repeatable numbers for open, edit, save and convert, with a threshold | performance engineer |
 | P2.3 | Arabic RTL UI, localization and accessibility | Wave 12 adds the persisted `en`/`ar` language picker, 537 message IDs per catalogue and RTL layout wiring (`logical_index_at`, `aligns_right`, `row_order`, `TextDirection`, `is_dismiss_key`) that drives window/row ordering, control alignment and bare-Escape dismissal at `e22c2eb`; the locale switch and RTL layout are done, but no keyboard-only accessibility audit has been run | keyboard-only users are underserved | translation review, accessibility audit | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
 | P2.4 | Batch converter and settings screens | **Done at `e22c2eb`**: `apps/desktop/src/batch.rs` (16 tests) plans and runs batches with atomic writes, collision/missing-input refusals, overwrite opt-in and one outcome per file; the panel exposes queue, target, output and overwrite; batch defaults persist in `preferences.json`; 233 desktop tests | desktop users no longer fall back to the CLI | none | Medium | a batch run reports per-file outcomes and settings persist | desktop engineer |
 | P2.5 | Keyframe sweep and keyframe-driven cue discovery | **Done at `e22c2eb`**: `sweep_keyframe_times` with `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500` proposes ascending cue starts from listed keyframes; the desktop Propose/Accept/Dismiss flow accepts them as empty-text cues in one undo step, refuses a stale sweep and extracts no frame | playback and audio output remain absent (P1.2) | none | Medium | a bounded sweep proposes times and a user accepts them as one undo step | media engineer |
@@ -161,24 +178,27 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P3.1 | Format long tail beyond the P0/P1 rows | 281 identifiers remain after Wave 12 (150 registrations, 148 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.1 | Format long tail beyond the P0/P1 rows | 279 identifiers remain after Wave 13 (152 registrations, 150 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
 | P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
 | P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
 | P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |
 
 ## Sequencing for the next execution batch
 
-1. Wave 12 on `engineering/wave12-integration` at `e22c2eb` passed the local
-   gates (1847 tests; strict media-ocr-equivalent 1773; fmt/clippy/rustdoc
-   clean; audit/deny exit 0; gitleaks 343 commits / 8.23 MB no leaks) and is
-   not pushed. Push authorization and hosted CI, Security, Fuzz and Release
-   are pending (P0.1); the last hosted-green reference is the wave-7 head
-   `90edeba` (CI `49444685067` 11/11, Security `49445073771` 5/5, Fuzz
-   `49445079485`, Release `49445084889`). No merge happens without maintainer
-   authorization.
+1. Wave 13 on `engineering/wave12-integration` at `6db464c` passes the local
+   gates (1890 tests; strict media-ocr-equivalent 1816; fmt/clippy/rustdoc
+   clean; audit/deny exit 0; gitleaks 352 commits / 8.44 MB no leaks) and is
+   pushed as draft PR #43; hosted CI, Security, Fuzz and Release runs at
+   `6db464c` are CI `50511684488` (13/13), Security `50511692724` (5/5), Fuzz `50511699137` and Release `50511705361`. The last
+   hosted-green reference
+   before Wave 13 is the wave-7 head `90edeba` (CI `49444685067` 11/11,
+   Security `49445073771` 5/5, Fuzz `49445079485`, Release `49445084889`). No
+   merge happens without maintainer authorization.
 2. Take the remaining P0/P1 format rows with the same agent pattern. Wave 12's
-   21 modules and 56 registrations at `e22c2eb` are the latest worked examples;
-   the priority column ranks what comes next.
+   21 modules and 56 registrations at `e22c2eb` and Wave 13's SCC roll-up
+   loading, EBU header-only detection parity, AWS Transcribe JSON and
+   CCExtractor Timed Transcript modules at `6db464c` are the latest worked
+   examples; the priority column ranks what comes next.
 3. Keep `FEATURE_PARITY.md`, `IMPLEMENTATION_STATUS.md`, `README.md`,
    `CHANGELOG.md` and this page at the measured identifier and test counts;
    `AUDIT/FORMAT_CAPABILITY_MATRIX.json` now fails the suite when it drifts.

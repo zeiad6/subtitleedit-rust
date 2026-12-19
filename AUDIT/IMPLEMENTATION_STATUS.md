@@ -52,6 +52,21 @@ is retained as history.
 > check exit 0, gitleaks 343 commits / 8.23 MB no leaks. The branch is local
 > and not pushed; no hosted run exists for Wave 12.
 
+> **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
+> `e22c2eb` to code head `6db464c`: SCC roll-up caption loading and EBU STL
+> header-only detection rejection (`9c90160`, merged `0a738bf`), AWS
+> Transcribe JSON and CCExtractor Timed Transcript formats (`9408a3f`, merged
+> `2723808`), playback RGBA frame streaming (`406eac3`, merged `4e51b02`), CLI
+> `edit`/`repair` commands and benchmark harness (`3e3d922`, merged `afb379f`),
+> and the HTTPS range loopback TLS test (`7a8cb5d`). The capability matrix at
+> `62ea45e` now has **152 registrations (139 text, 13 binary), 144 writable,
+> 8 read-only, covering 150 distinct C# identifiers of 429 (279 remain)**.
+> Local gate at `6db464c`: 1890 tests (strict media-ocr-equivalent 1816;
+> `subtitle-formats` 1033; desktop 233; CLI 39), fmt/clippy/rustdoc clean,
+> `cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0,
+> gitleaks 352 commits / 8.44 MB no leaks. Pushed as draft PR #43; hosted runs
+> at `6db464c` are recorded in `CURRENT_STATE.md`.
+
 ## Workspace
 
 | Area | Status | Evidence and exact limit |

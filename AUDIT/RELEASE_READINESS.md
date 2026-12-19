@@ -1,4 +1,4 @@
-# Release Readiness — 2026-12-18 (Wave 9 full run; Wave 10, Wave 11 and Wave 12 updates)
+# Release Readiness — 2026-12-18 (Wave 9 full run; Wave 10, Wave 11, Wave 12 and Wave 13 updates)
 
 Statuses: **READY**, **PARTIAL**, **NOT READY**, **NOT VERIFIED**. A release
 requires every row to be READY or an explicitly accepted limitation; none of
@@ -6,6 +6,24 @@ the release-only rows is closed, so **the repository is not release-ready**.
 
 This page supersedes the earlier wave-5 and wave-8 snapshots. Every row below
 was re-measured or re-run on the Wave 9 code unless it says otherwise.
+
+**Wave 13 update (2026-12-19).** `engineering/wave12-integration` continues from
+`e22c2eb` to code head `6db464c` (SCC roll-up caption loading and EBU STL
+header-only detection rejection at `9c90160` / merge `0a738bf`; AWS Transcribe
+JSON and CCExtractor Timed Transcript at `9408a3f` / merge `2723808`; playback
+RGBA frame streaming at `406eac3` / merge `4e51b02`; CLI `edit`/`repair` and
+benchmark harness at `3e3d922` / merge `afb379f`; HTTPS range loopback TLS
+test at `7a8cb5d`); the registry now measures 152 registrations (139 text, 13
+binary), 144 writable, 8 read-only, covering 150 distinct of 429 C# identifiers
+(279 remain). The branch passes the local workspace gate: fmt, workspace clippy
+`-D warnings` and rustdoc `-D warnings` clean; `cargo test --workspace
+--locked` 1890 passed / 0 failed / 0 ignored over 65 result lines; strict
+media-ocr-equivalent 1816 passed / 0 failed / 0 ignored over 61 lines with no
+skip; `subtitle-formats` 1033 tests; `cargo audit` exit 0 with 2 allowed
+warnings; `cargo deny check` exit 0; gitleaks 352 commits / 8.44 MB, no leaks.
+The branch is pushed as draft PR #43; hosted runs at `6db464c` are recorded in
+`CURRENT_STATE.md` (CI `50511684488` 13/13, Security `50511692724` 5/5,
+Fuzz `50511699137`, Release `50511705361`).
 
 **Wave 12 update (2026-12-19).** `engineering/wave12-integration` at `e22c2eb`
 merges 24 local branches and adds 56 registrations in 21 modules, the desktop
@@ -56,21 +74,21 @@ was cancelled before steps while no runner was assigned).
 
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
-| Workspace builds | **READY** | fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` exit 0 on the Wave 12 integration branch at `e22c2eb` | — |
-| Test suite green | **READY** locally | 1847 passed, 0 failed, 0 ignored over 65 result lines at `e22c2eb` (233 desktop tests; `subtitle-formats` 1016); strict media-ocr-equivalent 1773 passed, 0 failed, 0 ignored over 61 lines with no skip; the last hosted run is Wave 10 CI `50382251883` at `0eacbcc` (12/12 green), and the Wave 12 integration branch is not yet pushed | — |
-| Cross-platform compile + test | **PARTIAL** | wave-4 fixes restored at `1e330a8`; hosted CI at `6c796c4` exposed the D-095 `media-ocr` hang fixed at `ae3ee52`, and CI at `d941c5b` exposed the D-096 Windows/macOS `test` hang fixed at `dc4c430`; hosted re-run recorded in the final report | verify the fix head on Ubuntu, Windows and macOS |
+| Workspace builds | **READY** | fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` exit 0 on the Wave 13 integration branch at `6db464c` | — |
+| Test suite green | **READY** locally | 1890 passed, 0 failed, 0 ignored over 65 result lines at `6db464c` (233 desktop tests; `subtitle-formats` 1033; CLI 39); strict media-ocr-equivalent 1816 passed, 0 failed, 0 ignored over 61 lines with no skip; the branch is pushed as draft PR #43 and hosted runs at `6db464c` are recorded in `CURRENT_STATE.md` (CI `50511684488` 13/13; Security `50511692724` 5/5; Fuzz `50511699137`; Release `50511705361`) | — |
+| Cross-platform compile + test | **READY** | hosted CI `50511684488` at `6db464c` passed check, test and clippy on Ubuntu, Windows and macOS (13/13 jobs); the earlier `f8e6237` run failed only the two model-manager TLS tests on macOS/Windows, fixed by `6db464c` | — |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
-| Fuzz smoke | **PARTIAL** | earlier wave fuzz green (`49153295310`); not re-run at `2881327` | re-run |
-| Dependency advisories | **PARTIAL** | `cargo audit` at `e22c2eb` exit 0, 2 allowed warnings (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253; D-055) | upstream fixes |
+| Fuzz smoke | **READY** | hosted Fuzz `50511699137` green at `6db464c` | — |
+| Dependency advisories | **PARTIAL** | `cargo audit` at `6db464c` exit 0, 2 allowed warnings (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253; D-055) | upstream fixes |
 | Licence/bans/sources | **READY** | `cargo deny check` exit 0 | — |
-| Secret scanning | **READY** for the tree | gitleaks over the Wave 12 integration ancestry (343 commits, 8.23 MB at `e22c2eb`): no leaks | owner rotation for upstream credential |
-| Portable release archives | **PARTIAL** (recorded) | Release dry run `50382473724` at `0eacbcc` built all four targets and the SBOM and completed the dry-run job after one rerun (first `aarch64-apple-darwin` attempt cancelled before steps) | tag-gated publish |
-| **Tag-gated publication** | **NOT VERIFIED** | the release job is tag-gated and was skipped on every dry run | a tagged dispatch |
+| Secret scanning | **READY** for the tree | gitleaks over the Wave 13 integration ancestry (352 commits, 8.44 MB at `6db464c`): no leaks (the synthetic loopback-only TLS key fixture is allowlisted by exact path) | owner rotation for upstream credential |
+| Portable release archives | **READY** (dry run) | Release `50511705361` at `6db464c` built all four targets (x86_64 Linux, aarch64 and x86_64 macOS, x86_64 Windows), the SBOM, and the dry-run validation job; publish and attestation were correctly skipped (`dry_run=true`) | tag-gated publish |
+| **Tag-gated publication** | **NOT VERIFIED** | the publish step is tag-gated and was skipped on every dry run | a tagged dispatch |
 | **Installers** | **NOT READY** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm | per-platform packaging toolchains |
 | **Code signing** | **NOT READY** | no certificate, no signed artifact | certificates and a signing step |
 | **Update path** | **NOT READY** | no updater, no channel, no rollback | a designed update mechanism |
-| User documentation | **READY** in-tree | `docs/USER_GUIDE.md` documents the desktop workflow, side panels, preferences, localization/RTL, shortcuts, CLI and formats; README, CHANGELOG and AUDIT/ reconcile at `e22c2eb` | — |
-| Feature completeness | **NOT READY** | 148 distinct of 429 C# identifiers (281 remain); 150 registrations (137 text, 13 binary), 142 writable, 8 read-only, with Wave 12's 56 registrations in 21 modules merged at `e22c2eb`; local workspace gate green at `e22c2eb` (not pushed); real ASR/TTS binaries not exercised; playback engine has fake sinks only (draft PR #42 at `62761e4`) | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
+| User documentation | **READY** in-tree | `docs/USER_GUIDE.md` documents the desktop workflow, side panels, preferences, localization/RTL, shortcuts, CLI and formats; README, CHANGELOG and AUDIT/ reconcile at `6db464c` | — |
+| Feature completeness | **NOT READY** | 150 distinct of 429 C# identifiers (279 remain); 152 registrations (139 text, 13 binary), 144 writable, 8 read-only, with Wave 13's SCC roll-up loading, EBU STL header-only detection rejection, and AWS Transcribe JSON and CCExtractor Timed Transcript formats merged at `6db464c`; local workspace gate green at `6db464c` (pushed as draft PR #43); real ASR/TTS binaries not exercised; playback decodes RGBA frame streams through ffmpeg into a bounded queue (`406eac3`), but the desktop has no play path and no audio output (D-018) | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
 
 ## Definition of done
 
@@ -79,9 +97,9 @@ was cancelled before steps while no runner was assigned).
 | Stable Rust workspace | MET |
 | Professional desktop UI | PARTIAL — working editor; shell localized (`en`/`ar`, 537 IDs each); RTL layout and batch/preferences panels wired at `e22c2eb`; playback and audio output still absent |
 | Core subtitle editing functionality | MET for the shipped formats |
-| Broad and verified subtitle-format compatibility | NOT MET — 148/429 distinct identifiers (150 registrations) |
-| Cross-platform application builds | MET for archives; hosted CI re-run pending at this head |
-| Audio and video processing | PARTIAL — analysis, constant-offset sync, two-point linear drift correction, burn-in; playback engine has fake-sink tests only, no real output or continuous video |
+| Broad and verified subtitle-format compatibility | NOT MET — 150/429 distinct identifiers (152 registrations) |
+| Cross-platform application builds | MET for archives; hosted CI `50511684488` green on Ubuntu, Windows and macOS at `6db464c`, and Release `50511705361` built all four dry-run archives |
+| Audio and video processing | PARTIAL — analysis, constant-offset sync, two-point linear drift correction, burn-in, RGBA frame streaming through ffmpeg into a bounded queue (`406eac3`); the desktop has no play path and there is no audio output (D-018) |
 | Functional local AI inference | PARTIAL — OCR runs Tesseract; whisper.cpp and piper/espeak-ng adapters pass fake-tool tests, real binaries absent |
 | Optional cloud AI integrations | NOT MET — one adapter, loopback-tested |
 | Arabic-first speech recognition evaluation | NOT MET — no model/runtime installed; no WER measured |
@@ -89,9 +107,9 @@ was cancelled before steps while no runner was assigned).
 | Translation and TTS | PARTIAL — gated translation adapter; TTS adapter exists, real binary unverified |
 | Offline-by-default privacy enforcement | MET in code, unverified against live endpoints |
 | Secure model management | PARTIAL — OS-keyring credential source and durable store; no remote registry |
-| Automated testing and fuzzing | MET locally at this head; fuzz not re-run |
-| CI/CD and release packaging | PARTIAL — dry-run archives at earlier heads |
-| User and developer documentation | MET for the in-tree docs — `docs/USER_GUIDE.md`, README, CHANGELOG and AUDIT/ reconcile at `e22c2eb` |
+| Automated testing and fuzzing | MET at `6db464c` — 1890 local tests, hosted CI `50511684488`, fuzz `50511699137` green |
+| CI/CD and release packaging | PARTIAL — dry-run archives at `6db464c` (Release `50511705361`); tag-gated publication unverified |
+| User and developer documentation | MET for the in-tree docs — `docs/USER_GUIDE.md`, README, CHANGELOG and AUDIT/ reconcile at `6db464c` |
 | Verified licensing and dependency compliance | MET — cargo-deny, licence policy |
 
 ## Release blockers, in order

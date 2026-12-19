@@ -5,6 +5,69 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 13 — SCC roll-up, transcript formats, playback frame streaming, CLI edit/repair — 2026-12-19
+
+#### Added
+
+- `subtitle-formats`: `aws_transcribe_json` (`AWS Transcribe`, `.json`) and
+  `cc_extractor_timed_transcript` (`CCExtractor Timed Transcript`, `.ttxt`),
+  registered at the registry tails, seven unit tests each. The AWS module
+  parses JSON with a dependency-free parser; the CCExtractor module merges
+  consecutive same-timestamp lines into one paragraph, writes `POP` and
+  skips malformed lines.
+- `subtitle-formats`: SCC roll-up caption loading — the CEA-608 roll-up
+  commands (`9425`/`9426`/`94a7`, `9427` parity form) and carriage return
+  assemble the visible rolling window (2/3/4 rows) into timed cues; a
+  pragmatic subset rather than a full state machine, and the writer stays
+  pop-on only (three tests; D-046 updated).
+- `video-engine` / `media-pipeline`: RGBA frame streaming —
+  `decode_frame_stream` and `decode_frame_stream_with` decode media through
+  the installed ffmpeg to raw RGBA frames with `showinfo` presentation
+  timestamps into the bounded `FrameQueue` (backpressure, cancellation,
+  generation change stops the stream); nine playback tests including a real
+  ffmpeg decode and the source-width cap; matching sink/stream plumbing in
+  `media-pipeline`.
+- `subtitle-edit-cli`: `edit` (`--casing normal|upper|lower|title`,
+  `--shift-ms`, `-o/--output`, `--to`, `--force`) and `repair`
+  (`-o/--output`, `--to`, `--force`, `--check`) subcommands with unit and
+  integration tests. The stdlib benchmark harness covers
+  info/edit/repair/convert at 100/1,000/10,000 cues with a median threshold;
+  thin LTO is in the release profile and a `benchmark` CI job publishes
+  metrics.
+- `model-manager`: HTTPS range downloads are verified against an embedded
+  test CA and a loopback rustls range server, including refusal of the
+  untrusted certificate; production validation is unchanged.
+- Capability matrix regenerated: **152 registrations (139 text, 13 binary),
+  144 writable, 8 read-only**, covering **150 distinct C# identifiers of 429
+  (279 remain; the two pre-existing duplicates are Netflix Timed Text and
+  Scenarist Closed Captions Drop Frame)**.
+
+#### Changed
+
+- EBU STL detection rejects 1,024-byte header-only files as the C# detector
+  does, while direct loading still reads them (one test updated/replaced;
+  D-047 updated).
+- Desktop dialog filters offer `.ttxt` for CCExtractor Timed Transcript.
+
+#### Security
+
+- `.gitleaks.toml` allowlists the synthetic loopback-only TLS test key
+  fixture by exact path; gitleaks scans 352 commits / 8.44 MB with no leaks.
+
+#### Limits
+
+- Wave 13 integration verification at `6db464c` on
+  `engineering/wave12-integration`: fmt, workspace clippy `-D warnings` and
+  rustdoc `-D warnings` clean; `cargo test --workspace --locked` 1890 passed /
+  0 failed / 0 ignored over 65 result lines; strict media-ocr-equivalent 1816
+  passed / 0 failed / 0 ignored over 61 lines with no skip;
+  `subtitle-formats` 1033 tests; `cargo audit` exit 0 with 2 allowed warnings;
+  `cargo deny check` exit 0. Pushed as draft PR #43; hosted runs at `6db464c`:
+  CI `50511684488` 13/13 green, Security `50511692724` 5/5 green (audit,
+  gitleaks, sbom, deny, CodeQL), Fuzz `50511699137` green, Release `50511705361`
+  green (four builds, SBOM, dry-run publish skipped). No merge to `main`, no
+  tag.
+
 ### Wave 12 — 21 format modules, desktop batch/RTL, keyframe sweep, benchmarks and user guide — 2026-12-19
 
 #### Added

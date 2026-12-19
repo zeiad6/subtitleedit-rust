@@ -7,6 +7,18 @@ this page. Every row names the defect number in
 `AUDIT/DEFECT_REGISTER.md` where one exists, the measured evidence, and the
 cost of leaving it. Debt is ranked by what it blocks, not by line count.
 
+**Wave 13 update (2026-12-19).** `engineering/wave12-integration` at code head
+`6db464c` passes the local workspace gate: 152 registrations (139 text, 13
+binary), 144 writable, 8 read-only, covering 150 distinct C# identifiers of 429
+(279 remain); 1890 tests (strict media-ocr-equivalent 1816; `subtitle-formats`
+1033; desktop 233; CLI 39), fmt/clippy/rustdoc clean, `cargo audit` exit 0
+with 2 allowed warnings, `cargo deny check` exit 0, gitleaks 352 commits /
+8.44 MB no leaks. Wave 13 adds SCC roll-up caption loading, EBU STL
+header-only detection rejection, the AWS Transcribe JSON and CCExtractor Timed
+Transcript formats, playback RGBA frame streaming, and CLI `edit`/`repair`
+with a repeatable benchmark harness. Pushed as draft PR #43; hosted runs at
+`6db464c` are recorded in `CURRENT_STATE.md`.
+
 **Wave 12 update (2026-12-19).** `engineering/wave12-integration` at `e22c2eb`
 merges 24 local branches and passes the local workspace gate: 150 registrations
 (137 text, 13 binary), 142 writable, 8 read-only, covering 148 distinct C#
@@ -30,11 +42,11 @@ Severity: **BLOCKER** (stops a roadmap phase), **HIGH** (a documented feature
 that does not work), **MEDIUM** (a limit a user can hit), **LOW** (quality
 cost).
 
-## 1. Format coverage debt — 281 of 429 identifiers
+## 1. Format coverage debt — 279 of 429 identifiers
 
 | Item | Severity | Measured state | Cost | Exit |
 |---|---|---|---|---|
-| Unported C# handlers | BLOCKER | 150 registrations cover 148 distinct C# identifiers; 281 of the 429 have no reader (Wave 12, `e22c2eb`; 142 writable, 8 read-only). Wave 12 adds 56 registrations in 21 modules. Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
+| Unported C# handlers | BLOCKER | 152 registrations cover 150 distinct C# identifiers; 279 of the 429 have no reader (Wave 13, `6db464c`; 144 writable, 8 read-only). Wave 13 adds SCC roll-up caption loading, EBU STL header-only detection rejection and two transcript formats (AWS Transcribe JSON, CCExtractor Timed Transcript); Wave 12 added 56 registrations in 21 modules. Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
 | One module per family, one identifier each | LOW | `timed_text_drafts.rs` covers 2, `adobe_encore.rs` covers 6 | None; it is the intended shape | — |
 
 The ported families and their documented limits are listed in
@@ -56,7 +68,7 @@ reproduce.
 
 | Item | Severity | Evidence | Cost | Exit |
 |---|---|---|---|---|
-| D-018 no playback engine | HIGH | waveform, still frame, timeline, bounded keyframe sweep and burn-in only | a user cannot watch the video inside the editor | a playback path that never blocks the render thread |
+| D-018 no playback engine | HIGH | waveform, still frame, timeline, bounded keyframe sweep, burn-in and RGBA frame streaming (`decode_frame_stream`, `406eac3`), but no desktop play path | a user cannot watch the video inside the editor | a playback path that never blocks the render thread |
 | D-018 no audio output | HIGH | `audio-engine` decodes peaks only | no listening to the source or to TTS | an output sink per platform |
 | D-017 no word-level alignment; ASR/TTS runtimes absent | LOW | cue-midpoint sampling reads up to 500 eligible cues in document order and replaces their text (`ocr_embedded_subtitles`, real burn/read-back test); constant-offset audio sync suggests one shift with coverage and a uniqueness margin and applies it in one undo step, and a two-point linear drift correction (`detect_drift` / `analyze_drift_waveform`) suggests an undoable per-cue interpolation only when both halves have a clear peak and beat the constant shift by 2% (`detect_sync_offset`, real WAV tests); Wave 12 at `e22c2eb` adds a bounded keyframe sweep (`sweep_keyframe_times`, `SweepBounds`, `MAX_SWEEP_PROPOSALS = 500`) whose desktop Accept inserts empty-text cue starts as one undo step and extracts no frame; the panel inserts image text at an entered start and never assigns times from a picture | word timings need a real aligner and the drift model is linear; ASR/TTS remain the larger part of D-017; the sweep proposes empty cues without OCR text; the sync and drift scores count cue time on any speech, so a short loud block that matches the cue spans can outscore the real dialogue and no guard can tell the content apart | add a licensed forced aligner and real ASR/TTS runtimes; optionally associate frame text with accepted sweep proposals |
 

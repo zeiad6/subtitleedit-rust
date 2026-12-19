@@ -1,17 +1,19 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-> **Superseded for counts** by the Wave 12 snapshot in `AUDIT/CURRENT_STATE.md`
-> (2026-12-19, branch `engineering/wave12-integration` at `e22c2eb`): 150
-> registrations (137 text, 13 binary), 142 writable, 8 read-only, covering 148
-> distinct of 429 C# identifiers (281 remain). Wave 12 merges 24 local branches
-> and adds 56 registrations in 21 modules, the desktop batch converter and
-> settings, RTL layout wiring, a bounded keyframe sweep, CLI benchmarks and
-> `docs/USER_GUIDE.md`. The Wave 12 integration branch passes the local
-> workspace gate (1847 tests; strict media-ocr-equivalent 1773;
-> `subtitle-formats` 1016; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with
-> 2 allowed warnings; `cargo deny check` exit 0; gitleaks 343 commits /
-> 8.23 MB no leaks); the branch is local and not pushed; no hosted run exists
-> for Wave 12. This page remains the 2026-12-14 coordinator snapshot.
+> **Superseded for counts** by the Wave 13 snapshot in `AUDIT/CURRENT_STATE.md`
+> (2026-12-19, branch `engineering/wave12-integration` at `6db464c`): 152
+> registrations (139 text, 13 binary), 144 writable, 8 read-only, covering 150
+> distinct of 429 C# identifiers (279 remain). Wave 13 adds SCC roll-up caption
+> loading, EBU STL header-only detection rejection, AWS Transcribe JSON and
+> CCExtractor Timed Transcript formats, playback RGBA frame streaming, and CLI
+> `edit`/`repair` with a benchmark harness. The integration branch passes the
+> local workspace gate (1890 tests; strict media-ocr-equivalent 1816;
+> `subtitle-formats` 1033; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with
+> 2 allowed warnings; `cargo deny check` exit 0; gitleaks 352 commits /
+> 8.44 MB no leaks) and is pushed as draft PR #43; hosted runs at `6db464c`
+> are recorded in `CURRENT_STATE.md`. Wave 12 was at `e22c2eb` (150
+> registrations, 1847 tests, local only). This page remains the 2026-12-14
+> coordinator snapshot.
 
 Snapshot: **2026-12-14**, host Linux x86_64, branch
 `engineering/wave5-ocr-timeline` based on `3748444`. The Wave 5 head is

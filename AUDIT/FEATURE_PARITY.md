@@ -15,11 +15,11 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-One hundred forty-eight distinct of the 429 C# identifiers now have a Rust
-implementation (281 remain; two matrix identifiers are pre-existing
+One hundred fifty distinct of the 429 C# identifiers now have a Rust
+implementation (279 remain; two matrix identifiers are pre-existing
 duplicates). The matrix below still describes the C# source; this table is
 the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative
-registration list (150 registrations: 137 text, 13 binary; 142 writable, 8
+registration list (152 registrations: 139 text, 13 binary; 144 writable, 8
 read-only).
 
 | C# identifier(s) | Rust module | Status | Tests |
@@ -38,9 +38,9 @@ read-only).
 | `RealTime` | `realtime` | Done | unit |
 | `SubViewer20` | `subviewer` | Done | unit |
 | `AvidStl` | `avidstl` | Done for the binary Avid layout; refuses overlong or non-Windows-1252 text instead of truncating it | unit |
-| `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) | unit |
+| `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers; detection rejects 1,024-byte header-only files as the C# detector does while direct loading still reads them (D-047) | unit |
 | `DvbTeletext` | `dvb_teletext` | Done for the binary `.dvbttx` reader and writer, registered as `DvbTeletext` with the name `DVB Teletext`; the module family carries the Hamming and page tables, parser and writer | unit + 3 fixtures |
-| `ScenaristClosedCaptions` | `scc` | Done for pop-on captions with C# colour/italic/alignment markup and drop-frame arithmetic; roll-up captions are not assembled (D-046) | unit + C# parity |
+| `ScenaristClosedCaptions` | `scc` | Done for pop-on captions with C# colour/italic/alignment markup and drop-frame arithmetic, and for roll-up captions in the pragmatic CEA-608 RU2/RU3/RU4 plus carriage-return subset (not a full roll-up state machine; the writer emits pop-on only; C# truncation/unknown-character fallback stays a documented refusal) (D-046) | unit + C# parity |
 | `AdobeEncore`, `AdobeEncoreLineTabNewLine`, `AdobeEncoreLineTabs`, `AdobeEncoreTabs`, `AdobeEncoreWithLineNumbers`, `AdobeEncoreWithLineNumbersNtsc` | `adobe_encore` | Done for all six line layouts; `LineTabNewLine` keeps the author's line breaks instead of rebalancing through editor settings, and italic repair closes a dangling tag rather than running the full C# repair | unit + desktop `.txt` Save-As |
 | `AvidCaption`, `AvidCaptionDropFrame` | `avid_caption` | Done for both variants; the marker block, frame times and the C# bad-end-frame repair. The clock is the C# default 23.976 and the drop-frame identifier is a label, not drop-frame arithmetic (D-051) | unit + detection |
 | `Spruce`, `SpruceWithSpace` | `spruce` | Done for both separator variants; style toggles, line breaks and alignment directives. The clock is the C# default 23.976 (D-051) | unit + detection |
@@ -81,6 +81,8 @@ read-only).
 | `Edius4Frames`, `Edius4Ms`, `EdiusMarkerList2Frames`, `EdiusMarkerList2Ms`, `EdiusMarkerList3Frames`, `EdiusMarkerList3Ms` | `edius_markers` | Done for the two `.xml` and four `.csv` marker shapes; CSV comments are quoted correctly on write, and the frame clock is re-derived from milliseconds | 19 unit |
 | `CheetahCaptionAsc`, `CheetahCaption`, `CheetahCaptionOld` | `cheetah` | Done for the binary `.cap` pair and the `.asc` text companion using C# default settings (23.976, 24 ms gap, 1000/8000 ms bounds, 15 cps); the 200-byte `IsMine` floor is asserted against the `EA 22` header | 22 unit |
 | `MacCaption10`, `NciCaption`, `NciTimedRollUpCaptions` | `maccaption_nci` | Done for MacCaption 1.0 and the NCI text roll-up format, with NCI Caption as a read-only binary `.cap`; MacCaption 1.0 reads and writes plain-text payload columns and does not reconstruct CEA-608/708 ANC payloads | 24 unit |
+| `AwsTranscribeJson` | `aws_transcribe_json` | Done for the AWS Transcribe JSON transcript (items with start/end seconds and first alternative); registered as `AWS Transcribe` (`.json`), with a dependency-free JSON parser that rejects malformed documents and decodes standard JSON escapes | 7 unit |
+| `CcExtractorTimedTranscript` | `cc_extractor_timed_transcript` | Done for the CCExtractor timed transcript `.ttxt` (`hh:mm:ss,mmm\|hh:mm:ss,mmm\|MODE\|text` lines, consecutive same-timestamp lines merged into one paragraph); writer emits `POP`; malformed lines are skipped and zero parsed cues fail the load | 7 unit |
 | `F4Rtf`, `F4Text`, `F4Xml` | `f4_text` | Done for the three F4 containers; the inline time code stores cue end times only (first start is 0, each later start is the previous end), with round-half-to-even deciseconds | 18 unit |
 | `ElrPrint`, `ELRStudioClosedCaption` | `elr_studio` | Done: ELR Studio print is text; ELRStudio Closed Caption is a read-only binary container whose detector and loader need the real path | 12 unit |
 | `RhozetHarmonic`, `RhozetHarmonicImage` | `rhozet_harmonic` | Done for the text `Title` and image-path `Image` payloads in the shared `<TitlerData>` XML; malformed input fails instead of loading empty | 14 unit |
@@ -147,7 +149,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 19 | AvidDvd | AvidDvd.cs | Avid DVD | Text | Yes | Yes | P1 |  |
 | 20 | AvidLocationMarkers | AvidLocationMarkers.cs | Avid Loc Markers | Text | Yes | Yes | P1 |  |
 | 21 | AvidStl | AvidStl.cs | Avid STL | Text | Yes | Yes | P0 | Rust: `avidstl` binary reader/writer |
-| 22 | AwsTranscribeJson | AwsTranscribeJson.cs | AWS Transcribe | Text | Yes | Yes | P2 |  |
+| 22 | AwsTranscribeJson | AwsTranscribeJson.cs | AWS Transcribe | Text | Yes | Yes | P2 | Rust: `aws_transcribe_json` |
 | 23 | Ayato | Ayato.cs | Ayato | Text | Yes | Yes | P2 |  |
 | 24 | BdnXml | BdnXml.cs | BDN Xml | Text | Yes | Yes | P2 | Rust: `misc_p2_formats` (also reads the C# writer's simplified schema) |
 | 25 | BelleNuitSubtitler | BelleNuitSubtitler.cs | Belle Nuit Subtitler | Text | Yes | Yes | P2 |  |
@@ -161,7 +163,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 33 | CaptionsInc | CaptionsInc.cs | Caption Inc | Text | Yes | Yes | P2 |  |
 | 34 | CaraokeXml | CaraokeXml.cs | Caraoke Xml | Text | Yes | Yes | P2 | Rust: `misc_p2_formats` |
 | 35 | Cavena890 | Cavena890.cs | Cavena 890 | Text | Yes | Yes | P2 | Rust: `cavena890` (binary `.890`; English defaults and cp1252-oriented mapping) |
-| 36 | CcExtractorTimedTranscript | CcExtractorTimedTranscript.cs | CCExtractor Timed Transcript | Text | Yes | Yes | P2 |  |
+| 36 | CcExtractorTimedTranscript | CcExtractorTimedTranscript.cs | CCExtractor Timed Transcript | Text | Yes | Yes | P2 | Rust: `cc_extractor_timed_transcript` |
 | 37 | CheetahCaptionAsc | CheetahCaptionAsc.cs | Cheetah Caption ASC | Text | Yes | Yes | P2 | Rust: `cheetah` (ASC text) |
 | 38 | CheetahCaption | CheetahCaption.cs | Cheetah Caption | Text | Yes | Yes | P2 | Rust: `cheetah` (binary `.cap`; default settings) |
 | 39 | CheetahCaptionOld | CheetahCaptionOld.cs | Cheetah Caption Old | Text | Yes | Yes | P2 | Rust: `cheetah` (binary `.cap`; default settings) |
@@ -345,7 +347,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 217 | SamiModern | SamiModern.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 218 | SamiYouTube | SamiYouTube.cs | <see Name property> | Text | Yes | Yes | P0 |  |
 | 219 | SatBoxPng | SatBoxPng.cs | SatBox png | Image | Yes | Yes | P2 |  |
-| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on captions with C# styles/alignment and drop-frame (D-046) |
+| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on and roll-up captions with C# styles/alignment and drop-frame (D-046) |
 | 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | <see Name property> | Text | Yes | Yes | P0 | Rust: `scc` (`ScenaristClosedCaptionsDropFrame`, 29.97 drop-frame clock) |
 | 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 | Rust: `scenarist` |
 | 223 | SeImageHtmlIndex | SeImageHtmlIndex.cs | SE image HTML index | Image | Yes | Yes | P2 |  |

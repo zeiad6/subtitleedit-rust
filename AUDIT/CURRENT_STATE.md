@@ -1,5 +1,88 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 13 snapshot — 2026-12-19 (`engineering/wave12-integration`)
+
+The integration branch continues from the Wave 12 head `e22c2eb` through the
+Wave 12 docs reconcile `8f2b33f` and the HTTPS range test `7a8cb5d`, merges
+four local branches, then adds three integration commits (`62ea45e`,
+`f8e6237`, `6db464c`); no merge to `main`, no tag:
+
+- **Playback RGBA frame streaming** (`engineering/wave13-playback` at
+  `406eac3`, merged `4e51b02`): `video-engine/src/playback.rs` adds
+  `decode_frame_stream` / `decode_frame_stream_with` — the installed ffmpeg
+  decodes a media file to raw RGBA frames with timestamps from the `showinfo`
+  filter, fed through the bounded `FrameQueue` with backpressure and cancellation
+  (a full queue unblocks on cancel and a changed generation stops the stream).
+  Nine playback tests, including a real ffmpeg decode with timestamps and the
+  width cap. `media-pipeline` gains the matching sink/stream plumbing.
+- **CLI edit/repair and benchmark harness** (`engineering/wave13-benchmarks` at
+  `3e3d922`, merged `afb379f`): `edit` (`--casing`, `--shift-ms`, `-o`, `--to`,
+  `--force`) and `repair` (`-o`, `--to`, `--force`, `--check`) subcommands with
+  unit and integration tests; `scripts/benchmark_cli.py` benchmarks
+  info/edit/repair/convert at 100/1,000/10,000 cues with a median threshold;
+  thin LTO release profile; a `benchmark` CI job.
+- **HTTPS range download test** (`7a8cb5d`): an embedded test CA, loopback
+  rustls range server and reqwest tests verify ranged bytes and that the
+  default client refuses the untrusted certificate; production validation is
+  unchanged. The synthetic loopback-only key fixture is allowlisted by exact
+  path in `.gitleaks.toml` (`f8e6237`). Follow-up `6db464c` makes accepted
+  loopback TLS test streams blocking again (`set_nonblocking(false)`), which
+  macOS/BSD and Windows require; that was the only failure in the first
+  hosted CI run at `f8e6237`.
+- **Broadcast quality fixes** (`engineering/wave13-quality-broadcast` at
+  `9c90160`, merged `0a738bf`): SCC roll-up captions (RU2/RU3/RU4 and carriage
+  return) are assembled into timed cues; EBU STL detection rejects 1,024-byte
+  header-only files (direct loading still works). Three SCC tests and one EBU
+  test added; D-046 updated.
+- **Transcript formats** (`engineering/wave13-formats-transcript` at `9408a3f`,
+  merged `2723808`): `aws_transcribe_json` (`AWS Transcribe`, `.json`) and
+  `cc_extractor_timed_transcript` (`CCExtractor Timed Transcript`, `.ttxt`),
+  seven tests each, registered at the registry tails.
+- Integration `62ea45e`: regenerated `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
+  (152 registrations), updated the anti-drift counts in
+  `crates/subtitle-formats/tests/capability_matrix.rs` and added `ttxt` to
+  `DIALOG_SUBTITLE_EXTENSIONS` in `apps/desktop/src/app.rs`.
+
+Capability matrix at `62ea45e`: **152 registrations (139 text, 13 binary),
+144 writable, 8 read-only**, covering **150 distinct C# identifiers of 429
+(279 remain)**; the two pre-existing duplicate identifiers are unchanged.
+
+Local verification at `6db464c` (Linux aarch64, toolchain 1.100.0):
+
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
+  --locked -- -D warnings` and `RUSTDOCFLAGS="-D warnings" cargo doc
+  --workspace --no-deps --locked` exit 0;
+- `cargo test --workspace --locked` passes **1890 tests over 65 result lines
+  (0 failed, 0 ignored)**;
+- the strict media-ocr-equivalent run (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1
+  cargo test --workspace --locked --exclude asr-engine --exclude tts-engine -- --nocapture`)
+  passes **1816 tests over 61 result lines (0 failed, 0 ignored, no skip)**;
+- `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings
+  (`ttf-parser`, `lru 0.16.4`); `cargo deny check` exits 0 (`advisories ok,
+  bans ok, licenses ok, sources ok`); `gitleaks git --log-opts=HEAD` scans 352
+  commits / 8.44 MB with no leaks after the fixture allowlist.
+
+Hosted runs at `6db464c` (draft PR #43):
+
+- **CI** [`50511684488`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50511684488)
+  — completed **success**, 13/13 jobs: check, test and clippy on Ubuntu,
+  Windows and macOS, plus fmt, desktop, media-ocr and benchmark.
+- **Security** [`50511692724`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50511692724)
+  — completed **success**, 5/5 jobs: audit, gitleaks, sbom, deny and
+  CodeQL.
+- **Fuzz** [`50511699137`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50511699137)
+  — completed **success** (fuzz-smoke).
+- **Release** [`50511705361`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50511705361)
+  — completed **success**: all four target builds (x86_64 Linux,
+  aarch64 and x86_64 macOS, x86_64 Windows), SBOM and the dry-run
+  release validation job; publish and build-provenance attestation were
+  skipped by design because the dispatch used `dry_run=true`.
+
+The first push at `f8e6237` had CI `50510560832` fail only the two
+model-manager HTTPS tests on macOS and Windows (11/13 jobs green); the
+cross-platform test fix `6db464c` resolved them and the runs above are
+for that fixed head.
+
 ## Wave 12 snapshot — 2026-12-19 (`engineering/wave12-integration`)
 
 The integration branch builds on Wave 11 at `37675b2` and merges 24 local

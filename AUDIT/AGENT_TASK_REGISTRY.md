@@ -39,6 +39,23 @@ SUPERSEDED.
 > fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 343 commits / 8.23 MB
 > no leaks). The branch is local and not pushed; no hosted run exists for
 > Wave 12.
+>
+> **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
+> `e22c2eb` to code head `6db464c` (Wave 12 docs reconcile `8f2b33f`, HTTPS
+> range test `7a8cb5d`, then four merges and three integration commits
+> `62ea45e`, `f8e6237` and `6db464c`): playback
+> RGBA frame streaming (`406eac3`, merged `4e51b02`), CLI `edit`/`repair`
+> commands and repeatable benchmark harness (`3e3d922`, merged `afb379f`), SCC
+> roll-up caption loading and EBU STL header-only detection rejection
+> (`9c90160`, merged `0a738bf`), and AWS Transcribe JSON plus CCExtractor Timed
+> Transcript formats (`9408a3f`, merged `2723808`). The capability matrix at
+> `62ea45e` measures **152 registrations (139 text, 13 binary), 144 writable,
+> 8 read-only**, covering **150 distinct C# identifiers of 429 (279 remain)**.
+> Local gate at `6db464c`: **1890 tests** (strict media-ocr-equivalent 1816;
+> `subtitle-formats` 1033; desktop 233; CLI 39), fmt/clippy/rustdoc clean,
+> `cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0,
+> gitleaks 352 commits / 8.44 MB no leaks. Pushed as draft PR #43; hosted runs
+> at `6db464c` are recorded in `CURRENT_STATE.md` and the execution log.
 
 Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by
@@ -425,3 +442,18 @@ Branch `engineering/wave12-integration`, based on Wave 11 at `37675b2`, head
 | W12-23 — CLI benchmarks | branch `engineering/wave12-benchmarks` | DONE — merged `b6c5d95` | `scripts/benchmark_cli.py` (301 lines) and `AUDIT/BENCHMARK_RESULTS.md`: measured debug CLI `info`/`convert` at 100/1,000/10,000 cues, 5 runs each, on `37675b2` |
 | W12-24 — user guide | branch `engineering/wave12-user-guide` | DONE — merged `42ad902` | `docs/USER_GUIDE.md` (304 lines): opening, editing, side panels, preferences, localization/RTL, shortcuts, CLI and formats |
 | W12-25 — integration, ordering, matrix, docs, Swift fixes | coordinator | DONE locally at `e22c2eb` | 56 registrations in 21 modules; Swift writer fixes (frame-quantized durations, 0-59 s lines, cue separation, ALIGN/ROW lines) with 2 new round-trip tests; `registry_round_trip.rs` exception documentation (read-only lists, legacy mapping, end-time-only, detector minimum size); matrix 150 registrations (137 text, 13 binary), 142 writable, 8 read-only, 148 distinct identifiers of 429 (281 remain); workspace 1847 tests (strict 1773; `subtitle-formats` 1016), fmt/clippy/rustdoc/audit/deny/gitleaks clean; local branch not pushed |
+
+## Wave 13 task registry — 2026-12-19
+
+Branch `engineering/wave12-integration`, continuing from Wave 12 at `e22c2eb`
+through code head `6db464c`; four local branches merged and pushed as draft PR
+#43 (no merge to `main`, no tag).
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W13-01 — playback RGBA frame streaming | branch `engineering/wave13-playback` | DONE — merged `4e51b02` | `video-engine/src/playback.rs`: `decode_frame_stream` / `decode_frame_stream_with` decode through ffmpeg with `showinfo` timestamps into the bounded `FrameQueue` (backpressure, cancellation, generation change); 9 tests including a real ffmpeg decode and source-width cap; `media-pipeline` sink/stream plumbing |
+| W13-02 — CLI edit/repair and benchmark harness | branch `engineering/wave13-benchmarks` | DONE — merged `afb379f` | `apps/cli`: `edit` (`--casing`, `--shift-ms`, `-o`, `--to`, `--force`) and `repair` (`-o`, `--to`, `--force`, `--check`) with unit and integration tests; `scripts/benchmark_cli.py` covers info/edit/repair/convert at 100/1,000/10,000 cues with a median threshold; thin LTO release profile and `benchmark` CI job |
+| W13-03 — HTTPS range loopback test | coordinator | DONE at `7a8cb5d` | embedded test CA and loopback rustls range server verify a ranged slice and refusal of the untrusted certificate; production validation unchanged; synthetic loopback-only key fixture allowlisted at `f8e6237`; accepted-socket blocking fix at `6db464c` |
+| W13-04 — SCC roll-up and EBU STL detection | branch `engineering/wave13-quality-broadcast` | DONE — merged `0a738bf` | `scc.rs` assembles the RU2/RU3/RU4 plus carriage-return roll-up subset (3 tests; writer emits pop-on only, D-046); EBU STL detection rejects 1,024-byte header-only files while direct loading still works (D-047) |
+| W13-05 — AWS Transcribe JSON and CCExtractor Timed Transcript | branch `engineering/wave13-formats-transcript` | DONE — merged `2723808` | `aws_transcribe_json.rs` and `cc_extractor_timed_transcript.rs` with 7 tests each, registered at the registry tails; `.ttxt` added to desktop dialog filters |
+| W13-06 — integration, matrix, docs and hosted gates | coordinator | DONE at `6db464c` | matrix `62ea45e`: 152 registrations (139 text, 13 binary), 144 writable, 8 read-only, 150 distinct of 429 (279 remain); local gate 1890 tests, strict 1816, `subtitle-formats` 1033, desktop 233, CLI 39; fmt/clippy/rustdoc clean; audit 2 allowed warnings, deny exit 0; gitleaks 352 commits / 8.44 MB clean; hosted CI `50511684488` 13/13, Security `50511692724` 5/5 green, Fuzz `50511699137`, Release `50511705361`; draft PR #43 |

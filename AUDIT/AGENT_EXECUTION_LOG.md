@@ -408,3 +408,82 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
 - Documentation reconciliation updated existing audit docs only (no new
   auto-generated summary files). The branch is local and not pushed; no hosted
   run exists for Wave 12. No merge to `main`, no tag, no release publication.
+
+### Wave 13 — playback frames, CLI edit/repair, HTTPS test, broadcast fixes, transcript formats (2026-12-19)
+
+- Branch `engineering/wave12-integration` continues from the Wave 12 code head
+  `e22c2eb` through the Wave 12 docs reconcile `8f2b33f`, the HTTPS range
+  test `7a8cb5d`, the integration commit `62ea45e`, the allowlist commit
+  `f8e6237` and the cross-platform test fix `6db464c` to code head `6db464c`;
+  no merge to `main`, no tag, no release publication. The branch is pushed as
+  draft PR #43.
+- **Playback RGBA frame streaming** (`engineering/wave13-playback` at
+  `406eac3`, merged `4e51b02`): `video-engine/src/playback.rs` adds
+  `decode_frame_stream` / `decode_frame_stream_with`, decoding media through
+  the installed ffmpeg to raw RGBA frames with presentation timestamps from the
+  `showinfo` filter into the bounded `FrameQueue` (backpressure; a full queue
+  unblocks on cancellation; a changed generation stops the stream). Nine
+  playback tests include a real ffmpeg decode with timestamps, a missing-tool
+  error, the duration cap/EOS and the source-width cap; `media-pipeline` gains
+  the matching sink/stream plumbing.
+- **CLI edit/repair and benchmark harness** (`engineering/wave13-benchmarks` at
+  `3e3d922`, merged `afb379f`): `edit` (`--casing
+  normal|upper|lower|title`, `--shift-ms`, `-o/--output`, `--to`, `--force`) and
+  `repair` (`-o/--output`, `--to`, `--force`, `--check`) subcommands with unit
+  and integration tests; `scripts/benchmark_cli.py` benchmarks
+  info/edit/repair/convert at 100/1,000/10,000 cues with a median threshold;
+  thin LTO in the release profile; a `benchmark` CI job.
+- **HTTPS range download test** (`7a8cb5d`): an embedded test CA, loopback
+  rustls range server and reqwest tests verify ranged bytes and that the
+  default client refuses the untrusted certificate; production validation is
+  unchanged. `.gitleaks.toml` allowlists the synthetic loopback-only key
+  fixture by exact path (`f8e6237`); gitleaks scans 352 commits / 8.44 MB with
+  no leaks.
+- **Cross-platform test fix** (`6db464c`): the loopback TLS test server now
+  calls `set_nonblocking(false)` on each accepted stream before the blocking
+  rustls handler reads it. macOS/BSD and Windows inherit the listener's
+  non-blocking flag on accepted sockets (Linux does not), so the first pushed
+  head `f8e6237` failed only the two HTTPS tests in `model-manager` on the
+  macOS and Windows jobs of CI run `50510560832` (11/13 jobs green, Ubuntu
+  green); the fixed head `6db464c` is green on all three operating systems.
+- **Broadcast quality fixes** (`engineering/wave13-quality-broadcast` at
+  `9c90160`, merged `0a738bf`): SCC assembles roll-up captions (`9425`/`9426`/
+  `9427` parity form plus carriage return): each return commits the visible
+  rolling window (2/3/4 rows) as timed cues, a pragmatic subset rather than a
+  full CEA-608 state machine, writer pop-on only; three SCC tests. EBU STL
+  detection rejects 1,024-byte header-only files as the C# detector does while
+  direct loading still reads them; one test added/replaced. D-046 and D-047
+  updated.
+- **Transcript formats** (`engineering/wave13-formats-transcript` at `9408a3f`,
+  merged `2723808`): `aws_transcribe_json` (`AWS Transcribe`, `.json`,
+  dependency-free JSON parser, seven tests) and
+  `cc_extractor_timed_transcript` (`CCExtractor Timed Transcript`, `.ttxt`,
+  exact CCExtractor cue merging, seven tests), registered at the registry
+  tails.
+- **Integration** (`62ea45e`, `f8e6237`, `6db464c`): regenerated
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (152 registrations: 139 text, 13
+  binary, 144 writable, 8 read-only; 150 distinct C# identifiers of 429, 279
+  remain; the two duplicate identifiers remain Netflix Timed Text and
+  Scenarist Closed Captions Drop Frame), updated the anti-drift asserted counts
+  in `crates/subtitle-formats/tests/capability_matrix.rs`, added `ttxt` to
+  `DIALOG_SUBTITLE_EXTENSIONS` in `apps/desktop/src/app.rs`, and allowlisted
+  the synthetic TLS key fixture in `.gitleaks.toml`.
+- **Verification at `6db464c`** (Linux aarch64, toolchain 1.100.0): fmt,
+  workspace clippy `-D warnings` and `RUSTDOCFLAGS="-D warnings" cargo doc
+  --workspace --no-deps --locked` clean; `cargo test --workspace --locked`
+  1890 passed / 0 failed / 0 ignored over 65 result lines; strict
+  media-ocr-equivalent run (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test
+  --workspace --locked --exclude asr-engine --exclude tts-engine --
+  --nocapture`) 1816 passed / 0 failed / 0 ignored over 61 lines with no skip;
+  `cargo test -p subtitle-formats --locked` 1033 tests; `cargo audit --file
+  Cargo.lock` exit 0 with 2 allowed warnings (ttf-parser RUSTSEC-2026-0192,
+  lru 0.16.4 RUSTSEC-2026-0253); `cargo deny check` exit 0 (`advisories ok,
+  bans ok, licenses ok, sources ok`); gitleaks 352 commits / 8.44 MB, no leaks.
+- Documentation reconciliation updated existing audit docs only (no new
+  auto-generated summary files). Hosted runs at `6db464c` (draft PR #43):
+  CI `50511684488` 13/13 jobs green on Ubuntu, Windows and macOS (check,
+  test and clippy per OS, fmt, desktop, media-ocr, benchmark); Security
+  `50511692724` 5/5 green (audit, gitleaks, sbom, deny, CodeQL); Fuzz
+  `50511699137` green; Release `50511705361` green (four target
+  builds, SBOM, dry-run release validation; publish and attestation
+  skipped because the dispatch set `dry_run=true`).

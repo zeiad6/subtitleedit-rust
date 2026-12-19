@@ -5,12 +5,15 @@ architecture: an iced desktop shell (`subtitle-edit-desktop`) and a batch CLI
 (`subtitle-edit-cli`), built from one format registry. This is an independent
 Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 
-> **Status.** This tree is engineering in progress (Wave 12). The workspace
+> **Status.** This tree is engineering in progress (Wave 13). The workspace
 > builds, its tests pass and the shell performs real editing, but the format
 > catalogue, local ASR/TTS/translation, media playback and installers are
 > incomplete. `AUDIT/` names every gap; this guide describes only what exists
-> in this tree. Wave 12 adds the desktop batch converter and preferences
-> fields, RTL layout wiring, a bounded keyframe sweep and the user guide.
+> in this tree. Wave 12 added the desktop batch converter and preferences
+> fields, RTL layout wiring, a bounded keyframe sweep and this guide; Wave 13
+> adds SCC roll-up caption loading, AWS Transcribe JSON and CCExtractor Timed
+> Transcript formats, CLI `edit`/`repair` commands and playback RGBA frame
+> streaming.
 
 ## Requirements
 
@@ -253,6 +256,8 @@ cargo run -p subtitle-edit-cli -- extract movie.mkv --track 2 -o arabic.srt
 cargo run -p subtitle-edit-cli -- compare current.srt reference.srt
 cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --show differences --ignore-formatting
 cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --json
+cargo run -p subtitle-edit-cli -- edit movie.srt --casing upper -o upper.srt
+cargo run -p subtitle-edit-cli -- repair movie.srt --check
 ```
 
 | Command | Arguments and flags |
@@ -263,6 +268,8 @@ cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --json
 | `extract` | `FILE --track INDEX` required; `-o/--output PATH` optional, defaulting to `<stem>.track<INDEX>.srt` |
 | `compare` | `LEFT RIGHT`; `--ignore-whitespace`, `--ignore-formatting`, `--ignore-numbering`, `--ignore-time-ms MS` (default `0`), `--show all\|differences\|text` (default `all`), `--letters` (count changed words letter by letter), `--json` |
 | `convert` | `FILE...` required; `--to FORMAT` required (writer name such as `"SubRip"`, or an extension — the name wins for shared `.sub`/`.txt`/`.stl`); `-o/--output PATH` required (a file for one input, a directory for a batch); `--force` to replace an existing output |
+| `edit` | `FILE` required; at least one of `--casing normal\|upper\|lower\|title` or `--shift-ms MS` (negative moves cues earlier, positive later); `-o/--output PATH` optional (defaults to editing in place); `--to FORMAT`; `--force` to replace an existing output. Exit codes: 0 written, 2 nothing written |
+| `repair` | `FILE` required; `-o/--output PATH` optional (defaults to repairing in place); `--to FORMAT`; `--force` to replace an existing output; `--check` reports findings and would-be repairs without writing. Exit codes: 0 done (or `--check` clean), 1 `--check` found findings, 2 nothing written |
 
 Batch conversion plans the whole run first: with several inputs the output
 must be an existing directory, two inputs may not map to the same output path,
@@ -277,16 +284,17 @@ usage or planning error.
 
 | Registrations | Text | Binary | Writable | Read-only |
 |---|---|---|---|---|
-| **150** | **137** | **13** | **142** | **8** |
+| **152** | **139** | **13** | **144** | **8** |
 
 These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
-(`counts`: `total 150, text 137, binary 13, writable 142, read_only 8`),
-covering 148 distinct of the 429 C# identifiers (281 remain; the two
+(`counts`: `total 152, text 139, binary 13, writable 144, read_only 8`),
+covering 150 distinct of the 429 C# identifiers (279 remain; the two
 pre-existing duplicate identifiers are Netflix Timed Text and Scenarist Closed
 Captions Drop Frame). Wave 12 added 56 registrations in 21 modules, including
 DVD Studio Pro, Swift text, CapMaker/Captionate, Edius markers, Cheetah, NCI,
 F4, Rhozet Harmonic, EZTitles, D-Cinema, Cavena 890, LRC variants, SoftNi,
-TMPGEnc VME, SMPTE-TT 2052 and legacy RTF. The full per-format list —
+TMPGEnc VME, SMPTE-TT 2052 and legacy RTF. Wave 13 added AWS Transcribe
+(`.json`) and CCExtractor Timed Transcript (`.ttxt`). The full per-format list —
 extension, reader/writer status, priority — lives in that matrix and in
 `AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip
 tested: write then read must keep its cues; format-inherent exceptions are

@@ -21,15 +21,18 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The Wave 12 integration branch passes
-  the local workspace gate at `e22c2eb`: **1847 tests** (strict
-  media-ocr-equivalent run: **1773**), fmt, workspace clippy and rustdoc
+  edition 2024, toolchain 1.100.0. The Wave 13 integration branch passes
+  the local workspace gate at `6db464c`: **1890 tests** (strict
+  media-ocr-equivalent run: **1816**), fmt, workspace clippy and rustdoc
   clean, `cargo audit` (2 allowed warnings) and `cargo deny` exit 0, and
-  gitleaks reports no leaks over 343 commits / 8.23 MB. The branch is
-  local, not yet pushed; no merge to `main` and no tag. The gate record is
-  `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 150 registrations (137 text, 13 binary), 142
-  writable and 8 read-only, covering 148 distinct C# identifiers: SubRip
+  gitleaks reports no leaks over 352 commits / 8.44 MB. The branch is
+  pushed as draft PR #43; no merge to `main` and no tag. Hosted at `6db464c`:
+  CI `50511684488` 13/13 green on Ubuntu, Windows and macOS, Security
+  `50511692724` 5/5 green (audit, gitleaks, sbom, deny, CodeQL), Fuzz
+  `50511699137` green and Release `50511705361` green (four target builds,
+  SBOM, dry-run publish skipped). The gate record is `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — 152 registrations (139 text, 13 binary), 144
+  writable and 8 read-only, covering 150 distinct C# identifiers: SubRip
   (`.srt`), WebVTT (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV
   (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`), LRC
   (`.lrc`), SAMI (`.smi`), TTML 1.0 (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`),
@@ -38,7 +41,7 @@ What exists today:
   RealText (`.rt`), SubViewer 1.0 and 2.0 (`.sub`), Avid STL (`.stl`,
   binary), EBU STL (`.stl`, binary, open and teletext subtitles), DVB
   Teletext (`.dvbttx`, binary), Scenarist Closed Captions (`.scc`, pop-on
-  captions), Scenarist (`.txt`, frame clocks), the six Sony DVD Architect
+  and roll-up captions), Scenarist (`.txt`, frame clocks), the six Sony DVD Architect
   variants (`.sub`/`.txt`, centisecond, millisecond and frame clocks), Avid
   Caption and Avid Caption Drop Frame (`.txt`), Avid DVD (`.txt`), Avid
   location markers (`.txt`), Adobe Premiere Markers (`.csv`), the eight
@@ -66,10 +69,13 @@ What exists today:
   D-Cinema interop and SMPTE 2007/2010/2014; Cavena 890 (binary); iTunes
   Timed Text; LRC Lyrics ms and LRC Lyrics, no end time; SoftNi sub and
   SoftNi colon sub; TMPGEnc VME; SMPTE-TT 2052; and RTF 1 and RTF 2.
+  Wave 13 adds AWS Transcribe (`.json`) and CCExtractor Timed Transcript
+  (`.ttxt`), loads SCC roll-up captions and rejects header-only EBU STL in
+  detection.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle
   (format-inherent limits are named in that test);
-  **281 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **279 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
@@ -78,7 +84,9 @@ What exists today:
   input and output. It also lists a media container's tracks and extracts an
   embedded subtitle track out of one as text, and compares two subtitle files
   cue by cue (`compare`), reporting aligned rows, difference counts and word
-  statistics as text or JSON.
+  statistics as text or JSON. It also applies `edit` (casing and millisecond
+  shift) and `repair` (validate and auto-fix, with `--check`) through the same
+  registry.
 - **Encodings** — BOM-selected UTF-8/UTF-16 plus detected Windows-1251
   Cyrillic, Windows-1250/1252 Western/Central European, and Windows-1256
   Arabic, decoded through `encoding_rs` rather than replacement characters.
@@ -131,9 +139,10 @@ What exists today:
   and minimum separation) proposes cue starts from the listed keyframes;
   accepting inserts empty-text cues as one undo step, and a sweep from media
   that is no longer open is refused. No frame is extracted during the sweep.
-  A playback clock/queue engine and audio/video sink traits exist
-  with fake-sink tests; no real audio device output, continuous video decode
-  or desktop transport is wired yet (D-018).
+  `decode_frame_stream` / `decode_frame_stream_with` decode raw RGBA frames
+  through the installed ffmpeg with `showinfo` timestamps into a bounded
+  `FrameQueue` with cancellation (`406eac3`); the desktop has no play path and
+  no real audio device output is wired yet (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
   line-level regions. The desktop has an OCR panel: choose an image, set a
@@ -233,6 +242,15 @@ cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --show diffe
 cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --json
 ```
 
+Text and timing edits apply in place by default or to an output file, and
+repair can report without writing:
+
+```sh
+cargo run -p subtitle-edit-cli -- edit movie.srt --casing upper -o upper.srt
+cargo run -p subtitle-edit-cli -- edit movie.srt --shift-ms -500 -o shifted.srt
+cargo run -p subtitle-edit-cli -- repair movie.srt --check
+```
+
 A batch needs a directory, and its outputs are named after each input stem.
 `--to` accepts an exact writer name or an extension; the name wins when
 formats share `.sub`, `.txt` or `.stl`. `ssa` and `dfxp` are accepted as
@@ -259,7 +277,7 @@ the application's privileges, so point them only at trusted tools.
 
 ## Verification
 
-`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 12 integration head `e22c2eb` passes the local gates with **1847 tests** (strict media-ocr-equivalent **1773**; `subtitle-formats` 1016) and 150 format registrations; all Wave 12 evidence is local because the branch is not pushed. The hosted
+`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 13 integration head `6db464c` passes the local gates with **1890 tests** (strict media-ocr-equivalent **1816**; `subtitle-formats` 1033) and 152 format registrations; the branch is pushed as draft PR #43 and hosted runs at `6db464c` are recorded in `AUDIT/CURRENT_STATE.md` (CI `50511684488` 13/13; Security `50511692724` 5/5 green; Fuzz `50511699137`; Release `50511705361`). The hosted
 runs attributed to heads in this section are recorded at the head that produced
 them, not at the head reading about them: the last full green set is at
 `78794eb` — CI
