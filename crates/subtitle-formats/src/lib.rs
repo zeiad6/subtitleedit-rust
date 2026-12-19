@@ -25,6 +25,7 @@ pub mod ebuttd;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
+pub mod itunes_timed_text;
 pub mod jacosub;
 pub mod lrc;
 mod markup;
@@ -281,6 +282,10 @@ pub mod formats {
 
     /// Timed Text IMSC Rosetta — the real implementation lives in [`crate::imsc`].
     pub use crate::imsc::TimedTextImscRosetta;
+
+    /// iTunes Timed Text — the real implementation lives in
+    /// [`crate::itunes_timed_text`].
+    pub use crate::itunes_timed_text::ItunesTimedText;
 
     /// Timed Text No Namespace — the real implementation lives in [`crate::timed_text_drafts`].
     pub use crate::timed_text_drafts::TimedTextNoNs;
@@ -580,6 +585,10 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // iTunes Timed Text is appended last: it shares the TTML
+            // namespace with the generic TTML handler, and its `.itt`
+            // extension is its own.
+            Box::new(formats::ItunesTimedText),
         ]
     }
 
