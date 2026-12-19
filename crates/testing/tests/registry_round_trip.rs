@@ -69,6 +69,12 @@ const LEGACY_TEXT_MAPPING_FORMATS: &[&str] = &["DV Subtitle"];
 /// `F4Text.LoadF4TextSubtitle` does. Text and cue count still have to survive.
 const END_TIME_ONLY_FORMATS: &[&str] = &["F4 Text", "F4 Rich Text Format", "F4 Xml"];
 
+/// Formats whose only payload is cue timing: the C# `TimeCodesOnly2.ToText`
+/// writes `start<TAB>end` lines and no cue text, so the writer cannot carry
+/// text through the cycle. The cue count and start times still have to survive,
+/// and the read-back text must stay empty.
+const TEXT_LESS_FORMATS: &[&str] = &["Time Codes Only 2"];
+
 /// Binary formats whose C#-parity detector enforces a minimum file size the
 /// two-cue sample is below. `CheetahCaption.IsMine` requires >= 200 bytes; the
 /// sample encodes to 188 bytes, which its own reader still accepts. The written
@@ -118,6 +124,7 @@ fn cues_survive(
     let mut ok = true;
     let mapped = LEGACY_TEXT_MAPPING_FORMATS.contains(&name);
     let end_time_only = END_TIME_ONLY_FORMATS.contains(&name);
+    let text_less = TEXT_LESS_FORMATS.contains(&name);
     for (index, cue) in written.paragraphs.iter().enumerate() {
         let wanted = visible(&cue.text);
         let wanted = if mapped {
@@ -135,8 +142,12 @@ fn cues_survive(
             cue.start_time.total_milliseconds()
         };
         let found = read_back.paragraphs.iter().any(|read| {
-            visible(&read.text) == wanted
-                && (read.start_time.total_milliseconds() - expected_start).abs() < 1_000.0
+            let read_text = visible(&read.text);
+            (if text_less {
+                read_text.is_empty()
+            } else {
+                read_text == wanted
+            }) && (read.start_time.total_milliseconds() - expected_start).abs() < 1_000.0
         });
         if !found {
             failures.push(format!(

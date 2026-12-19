@@ -441,11 +441,11 @@ pub mod formats {
     pub use crate::elr_studio::{ELRStudioClosedCaption, ElrPrint};
     /// EZT XML (`.eztxml`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTSubtitlesProject;
+    /// FAB Subtitler — the real implementation lives in [`crate::fab_subtitler`].
+    pub use crate::fab_subtitler::FabSubtitler;
     /// Line-oriented text formats ported from C# SubtitleFormats: the
     /// implementations live in their own modules under [`crate`].
     pub use crate::midway_inscriber_cgx::MidwayInscriberCGX;
-    /// FAB Subtitler — the real implementation lives in [`crate::fab_subtitler`].
-    pub use crate::fab_subtitler::FabSubtitler;
     /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
     pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
     pub use crate::oresme::Oresme;

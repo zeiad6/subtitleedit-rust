@@ -85,21 +85,17 @@ impl SubtitleFormat for QuickTimeText {
                 continue;
             }
             if let Some((time, trailing)) = parse_stamp(&line) {
-                match current.take() {
-                    Some(mut paragraph) if !paragraph.text.is_empty() => {
-                        paragraph.end_time = time;
-                        paragraphs.push(paragraph);
-                        current = Some(Paragraph::new(0, trailing, time, time));
-                    }
-                    Some(mut paragraph) => {
-                        paragraph.end_time = time;
-                        if !trailing.is_empty() {
-                            paragraph.text = trailing;
-                        }
-                        current = Some(paragraph);
-                    }
-                    None => current = Some(Paragraph::new(0, trailing, time, time)),
+                // C# `QuickTimeText.LoadSubtitle`: a stamp while the current
+                // paragraph has text closes that cue; a stamp while it is still
+                // empty replaces it, so consecutive end/start stamps keep the
+                // new cue's own start time.
+                if let Some(mut paragraph) = current.take()
+                    && !paragraph.text.is_empty()
+                {
+                    paragraph.end_time = time;
+                    paragraphs.push(paragraph);
                 }
+                current = Some(Paragraph::new(0, trailing, time, time));
             } else if let Some(paragraph) = current.as_mut() {
                 if paragraph.text.is_empty() {
                     paragraph.text = line.clone();

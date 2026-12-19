@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 153,
-    "text": 140,
+    "total": 169,
+    "text": 156,
     "binary": 13,
-    "writable": 145,
+    "writable": 161,
     "read_only": 8
   },
   "formats": [
@@ -563,6 +563,19 @@
       "extensions": ["dvbttx"],
       "kind": "binary",
       "csharp_identifier": "DVB Teletext",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "DVD Junior SPC",
+      "extensions": ["spc"],
+      "kind": "text",
+      "csharp_identifier": "DVD Junior SPC",
       "detection": "registry",
       "read": true,
       "write": true,
@@ -1300,6 +1313,19 @@
       "read_only": false
     },
     {
+      "name": "Midway Inscriber CG-X",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Midway Inscriber CG-X",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "NCI Caption",
       "extensions": ["cap"],
       "kind": "binary",
@@ -1365,6 +1391,19 @@
       "read_only": false
     },
     {
+      "name": "Oresme",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Oresme",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "PAC (Screen Electronics)",
       "extensions": ["pac"],
       "kind": "binary",
@@ -1388,6 +1427,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "QuickTime text",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "QuickTime text",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
@@ -1479,6 +1531,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "SON",
+      "extensions": ["son"],
+      "kind": "text",
+      "csharp_identifier": "SON",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
       "read_only": false
     },
     {
@@ -1622,6 +1687,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubViewer 2.0",
+      "read_only": false
+    },
+    {
+      "name": "Speechmatics",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Speechmatics",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
@@ -1794,6 +1872,19 @@
       "read_only": false
     },
     {
+      "name": "Time Codes Only 2",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Time Codes Only 2",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "Timed Text 1.0",
       "extensions": ["ttml"],
       "kind": "text",
@@ -1872,6 +1963,45 @@
       "read_only": false
     },
     {
+      "name": "TitleExchange Pro",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "TitleExchange Pro",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Transcriber Xml",
+      "extensions": ["trs"],
+      "kind": "text",
+      "csharp_identifier": "Transcriber Xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Translation Memory xml",
+      "extensions": ["tmx"],
+      "kind": "text",
+      "csharp_identifier": "Translation Memory xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "Tsv1",
       "extensions": ["tsv"],
       "kind": "text",
@@ -1895,6 +2025,84 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "Tsv1",
+      "read_only": false
+    },
+    {
+      "name": "TurboTitler",
+      "extensions": ["tts"],
+      "kind": "text",
+      "csharp_identifier": "TurboTitler",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "TwentyThree json",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "TwentyThree json",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "TwentyThree json embed",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "TwentyThree json embed",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "Ulead subtitle format",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Ulead subtitle format",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 100",
+      "extensions": ["vid"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 100",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Unknown 102",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 102",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
