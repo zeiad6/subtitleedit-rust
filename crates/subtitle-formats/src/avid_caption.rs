@@ -12,8 +12,9 @@
 //! <end subtitles>
 //! ```
 //!
-//! Times are `hh:mm:ss:ff` frames at the editor's default 23.976 rate; the
-//! drop-frame identifier labels the frame field with `;` and otherwise uses the
+//! Times are `hh:mm:ss:ff` frames. The default rate is C# `GeneralSettings.DefaultFrameRate` (23.976);
+//! other frame rates are supported via `AvidCaption::new_with_frame_rate`.
+//! The drop-frame identifier labels the frame field with `;` and otherwise uses the
 //! same arithmetic, as the C# `AvidCaptionDropFrame` does. The C# writer moves
 //! an end frame off the 02/07/12/17/22/27 values that Avid refuses to import at
 //! 23.976 and 24 fps; this port keeps that repair.
@@ -21,7 +22,7 @@
 //! Documented limits:
 //!
 //! - the frame rate is the C# default 23.976 rather than a project setting, so a
-//!   25 fps master is not auto-detected;
+//!   25 fps master is not auto-detected; use `AvidCaption::new_with_frame_rate(fps)` to override;
 //! - a drop-frame file keeps the `;` label but is not converted through drop
 //!   frame arithmetic, matching the C# reader and writer;
 //! - the reader accepts the timing line only on its own line, as the C# regular
@@ -32,7 +33,7 @@ use core::{Paragraph, Subtitle, TimeCode};
 use crate::text::{NEWLINE, frames_to_milliseconds_max_999_at, strip_html_tags};
 use crate::{FormatError, SubtitleFormat};
 
-/// The C# default frame rate used by both variants.
+/// The C# `GeneralSettings.DefaultFrameRate`, used by both variants as default.
 const FRAME_RATE: f64 = 23.976;
 
 /// The end frames Avid rejects at 23.976 and 24 fps.
@@ -42,12 +43,24 @@ const AVID_BAD_END_FRAMES: [i64; 6] = [2, 7, 12, 17, 22, 27];
 #[derive(Debug)]
 pub struct AvidCaption {
     drop_frame: bool,
+    frame_rate: f64,
 }
 
 impl AvidCaption {
-    /// Construct the normal (`false`) or drop-frame (`true`) variant.
+    /// Construct the normal (`false`) or drop-frame (`true`) variant with the C# default 23.976 fps.
     pub const fn new(drop_frame: bool) -> Self {
-        Self { drop_frame }
+        Self {
+            drop_frame,
+            frame_rate: FRAME_RATE,
+        }
+    }
+
+    /// Construct with a custom frame rate (e.g. 25.0, 29.97).
+    pub fn new_with_frame_rate(drop_frame: bool, frame_rate: f64) -> Self {
+        Self {
+            drop_frame,
+            frame_rate,
+        }
     }
 
     /// The separator the timing line uses.
@@ -75,7 +88,7 @@ impl AvidCaption {
             .checked_add(minutes.checked_mul(60_000)?)?
             .checked_add(seconds.checked_mul(1000)?)?;
         let milliseconds =
-            milliseconds as f64 + frames_to_milliseconds_max_999_at(frames as f64, FRAME_RATE);
+            milliseconds as f64 + frames_to_milliseconds_max_999_at(frames as f64, self.frame_rate);
         if milliseconds.is_finite()
             && (0.0..=TimeCode::MAX_SUPPORTED_TOTAL_MILLIS).contains(&milliseconds)
         {
@@ -103,17 +116,19 @@ impl AvidCaption {
     }
 
     /// The end frame the writer emits, applying Avid's 23.976/24 fps repair.
-    fn end_frame(time: &TimeCode) -> i64 {
+    fn end_frame(time: &TimeCode, frame_rate: f64) -> i64 {
         let total = time.total_milliseconds().max(0.0).round() as i64;
         let frame_ms = total % 1000;
-        let mut frames = (frame_ms as f64 / (TimeCode::BASE_UNIT / FRAME_RATE)).round() as i64;
+        let mut frames = (frame_ms as f64 / (TimeCode::BASE_UNIT / frame_rate)).round() as i64;
         // The C# end-time helper clamps instead of carrying into the next
         // second, unlike the start-time formatter below.
-        let ceiling = (FRAME_RATE - 0.01) as i64;
+        let ceiling = (frame_rate - 0.01) as i64;
         if frames > ceiling {
             frames = ceiling;
         }
-        if AVID_BAD_END_FRAMES.contains(&frames) {
+        let applies_avid_repair =
+            (frame_rate - 23.976).abs() < 0.01 || (frame_rate - 24.0).abs() < 0.01;
+        if applies_avid_repair && AVID_BAD_END_FRAMES.contains(&frames) {
             frames -= 1;
         }
         frames.clamp(0, 99)
@@ -131,16 +146,16 @@ impl AvidCaption {
     fn format_token(&self, time: &TimeCode, is_end: bool) -> String {
         let mut total = time.total_milliseconds().max(0.0).round() as i64;
         let frame_ms = total % 1000;
-        let mut frames = (frame_ms as f64 / (TimeCode::BASE_UNIT / FRAME_RATE)).round() as i64;
-        if frames as f64 >= FRAME_RATE - 0.001 {
+        let mut frames = (frame_ms as f64 / (TimeCode::BASE_UNIT / self.frame_rate)).round() as i64;
+        if frames as f64 >= self.frame_rate - 0.001 {
             if is_end {
-                frames = (FRAME_RATE - 0.01) as i64;
+                frames = (self.frame_rate - 0.01) as i64;
             } else {
                 total += 1000;
                 frames = 0;
             }
         } else if is_end {
-            frames = Self::end_frame(time);
+            frames = Self::end_frame(time, self.frame_rate);
         }
         let hours = total / 3_600_000;
         let minutes = total / 60_000 % 60;
@@ -322,6 +337,43 @@ mod tests {
         let format = AvidCaption::new(false);
         assert!(!format.is_mine(&lines("00:00:01:00 00:00:02:00\nhello"), "a.txt"));
         assert!(!format.is_mine(&lines("<begin subtitles>\nhello\n<end subtitles>"), "a.txt"));
+    }
+
+    #[test]
+    fn custom_frame_rate_parses_and_formats_at_that_rate() {
+        let format = AvidCaption::new_with_frame_rate(false, 25.0);
+        assert_eq!(
+            format
+                .parse_time("00:00:01:10")
+                .unwrap()
+                .total_milliseconds(),
+            1_400.0
+        );
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "hello",
+            TimeCode::new(1_500.0),
+            TimeCode::new(2_000.0),
+        ));
+        let written = format.to_text(&subtitle, String::new()).unwrap();
+        assert!(written.contains("00:00:01:13 00:00:02:00"), "{written}");
+
+        // The 23.976/24 fps bad-end-frame repair must not rewrite 12 frames at 25 fps.
+        let mut subtitle12 = Subtitle::empty();
+        subtitle12.paragraphs.push(Paragraph::new(
+            1,
+            "hello",
+            TimeCode::new(1_000.0),
+            TimeCode::new(2_480.0),
+        ));
+        let written12 = format.to_text(&subtitle12, String::new()).unwrap();
+        assert!(written12.contains("00:00:01:00 00:00:02:12"), "{written12}");
+
+        // ...while at 24 fps it still does.
+        let at24 = AvidCaption::new_with_frame_rate(false, 24.0);
+        let written24 = at24.to_text(&subtitle12, String::new()).unwrap();
+        assert!(written24.contains("00:00:01:00 00:00:02:11"), "{written24}");
     }
 
     #[test]

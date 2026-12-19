@@ -647,7 +647,7 @@ impl FormatRegistry {
             // They have a distinctive header so they won't collide with other `.txt` formats.
             Box::new(formats::SonyDvdArchitectLineAndDuration),
             Box::new(formats::SonyDvdArchitectLineDurationLength),
-            Box::new(formats::JacoSub),
+            Box::new(formats::JacoSub::new()),
             Box::new(formats::AdobeEncore::new(
                 formats::AdobeEncoreVariant::Standard,
             )),
