@@ -19,6 +19,7 @@ pub mod avidstl;
 pub mod chapter_text_formats;
 pub mod csv_family;
 pub mod dvb_teletext;
+pub mod dvd_studio_pro;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
@@ -324,6 +325,13 @@ pub mod formats {
 
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
+
+    /// The five DVD Studio Pro variants — the real implementations live in
+    /// [`crate::dvd_studio_pro`].
+    pub use crate::dvd_studio_pro::{
+        DvdStudioPro, DvdStudioProSpace, DvdStudioProSpaceGraphic, DvdStudioProSpaceOne,
+        DvdStudioProSpaceOneSemicolon,
+    };
 }
 
 /// The binary formats that ship with this build.
@@ -580,6 +588,15 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // The five DVD Studio Pro variants close the registry: they share
+            // `.stl` with Spruce (registered above) and with the binary EBU/Avid
+            // STL readers, so they are asked last and keep no existing claim.
+            // Their cue-shape detectors are distinct per variant.
+            Box::new(formats::DvdStudioPro),
+            Box::new(formats::DvdStudioProSpace),
+            Box::new(formats::DvdStudioProSpaceGraphic),
+            Box::new(formats::DvdStudioProSpaceOne),
+            Box::new(formats::DvdStudioProSpaceOneSemicolon),
         ]
     }
 
