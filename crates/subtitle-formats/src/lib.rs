@@ -16,6 +16,7 @@ pub mod avid_caption;
 pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
+pub mod chapter_text_formats;
 pub mod dvb_teletext;
 pub mod ebu;
 pub mod ebu_tt;
@@ -188,6 +189,10 @@ pub mod formats {
     /// Matroska chapter XML — the real implementation lives in
     /// [`crate::matroska_chapters`].
     pub use crate::matroska_chapters::{Chapter, MatroskaChaptersXml};
+
+    /// Chapter and label text formats — the real implementations live in
+    /// [`crate::chapter_text_formats`].
+    pub use crate::chapter_text_formats::{AudacityLabels, FfmpegMetadataChapters, OgmChapters};
 
     /// PAC (Screen Electronics) and UniPac / PAC Unicode — the real
     /// implementation lives in [`crate::pac`].
@@ -524,6 +529,14 @@ impl FormatRegistry {
             // element, so it is claimed by that marker before any of the text
             // fallbacks below can take its `<p>` cue line for theirs.
             Box::new(formats::YouTubeTimedText),
+            // Chapter text formats are point lists: Audacity labels and OGM
+            // chapters share `.txt` with the cue readers above, and FFmpeg
+            // metadata chapters carry their own `.ffmeta` extension. They are
+            // asked after the existing `.txt` readers so those keep the writer
+            // the shared extension resolves to.
+            Box::new(formats::AudacityLabels),
+            Box::new(formats::FfmpegMetadataChapters),
+            Box::new(formats::OgmChapters),
             Box::new(formats::Lrc),
         ]
     }
@@ -644,6 +657,9 @@ mod tests {
                 FormatId::new("SubUrbia".to_string(), "json".to_string()),
                 FormatId::new("YouTube chapters".to_string(), "txt".to_string()),
                 FormatId::new("YouTube timed text srv3".to_string(), "ytt".to_string()),
+                FormatId::new("Audacity labels".to_string(), "txt".to_string()),
+                FormatId::new("FFmpeg metadata chapters".to_string(), "ffmeta".to_string()),
+                FormatId::new("OGM Chapters".to_string(), "txt".to_string()),
                 FormatId::new("LRC Lyrics".to_string(), "lrc".to_string()),
             ]
         );
