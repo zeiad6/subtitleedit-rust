@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 76,
-    "text": 69,
+    "total": 79,
+    "text": 72,
     "binary": 7,
-    "writable": 72,
+    "writable": 75,
     "read_only": 4
   },
   "formats": [
@@ -130,6 +130,19 @@
       "read_only": false
     },
     {
+      "name": "Audacity labels",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Audacity labels",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "Avid Caption",
       "extensions": ["txt"],
       "kind": "text",
@@ -238,6 +251,19 @@
       "extensions": ["xml"],
       "kind": "text",
       "csharp_identifier": "EBU-TT-D",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "FFmpeg metadata chapters",
+      "extensions": ["ffmeta"],
+      "kind": "text",
+      "csharp_identifier": "FFmpeg metadata chapters",
       "detection": "registry",
       "read": true,
       "write": true,
@@ -621,6 +647,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "OGM Chapters",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "OGM Chapters",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
