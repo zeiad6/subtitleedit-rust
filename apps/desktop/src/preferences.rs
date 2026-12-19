@@ -389,6 +389,13 @@ pub struct Preferences {
     pub credential_source: CredentialSourceKind,
     /// Timing and text thresholds and the character-count strategy.
     pub validation: ValidationSettings,
+    /// The batch converter's last output folder, as typed.
+    pub batch_output_dir: String,
+    /// The batch converter's last target format spec; empty keeps each file's
+    /// format.
+    pub batch_target: String,
+    /// Whether a batch run may replace existing outputs.
+    pub batch_overwrite: bool,
 }
 
 /// Where the AI panel resolves a bearer token from.
@@ -435,6 +442,9 @@ impl Default for Preferences {
             offline_mode: true,
             credential_source: CredentialSourceKind::Environment,
             validation: ValidationSettings::default(),
+            batch_output_dir: String::new(),
+            batch_target: String::new(),
+            batch_overwrite: false,
         }
     }
 }
@@ -503,6 +513,8 @@ impl Preferences {
         }
         self.ai_disclosure_provider = self.ai_disclosure_provider.trim().to_string();
         self.validation = self.validation.sanitized();
+        self.batch_output_dir = self.batch_output_dir.trim().to_string();
+        self.batch_target = self.batch_target.trim().to_string();
         self
     }
 
@@ -594,6 +606,9 @@ impl Preferences {
             offline_mode: true,
             credential_source: CredentialSourceKind::Environment,
             validation: validation.sanitized(),
+            batch_output_dir: String::new(),
+            batch_target: String::new(),
+            batch_overwrite: false,
         })
     }
 
@@ -806,6 +821,29 @@ mod tests {
             ..Preferences::default()
         };
         assert_eq!(unknown.sanitized().language, "en");
+    }
+
+    /// The batch converter's defaults are part of the file: a run's folder,
+    /// format and overwrite choice are what the next session opens with.
+    #[test]
+    fn the_batch_settings_round_trip_and_are_trimmed() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let preferences = Preferences {
+            batch_output_dir: "  /tmp/converted  ".to_string(),
+            batch_target: " vtt ".to_string(),
+            batch_overwrite: true,
+            ..Preferences::default()
+        }
+        .sanitized();
+        assert_eq!(preferences.batch_output_dir, "/tmp/converted");
+        assert_eq!(preferences.batch_target, "vtt");
+
+        preferences.save(&path).expect("the preferences save");
+        let loaded = Preferences::load(&path);
+        assert_eq!(loaded.batch_output_dir, "/tmp/converted");
+        assert_eq!(loaded.batch_target, "vtt");
+        assert!(loaded.batch_overwrite);
     }
 
     #[test]

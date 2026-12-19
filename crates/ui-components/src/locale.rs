@@ -1724,6 +1724,184 @@ impl Localization {
             LocalizedMessage::Simple("{label1} and {label2} both use {shortcut}".to_string()),
         );
 
+        // Batch converter
+        cat.insert(
+            MessageId::new("batch.title"),
+            LocalizedMessage::Simple("Batch converter".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.inputs"),
+            LocalizedMessage::Simple("Input files".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.no_inputs"),
+            LocalizedMessage::Simple("No files added yet".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.remove"),
+            LocalizedMessage::Simple("Remove".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.add_files"),
+            LocalizedMessage::Simple("Add files…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.clear_inputs"),
+            LocalizedMessage::Simple("Clear list".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.output_dir"),
+            LocalizedMessage::Simple("Output folder".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.output_placeholder"),
+            LocalizedMessage::Simple("Choose a folder".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.choose_dir"),
+            LocalizedMessage::Simple("Choose…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.target"),
+            LocalizedMessage::Simple("Target format".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.target_placeholder"),
+            LocalizedMessage::Simple("e.g. srt or vtt".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.target_note"),
+            LocalizedMessage::Simple(
+                "Leave the format empty to keep each file's own format.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("batch.overwrite"),
+            LocalizedMessage::Simple("Overwrite existing files".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.run"),
+            LocalizedMessage::Simple("Convert".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.busy"),
+            LocalizedMessage::Simple("Converting…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.report_title"),
+            LocalizedMessage::Simple("Last run".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.report_summary"),
+            LocalizedMessage::Simple(
+                "{converted} converted, {skipped} skipped, {failed} failed".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("batch.running"),
+            LocalizedMessage::Simple("Converting {count} file(s)…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.cancelled"),
+            LocalizedMessage::Simple("The file choice was cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.no_inputs_error"),
+            LocalizedMessage::Simple("add at least one input file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.no_output"),
+            LocalizedMessage::Simple("Choose an output folder first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_converted"),
+            LocalizedMessage::Simple("{input} → {output} ({cues} cues)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_skipped_exists"),
+            LocalizedMessage::Simple("{input}: skipped, {output} already exists".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_skipped_same_file"),
+            LocalizedMessage::Simple("{input}: skipped, the output is the input".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_read"),
+            LocalizedMessage::Simple("{input}: could not be read: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_not_detected"),
+            LocalizedMessage::Simple("{input}: no registered format recognises it".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_load"),
+            LocalizedMessage::Simple("{input}: {format} could not load it: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_save"),
+            LocalizedMessage::Simple("{input}: {format} could not write it: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_write"),
+            LocalizedMessage::Simple("{input}: could not be written: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.not_a_file"),
+            LocalizedMessage::Simple("{path} is not a file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.no_extension"),
+            LocalizedMessage::Simple(
+                "{path} has no extension to keep; choose a target format instead".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("batch.unknown_format"),
+            LocalizedMessage::Simple("\"{format}\" is not a known format".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.output_not_directory"),
+            LocalizedMessage::Simple("{path} is not a directory".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.collision"),
+            LocalizedMessage::Simple(
+                "{output} would be written twice, from {first} and from {second}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("batch.task_error"),
+            LocalizedMessage::Simple("{error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.batch_inputs"),
+            LocalizedMessage::Simple("Add subtitle files".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.batch_output"),
+            LocalizedMessage::Simple("Batch output folder".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_batch"),
+            LocalizedMessage::Simple("the batch task could not run".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.batch"),
+            LocalizedMessage::Simple("Batch converter".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_batch"),
+            LocalizedMessage::Simple("Hide batch converter".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.batch"),
+            LocalizedMessage::Simple("Batch".to_string()),
+        );
+
         // Credential status messages
         cat.insert(
             MessageId::new("credential.stored"),
@@ -3899,6 +4077,182 @@ impl Localization {
         cat.insert(
             MessageId::new("prefs.duplicate_shortcut"),
             LocalizedMessage::Simple("{label1} و {label2} يستخدمان {shortcut}".to_string()),
+        );
+
+        // Batch converter
+        cat.insert(
+            MessageId::new("batch.title"),
+            LocalizedMessage::Simple("محوّل الدفعات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.inputs"),
+            LocalizedMessage::Simple("ملفات الإدخال".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.no_inputs"),
+            LocalizedMessage::Simple("لم تُضف أي ملفات بعد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.remove"),
+            LocalizedMessage::Simple("إزالة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.add_files"),
+            LocalizedMessage::Simple("إضافة ملفات…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.clear_inputs"),
+            LocalizedMessage::Simple("مسح القائمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.output_dir"),
+            LocalizedMessage::Simple("مجلد الإخراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.output_placeholder"),
+            LocalizedMessage::Simple("اختر مجلداً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.choose_dir"),
+            LocalizedMessage::Simple("اختيار…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.target"),
+            LocalizedMessage::Simple("صيغة الهدف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.target_placeholder"),
+            LocalizedMessage::Simple("مثل srt أو vtt".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.target_note"),
+            LocalizedMessage::Simple("اترك الصيغة فارغة لإبقاء صيغة كل ملف.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.overwrite"),
+            LocalizedMessage::Simple("الكتابة فوق الملفات الموجودة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.run"),
+            LocalizedMessage::Simple("تحويل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.busy"),
+            LocalizedMessage::Simple("جارٍ التحويل…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.report_title"),
+            LocalizedMessage::Simple("آخر تشغيل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.report_summary"),
+            LocalizedMessage::Simple(
+                "تم التحويل: {converted} · تم التخطي: {skipped} · فشل: {failed}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("batch.running"),
+            LocalizedMessage::Simple("جارٍ تحويل {count} ملفاً…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.cancelled"),
+            LocalizedMessage::Simple("أُلغي اختيار الملفات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.no_inputs_error"),
+            LocalizedMessage::Simple("أضف ملف إدخال واحداً على الأقل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.no_output"),
+            LocalizedMessage::Simple("اختر مجلد الإخراج أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_converted"),
+            LocalizedMessage::Simple("{input} → {output} ({cues} مقطعاً)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_skipped_exists"),
+            LocalizedMessage::Simple("{input}: تم التخطي، {output} موجود مسبقاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_skipped_same_file"),
+            LocalizedMessage::Simple(
+                "{input}: تم التخطي، ملف الإخراج هو ملف الإدخال نفسه".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_read"),
+            LocalizedMessage::Simple("{input}: تعذّرت قراءته: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_not_detected"),
+            LocalizedMessage::Simple("{input}: لا توجد صيغة مسجّلة تتعرّف عليه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_load"),
+            LocalizedMessage::Simple("{input}: تعذّر على {format} تحميله: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_save"),
+            LocalizedMessage::Simple("{input}: تعذّر على {format} كتابته: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.outcome_failed_write"),
+            LocalizedMessage::Simple("{input}: تعذّرت كتابته: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.not_a_file"),
+            LocalizedMessage::Simple("{path} ليس ملفاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.no_extension"),
+            LocalizedMessage::Simple(
+                "{path} بلا امتداد يمكن إبقاؤه؛ اختر صيغة هدف بدلاً من ذلك".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("batch.unknown_format"),
+            LocalizedMessage::Simple("\"{format}\" صيغة غير معروفة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.output_not_directory"),
+            LocalizedMessage::Simple("{path} ليس مجلداً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.collision"),
+            LocalizedMessage::Simple("{output} سيُكتب مرتين، من {first} ومن {second}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("batch.task_error"),
+            LocalizedMessage::Simple("{error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.batch_inputs"),
+            LocalizedMessage::Simple("إضافة ملفات ترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.batch_output"),
+            LocalizedMessage::Simple("مجلد إخراج الدفعات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_batch"),
+            LocalizedMessage::Simple("تعذّر تشغيل مهمة الدفعات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.batch"),
+            LocalizedMessage::Simple("محوّل الدفعات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_batch"),
+            LocalizedMessage::Simple("إخفاء محوّل الدفعات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.batch"),
+            LocalizedMessage::Simple("الدفعات".to_string()),
         );
 
         // Credential status messages

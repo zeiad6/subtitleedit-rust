@@ -10,6 +10,7 @@
 //!   is what a smoke test and a file-association launch both need.
 
 mod app;
+mod batch;
 mod burn;
 mod document;
 mod fsutil;
