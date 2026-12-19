@@ -22,6 +22,7 @@ pub mod dvb_teletext;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
+pub mod f4_text;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
@@ -195,6 +196,10 @@ pub mod formats {
     /// Chapter and label text formats — the real implementations live in
     /// [`crate::chapter_text_formats`].
     pub use crate::chapter_text_formats::{AudacityLabels, FfmpegMetadataChapters, OgmChapters};
+
+    /// F4 Text / F4 RTF / F4 Xml — the real implementations live in
+    /// [`crate::f4_text`].
+    pub use crate::f4_text::{F4Rtf, F4Text, F4Xml};
 
     /// PAC (Screen Electronics) and UniPac / PAC Unicode — the real
     /// implementation lives in [`crate::pac`].
@@ -580,6 +585,13 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // F4 transcript family (audiotranskription.de): plain text, RTF and
+            // XML containers sharing the same `#HH:MM:SS-d#` end-time stamps.
+            // Registered last so existing `.txt`/`.xml`/`.rtf` writers and
+            // detections remain unchanged; detection is extension + content gated.
+            Box::new(formats::F4Text),
+            Box::new(formats::F4Rtf),
+            Box::new(formats::F4Xml),
         ]
     }
 
