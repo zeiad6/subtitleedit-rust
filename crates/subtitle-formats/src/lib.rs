@@ -17,6 +17,7 @@ pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
 pub mod capmaker_captionate;
+pub mod cavena890;
 pub mod chapter_text_formats;
 pub mod cheetah;
 pub mod csv_family;
@@ -402,6 +403,8 @@ pub mod binary_formats {
     pub use crate::avidstl::AvidStl;
     /// CapMaker Plus — the real implementation lives in [`crate::capmaker_captionate`].
     pub use crate::capmaker_captionate::CapMakerPlus;
+    /// Cavena 890 — the real implementation lives in [`crate::cavena890`].
+    pub use crate::cavena890::Cavena890;
     /// Cheetah Caption and Cheetah Caption Old — the real implementations
     /// live in [`crate::cheetah`].
     pub use crate::cheetah::{CheetahCaption, CheetahCaptionOld};
@@ -459,6 +462,12 @@ impl BinaryFormatRegistry {
             // EZTitles binary carries its own `.ezt` extension and EZTZ zlib
             // magic; it is appended last so no earlier binary writer moves.
             Box::new(eztitles::EZTitlesBinary),
+            // Cavena 890 carries its own `.890` extension and a distinctive
+            // header shape (language IDs at bytes 146-147, font names at 187-192/246-251),
+            // so it cannot collide with the formats above.  The detector checks the
+            // extension, size window, language‑ID bytes and font‑name bytes before
+            // scanning paragraph records, making false-claims practically impossible.
+            Box::new(cavena890::Cavena890),
         ]
     }
 
