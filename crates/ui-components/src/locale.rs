@@ -1147,6 +1147,18 @@ impl Localization {
             LocalizedMessage::Simple("Frame here".to_string()),
         );
         cat.insert(
+            MessageId::new("media.play"),
+            LocalizedMessage::Simple("Play".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.pause"),
+            LocalizedMessage::Simple("Pause".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.stop"),
+            LocalizedMessage::Simple("Stop".to_string()),
+        );
+        cat.insert(
             MessageId::new("media.frame_at_cue"),
             LocalizedMessage::Simple("Frame at selected cue".to_string()),
         );
@@ -3586,6 +3598,18 @@ impl Localization {
         cat.insert(
             MessageId::new("media.frame_here"),
             LocalizedMessage::Simple("إطار هنا".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.play"),
+            LocalizedMessage::Simple("تشغيل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.pause"),
+            LocalizedMessage::Simple("إيقاف مؤقت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.stop"),
+            LocalizedMessage::Simple("إيقاف".to_string()),
         );
         cat.insert(
             MessageId::new("media.frame_at_cue"),
