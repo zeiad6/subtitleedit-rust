@@ -272,12 +272,14 @@ fn read_tag(s: &str, tag: &str) -> Option<String> {
         let mut res2 = convert_json_special_characters(res);
         // C# replaces \" with @__1 then finds end quote.
         res2 = res2.replace("\\\"", "@__1");
-        // find end quote
+        // find end quote (mirror C#: "} first, then last quote, then "," preference)
         let mut end_index: Option<usize> = res2.find("\"}");
+        if end_index.is_none() {
+            end_index = res2.rfind('"');
+        }
         let end_alt = res2.find("\",");
         if end_index.is_none() {
-            // fallback to last quote
-            end_index = res2.rfind('"');
+            end_index = end_alt;
         } else if let (Some(ei), Some(ea)) = (end_index, end_alt)
             && ea < ei
         {
@@ -366,6 +368,7 @@ fn read_array(s: &str, tag: &str) -> Vec<String> {
         } else if old_start < res_bytes.len()
             && res_bytes[old_start] != '['
             && res_bytes[old_start] != ']'
+            && res_bytes[old_start] != '}'
         {
             // number/primitive
             let nt = res_bytes[old_start + 1..]
@@ -1786,10 +1789,14 @@ impl SubtitleFormat for JsonType7 {
     }
     fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
         let all = concat_lines(lines);
-        all.contains("\"start\"")
-            && all.contains("\"end\"")
-            && all.contains("\"text\"")
-            && all.contains('[')
+        if !all.contains("\"start\"") || !all.contains("\"end\"") || !all.contains("\"text\"") {
+            return false;
+        }
+        let mut sub = Subtitle::empty();
+        if self.load_subtitle(&mut sub, lines, "").is_err() {
+            return false;
+        }
+        !sub.paragraphs.is_empty()
     }
     fn load_subtitle(
         &self,
@@ -2045,11 +2052,18 @@ impl SubtitleFormat for JsonType9 {
     }
     fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
         let all = join_lines_trimmed(lines);
-        all.starts_with('[')
-            && all.contains("\"start\"")
-            && all.contains("\"end\"")
-            && all.contains("\"text\"")
-            && all.contains("\"index\"")
+        if !all.starts_with('[')
+            || !all.contains("\"start\"")
+            || !all.contains("\"end\"")
+            || !all.contains("\"text\"")
+        {
+            return false;
+        }
+        let mut sub = Subtitle::empty();
+        if self.load_subtitle(&mut sub, lines, "").is_err() {
+            return false;
+        }
+        !sub.paragraphs.is_empty()
     }
     fn load_subtitle(
         &self,
@@ -4072,7 +4086,7 @@ impl SubtitleFormat for JsonType6 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::NEWLINE;
+    use crate::FormatRegistry;
 
     fn line(text: &str) -> String {
         text.to_string()
@@ -4082,16 +4096,28 @@ mod tests {
 
     #[test]
     fn json_is_mine_positive() {
-        let lines = line("[{\"start\":1.0,\"end\":2.0,\"text\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("[{\"start\":1.0,\"end\":2.0,\"text\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON");
     }
 
     #[test]
     fn json_is_mine_negative_bare_time() {
-        let lines = line("0:00:07.500,0:00:13.500\nhello");
+        let lines: Vec<String> = line("0:00:07.500,0:00:13.500\nhello")
+            .lines()
+            .map(str::to_string)
+            .collect();
         let detected = FormatRegistry::detect_best(&lines, "a.sbv");
-        assert!(detected.is_none() || detected.name() != "JSON");
+        assert!(
+            detected
+                .as_ref()
+                .map(|d| d.name() != "JSON")
+                .unwrap_or(true)
+        );
     }
 
     #[test]
@@ -4099,9 +4125,17 @@ mod tests {
         let input = line("[{\"start\":1.0,\"end\":2.0,\"text\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonSubtitle.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonSubtitle.to_text(&subtitle, "Test".to_string()).expect("write ok");
-        assert!(written.contains("\"start\"") && written.contains("\"end\"") && written.contains("\"text\""));
+        JsonSubtitle
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonSubtitle
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
+        assert!(
+            written.contains("\"start\"")
+                && written.contains("\"end\"")
+                && written.contains("\"text\"")
+        );
     }
 
     #[test]
@@ -4115,8 +4149,14 @@ mod tests {
 
     #[test]
     fn jsonaeneas_is_mine_positive() {
-        let lines = line("{\"lines\":[{\"begin\":1.0,\"end\":2.0,\"lines\":[\"Hello\"]}],\"fragments\":[]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"lines\":[{\"begin\":1.0,\"end\":2.0,\"lines\":[\"Hello\"]}],\"fragments\":[]}",
+        )
+        .lines()
+        .map(str::to_string)
+        .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Aeneas");
     }
 
@@ -4125,8 +4165,12 @@ mod tests {
         let input = line("{\"fragments\":[{\"begin\":1.0,\"end\":2.0,\"lines\":[\"Hello\"]}]}");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonAeneas.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonAeneas.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonAeneas
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonAeneas
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"fragments\""));
     }
 
@@ -4141,24 +4185,34 @@ mod tests {
 
     #[test]
     fn jsonarchtime_is_mine_positive() {
-        let lines = line("{\"atpjfile_info\":{\"file\":\"test.atpj\"},\"BLOCKS\":[{\"time_start\":1.0,\"time_end\":2.0,\"text\":\"Hello\"}]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.atpj").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"atpjfile_info\":{\"file\":\"test.atpj\"},\"BLOCKS\":[{\"time_start\":1.0,\"time_end\":2.0,\"text\":\"Hello\"}]}",
+        ).lines().map(str::to_string).collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.atpj").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Archtime project");
     }
 
     #[test]
     fn jsonarchtime_is_mine_negative() {
-        let lines = line("[{\"start\":1.0,\"end\":2.0,\"text\":\"Hello\"}]");
+        let lines: Vec<String> = line("[{\"start\":1.0,\"end\":2.0,\"text\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
         let detected = FormatRegistry::detect_best(&lines, "a.json");
-        assert!(detected.map_or(true, |d| d.name() != "JSON Archtime project"));
+        assert!(detected.is_none_or(|d| d.name() != "JSON Archtime project"));
     }
 
     #[test]
     fn jsonarchtime_load_roundtrip_refuses_write() {
-        let input = line("{\"atpjfile_info\":{\"file\":\"test.atpj\"},\"BLOCKS\":[{\"time_start\":1.0,\"time_end\":2.0,\"text\":\"Hello\"}]}");
+        let input = line(
+            "{\"atpjfile_info\":{\"file\":\"test.atpj\"},\"BLOCKS\":[{\"time_start\":1.0,\"time_end\":2.0,\"text\":\"Hello\"}]}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonArchtime.load_subtitle(&mut subtitle, &lines, "test.atpj").expect("load ok");
+        JsonArchtime
+            .load_subtitle(&mut subtitle, &lines, "test.atpj")
+            .expect("load ok");
         let result = JsonArchtime.to_text(&subtitle, "Test".to_string());
         assert!(result.is_err() && result.unwrap_err().to_string().contains("load-only"));
     }
@@ -4167,18 +4221,27 @@ mod tests {
 
     #[test]
     fn jsonted_is_mine_positive() {
-        let lines = line("{\"captions\":[{\"startTime\":1.0,\"duration\":2.0,\"content\":\"Hello\"}],\"startTime\":1.0,\"duration\":2.0,\"name\":\"English\"}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"captions\":[{\"startTime\":1.0,\"duration\":2.0,\"content\":\"Hello\"}],\"startTime\":1.0,\"duration\":2.0,\"name\":\"English\"}",
+        ).lines().map(str::to_string).collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON TED");
     }
 
     #[test]
     fn jsonted_load_and_write_roundtrip() {
-        let input = line("{\"subtitle\":[{\"captions\":[{\"startTime\":1.0,\"duration\":2.0,\"content\":\"Hello\"}],\"lang\":\"en\",\"langDisplayName\":\"English\",\"introDuration\":0}]}");
+        let input = line(
+            "{\"subtitle\":[{\"captions\":[{\"startTime\":1.0,\"duration\":2.0,\"content\":\"Hello\"}],\"lang\":\"en\",\"langDisplayName\":\"English\",\"introDuration\":0}]}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonTed.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonTed.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonTed
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonTed
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"subtitle\""));
     }
 
@@ -4193,8 +4256,13 @@ mod tests {
 
     #[test]
     fn jsontype2_is_mine_positive() {
-        let lines = line("[{\"startMillis\":1.0,\"endMillis\":2.0,\"text\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("[{\"startMillis\":1.0,\"endMillis\":2.0,\"text\":\"Hello\"}]")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 2");
     }
 
@@ -4203,8 +4271,12 @@ mod tests {
         let input = line("[{\"startMillis\":1.0,\"endMillis\":2.0,\"text\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType2.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType2.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType2
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType2
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"startMillis\"") && written.contains("\"endMillis\""));
     }
 
@@ -4219,8 +4291,13 @@ mod tests {
 
     #[test]
     fn jsontype3_is_mine_positive() {
-        let lines = line("[{\"startTime\":1.0,\"duration\":2.0,\"content\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("[{\"startTime\":1.0,\"duration\":2.0,\"content\":\"Hello\"}]")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 3");
     }
 
@@ -4229,8 +4306,12 @@ mod tests {
         let input = line("[{\"startTime\":1.0,\"duration\":2.0,\"content\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType3.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType3.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType3
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType3
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"duration\"") && written.contains("\"startTime\""));
     }
 
@@ -4245,18 +4326,28 @@ mod tests {
 
     #[test]
     fn jsontype4_is_mine_positive() {
-        let lines = line("[{\"hitType\":\"tag\",\"startTime\":1.0,\"endTime\":2.0,\"Text\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("[{\"hitType\":\"tag\",\"startTime\":1.0,\"endTime\":2.0,\"Text\":\"Hello\"}]")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 4");
     }
 
     #[test]
     fn jsontype4_load_and_write_roundtrip() {
-        let input = line("[{\"hitType\":\"tag\",\"startTime\":1.0,\"endTime\":2.0,\"Text\":\"Hello\"}]");
+        let input =
+            line("[{\"hitType\":\"tag\",\"startTime\":1.0,\"endTime\":2.0,\"Text\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType4.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType4.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType4
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType4
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"hitType\""));
     }
 
@@ -4271,18 +4362,30 @@ mod tests {
 
     #[test]
     fn jsontype5_is_mine_positive() {
-        let lines = line("{\"text_tees\":[1.0,2.0],\"text_content\":[[\"Hello\"]},\"timerange\":[1.0,2.0]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"text_tees\":[1.0,2.0],\"text_content\":[[\"Hello\"]},\"timerange\":[1.0,2.0]}",
+        )
+        .lines()
+        .map(str::to_string)
+        .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 5");
     }
 
     #[test]
     fn jsontype5_load_and_write_roundtrip() {
-        let input = line("{\"text_tees\":[1.0,2.0],\"text_content\":[[\"Hello\"]},\"timerange\":[1.0,2.0]}");
+        let input = line(
+            "{\"text_tees\":[1.0,2.0],\"text_content\":[[\"Hello\"]},\"timerange\":[1.0,2.0]}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType5.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType5.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType5
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType5
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"text_tees\""));
     }
 
@@ -4297,18 +4400,31 @@ mod tests {
 
     #[test]
     fn jsontype6_is_mine_positive() {
-        let lines = line("[{\"0\":\"0.500\",\"1\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"words\":[[\"1000\",\"Hello\"],[\"2000\",\"\"]],\"paragraphs\":[],\"speakers\":{}}",
+        )
+        .lines()
+        .map(str::to_string)
+        .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 6");
     }
 
     #[test]
     fn jsontype6_load_and_write_roundtrip() {
-        let input = line("[{\"0\":\"0.500\",\"1\":\"Hello\"}]");
+        let input = line(
+            "{\"words\":[[\"1000\",\"Hello\"],[\"2000\",\"\"]],\"paragraphs\":[],\"speakers\":{}}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType6.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType6.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType6
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert!(!subtitle.paragraphs.is_empty());
+        let written = JsonType6
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"words\""));
     }
 
@@ -4323,26 +4439,44 @@ mod tests {
 
     #[test]
     fn jsontype7_is_mine_positive() {
-        let lines = line("[{\"start\":[0.5],\"end\":[1.5],\"text\":[\"Hello\"]}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"start\": [1000, 3000], \"end\": [2000, 4000], \"text\": [\"Hello\", \"World\"]}",
+        )
+        .lines()
+        .map(str::to_string)
+        .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 7");
     }
 
     #[test]
     fn jsontype7_is_mine_negative() {
-        let lines = line("[{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}]");
+        let lines: Vec<String> = line("[{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
         let detected = FormatRegistry::detect_best(&lines, "a.json");
-        assert!(detected.map_or(true, |d| d.name() != "JSON Type 7"));
+        assert!(detected.is_none_or(|d| d.name() != "JSON Type 7"));
     }
 
     #[test]
-    fn jsontype7_load_roundtrip_refuses_write() {
-        let input = line("[{\"start\":[0.5],\"end\":[1.5],\"text\":[\"Hello\"]}]");
+    fn jsontype7_load_and_write_roundtrip() {
+        let input = line(
+            "{\"start\": [1000, 3000], \"end\": [2000, 4000], \"text\": [\"Hello\", \"World\"]}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType7.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let result = JsonType7.to_text(&subtitle, "Test".to_string());
-        assert!(result.is_err() && result.unwrap_err().to_string().contains("load-only"));
+        JsonType7
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 2);
+        assert_eq!(subtitle.paragraphs[0].text, "Hello");
+        let written = JsonType7
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
+        assert!(written.contains("\"start\""));
+        assert!(written.contains("Hello"));
     }
 
     #[test]
@@ -4356,25 +4490,42 @@ mod tests {
 
     #[test]
     fn jsontype8_is_mine_positive() {
-        let lines = line("{{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("[{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 8");
     }
 
     #[test]
     fn jsontype8_is_mine_negative_avg_over_60() {
-        let long_lines = line("{{\"start_time\":1.0,\"end_time\":61.0,\"text\":\"Hello\"}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json");
-        assert!(detected.is_none() || detected.name() != "JSON Type 8");
+        let long_lines: Vec<String> =
+            line("[{\"start_time\":1.0,\"end_time\":61.0,\"text\":\"Hello\"}]")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected = FormatRegistry::detect_best(&long_lines, "a.json");
+        assert!(
+            detected
+                .as_ref()
+                .map(|d| d.name() != "JSON Type 8")
+                .unwrap_or(true)
+        );
     }
 
     #[test]
     fn jsontype8_load_and_write_roundtrip() {
-        let input = line("{{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}}");
+        let input = line("[{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType8.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType8.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType8
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType8
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"start_time\""));
     }
 
@@ -4389,25 +4540,43 @@ mod tests {
 
     #[test]
     fn jsontype8b_is_mine_positive() {
-        let lines = line("{{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("[{\"start_time\":1000,\"end_time\":2000,\"text\":\"Hello\"}]")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 8b");
     }
 
     #[test]
-    fn jsontype8b_is_mine_negative_avg_between_0_1_and_60() {
-        let lines = line("{{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}}");
+    fn jsontype8b_is_mine_negative_average_duration_outside_range() {
+        let lines: Vec<String> = line("[{\"start_time\":1,\"end_time\":2,\"text\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
         let detected = FormatRegistry::detect_best(&lines, "a.json");
-        assert!(detected.is_none() || detected.name() != "JSON Type 8b");
+        assert!(
+            detected
+                .as_ref()
+                .map(|d| d.name() != "JSON Type 8b")
+                .unwrap_or(true)
+        );
     }
 
     #[test]
     fn jsontype8b_load_and_write_roundtrip() {
-        let input = line("{{\"start_time\":1.0,\"end_time\":2.0,\"text\":\"Hello\"}}");
+        let input = line("[{\"start_time\":1000,\"end_time\":2000,\"text\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType8b.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType8b.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType8b
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
+        let written = JsonType8b
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"start_time\""));
     }
 
@@ -4422,18 +4591,32 @@ mod tests {
 
     #[test]
     fn jsontype9_is_mine_positive() {
-        let lines = line("[{\"start\":1.0,\"end\":2.0,\"text\":\"Hello\",\"index\":1}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "[{\"index\":1,\"start\":\"00:00:01,000\",\"end\":\"00:00:02,000\",\"text\":[\"Hello\"]}]",
+        )
+        .lines()
+        .map(str::to_string)
+        .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 9");
     }
 
     #[test]
     fn jsontype9_load_and_write_roundtrip() {
-        let input = line("[{\"start\":1.0,\"end\":2.0,\"text\":\"Hello\",\"index\":1}]");
+        let input = line(
+            "[{\"index\":1,\"start\":\"00:00:01,000\",\"end\":\"00:00:02,000\",\"text\":[\"Hello\"]}]",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType9.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType9.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType9
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
+        assert_eq!(subtitle.paragraphs[0].text, "Hello");
+        let written = JsonType9
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"index\""));
     }
 
@@ -4448,18 +4631,27 @@ mod tests {
 
     #[test]
     fn jsontype10_is_mine_positive() {
-        let lines = line("{\"vostf\":[{\"startTime\":1.0,\"endTime\":2.0,\"positionAlign\":\"middle\",\"lineAlign\":\"start\",\"text\":\"Hello\"}]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"vostf\":[{\"startTime\":1.0,\"endTime\":2.0,\"positionAlign\":\"middle\",\"lineAlign\":\"start\",\"text\":\"Hello\"}]}",
+        ).lines().map(str::to_string).collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 10");
     }
 
     #[test]
     fn jsontype10_load_and_write_roundtrip() {
-        let input = line("{\"vostf\":[{\"startTime\":1.0,\"endTime\":2.0,\"positionAlign\":\"middle\",\"lineAlign\":\"start\",\"text\":\"Hello\"}]}");
+        let input = line(
+            "{\"vostf\":[{\"startTime\":1.0,\"endTime\":2.0,\"positionAlign\":\"middle\",\"lineAlign\":\"start\",\"text\":\"Hello\"}]}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType10.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType10.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType10
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType10
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"vostf\""));
     }
 
@@ -4474,8 +4666,12 @@ mod tests {
 
     #[test]
     fn jsontype11_is_mine_positive() {
-        let lines = line("[{\"milliseconds\":1.0,\"line\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("[{\"milliseconds\":1.0,\"line\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 11");
     }
 
@@ -4484,8 +4680,12 @@ mod tests {
         let input = line("[{\"milliseconds\":1.0,\"line\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType11.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType11.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType11
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType11
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"milliseconds\""));
     }
 
@@ -4500,8 +4700,12 @@ mod tests {
 
     #[test]
     fn jsontype12_is_mine_positive() {
-        let lines = line("[{\"t1\":1.0,\"t2\":2.0,\"t\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("[{\"t1\":1.0,\"t2\":2.0,\"t\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 12");
     }
 
@@ -4510,8 +4714,12 @@ mod tests {
         let input = line("[{\"t1\":1.0,\"t2\":2.0,\"t\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType12.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType12.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType12
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType12
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"t1\"") && written.contains("\"t2\""));
     }
 
@@ -4526,18 +4734,29 @@ mod tests {
 
     #[test]
     fn jsontype13_is_mine_positive() {
-        let lines = line("{\"speakers\":[{\"duration\":2.0,\"time\":1.0,\"name\":\"English\"}]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("{\"speakers\":[{\"duration\":2.0,\"time\":1.0,\"name\":\"English\"}]}")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 13");
     }
 
     #[test]
     fn jsontype13_load_and_write_roundtrip() {
-        let input = line("{\"job\":{\"lang\":\"en\",\"user_id\":\"0\",\"name\":\"Test\",\"duration\":\"3.0\",\"created_at\":\"\",\"id\":\"0\"},\"speakers\":[{\"duration\":2.0,\"confidence\":null,\"name\":\"Hello\",\"time\":1.0}}],\"format\":\"1.0\"}");
+        let input = line(
+            "{\"job\":{\"lang\":\"en\",\"user_id\":\"0\",\"name\":\"Test\",\"duration\":\"3.0\",\"created_at\":\"\",\"id\":\"0\"},\"speakers\":[{\"duration\":2.0,\"confidence\":null,\"name\":\"Hello\",\"time\":1.0}}],\"format\":\"1.0\"}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType13.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType13.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType13
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType13
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"speakers\""));
     }
 
@@ -4552,8 +4771,13 @@ mod tests {
 
     #[test]
     fn jsontype14_is_mine_positive() {
-        let lines = line("{{\"captionGroups\":[{\"t\":\"Hello\",\"s\":1.0,\"e\":2.0}]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("{{\"captionGroups\":[{\"t\":\"Hello\",\"s\":1.0,\"e\":2.0}]}")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 14");
     }
 
@@ -4562,8 +4786,12 @@ mod tests {
         let input = line("{{\"captionGroups\":[{\"t\":\"Hello\",\"s\":1.0,\"e\":2.0}]}}");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType14.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType14.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType14
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType14
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"captionGroups\""));
     }
 
@@ -4578,8 +4806,12 @@ mod tests {
 
     #[test]
     fn jsontype15_is_mine_positive() {
-        let lines = line("[{\"displayTimeOffset\":1.0,\"text\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("[{\"displayTimeOffset\":1.0,\"text\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 15");
     }
 
@@ -4588,8 +4820,12 @@ mod tests {
         let input = line("[{\"displayTimeOffset\":1.0,\"text\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType15.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType15.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType15
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType15
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"displayTimeOffset\""));
     }
 
@@ -4604,18 +4840,27 @@ mod tests {
 
     #[test]
     fn jsontype16_is_mine_positive() {
-        let lines = line("[{\"endTime\":{\"f\":0,\"h\":0,\"m\":0,\"s\":0},\"id\":\"0000000000\",\"isSequelToNextSubtitle\":false,\"isSequelToPrevSubtitle\":false,\"isStartingNewSmartText\":false,\"speechOptions\":null,\"startTime\":{\"f\":0,\"h\":0,\"m\":0,\"s\":0},\"text\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "[{\"endTime\":{\"f\":0,\"h\":0,\"m\":0,\"s\":0},\"id\":\"0000000000\",\"isSequelToNextSubtitle\":false,\"isSequelToPrevSubtitle\":false,\"isStartingNewSmartText\":false,\"speechOptions\":null,\"startTime\":{\"f\":0,\"h\":0,\"m\":0,\"s\":0},\"text\":\"Hello\"}]",
+        ).lines().map(str::to_string).collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 16");
     }
 
     #[test]
     fn jsontype16_load_and_write_roundtrip() {
-        let input = line("[{\"endTime\":{\"f\":0,\"h\":0,\"m\":0,\"s\":0},\"id\":\"0000000000\",\"isSequelToNextSubtitle\":false,\"isSequelToPrevSubtitle\":false,\"isStartingNewSmartText\":false,\"speechOptions\":null,\"startTime\":{\"f\":0,\"h\":0,\"m\":0,\"s\":0},\"text\":\"Hello\"}]");
+        let input = line(
+            "[{\"endTime\":{\"f\":0,\"h\":0,\"m\":0,\"s\":0},\"id\":\"0000000000\",\"isSequelToNextSubtitle\":false,\"isSequelToPrevSubtitle\":false,\"isStartingNewSmartText\":false,\"speechOptions\":null,\"startTime\":{\"f\":0,\"h\":0,\"m\":0,\"s\":0},\"text\":\"Hello\"}]",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType16.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType16.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType16
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType16
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"startTime\""));
     }
 
@@ -4630,18 +4875,29 @@ mod tests {
 
     #[test]
     fn jsontype17_is_mine_positive() {
-        let lines = line("[{\"start\":1.0,\"end\":2.0,\"text\":[\"Hello\"],\"index\":1}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("[{\"text\":[\"Hello\"],\"index\":1,\"start\":1000,\"end\":2000}]")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 17");
     }
 
     #[test]
     fn jsontype17_load_and_write_roundtrip() {
-        let input = line("[{\"start\":1.0,\"end\":2.0,\"text\":\"Hello\",\"index\":1}]");
+        let input = line("[{\"text\":[\"Hello\"],\"index\":1,\"start\":1000,\"end\":2000}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType17.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType17.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType17
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
+        assert_eq!(subtitle.paragraphs[0].text, "Hello");
+        let written = JsonType17
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"index\""));
     }
 
@@ -4656,8 +4912,12 @@ mod tests {
 
     #[test]
     fn jsontype18_is_mine_positive() {
-        let lines = line("[{\"s\":1.0,\"d\":2.0,\"n\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("[{\"s\":1.0,\"d\":2.0,\"n\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 18");
     }
 
@@ -4666,8 +4926,12 @@ mod tests {
         let input = line("[{\"s\":1.0,\"d\":2.0,\"n\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType18.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType18.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType18
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType18
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"s\""));
     }
 
@@ -4682,18 +4946,30 @@ mod tests {
 
     #[test]
     fn jsontype19_is_mine_positive() {
-        let lines = line("{\"segs\":[{\"tStartMs\":1.0,\"dDurationMs\":2.0,\"segs\":[{\"utf8\":\"Hello\"}]}]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"segs\":[{\"tStartMs\":1.0,\"dDurationMs\":2.0,\"segs\":[{\"utf8\":\"Hello\"}]}]}",
+        )
+        .lines()
+        .map(str::to_string)
+        .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 19");
     }
 
     #[test]
     fn jsontype19_load_and_write_roundtrip() {
-        let input = line("{\"segs\":[{\"tStartMs\":1.0,\"dDurationMs\":2.0,\"segs\":[{\"utf8\":\"Hello\"}]}]}");
+        let input = line(
+            "{\"segs\":[{\"tStartMs\":1.0,\"dDurationMs\":2.0,\"segs\":[{\"utf8\":\"Hello\"}]}]}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType19.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType19.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType19
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType19
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"segs\""));
     }
 
@@ -4708,18 +4984,27 @@ mod tests {
 
     #[test]
     fn jsontype20_is_mine_positive() {
-        let lines = line("{\"results\":[{\"alternatives\":[{\"words\":[{\"startTime\":1.0,\"endTime\":2.0,\"word\":\"Hello\"}]}]}]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"results\":[{\"alternatives\":[{\"words\":[{\"startTime\":1.0,\"endTime\":2.0,\"word\":\"Hello\"}]}]}]}",
+        ).lines().map(str::to_string).collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 20");
     }
 
     #[test]
     fn jsontype20_load_and_write_roundtrip() {
-        let input = line("{\"results\":[{\"alternatives\":[{\"words\":[{\"startTime\":1.0,\"endTime\":2.0,\"word\":\"Hello\"}]}]}]}");
+        let input = line(
+            "{\"results\":[{\"alternatives\":[{\"words\":[{\"startTime\":1.0,\"endTime\":2.0,\"word\":\"Hello\"}]}]}]}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType20.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType20.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType20
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType20
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"results\""));
     }
 
@@ -4734,8 +5019,12 @@ mod tests {
 
     #[test]
     fn jsontype21_is_mine_positive() {
-        let lines = line("[{\"timestamp\":[1.0,2.0],\"text\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("[{\"timestamp\":[1.0,2.0],\"text\":\"Hello\"}]")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 21");
     }
 
@@ -4744,8 +5033,12 @@ mod tests {
         let input = line("[{\"timestamp\":[1.0,2.0],\"text\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType21.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType21.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType21
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType21
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"timestamp\""));
     }
 
@@ -4760,18 +5053,27 @@ mod tests {
 
     #[test]
     fn jsontype22_is_mine_positive() {
-        let lines = line("{\"results\":[{\"alternatives\":[{\"words\":[{\"startOffset\":1.0,\"endOffset\":2.0,\"word\":\"Hello\"}]}]}]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line(
+            "{\"results\":[{\"alternatives\":[{\"words\":[{\"startOffset\":1.0,\"endOffset\":2.0,\"word\":\"Hello\"}]}]}]}",
+        ).lines().map(str::to_string).collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 22");
     }
 
     #[test]
     fn jsontype22_load_and_write_roundtrip() {
-        let input = line("{\"results\":[{\"alternatives\":[{\"words\":[{\"startOffset\":1.0,\"endOffset\":2.0,\"word\":\"Hello\"}]}]}]}");
+        let input = line(
+            "{\"results\":[{\"alternatives\":[{\"words\":[{\"startOffset\":1.0,\"endOffset\":2.0,\"word\":\"Hello\"}]}]}]}",
+        );
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType22.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType22.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType22
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType22
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"results\""));
     }
 
@@ -4786,8 +5088,12 @@ mod tests {
 
     #[test]
     fn jsontype23_is_mine_positive() {
-        let lines = line("{\"titulky\":[{\"s\":1.0,\"d\":2.0,\"n\":\"Hello\"}]}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("{\"titulky\":[{\"s\":1.0,\"d\":2.0,\"n\":\"Hello\"}]}")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 23");
     }
 
@@ -4796,8 +5102,12 @@ mod tests {
         let input = line("{\"titulky\":[{\"s\":1.0,\"d\":2.0,\"n\":\"Hello\"}]}");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType23.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType23.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType23
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType23
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"titulky\""));
     }
 
@@ -4812,18 +5122,28 @@ mod tests {
 
     #[test]
     fn jsontype24_is_mine_positive() {
-        let lines = line("[{\"id\":1,\"start_time\":1.0,\"end_time\":2.0,\"subtitle_content\":\"Hello\"}]");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("[{\"id\":1,\"start_time\":1.0,\"end_time\":2.0,\"subtitle_content\":\"Hello\"}]")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type 24");
     }
 
     #[test]
     fn jsontype24_load_and_write_roundtrip() {
-        let input = line("[{\"id\":1,\"start_time\":1.0,\"end_time\":2.0,\"subtitle_content\":\"Hello\"}]");
+        let input =
+            line("[{\"id\":1,\"start_time\":1.0,\"end_time\":2.0,\"subtitle_content\":\"Hello\"}]");
         let lines: Vec<String> = input.lines().map(str::to_string).collect();
         let mut subtitle = Subtitle::empty();
-        JsonType24.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
-        let written = JsonType24.to_text(&subtitle, "Test".to_string()).expect("write ok");
+        JsonType24
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        let written = JsonType24
+            .to_text(&subtitle, "Test".to_string())
+            .expect("write ok");
         assert!(written.contains("\"subtitle_content\""));
     }
 
@@ -4838,103 +5158,161 @@ mod tests {
 
     #[test]
     fn jsononlyload1_is_mine_positive() {
-        let lines = line("{\"words\":{\"time\":1.0,\"duration\":2.0,\"name\":\"Hello\"}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("{\"words\":[{\"time\":1.0,\"duration\":2.0,\"name\":\"Hello\"}]}")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type Only load 1");
     }
 
     #[test]
     fn jsononlyload1_load_but_no_write() {
-        let lines = line("{\"words\":{\"time\":1.0,\"duration\":2.0,\"name\":\"Hello\"}}");
-        let lines: Vec<String> = input.lines().map(str::to_string).collect();
+        let lines: Vec<String> =
+            line("{\"words\":[{\"time\":1.0,\"duration\":2.0,\"name\":\"Hello\"}]}")
+                .lines()
+                .map(str::to_string)
+                .collect();
         let mut subtitle = Subtitle::empty();
-        JsonTypeOnlyLoad1.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
+        JsonTypeOnlyLoad1
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
         let result = JsonTypeOnlyLoad1.to_text(&subtitle, "Test".to_string());
-        assert!(result.is_err() && result.unwrap_err().to_string().contains("SerializeFailed"));
+        assert!(matches!(result, Err(FormatError::SerializeFailed(_))));
     }
 
     #[test]
     fn jsononlyload2_is_mine_positive() {
-        let lines = line("{\"canvas_config\":{}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("{\"canvas_config\":{},\"texts\":[{\"id\":\"t1\",\"content\":\"Hello\"}],\"tracks\":[{\"type\":\"text\",\"segments\":[{\"material_id\":\"t1\",\"target_timerange\":{\"start\":1000000,\"duration\":1000000}}]}]}")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type Only load 2");
     }
 
     #[test]
     fn jsononlyload2_load_but_no_write() {
-        let lines = line("{\"canvas_config\":{}}");
-        let lines: Vec<String> = input.lines().map(str::to_string).collect();
+        let lines: Vec<String> = line("{\"canvas_config\":{},\"texts\":[{\"id\":\"t1\",\"content\":\"Hello\"}],\"tracks\":[{\"type\":\"text\",\"segments\":[{\"material_id\":\"t1\",\"target_timerange\":{\"start\":1000000,\"duration\":1000000}}]}]}")
+            .lines()
+            .map(str::to_string)
+            .collect();
         let mut subtitle = Subtitle::empty();
-        JsonTypeOnlyLoad2.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
+        JsonTypeOnlyLoad2
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
         let result = JsonTypeOnlyLoad2.to_text(&subtitle, "Test".to_string());
-        assert!(result.is_err() && result.unwrap_err().to_string().contains("SerializeFailed"));
+        assert!(matches!(result, Err(FormatError::SerializeFailed(_))));
     }
 
     #[test]
     fn jsononlyload3_is_mine_positive() {
-        let lines = line("{\"captiondata\":{}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("{\"captiondata\":[{\"data\":[{\"fromms\":1000,\"toms\":2000,\"caption\":\"Hello\"}]}]}")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type Only load 3");
     }
 
     #[test]
     fn jsononlyload3_load_but_no_write() {
-        let lines = line("{\"captiondata\":{}}");
-        let lines: Vec<String> = input.lines().map(str::to_string).collect();
+        let lines: Vec<String> = line("{\"captiondata\":[{\"data\":[{\"fromms\":1000,\"toms\":2000,\"caption\":\"Hello\"}]}]}")
+            .lines()
+            .map(str::to_string)
+            .collect();
         let mut subtitle = Subtitle::empty();
-        JsonTypeOnlyLoad3.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
+        JsonTypeOnlyLoad3
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
         let result = JsonTypeOnlyLoad3.to_text(&subtitle, "Test".to_string());
-        assert!(result.is_err() && result.unwrap_err().to_string().contains("SerializeFailed"));
+        assert!(matches!(result, Err(FormatError::SerializeFailed(_))));
     }
 
     #[test]
     fn jsononlyload4_is_mine_positive() {
-        let lines = line("{\"subtitles\":{}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("{\"subtitles\":[{\"content\":[{\"text\":[\"Hello\"]}],\"tc_in\":{\"value\":\"0:0:1:0\"},\"tc_out\":{\"value\":\"0:0:2:0\"}}]}")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type Only load 4");
     }
 
     #[test]
     fn jsononlyload4_load_but_no_write() {
-        let lines = line("{\"subtitles\":{}}");
-        let lines: Vec<String> = input.lines().map(str::to_string).collect();
+        let lines: Vec<String> = line("{\"subtitles\":[{\"content\":[{\"text\":[\"Hello\"]}],\"tc_in\":{\"value\":\"0:0:1:0\"},\"tc_out\":{\"value\":\"0:0:2:0\"}}]}")
+            .lines()
+            .map(str::to_string)
+            .collect();
         let mut subtitle = Subtitle::empty();
-        JsonTypeOnlyLoad4.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
+        JsonTypeOnlyLoad4
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
         let result = JsonTypeOnlyLoad4.to_text(&subtitle, "Test".to_string());
-        assert!(result.is_err() && result.unwrap_err().to_string().contains("SerializeFailed"));
+        assert!(matches!(result, Err(FormatError::SerializeFailed(_))));
     }
 
     #[test]
     fn jsononlyload5_is_mine_positive() {
-        let lines = line("{\"Paragraphs\":{}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> =
+            line("{\"Paragraphs\":[{\"Start\":1.0,\"End\":2.0,\"Lines\":[{\"Text\":\"Hello\"}]}]}")
+                .lines()
+                .map(str::to_string)
+                .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type Only load 5");
     }
 
     #[test]
     fn jsononlyload5_load_but_no_write() {
-        let lines = line("{\"Paragraphs\":{}}");
-        let lines: Vec<String> = input.lines().map(str::to_string).collect();
+        let lines: Vec<String> =
+            line("{\"Paragraphs\":[{\"Start\":1.0,\"End\":2.0,\"Lines\":[{\"Text\":\"Hello\"}]}]}")
+                .lines()
+                .map(str::to_string)
+                .collect();
         let mut subtitle = Subtitle::empty();
-        JsonTypeOnlyLoad5.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
+        JsonTypeOnlyLoad5
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
         let result = JsonTypeOnlyLoad5.to_text(&subtitle, "Test".to_string());
-        assert!(result.is_err() && result.unwrap_err().to_string().contains("SerializeFailed"));
+        assert!(matches!(result, Err(FormatError::SerializeFailed(_))));
     }
 
     #[test]
     fn jsononlyload6_is_mine_positive() {
-        let lines = line("{\"clickTrackingParams\":{}}");
-        let detected = FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
+        let lines: Vec<String> = line("{\"clickTrackingParams\":\"x\",\"timestampText\":{\"simpleText\":\"0:00:01\"},\"text\":{\"simpleText\":\"Hello\"}}")
+            .lines()
+            .map(str::to_string)
+            .collect();
+        let detected =
+            FormatRegistry::detect_best(&lines, "a.json").expect("a format claims the file");
         assert_eq!(detected.name(), "JSON Type Only load 6");
     }
 
     #[test]
     fn jsononlyload6_load_but_no_write() {
-        let lines = line("{\"clickTrackingParams\":{}}");
-        let lines: Vec<String> = input.lines().map(str::to_string).collect();
+        let lines: Vec<String> = line("{\"clickTrackingParams\":\"x\",\"timestampText\":{\"simpleText\":\"0:00:01\"},\"text\":{\"simpleText\":\"Hello\"}}")
+            .lines()
+            .map(str::to_string)
+            .collect();
         let mut subtitle = Subtitle::empty();
-        JsonTypeOnlyLoad6.load_subtitle(&mut subtitle, &lines, "test.json").expect("load ok");
+        JsonTypeOnlyLoad6
+            .load_subtitle(&mut subtitle, &lines, "test.json")
+            .expect("load ok");
+        assert_eq!(subtitle.paragraphs.len(), 1);
         let result = JsonTypeOnlyLoad6.to_text(&subtitle, "Test".to_string());
-        assert!(result.is_err() && result.unwrap_err().to_string().contains("SerializeFailed"));
+        assert!(matches!(result, Err(FormatError::SerializeFailed(_))));
     }
 }
