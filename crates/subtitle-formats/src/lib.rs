@@ -699,7 +699,6 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
-<<<<<<< HEAD
             // DVDSubtitle, DVD Subtitle System and DV Subtitle close the
             // registry: their shapes are distinct (`{T` blocks, `//` line
             // joins, `c 1` frame lines), and asking them last keeps the
