@@ -57,14 +57,20 @@ impl Language {
     }
 
     /// Parse a language code (e.g., "en", "ar", "en-US").
+    ///
+    /// Only the primary subtag is compared: a longer code such as `arn`
+    /// (Mapudungun) must not be mistaken for Arabic because it starts with
+    /// the same two letters.
     pub fn parse(code: &str) -> Option<Self> {
-        let code = code.to_ascii_lowercase();
-        if code.starts_with("ar") {
-            Some(Language::Ar)
-        } else if code.starts_with("en") {
-            Some(Language::En)
-        } else {
-            None
+        let primary = code
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        match primary.as_str() {
+            "ar" => Some(Language::Ar),
+            "en" => Some(Language::En),
+            _ => None,
         }
     }
 }
@@ -5473,6 +5479,19 @@ mod tests {
         assert_eq!(Language::parse("ar"), Some(Language::Ar));
         assert_eq!(Language::parse("ar-SA"), Some(Language::Ar));
         assert_eq!(Language::parse("fr"), None);
+    }
+
+    #[test]
+    fn language_parsing_uses_the_primary_subtag_only() {
+        assert_eq!(Language::parse("EN_gb"), Some(Language::En));
+        assert_eq!(Language::parse("ar_EG"), Some(Language::Ar));
+        assert_eq!(
+            Language::parse("arn"),
+            None,
+            "Mapudungun is not Arabic despite the ar prefix"
+        );
+        assert_eq!(Language::parse("arp"), None, "Arapaho is not Arabic");
+        assert_eq!(Language::parse("english"), None);
     }
 
     #[test]
