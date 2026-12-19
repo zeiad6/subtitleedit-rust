@@ -20,6 +20,7 @@ pub mod chapter_text_formats;
 pub mod csv_family;
 pub mod dvb_teletext;
 pub mod dvd_subtitle;
+pub mod dvd_studio_pro;
 pub mod ebu;
 pub mod ebu_tt;
 pub mod ebuttd;
@@ -332,6 +333,12 @@ pub mod formats {
     pub use crate::dvd_subtitle::{DvSubtitle, DvdSubtitle, DvdSubtitleSystem};
     /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
     pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
+    /// The five DVD Studio Pro variants — the real implementations live in
+    /// [`crate::dvd_studio_pro`].
+    pub use crate::dvd_studio_pro::{
+        DvdStudioPro, DvdStudioProSpace, DvdStudioProSpaceGraphic, DvdStudioProSpaceOne,
+        DvdStudioProSpaceOneSemicolon,
+    };
 }
 
 /// The binary formats that ship with this build.
@@ -604,6 +611,15 @@ impl FormatRegistry {
             Box::new(formats::BdnXml),
             Box::new(formats::Bilibili),
             Box::new(formats::CaraokeXml),
+            // The five DVD Studio Pro variants close the registry: they share
+            // `.stl` with Spruce (registered above) and with the binary EBU/Avid
+            // STL readers, so they are asked last and keep no existing claim.
+            // Their cue-shape detectors are distinct per variant.
+            Box::new(formats::DvdStudioPro),
+            Box::new(formats::DvdStudioProSpace),
+            Box::new(formats::DvdStudioProSpaceGraphic),
+            Box::new(formats::DvdStudioProSpaceOne),
+            Box::new(formats::DvdStudioProSpaceOneSemicolon),
         ]
     }
 
