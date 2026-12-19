@@ -52,6 +52,7 @@ pub mod premiere_markers;
 pub mod premiere_prproj;
 pub mod realtime;
 pub mod rhozet_harmonic;
+pub mod rtf_legacy;
 pub mod sami;
 pub mod sbv;
 pub mod scc;
@@ -59,6 +60,7 @@ mod scc_html;
 mod scc_letters;
 mod scc_style;
 pub mod scenarist;
+pub mod smpte_tt2052;
 pub mod softni;
 pub mod sony_dvd_architect;
 pub mod spruce;
@@ -295,6 +297,12 @@ pub mod formats {
 
     /// EBU-TT Part 1 — the real implementation lives in [`crate::ebu_tt`].
     pub use crate::ebu_tt::EbuTt;
+
+    /// RTF legacy — the real implementations live in [`crate::rtf_legacy`].
+    pub use crate::rtf_legacy::{Rtf1, Rtf2};
+
+    /// SMPTE-TT 2052 — the real implementation lives in [`crate::smpte_tt2052`].
+    pub use crate::smpte_tt2052::SmpteTt2052;
 
     /// TTML 1.0 / DFXP — the real implementation lives in [`crate::ttml`].
     pub use crate::ttml::Ttml;
@@ -803,6 +811,12 @@ impl FormatRegistry {
             Box::new(formats::Lrc3DigitsMs),
             Box::new(formats::LrcNoEndTime),
             Box::new(formats::TmpegEncXml),
+            // Wave 12: SMPTE-TT 2052 and the RTF legacy pair close the
+            // registry in the C# order; they sit at the very end so existing
+            // shared-extension writers (`.xml`, `.rtf`) keep their claims.
+            Box::new(formats::SmpteTt2052),
+            Box::new(formats::Rtf1),
+            Box::new(formats::Rtf2),
         ]
     }
 

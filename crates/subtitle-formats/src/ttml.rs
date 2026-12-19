@@ -244,7 +244,7 @@ impl Ttml {
     }
 
     /// The visible cue text: `<br>` becomes a newline and other tags disappear.
-    fn clean_text(raw: &str) -> String {
+    pub(crate) fn clean_text(raw: &str) -> String {
         let mut output = String::with_capacity(raw.len());
         let mut index = 0;
         while let Some(relative) = raw[index..].find('<') {
@@ -308,7 +308,7 @@ impl Ttml {
     ///
     /// Cues inherit this value when their own tag carries no `xml:lang`, which
     /// is how TTML documents normally declare one language for the whole file.
-    fn root_language<'a>(all: &'a str, lowercased: &str) -> Option<&'a str> {
+    pub(crate) fn root_language<'a>(all: &'a str, lowercased: &str) -> Option<&'a str> {
         let position = find_ascii_case_insensitive(lowercased, "<tt", 0)?;
         let after_name = position + "<tt".len();
         if !matches!(
