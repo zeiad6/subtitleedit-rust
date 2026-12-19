@@ -1,18 +1,24 @@
-//! Video playback: frame queue and sink abstractions.
+//! Video playback: frame queue, sink abstractions and continuous decode.
 //!
 //! This module provides the video-side counterparts to audio-engine's playback
 //! abstractions: a frame queue for decoded frames, a sink trait for presentation,
 //! and a fake sink for deterministic testing.
 //!
-//! The real continuous ffmpeg decode (`decode_frame_stream`) is stubbed to return
-//! an error indicating that real video decode requires additional dependencies
-//! (ffmpeg-next, gstreamer, or similar). The fake decoder in tests produces
-//! deterministic frames.
+//! `decode_frame_stream` decodes a media file through the installed ffmpeg into
+//! raw RGBA frames and pushes each frame with its presentation timestamp into a
+//! [`FrameQueue`]. The timestamp comes from ffmpeg's `showinfo` filter, and the
+//! `FrameQueue` supplies backpressure so a slow consumer cannot make the decoder
+//! buffer the whole file in memory. The fake decoder produces deterministic
+//! frames without a tool.
 
 use core::Cancel;
-use std::path::Path;
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Condvar, Mutex};
+use std::thread;
 use std::time::Duration;
 
 /// How often a blocked queue operation re-checks a cancellation flag.
@@ -76,6 +82,37 @@ pub enum VideoSinkError {
     /// The frame is malformed.
     #[error("malformed frame: {0}")]
     MalformedFrame(String),
+    /// The ffmpeg or ffprobe binary was not found.
+    #[error("{tool} was not found at {path}; install it or set {variable}")]
+    ToolNotFound {
+        /// The tool name ("ffmpeg" or "ffprobe").
+        tool: &'static str,
+        /// The path that was tried.
+        path: PathBuf,
+        /// The environment variable that overrides it.
+        variable: &'static str,
+    },
+    /// The ffmpeg process could not decode the file.
+    #[error("video decode error: {0}")]
+    Decode(String),
+}
+
+impl From<crate::video_error::Error> for VideoSinkError {
+    fn from(error: crate::video_error::Error) -> Self {
+        match error {
+            crate::video_error::Error::ToolNotFound {
+                tool,
+                path,
+                variable,
+            } => Self::ToolNotFound {
+                tool,
+                path,
+                variable,
+            },
+            crate::video_error::Error::Cancelled { .. } => Self::Cancelled,
+            other => Self::Decode(other.to_string()),
+        }
+    }
 }
 
 /// A bounded frame queue for decoder→sink communication.
@@ -463,43 +500,465 @@ impl VideoSink for FakeVideoSink {
     }
 }
 
-/// Decode a media file to a continuous stream of frames via ffmpeg, pushing into a `FrameQueue`.
+/// How often the stream decoder re-checks cancellation and generation while
+/// waiting on a pipe or a full queue.
+const STREAM_POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Bytes read from ffmpeg's stdout in one chunk.
+const FRAME_CHUNK_BYTES: usize = 8192;
+
+/// Chunks buffered between the stdout reader and the frame assembler before
+/// backpressure reaches ffmpeg.
+const STREAM_CHUNK_CAPACITY: usize = 8;
+
+/// Timestamps buffered between the stderr parser and the frame assembler.
+const PTS_CAPACITY: usize = 64;
+
+/// Diagnostic text kept from ffmpeg's stderr for failure messages.
+const MAX_STREAM_DIAGNOSTIC_BYTES: usize = 64 * 1024;
+
+/// Frame duration assumed when the media declares no usable frame rate.
+const DEFAULT_FRAME_DURATION_MS: f64 = 40.0;
+
+/// Decode `path` to a continuous stream of raw RGBA frames via ffmpeg,
+/// pushing each frame with its presentation timestamp into `queue`.
 ///
-/// **Note:** This is a stub implementation. Real continuous video decode with
-/// frame-accurate PTS requires additional dependencies (e.g., `ffmpeg-next`,
-/// `gstreamer`, or a custom ffmpeg pipe with `-vf showinfo` for PTS). The
-/// current ffmpeg child-process seam in this crate only supports single-frame
-/// extraction (`extract_frame`). A production implementation would need:
-/// - A persistent ffmpeg process outputting raw frames with PTS metadata
-/// - Hardware decode support (`-hwaccel`)
-/// - Proper backpressure and frame dropping
-/// - Keyframe-aligned seek (restart ffmpeg at target keyframe)
+/// The first video stream is probed, scaled to at most `max_width` while
+/// keeping the source aspect ratio (never upscaled), and decoded with
+/// `-fps_mode passthrough` so the timestamp of every decoded frame is reported
+/// by ffmpeg's `showinfo` filter rather than resampled to a constant rate.
+/// Frames whose timestamp reaches `max_duration_ms` are not pushed; the child
+/// is stopped and end-of-stream is signalled once the cap is reached.
 ///
-/// For now, this function returns `Err(VideoSinkError::MalformedFrame(
-/// "real continuous video decode not implemented; use fake decoder for tests"
-/// ))`. Tests should use `fake_decode_frames` instead.
+/// The ffmpeg binary is `SUBTITLE_RUST_FFMPEG` when set, otherwise `ffmpeg` on
+/// `PATH`; ffprobe resolves the same way through `SUBTITLE_RUST_FFPROBE`.
+///
+/// The function blocks until the stream ends (or the duration cap is reached),
+/// so callers that need non-blocking playback run it on a worker thread. The
+/// queue is bounded: once it is full the decoder waits for the consumer, and
+/// both the wait and the frame delivery observe cancellation and generation
+/// invalidation.
 pub fn decode_frame_stream(
-    _path: &Path,
-    _queue: &FrameQueue,
-    _max_width: u32,
-    _max_duration_ms: f64,
+    path: &Path,
+    queue: &FrameQueue,
+    max_width: u32,
+    max_duration_ms: f64,
 ) -> Result<(), VideoSinkError> {
-    Err(VideoSinkError::MalformedFrame(
-        "real continuous video decode not implemented; use fake decoder for tests".to_string(),
-    ))
+    let ffmpeg = crate::ffmpeg_path();
+    let ffprobe = crate::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe");
+    decode_frame_stream_with(
+        &ffmpeg,
+        &ffprobe,
+        path,
+        queue,
+        max_width,
+        max_duration_ms,
+        None,
+    )
 }
 
-/// Decode with cancellation support (stub).
+/// Decode with cancellation support: the flag is polled while probing, while
+/// the queue blocks, and while ffmpeg runs. A cancelled run kills and reaps
+/// its child and returns [`VideoSinkError::Cancelled`].
 pub fn decode_frame_stream_cancellable(
-    _path: &Path,
-    _queue: &FrameQueue,
-    _max_width: u32,
-    _max_duration_ms: f64,
-    _cancel: &Cancel,
+    path: &Path,
+    queue: &FrameQueue,
+    max_width: u32,
+    max_duration_ms: f64,
+    cancel: &Cancel,
 ) -> Result<(), VideoSinkError> {
-    Err(VideoSinkError::MalformedFrame(
-        "real continuous video decode not implemented; use fake decoder for tests".to_string(),
-    ))
+    let ffmpeg = crate::ffmpeg_path();
+    let ffprobe = crate::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe");
+    decode_frame_stream_with(
+        &ffmpeg,
+        &ffprobe,
+        path,
+        queue,
+        max_width,
+        max_duration_ms,
+        Some(cancel),
+    )
+}
+
+/// Decode with explicit ffmpeg and ffprobe binaries.
+///
+/// The explicit-tool entry point lets tests pass a fake or missing binary
+/// without mutating process environment variables.
+pub fn decode_frame_stream_with(
+    ffmpeg: &Path,
+    ffprobe: &Path,
+    path: &Path,
+    queue: &FrameQueue,
+    max_width: u32,
+    max_duration_ms: f64,
+    cancel: Option<&Cancel>,
+) -> Result<(), VideoSinkError> {
+    if cancel.is_some_and(Cancel::is_cancelled) {
+        return Err(VideoSinkError::Cancelled);
+    }
+    if !max_duration_ms.is_finite() || max_duration_ms <= 0.0 {
+        return Err(VideoSinkError::Decode(
+            "the duration cap must be a positive number".to_string(),
+        ));
+    }
+    let info = crate::probe_video_with(ffprobe, path, cancel)?;
+    let requested_width = max_width.max(1).min(info.width);
+    let (width, height) = crate::fit_frame(info.width, info.height, requested_width)?;
+    let frame_bytes = checked_frame_bytes(width, height)?;
+    let frame_duration_ms = info
+        .frame_rate
+        .filter(|rate| *rate > 0.0)
+        .map_or(DEFAULT_FRAME_DURATION_MS, |rate| 1000.0 / rate);
+
+    let filter = format!("scale={width}:{height},showinfo");
+    let mut command = Command::new(ffmpeg);
+    command
+        .args(["-nostdin", "-hide_banner", "-nostats", "-loglevel", "info"])
+        .arg("-i")
+        .arg(path)
+        .args(["-map", "0:v:0", "-an", "-sn"])
+        .args(["-vf", &filter])
+        .args(["-fps_mode", "passthrough"])
+        .args(["-pix_fmt", "rgba", "-f", "rawvideo", "-"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // Let cancellation signal any helper process together with ffmpeg.
+        command.process_group(0);
+    }
+    let mut child = command.spawn().map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            VideoSinkError::ToolNotFound {
+                tool: "ffmpeg",
+                path: ffmpeg.to_path_buf(),
+                variable: "SUBTITLE_RUST_FFMPEG",
+            }
+        } else {
+            VideoSinkError::Decode(format!(
+                "could not start ffmpeg at {}: {error}",
+                ffmpeg.display()
+            ))
+        }
+    })?;
+    let Some(stdout) = child.stdout.take() else {
+        terminate_ffmpeg(&mut child);
+        return Err(VideoSinkError::Decode(
+            "ffmpeg has no standard output".to_string(),
+        ));
+    };
+    let Some(stderr) = child.stderr.take() else {
+        terminate_ffmpeg(&mut child);
+        return Err(VideoSinkError::Decode(
+            "ffmpeg has no standard error".to_string(),
+        ));
+    };
+
+    let (chunk_sender, chunk_receiver) =
+        mpsc::sync_channel::<std::io::Result<Vec<u8>>>(STREAM_CHUNK_CAPACITY);
+    let stdout_reader = thread::spawn(move || read_video_chunks(stdout, chunk_sender));
+    let (pts_sender, pts_receiver) = mpsc::sync_channel::<Option<f64>>(PTS_CAPACITY);
+    let stderr_reader = thread::spawn(move || parse_showinfo_lines(stderr, pts_sender));
+
+    let expected_gen = queue.generation();
+    let mut pending: Vec<u8> = Vec::with_capacity(frame_bytes);
+    let mut last_pts: Option<f64> = None;
+    let mut frame_index = 0u64;
+    let mut stream_eof = false;
+
+    let loop_result = (|| -> Result<StreamOutcome, VideoSinkError> {
+        loop {
+            check_stream_control(cancel, queue, expected_gen)?;
+            while pending.len() >= frame_bytes {
+                let pts_ms = match next_frame_pts(&pts_receiver, cancel, queue, expected_gen)? {
+                    PtsRead::Timestamp(Some(pts_ms)) => pts_ms,
+                    PtsRead::Timestamp(None) => last_pts
+                        .map_or(frame_index as f64 * frame_duration_ms, |previous| {
+                            previous + frame_duration_ms
+                        }),
+                    PtsRead::Closed => return Ok(StreamOutcome::MissingTimestamp),
+                };
+                frame_index += 1;
+                if pts_ms >= max_duration_ms {
+                    return Ok(StreamOutcome::Capped);
+                }
+                let pixels: Vec<u8> = pending.drain(..frame_bytes).collect();
+                let frame = DecodedFrame::new(pts_ms, width, height, pixels, expected_gen);
+                queue.push(frame, cancel, expected_gen)?;
+                last_pts = Some(pts_ms);
+            }
+            if stream_eof {
+                return Ok(if pending.is_empty() {
+                    StreamOutcome::Eof
+                } else {
+                    StreamOutcome::Truncated(pending.len())
+                });
+            }
+            match chunk_receiver.recv_timeout(STREAM_POLL_INTERVAL) {
+                Ok(Ok(chunk)) => pending.extend_from_slice(&chunk),
+                Ok(Err(error)) => {
+                    return Err(VideoSinkError::Decode(format!(
+                        "reading ffmpeg's frame stream: {error}"
+                    )));
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => stream_eof = true,
+            }
+        }
+    })();
+
+    // Drop both receivers before joining the readers. The stderr parser keeps
+    // draining its pipe after a failed send, and the stdout reader exits when
+    // its send fails; neither can stay blocked on backpressure during cleanup.
+    drop(chunk_receiver);
+    drop(pts_receiver);
+
+    let mut exit_status: Option<ExitStatus> = None;
+    let mut wait_error: Option<VideoSinkError> = None;
+    if matches!(
+        loop_result,
+        Ok(StreamOutcome::Eof | StreamOutcome::Truncated(_))
+    ) {
+        match wait_until_exit(&mut child, cancel, queue, expected_gen) {
+            Ok(status) => exit_status = Some(status),
+            Err(error) => {
+                terminate_ffmpeg(&mut child);
+                wait_error = Some(error);
+            }
+        }
+    } else {
+        terminate_ffmpeg(&mut child);
+    }
+    let _ = stdout_reader.join();
+    let diagnostics = stderr_reader.join().unwrap_or_default();
+
+    if let Some(error) = wait_error {
+        return Err(error);
+    }
+    match loop_result? {
+        StreamOutcome::Capped => {
+            check_stream_control(cancel, queue, expected_gen)?;
+            queue.signal_eos();
+            Ok(())
+        }
+        StreamOutcome::MissingTimestamp => {
+            check_stream_control(cancel, queue, expected_gen)?;
+            Err(VideoSinkError::Decode(
+                "ffmpeg ended its timestamp stream before the video ended".to_string(),
+            ))
+        }
+        StreamOutcome::Truncated(trailing) => {
+            check_stream_control(cancel, queue, expected_gen)?;
+            match exit_status {
+                Some(status) if !status.success() => Err(decode_failure(status, &diagnostics)),
+                Some(_) => Err(VideoSinkError::Decode(format!(
+                    "ffmpeg returned {trailing} trailing bytes after complete frames"
+                ))),
+                None => Err(VideoSinkError::Decode(
+                    "ffmpeg did not report an exit status".to_string(),
+                )),
+            }
+        }
+        StreamOutcome::Eof => {
+            check_stream_control(cancel, queue, expected_gen)?;
+            match exit_status {
+                Some(status) if !status.success() => Err(decode_failure(status, &diagnostics)),
+                Some(_) => {
+                    queue.signal_eos();
+                    Ok(())
+                }
+                None => Err(VideoSinkError::Decode(
+                    "ffmpeg did not report an exit status".to_string(),
+                )),
+            }
+        }
+    }
+}
+
+/// How the frame assembly loop ended.
+enum StreamOutcome {
+    /// Every frame was delivered and ffmpeg closed its output cleanly.
+    Eof,
+    /// The duration cap was reached before the next frame's timestamp.
+    Capped,
+    /// ffmpeg closed stdout with bytes that do not make a complete frame.
+    Truncated(usize),
+    /// ffmpeg closed its timestamp stream while stdout still had frames.
+    MissingTimestamp,
+}
+
+/// One read from the timestamp channel.
+enum PtsRead {
+    /// A timestamp line was read; `None` means ffmpeg printed `NOPTS`.
+    Timestamp(Option<f64>),
+    /// The stderr parser finished and every timestamp was consumed.
+    Closed,
+}
+
+fn checked_frame_bytes(width: u32, height: u32) -> Result<usize, VideoSinkError> {
+    (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .filter(|bytes| *bytes > 0)
+        .ok_or_else(|| VideoSinkError::Decode("the frame size overflows".to_string()))
+}
+
+fn check_stream_control(
+    cancel: Option<&Cancel>,
+    queue: &FrameQueue,
+    expected_gen: u64,
+) -> Result<(), VideoSinkError> {
+    if cancel.is_some_and(Cancel::is_cancelled) {
+        return Err(VideoSinkError::Cancelled);
+    }
+    let actual = queue.generation();
+    if actual != expected_gen {
+        return Err(VideoSinkError::StaleGeneration {
+            expected: expected_gen,
+            actual,
+        });
+    }
+    Ok(())
+}
+
+fn next_frame_pts(
+    receiver: &Receiver<Option<f64>>,
+    cancel: Option<&Cancel>,
+    queue: &FrameQueue,
+    expected_gen: u64,
+) -> Result<PtsRead, VideoSinkError> {
+    loop {
+        check_stream_control(cancel, queue, expected_gen)?;
+        match receiver.recv_timeout(STREAM_POLL_INTERVAL) {
+            Ok(timestamp) => return Ok(PtsRead::Timestamp(timestamp)),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(PtsRead::Closed),
+        }
+    }
+}
+
+fn read_video_chunks(mut stdout: ChildStdout, sender: SyncSender<std::io::Result<Vec<u8>>>) {
+    let mut buffer = [0u8; FRAME_CHUNK_BYTES];
+    loop {
+        match stdout.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => {
+                if sender.send(Ok(buffer[..read].to_vec())).is_err() {
+                    break;
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => {
+                let _ = sender.send(Err(error));
+                break;
+            }
+        }
+    }
+}
+
+fn parse_showinfo_lines(stderr: ChildStderr, pts_sender: SyncSender<Option<f64>>) -> Vec<u8> {
+    let mut reader = BufReader::new(stderr);
+    let mut line = Vec::new();
+    let mut diagnostics = Vec::new();
+    let mut receiver_open = true;
+    loop {
+        line.clear();
+        match reader.read_until(b'\n', &mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                let text = String::from_utf8_lossy(&line);
+                if let Some(timestamp) = parse_showinfo_timestamp(text.trim_end()) {
+                    if receiver_open && pts_sender.send(timestamp).is_err() {
+                        receiver_open = false;
+                    }
+                } else {
+                    append_diagnostic(&mut diagnostics, &line);
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    diagnostics
+}
+
+/// Parse a `showinfo` frame line into its presentation timestamp in ms.
+///
+/// The outer `None` means the line is not a `showinfo` frame line; the inner
+/// `None` means ffmpeg printed a non-numeric timestamp (`NOPTS`), which the
+/// frame assembler replaces with the previous timestamp plus one frame.
+fn parse_showinfo_timestamp(line: &str) -> Option<Option<f64>> {
+    let (_, rest) = line.split_once("Parsed_showinfo")?;
+    let (_, tail) = rest.split_once("pts_time:")?;
+    let token = tail.split_whitespace().next()?;
+    let seconds = token
+        .parse::<f64>()
+        .ok()
+        .filter(|seconds| seconds.is_finite());
+    Some(seconds.map(|seconds| seconds * 1000.0))
+}
+
+fn append_diagnostic(diagnostics: &mut Vec<u8>, line: &[u8]) {
+    diagnostics.extend_from_slice(line);
+    if diagnostics.len() > MAX_STREAM_DIAGNOSTIC_BYTES {
+        let excess = diagnostics.len() - MAX_STREAM_DIAGNOSTIC_BYTES;
+        diagnostics.drain(..excess);
+    }
+}
+
+fn decode_failure(status: ExitStatus, diagnostics: &[u8]) -> VideoSinkError {
+    let message = String::from_utf8_lossy(diagnostics).trim().to_string();
+    VideoSinkError::Decode(if message.is_empty() {
+        format!("ffmpeg exited with {status}")
+    } else {
+        message
+    })
+}
+
+fn wait_until_exit(
+    child: &mut Child,
+    cancel: Option<&Cancel>,
+    queue: &FrameQueue,
+    expected_gen: u64,
+) -> Result<ExitStatus, VideoSinkError> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => {
+                check_stream_control(cancel, queue, expected_gen)?;
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => {
+                return Err(VideoSinkError::Decode(format!(
+                    "waiting for ffmpeg: {error}"
+                )));
+            }
+        }
+    }
+}
+
+/// Signal an entire Unix process group, ignoring failures.
+///
+/// The standard library has no signal API and the workspace adds no `libc`
+/// dependency, so the group signal goes through the `kill` command; the direct
+/// kill in [`terminate_ffmpeg`] remains the fallback.
+#[cfg(unix)]
+fn kill_process_group(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-9", &format!("-{pid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+fn terminate_ffmpeg(child: &mut Child) {
+    #[cfg(unix)]
+    kill_process_group(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// A fake frame decoder for deterministic testing.
@@ -815,11 +1274,325 @@ mod tests {
     }
 
     #[test]
-    fn decode_frame_stream_stub_returns_error() {
+    fn the_public_decode_refuses_an_invalid_duration_cap_before_probing() {
         let queue = FrameQueue::new(10);
-        let result = decode_frame_stream(Path::new("dummy.mp4"), &queue, 640, 10000.0);
+        for cap in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let error = decode_frame_stream(Path::new("dummy.mp4"), &queue, 640, cap)
+                .expect_err("an invalid cap is refused");
+            assert!(
+                matches!(
+                    &error,
+                    VideoSinkError::Decode(message) if message.contains("positive")
+                ),
+                "{cap}: {error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_public_cancellable_decode_refuses_before_probing() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let queue = FrameQueue::new(10);
+        let error =
+            decode_frame_stream_cancellable(Path::new("dummy.mp4"), &queue, 640, 10_000.0, &cancel)
+                .expect_err("a pre-cancelled decode stops before ffprobe");
+        assert!(matches!(error, VideoSinkError::Cancelled), "{error:?}");
+    }
+
+    #[test]
+    fn decode_frame_stream_reports_a_missing_ffprobe() {
+        let queue = FrameQueue::new(10);
+        let error = decode_frame_stream_with(
+            Path::new("ffmpeg"),
+            Path::new("subtitle-rust-no-such-ffprobe"),
+            Path::new("anything.mp4"),
+            &queue,
+            640,
+            10_000.0,
+            None,
+        )
+        .expect_err("the probe binary does not exist");
         assert!(
-            matches!(result, Err(VideoSinkError::MalformedFrame(msg)) if msg.contains("not implemented"))
+            matches!(
+                error,
+                VideoSinkError::ToolNotFound {
+                    tool: "ffprobe",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+    }
+
+    fn tool_available(binary: &Path) -> bool {
+        Command::new(binary)
+            .arg("-version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    /// Build a short clip with the installed ffmpeg, or report the missing
+    /// tooling through the workspace's external-tool policy.
+    fn media_clip(directory: &Path, name: &str, source: &str) -> Option<PathBuf> {
+        let ffmpeg = crate::ffmpeg_path();
+        let ffprobe = crate::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe");
+        if !tool_available(&ffmpeg) || !tool_available(&ffprobe) {
+            test_support::external_tool_unavailable(
+                "video stream decode test: ffmpeg and ffprobe are not installed",
+            );
+            return None;
+        }
+        let path = directory.join(name);
+        let status = Command::new(&ffmpeg)
+            .args([
+                "-nostdin", "-v", "error", "-f", "lavfi", "-i", source, "-c:v", "mpeg4", "-y",
+            ])
+            .arg(&path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if !(status.is_ok_and(|status| status.success()) && path.is_file()) {
+            test_support::external_tool_unavailable(
+                "video stream decode test: this build cannot encode mpeg4",
+            );
+            return None;
+        }
+        Some(path)
+    }
+
+    fn drain_frames(queue: &FrameQueue) -> Vec<DecodedFrame> {
+        let generation = queue.generation();
+        let mut frames = Vec::new();
+        while let Ok(frame) = queue.try_pop(generation) {
+            frames.push(frame);
+        }
+        frames
+    }
+
+    #[test]
+    fn decode_frame_stream_decodes_real_rgba_frames_with_timestamps() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let source = "testsrc=size=160x120:rate=10:duration=0.5";
+        let Some(clip) = media_clip(directory.path(), "five.avi", source) else {
+            return;
+        };
+        let queue = FrameQueue::new(16);
+        let generation = queue.generation();
+
+        decode_frame_stream_with(
+            Path::new("ffmpeg"),
+            Path::new("ffprobe"),
+            &clip,
+            &queue,
+            80,
+            10_000.0,
+            None,
+        )
+        .expect("the clip decodes");
+
+        assert!(queue.is_eos(), "a completed stream signals end of stream");
+        let frames = drain_frames(&queue);
+        assert_eq!(frames.len(), 5, "every frame of the half-second clip");
+        for (index, frame) in frames.iter().enumerate() {
+            assert!(frame.is_well_formed());
+            assert_eq!(frame.width, 80);
+            assert_eq!(frame.height, 60);
+            assert_eq!(frame.pixels.len(), 80 * 60 * 4);
+            assert_eq!(frame.generation, generation);
+            let expected_pts = index as f64 * 100.0;
+            assert!(
+                (frame.pts_ms - expected_pts).abs() < 1.0,
+                "frame {index} has pts {} instead of {expected_pts}",
+                frame.pts_ms
+            );
+        }
+        assert!(
+            frames
+                .iter()
+                .any(|frame| frame.pixels.iter().any(|&byte| byte != 0)),
+            "the decoded testsrc frames carry pixel data"
+        );
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn decode_frame_stream_never_upscales_past_the_source_width() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let source = "testsrc=size=160x120:rate=10:duration=0.2";
+        let Some(clip) = media_clip(directory.path(), "two.avi", source) else {
+            return;
+        };
+        let queue = FrameQueue::new(8);
+
+        decode_frame_stream_with(
+            Path::new("ffmpeg"),
+            Path::new("ffprobe"),
+            &clip,
+            &queue,
+            640,
+            10_000.0,
+            None,
+        )
+        .expect("the clip decodes");
+
+        let frames = drain_frames(&queue);
+        assert_eq!(frames.len(), 2);
+        assert!(
+            frames
+                .iter()
+                .all(|frame| frame.width == 160 && frame.height == 120)
+        );
+    }
+
+    #[test]
+    fn decode_frame_stream_stops_at_the_duration_cap_and_signals_eos() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let source = "testsrc=size=160x120:rate=10:duration=1";
+        let Some(clip) = media_clip(directory.path(), "ten.avi", source) else {
+            return;
+        };
+        let queue = FrameQueue::new(64);
+
+        decode_frame_stream_with(
+            Path::new("ffmpeg"),
+            Path::new("ffprobe"),
+            &clip,
+            &queue,
+            80,
+            350.0,
+            None,
+        )
+        .expect("the capped stream decodes");
+
+        assert!(queue.is_eos());
+        let frames = drain_frames(&queue);
+        assert_eq!(
+            frames.len(),
+            4,
+            "frames at 0, 100, 200 and 300 ms fit the cap"
+        );
+        assert!(frames.iter().all(|frame| frame.pts_ms < 350.0));
+    }
+
+    #[test]
+    fn decode_frame_stream_reports_a_missing_ffmpeg_after_probing() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(clip) = media_clip(
+            directory.path(),
+            "probe-only.avi",
+            "testsrc=size=160x120:rate=10:duration=0.1",
+        ) else {
+            return;
+        };
+        let queue = FrameQueue::new(8);
+
+        let error = decode_frame_stream_with(
+            Path::new("subtitle-rust-no-such-ffmpeg"),
+            Path::new("ffprobe"),
+            &clip,
+            &queue,
+            80,
+            10_000.0,
+            None,
+        )
+        .expect_err("the decode binary does not exist");
+        assert!(
+            matches!(error, VideoSinkError::ToolNotFound { tool: "ffmpeg", .. }),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn decode_frame_stream_cancellation_unblocks_a_full_queue() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let source = "testsrc=size=160x120:rate=25:duration=1";
+        let Some(clip) = media_clip(directory.path(), "slow.avi", source) else {
+            return;
+        };
+        let queue = Arc::new(FrameQueue::new(1));
+        let cancel = Cancel::new();
+        let worker_cancel = cancel.clone();
+        let worker_queue = Arc::clone(&queue);
+        let handle = thread::spawn(move || {
+            decode_frame_stream_with(
+                Path::new("ffmpeg"),
+                Path::new("ffprobe"),
+                &clip,
+                &worker_queue,
+                80,
+                10_000.0,
+                Some(&worker_cancel),
+            )
+        });
+
+        for _ in 0..1000 {
+            if queue.len() == 1 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(queue.len(), 1, "the decoder fills the queue and blocks");
+        cancel.cancel();
+
+        let started = std::time::Instant::now();
+        let error = handle
+            .join()
+            .expect("the worker returns")
+            .expect_err("the cancelled decode stops");
+        assert!(matches!(error, VideoSinkError::Cancelled), "{error:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "cancellation returns promptly"
+        );
+    }
+
+    #[test]
+    fn decode_frame_stream_stops_when_the_generation_changes() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let source = "testsrc=size=160x120:rate=25:duration=1";
+        let Some(clip) = media_clip(directory.path(), "stale.avi", source) else {
+            return;
+        };
+        let queue = Arc::new(FrameQueue::new(1));
+        let expected = queue.generation();
+        let worker_queue = Arc::clone(&queue);
+        let handle = thread::spawn(move || {
+            decode_frame_stream_with(
+                Path::new("ffmpeg"),
+                Path::new("ffprobe"),
+                &clip,
+                &worker_queue,
+                80,
+                10_000.0,
+                None,
+            )
+        });
+
+        for _ in 0..1000 {
+            if queue.len() == 1 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(queue.len(), 1, "the decoder fills the queue and blocks");
+        queue.invalidate();
+
+        let error = handle
+            .join()
+            .expect("the worker returns")
+            .expect_err("the invalidated decode stops");
+        assert!(
+            matches!(
+                error,
+                VideoSinkError::StaleGeneration { expected: got, actual }
+                    if got == expected && actual == expected + 1
+            ),
+            "{error:?}"
         );
     }
 }
