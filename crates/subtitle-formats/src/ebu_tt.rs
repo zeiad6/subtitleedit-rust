@@ -16,18 +16,28 @@
 //!   `region`, and the writer restores it when the header came from this
 //!   format;
 //! - `{\anX}` alignment prefixes map to the top/middle/bottom regions and the
-//!   left/right text-align styles, both ways.
+//!   left/right text-align styles, both ways;
+//! - the `ebuttm:documentMetadata` fields of Tech 3350 (programme and episode
+//!   titles, translator, dates, publisher, country of origin and the rest)
+//!   travel in `subtitle.header` and are written back in the schema order the
+//!   C# `DocumentMetadata.WriteTo` uses, together with the `sem:teletext`
+//!   page/language/type sibling the C# writes for a `.dvbttx` source;
+//! - a style whose `tts:fontSize` is `1c 2c` or `100% 200%` marks a
+//!   double-height source, and the writer seeds the default style to `1c 2c`
+//!   as the C# does from its seeded teletext settings.
 //!
 //! Documented limits:
 //!
-//! - global teletext settings (a document whose every span is boxed, the
-//!   double-height default) are read as per-span `<box>` tags rather than a
-//!   document flag; the application has no STL settings block to seed;
+//! - global teletext settings (a document whose every span is boxed) are read
+//!   as per-span `<box>` tags rather than a document flag; the application has
+//!   no STL settings block to seed, so only double height is carried from the
+//!   document itself;
 //! - images, embedded fonts, animation, timing on `<span>` and style
 //!   inheritance beyond one level are not interpreted;
-//! - unknown elements inside a cue are dropped, keeping their text, and only
-//!   the `documentEbuttVersion` metadata element is written back - GSI fields
-//!   carried by an EBU STL header are not projected into document metadata;
+//! - unknown elements inside a cue are dropped, keeping their text. GSI fields
+//!   are not reverse-engineered out of a binary STL header (the C# reads them
+//!   with its `Ebu.ReadHeader`), but every metadata element of an EBU-TT source
+//!   and the `sem:teletext` attributes survive a round trip;
 //! - the writer normalizes colours to `#rrggbb` and uses the conventional
 //!   teletext style ids (`textRed`, ...) where the value is one of the eight
 //!   teletext colours.
@@ -52,10 +62,206 @@ const VERSION_MARKER: &str = "documentebuttversion";
 /// The teletext grid EBU Tech 3360 uses.
 const CELL_COLUMNS: i64 = 40;
 const CELL_ROWS: i64 = 24;
+/// The document metadata elements of Tech 3350, in the order the C# writes them.
+const METADATA_FIELDS: &[&str] = &[
+    "documentOriginalProgrammeTitle",
+    "documentOriginalEpisodeTitle",
+    "documentTranslatedProgrammeTitle",
+    "documentTranslatedEpisodeTitle",
+    "documentTranslatorsName",
+    "documentTranslatorsContactDetails",
+    "documentSubtitleListReferenceCode",
+    "documentCreationDate",
+    "documentRevisionDate",
+    "documentRevisionNumber",
+    "documentStartOfProgramme",
+    "documentCountryOfOrigin",
+    "documentPublisher",
+    "documentEditorsName",
+    "documentEditorsContactDetails",
+];
+/// Length ceiling for one metadata value; a field is metadata, never markup.
+const MAX_METADATA_VALUE: usize = 2_048;
+/// Bound on the elements a metadata scan visits on hostile input.
+const MAX_SCAN_ELEMENTS: usize = 20_000;
+/// The `type` value the C# `DvbTeletext` writes for hearing-impaired pages.
+const HEARING_IMPAIRED_TYPE: &str = "hearing-impaired";
+/// The Subtitle Edit metadata namespace for DVB teletext page details.
+const SE_METADATA_NAMESPACE: &str = "urn:subtitleedit:metadata";
 
 /// EBU-TT Part 1.
 #[derive(Debug)]
 pub struct EbuTt;
+
+/// One `sem:teletext` element in a document's metadata.
+#[derive(Clone, Debug)]
+struct TeletextMetadata {
+    page: u16,
+    language: String,
+    hearing_impaired: bool,
+}
+
+/// The document-level metadata carried from a source to the writer.
+#[derive(Clone, Debug, Default)]
+struct DocumentMetadata {
+    /// `(lower-cased local name, value)` in the order encountered.
+    fields: Vec<(String, String)>,
+    teletext: Option<TeletextMetadata>,
+}
+
+impl DocumentMetadata {
+    /// Append the metadata children in the C# `DocumentMetadata.WriteTo` order.
+    fn append_to(&self, output: &mut String) {
+        for name in METADATA_FIELDS {
+            let Some((_, value)) = self.fields.iter().find(|(field, _)| field == name) else {
+                continue;
+            };
+            output.push_str(&format!(
+                "      <ebuttm:{name}>{}</ebuttm:{name}>\n",
+                escape_xml(value)
+            ));
+        }
+    }
+
+    /// The `sem:teletext` sibling of `documentMetadata`, when the source had one.
+    fn teletext_markup(&self) -> String {
+        let Some(teletext) = &self.teletext else {
+            return String::new();
+        };
+        let mut output = format!("      <sem:teletext page=\"{}\"", teletext.page);
+        if !teletext.language.is_empty() {
+            output.push_str(&format!(
+                " language=\"{}\"",
+                escape_xml(&teletext.language).replace('"', "&quot;")
+            ));
+        }
+        if teletext.hearing_impaired {
+            output.push_str(&format!(" type=\"{HEARING_IMPAIRED_TYPE}\""));
+        }
+        output.push_str("/>\n");
+        output
+    }
+}
+
+/// One element found by the bounded scan, with its opening tag and inner text.
+struct XmlElement<'a> {
+    local: String,
+    tag: &'a str,
+    content: &'a str,
+}
+
+/// Scan the document's elements for metadata extraction.
+///
+/// This is deliberately narrower than a DOM: it tracks opening and closing
+/// local names, skips comments and declarations, and stops at a bounded count
+/// so hostile input cannot allocate without limit. The element itself is
+/// returned when it closes, so malformed documents simply lose their metadata.
+fn scan_elements(all: &str) -> Vec<XmlElement<'_>> {
+    let mut result = Vec::new();
+    let mut open: Vec<(String, usize)> = Vec::new();
+    let mut position = 0usize;
+    while result.len() < MAX_SCAN_ELEMENTS {
+        let Some(relative) = all[position..].find('<') else {
+            break;
+        };
+        let start = position + relative;
+        if all[start..].starts_with("<!--") {
+            let Some(offset) = all[start + 4..].find("-->") else {
+                break;
+            };
+            position = start + 4 + offset + 3;
+            continue;
+        }
+        let Some(end) = find_tag_end(all, start) else {
+            break;
+        };
+        let tag = &all[start..=end];
+        let inside = tag[1..tag.len() - 1].trim();
+        position = end + 1;
+        if inside.starts_with('?') || inside.starts_with('!') {
+            continue;
+        }
+        let closing = inside.starts_with('/');
+        let self_closing = inside.ends_with('/');
+        let name = inside
+            .trim_start_matches('/')
+            .split_ascii_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('/');
+        let local = name.rsplit(':').next().unwrap_or(name).to_ascii_lowercase();
+        if local.is_empty() {
+            continue;
+        }
+        if closing {
+            if let Some(index) = open.iter().rposition(|(name, _)| name == &local) {
+                let (_, content_start) = open.remove(index);
+                result.push(XmlElement {
+                    local,
+                    tag,
+                    content: &all[content_start..start],
+                });
+            }
+        } else if self_closing {
+            result.push(XmlElement {
+                local,
+                tag,
+                content: "",
+            });
+        } else {
+            open.push((local, position));
+        }
+    }
+    result
+}
+
+/// Read document metadata, ignoring anything malformed or oversized.
+fn read_metadata(all: &str) -> DocumentMetadata {
+    let mut metadata = DocumentMetadata::default();
+    for element in scan_elements(all) {
+        match element.local.as_str() {
+            "documentmetadata" => {
+                for child in scan_elements(element.content) {
+                    let Some(canonical) = METADATA_FIELDS
+                        .iter()
+                        .find(|field| field.eq_ignore_ascii_case(&child.local))
+                    else {
+                        continue;
+                    };
+                    if metadata.fields.iter().any(|(field, _)| field == canonical) {
+                        continue;
+                    }
+                    let value = decode_html_entities(child.content).trim().to_string();
+                    if !value.is_empty() && value.len() <= MAX_METADATA_VALUE {
+                        metadata.fields.push((canonical.to_string(), value));
+                    }
+                }
+            }
+            "teletext" => {
+                if let Some(page) = attribute(element.tag, "page")
+                    .and_then(|value| value.trim().parse::<u16>().ok())
+                    .filter(|page| (100..=899).contains(page))
+                {
+                    let language = attribute(element.tag, "language")
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty() && value.len() <= 16)
+                        .unwrap_or("")
+                        .to_string();
+                    let hearing_impaired = attribute(element.tag, "type").is_some_and(|value| {
+                        value.trim().eq_ignore_ascii_case(HEARING_IMPAIRED_TYPE)
+                    });
+                    metadata.teletext = Some(TeletextMetadata {
+                        page,
+                        language,
+                        hearing_impaired,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    metadata
+}
 
 /// The styling a `<span>` or a `<style>` element carries.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -72,6 +278,8 @@ struct RunStyle {
 struct StyleInfo {
     style: RunStyle,
     text_align: Option<String>,
+    /// `tts:fontSize` of `1c 2c` / `100% 200%`, the C# double-height marker.
+    double_height: bool,
 }
 
 /// The teletext row a `<region>` describes, when it has one.
@@ -254,9 +462,28 @@ impl EbuTt {
             };
             let text_align = Self::style_attribute(tag, "textAlign")
                 .map(|value| value.trim().to_ascii_lowercase());
-            styles.insert(id.to_string(), StyleInfo { style, text_align });
+            let double_height = Self::style_attribute(tag, "fontSize").is_some_and(|value| {
+                let value = value.trim();
+                value.eq_ignore_ascii_case("1c 2c") || value.eq_ignore_ascii_case("100% 200%")
+            });
+            styles.insert(
+                id.to_string(),
+                StyleInfo {
+                    style,
+                    text_align,
+                    double_height,
+                },
+            );
         }
         styles
+    }
+
+    /// Whether a style in a source document marks a double-height teletext look.
+    fn has_double_height(all: &str) -> bool {
+        let lower = all.to_ascii_lowercase();
+        Self::read_styles(all, &lower)
+            .values()
+            .any(|info| info.double_height)
     }
 
     fn read_regions(all: &str, lower: &str, rows: i64) -> BTreeMap<String, RegionInfo> {
@@ -1039,6 +1266,12 @@ impl SubtitleFormat for EbuTt {
             body.push_str(&Self::paragraph_markup(cue, index + 1, &mut head));
         }
 
+        let metadata = read_metadata(&subtitle.header);
+        let font_size = if Self::has_double_height(&subtitle.header) {
+            "1c 2c"
+        } else {
+            "1c 1c"
+        };
         let mut output = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
              <tt xmlns=\"http://www.w3.org/ns/ttml\" \
@@ -1048,20 +1281,26 @@ impl SubtitleFormat for EbuTt {
              xmlns:ebuttdt=\"urn:ebu:tt:datatypes\" \
              xmlns:ebutts=\"urn:ebu:tt:style\" \
              xmlns:ebuttm=\"urn:ebu:tt:metadata\" \
+             xmlns:sem=\"{sem_namespace}\" \
              ttp:timeBase=\"media\" ttp:cellResolution=\"40 24\" xml:lang=\"{language}\">\n\
              \x20 <head>\n\
              \x20   <metadata>\n\
              \x20     <ebuttm:documentMetadata>\n\
              \x20       <ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion>\n\
-             \x20       <ebuttm:documentOriginatingSystem>Subtitle Edit Rust</ebuttm:documentOriginatingSystem>\n\
-             \x20     </ebuttm:documentMetadata>\n\
-             \x20   </metadata>\n\
+             \x20       <ebuttm:documentOriginatingSystem>Subtitle Edit Rust</ebuttm:documentOriginatingSystem>\n",
+            sem_namespace = SE_METADATA_NAMESPACE,
+        );
+        metadata.append_to(&mut output);
+        output.push_str("      </ebuttm:documentMetadata>\n");
+        output.push_str(&metadata.teletext_markup());
+        output.push_str(&format!(
+            "  </metadata>\n\
              \x20   <styling>\n\
              \x20     <style xml:id=\"defaultStyle\" tts:fontFamily=\"monospaceSansSerif\" \
-             tts:fontSize=\"1c 1c\" tts:lineHeight=\"normal\" tts:textAlign=\"center\" \
+             tts:fontSize=\"{font_size}\" tts:lineHeight=\"normal\" tts:textAlign=\"center\" \
              tts:color=\"#ffffff\" tts:backgroundColor=\"transparent\" \
              tts:fontStyle=\"normal\" tts:fontWeight=\"normal\"/>\n"
-        );
+        ));
         for (id, name, value) in &head.styles {
             output.push_str(&format!(
                 "        <style xml:id=\"{id}\" tts:{name}=\"{value}\"/>\n"
@@ -1323,5 +1562,128 @@ mod tests {
             .load_subtitle(&mut reread, &lines(&written), "a.xml")
             .unwrap();
         assert_eq!(reread.paragraphs[0].text, "<i>مرحبا</i> & <b>world</b>");
+    }
+
+    #[test]
+    fn document_metadata_and_teletext_page_survive_a_round_trip() {
+        let source = sample()
+            .replace(
+                "        <ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion>",
+                "        <ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion>\n\
+                 <ebuttm:documentOriginalProgrammeTitle>Plan &amp; &lt;Test&gt;</ebuttm:documentOriginalProgrammeTitle>\n\
+                 <ebuttm:documentTranslatorsName>Jane \"JJ\" Doe</ebuttm:documentTranslatorsName>\n\
+                 <ebuttm:documentCreationDate>2026-12-19</ebuttm:documentCreationDate>\n\
+                 <ebuttm:documentRevisionNumber>3</ebuttm:documentRevisionNumber>",
+            )
+            .replace(
+                "      </ebuttm:documentMetadata>",
+                "      </ebuttm:documentMetadata>\n\
+                 <sem:teletext page=\"123\" language=\"en\" type=\"hearing-impaired\"/>",
+            );
+        let mut subtitle = Subtitle::empty();
+        EbuTt
+            .load_subtitle(&mut subtitle, &lines(&source), "a.xml")
+            .unwrap();
+
+        let written = EbuTt.to_text(&subtitle, String::new()).unwrap();
+        assert!(
+            written.contains(
+                "<ebuttm:documentOriginalProgrammeTitle>Plan &amp; &lt;Test&gt;</ebuttm:documentOriginalProgrammeTitle>"
+            ),
+            "{written}"
+        );
+        assert!(
+            written.contains(
+                "<ebuttm:documentTranslatorsName>Jane \"JJ\" Doe</ebuttm:documentTranslatorsName>"
+            ),
+            "{written}"
+        );
+        assert!(
+            written
+                .contains("<ebuttm:documentCreationDate>2026-12-19</ebuttm:documentCreationDate>"),
+            "{written}"
+        );
+        assert!(
+            written.contains("<ebuttm:documentRevisionNumber>3</ebuttm:documentRevisionNumber>"),
+            "{written}"
+        );
+        assert!(
+            written
+                .contains("<sem:teletext page=\"123\" language=\"en\" type=\"hearing-impaired\"/>"),
+            "{written}"
+        );
+        // A second round trip does not duplicate the fields.
+        let mut again = Subtitle::empty();
+        EbuTt
+            .load_subtitle(&mut again, &lines(&written), "a.xml")
+            .unwrap();
+        let rewritten = EbuTt.to_text(&again, String::new()).unwrap();
+        assert_eq!(
+            rewritten.matches("<ebuttm:documentCreationDate>").count(),
+            1
+        );
+        assert_eq!(rewritten.matches("<sem:teletext").count(), 1);
+    }
+
+    #[test]
+    fn malformed_metadata_is_ignored_and_its_markup_is_escaped() {
+        let source = sample().replace(
+            "        <ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion>",
+            "        <ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion>\n\
+             <ebuttm:documentPublisher><script>alert(1)</script></ebuttm:documentPublisher>\n\
+             <sem:teletext page=\"12\" language=\"en\"/>",
+        );
+        let mut subtitle = Subtitle::empty();
+        EbuTt
+            .load_subtitle(&mut subtitle, &lines(&source), "a.xml")
+            .unwrap();
+        let written = EbuTt.to_text(&subtitle, String::new()).unwrap();
+        assert!(
+            written.contains("&lt;script&gt;alert(1)&lt;/script&gt;"),
+            "{written}"
+        );
+        assert!(!written.contains("<script"), "{written}");
+        // A page outside the DVB teletext range is not written back.
+        assert!(!written.contains("<sem:teletext"), "{written}");
+
+        let truncated = sample().replace(
+            "      </ebuttm:documentMetadata>",
+            "<ebuttm:documentEditorsName>unfinished",
+        );
+        let mut subtitle = Subtitle::empty();
+        EbuTt
+            .load_subtitle(&mut subtitle, &lines(&truncated), "a.xml")
+            .unwrap();
+        let written = EbuTt.to_text(&subtitle, String::new()).unwrap();
+        assert!(!written.contains("unfinished"), "{written}");
+    }
+
+    #[test]
+    fn a_double_height_source_seeds_the_default_style_but_a_fresh_one_does_not() {
+        for declaration in ["1c 2c", "100% 200%"] {
+            let source = sample().replace(
+                "<style xml:id=\"defaultStyle\" tts:fontSize=\"1c 1c\"/>",
+                &format!("<style xml:id=\"defaultStyle\" tts:fontSize=\"{declaration}\"/>"),
+            );
+            let mut subtitle = Subtitle::empty();
+            EbuTt
+                .load_subtitle(&mut subtitle, &lines(&source), "a.xml")
+                .unwrap();
+            let written = EbuTt.to_text(&subtitle, String::new()).unwrap();
+            assert!(
+                written.contains("tts:fontSize=\"1c 2c\""),
+                "{declaration}: {written}"
+            );
+        }
+
+        let mut fresh = Subtitle::empty();
+        fresh.paragraphs.push(Paragraph::new(
+            1,
+            "Hello",
+            TimeCode::new(1000.0),
+            TimeCode::new(2000.0),
+        ));
+        let written = EbuTt.to_text(&fresh, String::new()).unwrap();
+        assert!(written.contains("tts:fontSize=\"1c 1c\""), "{written}");
     }
 }
