@@ -24,6 +24,9 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
 
+use crate::batch::{
+    self, BatchError, BatchFailure, BatchOutcome, BatchReport, BatchSkip, BatchTarget,
+};
 use crate::burn::{self, BurnReport};
 use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
@@ -237,6 +240,24 @@ pub struct DesktopApp {
     preferences_error: String,
     /// Whether the preferences panel occupies the right side.
     show_preferences: bool,
+    /// Whether the batch converter panel occupies the right side.
+    show_batch: bool,
+    /// The files queued for the next batch run.
+    batch_inputs: Vec<PathBuf>,
+    /// The batch output folder, as typed.
+    batch_output_dir: String,
+    /// The batch target format spec; empty keeps each file's format.
+    batch_target: String,
+    /// Whether a batch run may replace existing outputs.
+    batch_overwrite: bool,
+    /// Whether a batch run is in flight.
+    batch_busy: bool,
+    /// Why the last batch request failed, or an empty string.
+    batch_error: String,
+    /// The last completed run, one outcome per file.
+    batch_report: Option<BatchReport>,
+    /// A generation counter that makes a stale report harmless.
+    batch_generation: u64,
     /// Whether the AI panel occupies the right side.
     show_ai: bool,
     /// The AI endpoint, model, credential variable and language pair.
@@ -441,6 +462,26 @@ pub enum Message {
     ResetPreferences,
     /// The UI language changed.
     PreferenceLanguageChanged(Language),
+    /// Show or hide the batch converter panel.
+    ToggleBatch,
+    /// Add input files to the batch queue through the native dialog.
+    BatchAddFiles,
+    /// Take one file out of the batch queue.
+    BatchRemoveInput(usize),
+    /// Empty the batch queue.
+    BatchClearInputs,
+    /// The batch output folder changed.
+    BatchOutputDirChanged(String),
+    /// Pick the batch output folder with the native dialog.
+    BatchChooseOutputDir,
+    /// The batch target format changed; empty keeps each file's format.
+    BatchTargetChanged(String),
+    /// Allow or refuse replacing existing batch outputs.
+    BatchOverwriteToggled,
+    /// Plan and run the queued batch in the background.
+    BatchRun,
+    /// The background batch run finished, with the generation it ran for.
+    BatchFinished(u64, Result<BatchReport, BatchError>),
     /// Choose an image with burned-in subtitles.
     OpenOcrImage,
     /// The Tesseract language field changed.
@@ -538,6 +579,9 @@ impl DesktopApp {
         let validation_min_duration = preferences.validation.min_duration_ms.to_string();
         let validation_max_duration = preferences.validation.max_duration_ms.to_string();
         let validation_gap = preferences.validation.min_gap_ms.to_string();
+        let batch_output_dir = preferences.batch_output_dir.clone();
+        let batch_target = preferences.batch_target.clone();
+        let batch_overwrite = preferences.batch_overwrite;
         let recovery = RecoveryStore::default_store();
         let recoveries = recovery
             .as_ref()
@@ -633,6 +677,15 @@ impl DesktopApp {
             validation_gap,
             preferences_error: String::new(),
             show_preferences: false,
+            show_batch: false,
+            batch_inputs: Vec::new(),
+            batch_output_dir,
+            batch_target,
+            batch_overwrite,
+            batch_busy: false,
+            batch_error: String::new(),
+            batch_report: None,
+            batch_generation: 0,
             show_ai: false,
             ai_endpoint,
             ai_model,
@@ -1243,6 +1296,7 @@ impl DesktopApp {
                     self.show_ocr = false;
                     self.show_preferences = false;
                     self.show_ai = false;
+                    self.show_batch = false;
                 }
                 Task::none()
             }
@@ -1252,6 +1306,7 @@ impl DesktopApp {
                     self.show_media = false;
                     self.show_preferences = false;
                     self.show_ai = false;
+                    self.show_batch = false;
                 }
                 Task::none()
             }
@@ -1261,6 +1316,7 @@ impl DesktopApp {
                     self.show_media = false;
                     self.show_ocr = false;
                     self.show_ai = false;
+                    self.show_batch = false;
                     self.shortcut_edits = self.preferences.shortcuts.clone();
                     self.preferences_autosave = self.preferences.autosave_secs.to_string();
                     self.reload_validation_fields();
@@ -1274,6 +1330,7 @@ impl DesktopApp {
                     self.show_media = false;
                     self.show_ocr = false;
                     self.show_preferences = false;
+                    self.show_batch = false;
                 }
                 Task::none()
             }
@@ -1424,6 +1481,52 @@ impl DesktopApp {
                 // otherwise the picker looks inert until the next status write.
                 self.status = localized_ready_status(&self.localization);
                 self.persist_preferences();
+                Task::none()
+            }
+            Message::ToggleBatch => {
+                self.show_batch = !self.show_batch;
+                if self.show_batch {
+                    self.show_media = false;
+                    self.show_ocr = false;
+                    self.show_preferences = false;
+                    self.show_ai = false;
+                    self.batch_error.clear();
+                }
+                Task::none()
+            }
+            Message::BatchAddFiles => {
+                self.batch_add_files();
+                Task::none()
+            }
+            Message::BatchRemoveInput(index) => {
+                if index < self.batch_inputs.len() {
+                    self.batch_inputs.remove(index);
+                }
+                Task::none()
+            }
+            Message::BatchClearInputs => {
+                self.batch_inputs.clear();
+                Task::none()
+            }
+            Message::BatchOutputDirChanged(value) => {
+                self.batch_output_dir = value;
+                Task::none()
+            }
+            Message::BatchChooseOutputDir => {
+                self.batch_choose_output_dir();
+                Task::none()
+            }
+            Message::BatchTargetChanged(value) => {
+                self.batch_target = value;
+                Task::none()
+            }
+            Message::BatchOverwriteToggled => {
+                self.batch_overwrite = !self.batch_overwrite;
+                Task::none()
+            }
+            Message::BatchRun => self.start_batch(),
+            Message::BatchFinished(generation, result) => {
+                self.batch_finished(generation, result);
                 Task::none()
             }
             Message::OpenOcrImage => self.open_ocr_image(),
@@ -2001,6 +2104,9 @@ impl DesktopApp {
         built.ai_disclosure_policy_version = self.preferences.ai_disclosure_policy_version;
         built.offline_mode = self.preferences.offline_mode;
         built.credential_source = self.preferences.credential_source;
+        built.batch_output_dir = self.preferences.batch_output_dir.clone();
+        built.batch_target = self.preferences.batch_target.clone();
+        built.batch_overwrite = self.preferences.batch_overwrite;
         built.language = self.localization.current_language().code().to_string();
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error = self.t("error.preferences_unknown_dir");
@@ -2057,6 +2163,211 @@ impl DesktopApp {
             },
             None => {
                 self.status = self.t("prefs.defaults_session_only");
+            }
+        }
+        self.batch_output_dir = self.preferences.batch_output_dir.clone();
+        self.batch_target = self.preferences.batch_target.clone();
+        self.batch_overwrite = self.preferences.batch_overwrite;
+    }
+
+    /// Add the files the native dialog returns, keeping the queue unique.
+    fn batch_add_files(&mut self) {
+        let picked = rfd::FileDialog::new()
+            .add_filter(self.t("filter.subtitles"), DIALOG_SUBTITLE_EXTENSIONS)
+            .set_title(self.t("dialog.batch_inputs"))
+            .pick_files();
+        let Some(paths) = picked else {
+            self.status = self.t("batch.cancelled");
+            return;
+        };
+        for path in paths {
+            if !self.batch_inputs.contains(&path) {
+                self.batch_inputs.push(path);
+            }
+        }
+    }
+
+    /// Pick the folder batch outputs go into.
+    fn batch_choose_output_dir(&mut self) {
+        match rfd::FileDialog::new()
+            .set_title(self.t("dialog.batch_output"))
+            .pick_folder()
+        {
+            Some(path) => self.batch_output_dir = path.display().to_string(),
+            None => self.status = self.t("batch.cancelled"),
+        }
+    }
+
+    /// Validate the panel, persist its defaults, and start the background run.
+    ///
+    /// Planning runs in the background with the conversion: it touches the
+    /// filesystem for every input, which must not happen on the UI thread.
+    fn start_batch(&mut self) -> Task<Message> {
+        if self.batch_busy {
+            return Task::none();
+        }
+        if self.batch_inputs.is_empty() {
+            self.batch_error = self.t("batch.no_inputs_error");
+            self.status = self.batch_error.clone();
+            return Task::none();
+        }
+        let output_dir = self.batch_output_dir.trim().to_string();
+        if output_dir.is_empty() {
+            self.batch_error = self.t("batch.no_output");
+            self.status = self.batch_error.clone();
+            return Task::none();
+        }
+        // The panel's fields are the batch defaults from now on: a run writes
+        // them to the preferences first, so the next session opens with the
+        // same folder, format and overwrite choice.
+        self.preferences.batch_output_dir = output_dir.clone();
+        self.preferences.batch_target = self.batch_target.trim().to_string();
+        self.preferences.batch_overwrite = self.batch_overwrite;
+        self.persist_preferences();
+
+        self.batch_generation = self.batch_generation.wrapping_add(1);
+        let generation = self.batch_generation;
+        self.batch_busy = true;
+        self.batch_error.clear();
+        self.batch_report = None;
+        let inputs = self.batch_inputs.clone();
+        let target = BatchTarget::parse(&self.batch_target);
+        let overwrite = self.batch_overwrite;
+        self.status = self.tf("batch.running", &[("count", &inputs.len().to_string())]);
+        let task_error = self.t("error.task_batch");
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    batch::run_plan(
+                        &inputs,
+                        std::path::Path::new(&output_dir),
+                        &target,
+                        overwrite,
+                    )
+                })
+                .await
+                .unwrap_or_else(|error| {
+                    Err(BatchError::Task(blocking_task_error(&task_error, error)))
+                })
+            },
+            move |result| Message::BatchFinished(generation, result),
+        )
+    }
+
+    /// Apply a finished run, unless a newer one has started since.
+    fn batch_finished(&mut self, generation: u64, result: Result<BatchReport, BatchError>) {
+        if generation != self.batch_generation {
+            return;
+        }
+        self.batch_busy = false;
+        match result {
+            Ok(report) => {
+                self.batch_error.clear();
+                self.status = self.tf(
+                    "batch.report_summary",
+                    &[
+                        ("converted", &report.converted().to_string()),
+                        ("skipped", &report.skipped().to_string()),
+                        ("failed", &report.failed().to_string()),
+                    ],
+                );
+                self.batch_report = Some(report);
+            }
+            Err(error) => {
+                let error = self.localize_batch_error(&error);
+                self.batch_error = error.clone();
+                self.status = error;
+            }
+        }
+    }
+
+    /// Resolve a planning error through the catalogue.
+    fn localize_batch_error(&self, error: &BatchError) -> String {
+        match error {
+            BatchError::NoInputs => self.t("batch.no_inputs_error"),
+            BatchError::NotAFile(path) => {
+                self.tf("batch.not_a_file", &[("path", &path.display().to_string())])
+            }
+            BatchError::NoExtension(path) => self.tf(
+                "batch.no_extension",
+                &[("path", &path.display().to_string())],
+            ),
+            BatchError::UnknownFormat(spec) => self.tf("batch.unknown_format", &[("format", spec)]),
+            BatchError::OutputNotDirectory(path) => self.tf(
+                "batch.output_not_directory",
+                &[("path", &path.display().to_string())],
+            ),
+            BatchError::Collision {
+                output,
+                first,
+                second,
+            } => self.tf(
+                "batch.collision",
+                &[
+                    ("output", &output.display().to_string()),
+                    ("first", &first.display().to_string()),
+                    ("second", &second.display().to_string()),
+                ],
+            ),
+            BatchError::Task(error) => self.tf("batch.task_error", &[("error", error)]),
+        }
+    }
+
+    /// One report line, in the current UI language.
+    fn batch_outcome_line(&self, outcome: &BatchOutcome) -> String {
+        match outcome {
+            BatchOutcome::Converted {
+                input,
+                output,
+                cues,
+            } => self.tf(
+                "batch.outcome_converted",
+                &[
+                    ("input", &input.display().to_string()),
+                    ("output", &output.display().to_string()),
+                    ("cues", &cues.to_string()),
+                ],
+            ),
+            BatchOutcome::Skipped {
+                input,
+                output,
+                reason,
+            } => match reason {
+                BatchSkip::OutputExists => self.tf(
+                    "batch.outcome_skipped_exists",
+                    &[
+                        ("input", &input.display().to_string()),
+                        ("output", &output.display().to_string()),
+                    ],
+                ),
+                BatchSkip::SameFile => self.tf(
+                    "batch.outcome_skipped_same_file",
+                    &[("input", &input.display().to_string())],
+                ),
+            },
+            BatchOutcome::Failed { input, reason, .. } => {
+                let input = input.display().to_string();
+                match reason {
+                    BatchFailure::Read(error) => self.tf(
+                        "batch.outcome_failed_read",
+                        &[("input", &input), ("error", error)],
+                    ),
+                    BatchFailure::NotDetected => {
+                        self.tf("batch.outcome_failed_not_detected", &[("input", &input)])
+                    }
+                    BatchFailure::Load { format, message } => self.tf(
+                        "batch.outcome_failed_load",
+                        &[("input", &input), ("format", format), ("error", message)],
+                    ),
+                    BatchFailure::Save { format, message } => self.tf(
+                        "batch.outcome_failed_save",
+                        &[("input", &input), ("format", format), ("error", message)],
+                    ),
+                    BatchFailure::Write(error) => self.tf(
+                        "batch.outcome_failed_write",
+                        &[("input", &input), ("error", error)],
+                    ),
+                }
             }
         }
     }
@@ -3742,6 +4053,11 @@ impl DesktopApp {
                 .spacing(6)
                 .height(Length::Fill)
                 .into()
+        } else if self.show_batch {
+            row![editor_area, self.batch_panel()]
+                .spacing(6)
+                .height(Length::Fill)
+                .into()
         } else if self.show_ai {
             row![editor_area, self.ai_panel()]
                 .spacing(6)
@@ -3857,6 +4173,11 @@ impl DesktopApp {
         } else {
             "view.preferences"
         };
+        let batch_id = if self.show_batch {
+            "view.hide_batch"
+        } else {
+            "view.batch"
+        };
         let ai_id = if self.show_ai {
             "view.hide_ai"
         } else {
@@ -3867,6 +4188,7 @@ impl DesktopApp {
             button(text(self.t(media_id))).on_press(Message::ToggleMedia),
             button(text(self.t(ocr_id))).on_press(Message::ToggleOcr),
             button(text(self.t(preferences_id))).on_press(Message::TogglePreferences),
+            button(text(self.t(batch_id))).on_press(Message::ToggleBatch),
             button(text(self.t(ai_id))).on_press(Message::ToggleAi),
         ]
         .spacing(4);
@@ -3905,6 +4227,7 @@ impl DesktopApp {
                 button(text(self.t("toolbar.ocr"))).on_press(Message::ToggleOcr),
                 button(text(self.t("toolbar.ai"))).on_press(Message::ToggleAi),
                 button(text(self.t("toolbar.preferences"))).on_press(Message::TogglePreferences),
+                button(text(self.t("toolbar.batch"))).on_press(Message::ToggleBatch),
                 space::horizontal(),
                 text(self.document.format().name().to_string()).size(13),
                 space::horizontal(),
@@ -4482,6 +4805,110 @@ impl DesktopApp {
 
         container(scrollable(body))
             .width(Length::Fixed(400.0))
+            .height(Length::Fill)
+            .padding(8)
+            .style(container::rounded_box)
+            .into()
+    }
+
+    /// The right-hand batch converter panel: queue files, choose where and
+    /// what to convert, then read one outcome per file.
+    fn batch_panel(&self) -> Element<'_, Message> {
+        let header = row![
+            text(self.t("batch.title")).size(14),
+            space::horizontal(),
+            button(text(self.t("batch.close"))).on_press(Message::ToggleBatch),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let mut body = column![header].spacing(6);
+
+        body = body.push(text(self.t("batch.inputs")).size(13));
+        if self.batch_inputs.is_empty() {
+            body = body.push(text(self.t("batch.no_inputs")).size(11));
+        }
+        for (index, path) in self.batch_inputs.iter().enumerate() {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| path.display().to_string());
+            body = body.push(
+                row![
+                    text(name).size(11).width(Length::Fill),
+                    button(text(self.t("batch.remove"))).on_press(Message::BatchRemoveInput(index)),
+                ]
+                .spacing(4)
+                .align_y(Alignment::Center),
+            );
+        }
+        body = body.push(
+            row![
+                button(text(self.t("batch.add_files"))).on_press(Message::BatchAddFiles),
+                button(text(self.t("batch.clear_inputs"))).on_press(Message::BatchClearInputs),
+            ]
+            .spacing(6),
+        );
+
+        body = body.push(
+            row![
+                text(self.t("batch.output_dir")).size(12),
+                space::horizontal(),
+                button(text(self.t("batch.choose_dir"))).on_press(Message::BatchChooseOutputDir),
+            ]
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            text_input(&self.t("batch.output_placeholder"), &self.batch_output_dir)
+                .on_input(Message::BatchOutputDirChanged),
+        );
+        body = body.push(text(self.t("batch.target")).size(12));
+        body = body.push(
+            text_input(&self.t("batch.target_placeholder"), &self.batch_target)
+                .on_input(Message::BatchTargetChanged),
+        );
+        body = body.push(text(self.t("batch.target_note")).size(10));
+        body = body.push(
+            checkbox(self.batch_overwrite)
+                .label(self.t("batch.overwrite"))
+                .on_toggle(|_| Message::BatchOverwriteToggled)
+                .size(14)
+                .text_size(11),
+        );
+        let run_label = if self.batch_busy {
+            self.t("batch.busy")
+        } else {
+            self.t("batch.run")
+        };
+        let run = button(text(run_label));
+        body = body.push(if self.batch_busy {
+            run
+        } else {
+            run.on_press(Message::BatchRun)
+        });
+
+        if !self.batch_error.is_empty() {
+            body = body.push(text(&self.batch_error).size(11));
+        }
+        if let Some(report) = &self.batch_report {
+            body = body.push(text(self.t("batch.report_title")).size(13));
+            body = body.push(
+                text(self.tf(
+                    "batch.report_summary",
+                    &[
+                        ("converted", &report.converted().to_string()),
+                        ("skipped", &report.skipped().to_string()),
+                        ("failed", &report.failed().to_string()),
+                    ],
+                ))
+                .size(11),
+            );
+            for outcome in &report.outcomes {
+                body = body.push(text(self.batch_outcome_line(outcome)).size(10));
+            }
+        }
+
+        container(scrollable(body))
+            .width(Length::Fixed(420.0))
             .height(Length::Fill)
             .padding(8)
             .style(container::rounded_box)
@@ -7109,6 +7536,151 @@ mod tests {
         let _ = app.update(Message::ToggleMedia);
         assert!(app.show_media);
         assert!(!app.show_preferences);
+    }
+
+    #[test]
+    fn the_batch_panel_shares_the_right_side_with_the_other_panels() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleBatch);
+        assert!(app.show_batch);
+        assert!(!app.show_media);
+
+        let _ = app.update(Message::TogglePreferences);
+        assert!(app.show_preferences);
+        assert!(!app.show_batch);
+
+        let _ = app.update(Message::ToggleBatch);
+        assert!(app.show_batch);
+        assert!(!app.show_preferences);
+
+        let _ = app.update(Message::ToggleOcr);
+        assert!(app.show_ocr);
+        assert!(!app.show_batch);
+    }
+
+    #[test]
+    fn a_batch_run_without_inputs_or_output_is_refused_before_a_task_starts() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::BatchRun);
+        assert!(!app.batch_busy);
+        assert!(
+            app.batch_error.contains("at least one input"),
+            "{}",
+            app.batch_error
+        );
+
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("one.srt");
+        std::fs::write(&input, "1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+            .expect("the fixture is written");
+        app.batch_inputs = vec![input];
+        app.batch_output_dir = "   ".to_string();
+        let _ = app.update(Message::BatchRun);
+        assert!(!app.batch_busy);
+        assert!(
+            app.batch_error.contains("output folder"),
+            "{}",
+            app.batch_error
+        );
+    }
+
+    #[test]
+    fn a_batch_run_writes_its_settings_to_the_preferences() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let preferences_path = directory.path().join("preferences.json");
+        let input = directory.path().join("one.srt");
+        std::fs::write(&input, "1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+            .expect("the fixture is written");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(preferences_path.clone());
+        app.batch_inputs = vec![input];
+        app.batch_output_dir = "  /tmp/converted  ".to_string();
+        app.batch_target = " vtt ".to_string();
+        app.batch_overwrite = true;
+
+        let _ = app.update(Message::BatchRun);
+
+        assert!(app.batch_busy);
+        let saved = Preferences::load(&preferences_path);
+        assert_eq!(saved.batch_output_dir, "/tmp/converted");
+        assert_eq!(saved.batch_target, "vtt");
+        assert!(saved.batch_overwrite);
+    }
+
+    #[test]
+    fn a_finished_batch_fills_the_report_and_a_stale_one_is_dropped() {
+        let report = BatchReport {
+            outcomes: vec![
+                BatchOutcome::Converted {
+                    input: PathBuf::from("in.srt"),
+                    output: PathBuf::from("out.vtt"),
+                    cues: 2,
+                },
+                BatchOutcome::Skipped {
+                    input: PathBuf::from("kept.srt"),
+                    output: PathBuf::from("kept.vtt"),
+                    reason: BatchSkip::OutputExists,
+                },
+                BatchOutcome::Failed {
+                    input: PathBuf::from("broken.srt"),
+                    output: PathBuf::from("broken.vtt"),
+                    reason: BatchFailure::NotDetected,
+                },
+            ],
+        };
+        let mut app = DesktopApp::new();
+        app.batch_generation = 1;
+        app.batch_busy = true;
+
+        let _ = app.update(Message::BatchFinished(1, Ok(report.clone())));
+        assert!(!app.batch_busy);
+        assert_eq!(app.batch_report, Some(report.clone()));
+        assert!(app.status.contains("1 converted"), "{}", app.status);
+        assert!(app.status.contains("1 skipped"), "{}", app.status);
+        assert!(app.status.contains("1 failed"), "{}", app.status);
+
+        // A newer run owns the panel: the old report must not replace it.
+        app.batch_generation = 2;
+        app.batch_busy = true;
+        let _ = app.update(Message::BatchFinished(1, Ok(BatchReport::default())));
+        assert!(app.batch_busy, "the stale result changed no state");
+        assert_eq!(app.batch_report, Some(report));
+    }
+
+    #[test]
+    fn the_queue_drops_entries_and_an_out_of_range_index_is_harmless() {
+        let mut app = DesktopApp::new();
+        app.batch_inputs = vec![PathBuf::from("a.srt"), PathBuf::from("b.vtt")];
+
+        let _ = app.update(Message::BatchRemoveInput(0));
+        assert_eq!(app.batch_inputs, vec![PathBuf::from("b.vtt")]);
+
+        let _ = app.update(Message::BatchRemoveInput(9));
+        assert_eq!(app.batch_inputs, vec![PathBuf::from("b.vtt")]);
+
+        let _ = app.update(Message::BatchClearInputs);
+        assert!(app.batch_inputs.is_empty());
+    }
+
+    #[test]
+    fn the_report_lines_are_localized_in_both_languages() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let mut app = DesktopApp::new();
+        // The language change persists the preferences: point the save at a
+        // temp file so this test never rewrites the user's real settings.
+        app.preferences_path = Some(directory.path().join("preferences.json"));
+        let outcome = BatchOutcome::Converted {
+            input: PathBuf::from("in.srt"),
+            output: PathBuf::from("out.vtt"),
+            cues: 2,
+        };
+        let english = app.batch_outcome_line(&outcome);
+        assert!(english.contains("2 cues"), "{english}");
+
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+        let arabic = app.batch_outcome_line(&outcome);
+        assert!(arabic.contains("مقطعاً"), "{arabic}");
+        assert_ne!(english, arabic);
     }
 
     #[test]

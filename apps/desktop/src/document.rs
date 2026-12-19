@@ -798,18 +798,57 @@ impl Document {
             .ok_or(DocumentError::NotDetected)
     }
 
-    /// Serialize with `writer` and replace `path` with the result.
-    fn write_with(&mut self, path: &Path, writer: &DocumentWriter) -> Result<(), DocumentError> {
-        let bytes = match writer {
+    /// Serialize the subtitle with `writer`, without writing anything.
+    fn serialize_with(
+        subtitle: &Subtitle,
+        writer: &DocumentWriter,
+    ) -> Result<Vec<u8>, DocumentError> {
+        match writer {
             DocumentWriter::Text(format) => format
-                .to_text(&self.subtitle, String::new())
+                .to_text(subtitle, String::new())
                 .map(String::into_bytes),
-            DocumentWriter::Binary(format) => format.to_bytes(&self.subtitle),
+            DocumentWriter::Binary(format) => format.to_bytes(subtitle),
         }
         .map_err(|message| DocumentError::Save {
             format: writer.name().to_string(),
             message: message.to_string(),
-        })?;
+        })
+    }
+
+    /// The writer a save to `path` would use.
+    ///
+    /// A document keeps its own format when the target shares its extension;
+    /// otherwise the extension decides. [`Self::save_as`] and the batch
+    /// converter both go through this, so a conversion writes what a Save-As
+    /// would.
+    fn writer_for_target(&self, path: &Path) -> Result<DocumentWriter, DocumentError> {
+        let target_extension = path
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .filter(|extension| !extension.is_empty())
+            .ok_or_else(|| {
+                DocumentError::Write("the file name has no extension to save as".to_string())
+            })?;
+        match &self.format {
+            DocumentFormat::Detected { extension, .. }
+                if extension.eq_ignore_ascii_case(target_extension) =>
+            {
+                self.writer()
+            }
+            _ => Self::writer_for_extension(target_extension),
+        }
+    }
+
+    /// Serialize the document for `path`, choosing the writer the way
+    /// [`Self::save_as`] does, without writing anything.
+    pub(crate) fn serialize_for(&self, path: &Path) -> Result<Vec<u8>, DocumentError> {
+        let writer = self.writer_for_target(path)?;
+        Self::serialize_with(&self.subtitle, &writer)
+    }
+
+    /// Serialize with `writer` and replace `path` with the result.
+    fn write_with(&mut self, path: &Path, writer: &DocumentWriter) -> Result<(), DocumentError> {
+        let bytes = Self::serialize_with(&self.subtitle, writer)?;
         std::fs::write(path, bytes).map_err(|error| DocumentError::Write(error.to_string()))?;
         self.dirty = false;
         Ok(())
@@ -827,25 +866,7 @@ impl Document {
     /// Write the document to a new path, choosing the format from its
     /// extension. The path and format change only after the write succeeds.
     pub fn save_as(&mut self, path: &Path) -> Result<(), DocumentError> {
-        let target_extension = path
-            .extension()
-            .and_then(std::ffi::OsStr::to_str)
-            .filter(|extension| !extension.is_empty())
-            .ok_or_else(|| {
-                DocumentError::Write("the file name has no extension to save as".to_string())
-            })?;
-        // A `.txt` file may be MPlayer2 or TMPlayer, and several formats share
-        // an extension. If the document's own extension is the one the user
-        // chose, keep the document's format instead of picking the registry's
-        // first handler for that extension.
-        let writer = match &self.format {
-            DocumentFormat::Detected { extension, .. }
-                if extension.eq_ignore_ascii_case(target_extension) =>
-            {
-                self.writer()?
-            }
-            _ => Self::writer_for_extension(target_extension)?,
-        };
+        let writer = self.writer_for_target(path)?;
         self.write_with(path, &writer)?;
         self.path = Some(path.to_path_buf());
         self.binary = writer.is_binary();
