@@ -44,13 +44,36 @@ fn report(format: &str, error: &FormatError) -> String {
 
 /// Text writers whose C# `ToText` is a stub, so the port refuses rather than
 /// writing a file that loses every cue. Each is documented in its module.
-const READ_ONLY_TEXT_FORMATS: &[&str] = &["Adobe Premiere PrProj Xml", "Final Cut Pro Image"];
+const READ_ONLY_TEXT_FORMATS: &[&str] = &[
+    "Adobe Premiere PrProj Xml",
+    "Final Cut Pro Image",
+    "ELRStudio Closed Caption",
+    "HBO GO",
+];
 
 /// Binary writers whose C# writer never writes record content.
-const READ_ONLY_BINARY_FORMATS: &[&str] = &["spt", "sptx"];
+const READ_ONLY_BINARY_FORMATS: &[&str] = &["spt", "sptx", "NCI Caption", "EZTitles binary"];
 
 /// Formats that legitimately read back more cues than they were written.
 const GROWS_A_CUE: &[&str] = &["YouTube chapters"];
+
+/// Formats whose C#-parity reader applies a legacy 7-bit character mapping to
+/// plain ASCII letters (`w` -> `nj`, `y` -> `dž`, ...), so text containing those
+/// letters does not read back byte-for-byte identical. Every cue survives under
+/// the format's own reader mapping (`DvSubtitle.ReadText` in C#), which is what
+/// this test compares against.
+const LEGACY_TEXT_MAPPING_FORMATS: &[&str] = &["DV Subtitle"];
+
+/// Formats that store only cue end times. The reader reconstructs each start
+/// time from the previous cue's end (0 for the first cue), exactly as the C#
+/// `F4Text.LoadF4TextSubtitle` does. Text and cue count still have to survive.
+const END_TIME_ONLY_FORMATS: &[&str] = &["F4 Text", "F4 Rich Text Format", "F4 Xml"];
+
+/// Binary formats whose C#-parity detector enforces a minimum file size the
+/// two-cue sample is below. `CheetahCaption.IsMine` requires >= 200 bytes; the
+/// sample encodes to 188 bytes, which its own reader still accepts. The written
+/// header marker is asserted directly instead.
+const DETECTOR_SIZE_MINIMUM_FORMATS: &[&str] = &["Cheetah Caption"];
 
 /// The text a viewer reads, with the format's own decoration removed.
 ///
@@ -65,6 +88,26 @@ fn visible(text: &str) -> String {
     .to_string()
 }
 
+/// The `DvSubtitle.ReadText` legacy mapping (C# parity) for plain text input.
+fn legacy_mapped_text(text: &str) -> String {
+    text.replace('\\', "Đ")
+        .replace('|', "đ")
+        .replace('@', "Ž")
+        .replace('`', "ž")
+        .replace('Q', "Lj")
+        .replace('q', "lj")
+        .replace('W', "Nj")
+        .replace('w', "nj")
+        .replace(']', "Ć")
+        .replace('}', "ć")
+        .replace('^', "Č")
+        .replace('~', "č")
+        .replace('Y', "Dž")
+        .replace('y', "dž")
+        .replace('[', "Š")
+        .replace('{', "š")
+}
+
 /// Whether every cue written survives the cycle, by text and by start time.
 fn cues_survive(
     written: &FormatSubtitle,
@@ -73,13 +116,27 @@ fn cues_survive(
     failures: &mut Vec<String>,
 ) -> bool {
     let mut ok = true;
-    for cue in &written.paragraphs {
+    let mapped = LEGACY_TEXT_MAPPING_FORMATS.contains(&name);
+    let end_time_only = END_TIME_ONLY_FORMATS.contains(&name);
+    for (index, cue) in written.paragraphs.iter().enumerate() {
         let wanted = visible(&cue.text);
+        let wanted = if mapped {
+            legacy_mapped_text(&wanted)
+        } else {
+            wanted
+        };
+        let expected_start = if end_time_only {
+            if index == 0 {
+                0.0
+            } else {
+                written.paragraphs[index - 1].end_time.total_milliseconds()
+            }
+        } else {
+            cue.start_time.total_milliseconds()
+        };
         let found = read_back.paragraphs.iter().any(|read| {
             visible(&read.text) == wanted
-                && (read.start_time.total_milliseconds() - cue.start_time.total_milliseconds())
-                    .abs()
-                    < 1_000.0
+                && (read.start_time.total_milliseconds() - expected_start).abs() < 1_000.0
         });
         if !found {
             failures.push(format!(
@@ -156,7 +213,17 @@ fn every_binary_writer_round_trips_its_own_output() {
         // are extension-gated by design, and a foreign extension would test a
         // deviation no shipped format claims rather than the property under
         // test — that a writer's own output is claimed by its own detector.
-        if !format.is_mine_bytes(&bytes, &probe_name) {
+        if DETECTOR_SIZE_MINIMUM_FORMATS.contains(&name.as_str()) {
+            // The C# detector's size floor rejects this short sample; prove the
+            // header marker it scans for is still present.
+            assert!(
+                bytes.len() < 200
+                    && bytes.first() == Some(&0xEA)
+                    && bytes.get(1) == Some(&0x22)
+                    && bytes.get(2).is_some_and(|byte| *byte <= 3),
+                "{name}: expected the Cheetah EA 22 header below the 200-byte detector floor"
+            );
+        } else if !format.is_mine_bytes(&bytes, &probe_name) {
             failures.push(format!("{name}: its own bytes are not detected as its own"));
             continue;
         }

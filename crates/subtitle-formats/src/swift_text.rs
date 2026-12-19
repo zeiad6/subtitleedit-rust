@@ -31,6 +31,7 @@
 
 use core::{Paragraph, Subtitle, TimeCode};
 
+use crate::csv_family::milliseconds_to_frames_max_frame_rate;
 use crate::text::{NEWLINE, frames_to_milliseconds_max_999_at};
 use crate::{FormatError, SubtitleFormat};
 
@@ -129,6 +130,35 @@ fn format_time_code(time: &TimeCode) -> String {
         .round()
         .clamp(0.0, (SWIFT_FRAME_RATE - 0.01).floor()) as i64;
     format!("{hours:02}:{minutes:02}:{seconds:02}:{frames:02}")
+}
+
+/// The C# writer's frame-quantized endpoint (`durationCalc`): the millisecond
+/// component is converted to frames and back at 23.976 fps, whole seconds kept.
+fn frame_quantized_ms(time: &TimeCode) -> f64 {
+    let total = time.total_milliseconds().max(0.0);
+    let whole_seconds = (total / 1_000.0).trunc() * 1_000.0;
+    let frames = milliseconds_to_frames_max_frame_rate(total % 1_000.0);
+    whole_seconds + frames_to_milliseconds_max_999_at(frames as f64, SWIFT_FRAME_RATE)
+}
+
+/// `seconds:frames` duration string. `total_seconds` selects `TotalSeconds`
+/// (Swift text) vs the 0-59 `Seconds` component (line# +dur, Interchange V2).
+fn format_duration_ms(duration_ms: f64, total_seconds: bool) -> String {
+    let whole_ms = duration_ms.max(0.0).trunc() as i64;
+    let total_secs = whole_ms / 1_000;
+    let secs = if total_seconds {
+        total_secs
+    } else {
+        total_secs % 60
+    };
+    let frames = milliseconds_to_frames_max_frame_rate((whole_ms % 1_000) as f64);
+    format!("{secs:02}:{frames:02}")
+}
+
+fn writer_duration(paragraph: &Paragraph, total_seconds: bool) -> String {
+    let duration =
+        frame_quantized_ms(&paragraph.end_time) - frame_quantized_ms(&paragraph.start_time);
+    format_duration_ms(duration, total_seconds)
 }
 
 // ---------------------------------------------------------------------------
@@ -282,25 +312,17 @@ impl SubtitleFormat for SwiftText {
     fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
         let mut output = String::new();
         for paragraph in &subtitle.paragraphs {
-            // Duration: compute total seconds + frames/rate, matching C# writer.
             // C#: $"{(int)durationCalc.Duration.TotalSeconds:00}:{MillisecondsToFramesMaxFrameRate(durationCalc.Duration.Milliseconds):00}"
-            let dur_seconds =
-                paragraph.end_time.total_milliseconds() - paragraph.start_time.total_milliseconds();
-            let dur_sec_int = dur_seconds.max(0.0) as i64;
-            let dur_frames = ((dur_seconds.max(0.0) % 1000.0)
-                / (TimeCode::BASE_UNIT / SWIFT_FRAME_RATE))
-                .round()
-                .clamp(0.0, (SWIFT_FRAME_RATE - 0.01).floor()) as i64;
-            // C# format: whole seconds : frames (two digits each)
-            let dur_str = format!("{:02}:{:02}", dur_sec_int, dur_frames);
+            let dur_str = writer_duration(paragraph, true);
 
             let start_str = format_time_code(&paragraph.start_time);
             let end_str = format_time_code(&paragraph.end_time);
 
             // C# paragraphWriteFormat: "TIMEIN: {0}\tDURATION: {1}\tTIMEOUT: {2}\r\n{3}\r\n"
-            // Rust convention: use \n not \r\n
+            // with AppendLine, so a blank line separates cue blocks. The reader
+            // only flushes a paragraph on a blank line.
             output.push_str(&format!(
-                "TIMEIN: {}\tDURATION: {}\tTIMEOUT: {}\n{}\n",
+                "TIMEIN: {}\tDURATION: {}\tTIMEOUT: {}\n{}\n\n",
                 start_str, dur_str, end_str, paragraph.text
             ));
         }
@@ -438,7 +460,7 @@ impl SubtitleFormat for SwiftTextLineNumber {
 
             // C#: "SUBTITLE: {1}\tTIMEIN: {0}\tTIMEOUT: {2}\r\n{3}\r\n"
             output.push_str(&format!(
-                "SUBTITLE: {}\tTIMEIN: {}\tTIMEOUT: {}\n{}\n",
+                "SUBTITLE: {}\tTIMEIN: {}\tTIMEOUT: {}\n{}\n\n",
                 count, start_str, end_str, paragraph.text
             ));
         }
@@ -590,22 +612,15 @@ impl SubtitleFormat for SwiftTextLineNOAndDur {
     fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
         let mut output = String::new();
         for (count, paragraph) in (1i64..).zip(subtitle.paragraphs.iter()) {
-            // Duration: compute from start/end times to match C# output format.
             // C#: "SUBTITLE: {1}\tTIMEIN: {0}\tDURATION: {4}\tTIMEOUT: {2}\r\n{3}\r\n"
-            let dur_seconds =
-                paragraph.end_time.total_milliseconds() - paragraph.start_time.total_milliseconds();
-            let dur_sec_int = dur_seconds.max(0.0) as i64;
-            let dur_frames = ((dur_seconds.max(0.0) % 1000.0)
-                / (TimeCode::BASE_UNIT / SWIFT_FRAME_RATE))
-                .round()
-                .clamp(0.0, (SWIFT_FRAME_RATE - 0.01).floor()) as i64;
-            let dur_str = format!("{:02}:{:02}", dur_sec_int, dur_frames);
+            // Uses the 0-59 Seconds component of the frame-quantized duration.
+            let dur_str = writer_duration(paragraph, false);
 
             let start_str = format_time_code(&paragraph.start_time);
             let end_str = format_time_code(&paragraph.end_time);
 
             output.push_str(&format!(
-                "SUBTITLE: {}\tTIMEIN: {}\tDURATION: {}\tTIMEOUT: {}\n{}\n",
+                "SUBTITLE: {}\tTIMEIN: {}\tDURATION: {}\tTIMEOUT: {}\n{}\n\n",
                 count, start_str, dur_str, end_str, paragraph.text
             ));
         }
@@ -705,8 +720,13 @@ impl SubtitleFormat for SwiftInterchange2 {
             }
 
             if trimmed.starts_with("# SUBTITLE") {
-                // Start a new paragraph.
-                if let Some(p) = paragraph.take() {
+                // Start a new paragraph, flushing the previous one with its text.
+                if let Some(mut p) = paragraph.take() {
+                    p.text = if has_italic_prefix {
+                        format!("<i>{}</i>", current_text.trim())
+                    } else {
+                        current_text.trim().to_string()
+                    };
                     subtitle.paragraphs.push(p);
                 }
                 paragraph = Some(Paragraph::new(
@@ -716,6 +736,7 @@ impl SubtitleFormat for SwiftInterchange2 {
                     TimeCode::new(0.0),
                 ));
                 current_text = String::new();
+                has_italic_prefix = false;
             } else if let Some(ref mut p) = paragraph {
                 if let Some(rest) = trimmed.strip_prefix("# TIMEIN") {
                     let tc_part = rest.trim();
@@ -814,14 +835,11 @@ impl SubtitleFormat for SwiftInterchange2 {
         for (count, paragraph) in (1i64..).zip(subtitle.paragraphs.iter()) {
             let start_str = format_time_code(&paragraph.start_time);
             let end_str = format_time_code(&paragraph.end_time);
-            // Duration: seconds + frames/rate, matching C#: "${p.Duration.Seconds:00}:{MillisecondsToFramesMaxFrameRate(p.Duration.Milliseconds):00}"
-            let dur_seconds =
+            // Duration: 0-59 seconds + frames/rate, matching C#:
+            // "${p.Duration.Seconds:00}:{MillisecondsToFramesMaxFrameRate(p.Duration.Milliseconds):00}"
+            let raw_duration =
                 paragraph.end_time.total_milliseconds() - paragraph.start_time.total_milliseconds();
-            let dur_sec_int = (dur_seconds / 1000.0).round() as i64;
-            let dur_frames = ((dur_seconds % 1000.0) / (TimeCode::BASE_UNIT / SWIFT_FRAME_RATE))
-                .round()
-                .clamp(0.0, (SWIFT_FRAME_RATE - 0.01).floor()) as i64;
-            let dur_str = format!("{dur_sec_int:02}:{dur_frames:02}");
+            let dur_str = format_duration_ms(raw_duration, false);
 
             // HTML tag stripping on write (matching C# HtmlUtil.RemoveHtmlTags).
             let text = strip_html_tags(&paragraph.text);
@@ -851,19 +869,22 @@ impl SubtitleFormat for SwiftInterchange2 {
 # DURATION {1} AUTO
 # TIMEOUT {2}
 # START ROW BOTTOM
-# ALIGN CENTRE JUSTIFY CENTER",
+# ALIGN CENTRE JUSTIFY CENTER
+",
                 start_str, dur_str, end_str, count
             ));
-            // Row lines: newline-joined text, matching C# behavior where each row
-            // gets "# ROW n" (or "# ROW n RETURN") and the text content.
-            // On write we emit the text as a single block with "# ROW" markers for
-            // each logical line break.
+            // Row lines: each row gets "# ROW n" (or "# ROW n RETURN" for all but
+            // the last) on its own line, followed by its text line.
             let rows: Vec<&str> = text_for_output.lines().collect();
             for (row_idx, row_text) in rows.iter().enumerate() {
-                sb.push_str(&format!("# ROW {}\n", row_idx));
+                if row_idx + 1 == rows.len() {
+                    sb.push_str(&format!("# ROW {row_idx}\n"));
+                } else {
+                    sb.push_str(&format!("# ROW {row_idx} RETURN\n"));
+                }
                 sb.push_str(row_text);
+                sb.push_str(NEWLINE);
             }
-            sb.push_str(NEWLINE);
             sb.push_str(NEWLINE);
         }
 
@@ -1207,5 +1228,76 @@ mod tests {
         // Empty subtitle should produce header only (no paragraph bodies).
         assert!(text.contains("# SWIFT INTERCHANGE FILE V2"));
         // Should still have the header structure.
+    }
+
+    #[test]
+    fn swift_text_two_cues_round_trip_and_duration_is_seconds() {
+        let format = SwiftText;
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Hello world",
+            TimeCode::new(1_000.0),
+            TimeCode::new(4_000.0),
+        ));
+        subtitle.paragraphs.push(Paragraph::new(
+            2,
+            "Goodbye world",
+            TimeCode::new(5_000.0),
+            TimeCode::new(8_000.0),
+        ));
+        let text = format.to_text(&subtitle, "title".into()).unwrap();
+        assert!(
+            text.contains("DURATION: 03:00\tTIMEOUT: 00:00:04:00"),
+            "duration must be whole seconds, got: {text}"
+        );
+        let lines = split_lines(&text);
+        let mut reloaded = Subtitle::empty();
+        format
+            .load_subtitle(&mut reloaded, &lines, "out.txt")
+            .expect("load ok");
+        assert_eq!(reloaded.paragraphs.len(), 2);
+        assert_eq!(reloaded.paragraphs[0].text, "Hello world");
+        assert_eq!(reloaded.paragraphs[1].text, "Goodbye world");
+    }
+
+    #[test]
+    fn swift_variants_round_trip_two_cues() {
+        let formats: [&dyn SubtitleFormat; 4] = [
+            &SwiftText,
+            &SwiftTextLineNumber,
+            &SwiftTextLineNOAndDur,
+            &SwiftInterchange2,
+        ];
+        for format in formats {
+            let mut subtitle = Subtitle::empty();
+            subtitle.paragraphs.push(Paragraph::new(
+                1,
+                "Hello world",
+                TimeCode::new(1_000.0),
+                TimeCode::new(4_000.0),
+            ));
+            subtitle.paragraphs.push(Paragraph::new(
+                2,
+                "Goodbye world",
+                TimeCode::new(5_000.0),
+                TimeCode::new(8_000.0),
+            ));
+            let text = format.to_text(&subtitle, "title".into()).unwrap();
+            let lines = split_lines(&text);
+            let mut reloaded = Subtitle::empty();
+            format
+                .load_subtitle(&mut reloaded, &lines, "out.txt")
+                .unwrap_or_else(|error| panic!("{}: {error}", format.name()));
+            assert_eq!(
+                reloaded.paragraphs.len(),
+                2,
+                "{} read back {} cues",
+                format.name(),
+                reloaded.paragraphs.len()
+            );
+            assert_eq!(reloaded.paragraphs[0].text, "Hello world");
+            assert_eq!(reloaded.paragraphs[1].text, "Goodbye world");
+        }
     }
 }
