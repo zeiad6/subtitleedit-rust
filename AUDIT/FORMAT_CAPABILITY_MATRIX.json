@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 152,
-    "text": 139,
+    "total": 160,
+    "text": 147,
     "binary": 13,
-    "writable": 144,
+    "writable": 152,
     "read_only": 8
   },
   "formats": [
@@ -563,6 +563,19 @@
       "extensions": ["dvbttx"],
       "kind": "binary",
       "csharp_identifier": "DVB Teletext",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "DVD Junior SPC",
+      "extensions": ["spc"],
+      "kind": "text",
+      "csharp_identifier": "DVD Junior SPC",
       "detection": "registry",
       "read": true,
       "write": true,
@@ -1287,6 +1300,19 @@
       "read_only": false
     },
     {
+      "name": "Midway Inscriber CG-X",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Midway Inscriber CG-X",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "NCI Caption",
       "extensions": ["cap"],
       "kind": "binary",
@@ -1352,6 +1378,19 @@
       "read_only": false
     },
     {
+      "name": "Oresme",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Oresme",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "PAC (Screen Electronics)",
       "extensions": ["pac"],
       "kind": "binary",
@@ -1375,6 +1414,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "QuickTime text",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "QuickTime text",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
@@ -1466,6 +1518,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "SON",
+      "extensions": ["son"],
+      "kind": "text",
+      "csharp_identifier": "SON",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
       "read_only": false
     },
     {
@@ -1609,6 +1674,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubViewer 2.0",
+      "read_only": false
+    },
+    {
+      "name": "Speechmatics",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Speechmatics",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
@@ -1781,6 +1859,19 @@
       "read_only": false
     },
     {
+      "name": "Time Codes Only 2",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Time Codes Only 2",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "Timed Text 1.0",
       "extensions": ["ttml"],
       "kind": "text",
@@ -1856,6 +1947,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "TitleExchange Pro",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "TitleExchange Pro",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {

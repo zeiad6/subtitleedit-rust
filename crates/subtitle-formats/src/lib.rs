@@ -40,18 +40,22 @@ pub mod fcp_xmeml;
 pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
+mod line_format_helpers;
 pub mod lrc;
 pub mod lrc_variants;
 pub mod maccaption_nci;
 mod markup;
 pub mod matroska_chapters;
 pub mod microdvd;
+pub mod midway_inscriber_cgx;
 pub mod misc_p2_formats;
 pub mod mpl2;
 pub mod netflix_tt;
+pub mod oresme;
 pub mod pac;
 pub mod premiere_markers;
 pub mod premiere_prproj;
+pub mod quick_time_text;
 pub mod realtime;
 pub mod rhozet_harmonic;
 pub mod rtf_legacy;
@@ -64,7 +68,10 @@ mod scc_style;
 pub mod scenarist;
 pub mod smpte_tt2052;
 pub mod softni;
+pub mod son;
 pub mod sony_dvd_architect;
+pub mod spc;
+pub mod speechmatics;
 pub mod spruce;
 pub mod spt;
 pub mod srt;
@@ -74,7 +81,9 @@ pub mod subviewer;
 pub mod subviewer1;
 pub mod swift_text;
 pub mod text;
+pub mod time_codes_only2;
 pub mod timed_text_drafts;
+pub mod title_exchange_pro;
 pub mod tmpegenc_xml;
 pub mod tmplayer;
 pub mod tsv;
@@ -423,11 +432,21 @@ pub mod formats {
     pub use crate::elr_studio::{ELRStudioClosedCaption, ElrPrint};
     /// EZT XML (`.eztxml`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTSubtitlesProject;
+    /// Line-oriented text formats ported from C# SubtitleFormats: the
+    /// implementations live in their own modules under [`crate`].
+    pub use crate::midway_inscriber_cgx::MidwayInscriberCGX;
     /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
     pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
+    pub use crate::oresme::Oresme;
+    pub use crate::quick_time_text::QuickTimeText;
     /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
     /// [`crate::rhozet_harmonic`].
     pub use crate::rhozet_harmonic::{RhozetHarmonic, RhozetHarmonicImage};
+    pub use crate::son::Son;
+    pub use crate::spc::Spc;
+    pub use crate::speechmatics::Speechmatics;
+    pub use crate::time_codes_only2::TimeCodesOnly2;
+    pub use crate::title_exchange_pro::TitleExchangePro;
     /// TMPGEnc VME — the real implementation lives in [`crate::tmpegenc_xml`].
     pub use crate::tmpegenc_xml::TmpegEncXml;
 }
@@ -830,6 +849,20 @@ impl FormatRegistry {
             // and `.txt`/`.ttxt` writer lookups keep their earlier claims.
             Box::new(formats::AwsTranscribeJson),
             Box::new(formats::CcExtractorTimedTranscript),
+            // Wave 14 line-oriented text formats: appended last so no earlier
+            // shared-extension writer or detector changes. Each detector is
+            // gated on its own marker (a tab-separated clock pair, an image
+            // suffix, a `<time=...>` pair, a `<start> <end>` suffix, an `&`/`#`
+            // cue, a `{QTtext}` header, a comma/tab clock pair or a brace
+            // block), so it cannot claim an earlier format's file.
+            Box::new(formats::TimeCodesOnly2),
+            Box::new(formats::Son),
+            Box::new(formats::MidwayInscriberCGX),
+            Box::new(formats::Speechmatics),
+            Box::new(formats::Spc),
+            Box::new(formats::QuickTimeText),
+            Box::new(formats::TitleExchangePro),
+            Box::new(formats::Oresme),
         ]
     }
 
@@ -1040,6 +1073,14 @@ mod tests {
                     "CCExtractor Timed Transcript".to_string(),
                     "ttxt".to_string()
                 ),
+                FormatId::new("Time Codes Only 2".to_string(), "txt".to_string()),
+                FormatId::new("SON".to_string(), "son".to_string()),
+                FormatId::new("Midway Inscriber CG-X".to_string(), "txt".to_string()),
+                FormatId::new("Speechmatics".to_string(), "txt".to_string()),
+                FormatId::new("DVD Junior SPC".to_string(), "spc".to_string()),
+                FormatId::new("QuickTime text".to_string(), "txt".to_string()),
+                FormatId::new("TitleExchange Pro".to_string(), "txt".to_string()),
+                FormatId::new("Oresme".to_string(), "txt".to_string()),
             ],
         );
     }
