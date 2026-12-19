@@ -107,6 +107,7 @@ const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "sub",
     "tsv",
     "ttml",
+    "ttxt",
     "txt",
     "vtt",
     "xml",

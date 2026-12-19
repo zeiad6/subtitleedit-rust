@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 150,
-    "text": 137,
+    "total": 152,
+    "text": 139,
     "binary": 13,
-    "writable": 142,
+    "writable": 144,
     "read_only": 8
   },
   "formats": [
@@ -23,6 +23,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "AWS Transcribe",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "AWS Transcribe",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
       "read_only": false
     },
     {
@@ -238,6 +251,19 @@
       "extensions": ["bcc"],
       "kind": "text",
       "csharp_identifier": "Bilibili json",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "CCExtractor Timed Transcript",
+      "extensions": ["ttxt"],
+      "kind": "text",
+      "csharp_identifier": "CCExtractor Timed Transcript",
       "detection": "registry",
       "read": true,
       "write": true,
