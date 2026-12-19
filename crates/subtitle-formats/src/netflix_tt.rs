@@ -47,35 +47,52 @@
 //!   the document's `<initial>` values, for the styling each profile reads;
 //! - `xml:lang`, the `<region>` of a cue and the region's placement.
 //!
+//! - `NetflixTimedText.LoadSubtitle` drops every leading `{\anX}` tag except
+//!   `{\an8}` after the base load; the writer drops whichever one decided the
+//!   region and applies `HtmlUtil.FixInvalidItalicTags` to the cue text;
+//! - an ASS/SSA `[V4+ Styles]` header on the subtitle is converted to TTML
+//!   `<style>` elements on write, with the font family, weight, italic, colour
+//!   and size of each style — the C# `convertedFromSubStationAlpha` fallback;
+//! - the Japanese reader trims the tail of a cue (`ReadParagraph`'s
+//!   `TrimEnd`) and maps regions by name or by their placement attributes,
+//!   including vertical writing and the three screen thirds.
+//!
 //! ## What is not covered
 //!
 //! - the C# `TimedText10` style-index model, its style inheritance through
 //!   `body`/`div`, the `NewSection` flag and the `SetExtra` effects: a Netflix
 //!   cue is read as text, times and position, and the rest of the document is
 //!   not round-tripped;
-//! - the SubStation Alpha header conversion in `NetflixTimedText.ToText`
-//!   (`[V4+ Styles]` becoming TTML styles) and the `convertedFromSubStationAlpha`
-//!   path, so a style name never reaches the written document;
+//! - the C# writer mutates `subtitle.Header` to the generated TTML head after
+//!   the ASS conversion; this writer takes `&Subtitle`, so the generated style
+//!   elements live only in the returned document. As in C#, the converted style
+//!   name is not attached to a cue's `style` attribute;
 //! - the timing a cue inherits from its parent `<div>` (the C#
 //!   `ExtractTimeCodes` fallback) and the `body`-level default style;
 //! - the C# settings that pick the written time code format: the Netflix writer
 //!   always writes `hh:mm:ss.mmm`, the Japanese writer always writes the frames
 //!   form its header declares;
-//! - the `&` and `Q&A` XML repair the C# readers retry with, and the
-//!   control-character retry: this port reads the lines as they are;
+//! - the bare-`&` and `Q&A` XML retries the C# readers make before giving up:
+//!   the line scanner here is lenient, so those sequences already reach the
+//!   document as text. Control characters are dropped on the Japanese write;
+//! - images and embedded-font data are separate C# formats
+//!   (`TimedTextImage`, `TimedTextBase64Image`) with their own registrations,
+//!   not part of either Netflix profile; neither profile emits them;
 //! - `NetflixImsc11Japanese.RemoveTags` and `RemoveNativeFormatting` are not
 //!   part of the `SubtitleFormat` trait; the tag vocabulary is available as
 //!   [`remove_tags`] for callers that convert to another format;
 //! - `NetflixImsc11JapaneseToAss`, the LambdaCap ruby/bouten mapping and the
-//!   Netflix quality checks that use them are separate C# identifiers;
-//! - images, embedded fonts, animation, timed metadata, `<param>` elements and
-//!   ISMC events.
+//!   Netflix quality checks that use them are separate C# identifiers. There
+//!   is no kinsoku-style rewrapping in the C# reader: forced `<br/>` breaks and
+//!   the region's alignment are the line-breaking rules it applies, and both
+//!   are read and written here.
 
 use std::collections::{HashMap, HashSet};
 
 use core::{Paragraph, Subtitle, TimeCode};
 
 use crate::markup::{attribute, find_tag_end};
+use crate::scc_html::fix_invalid_italic_tags;
 use crate::text::{decode_html_entities, remove_ssa_tags, split_lines};
 use crate::ttml::Ttml;
 use crate::{FormatError, SubtitleFormat};
@@ -910,6 +927,9 @@ fn netflix_paragraph_markup(paragraph: &Paragraph, number: usize) -> String {
     } else {
         "bottomCenter"
     };
+    // The C# `TimedText10.MakeParagraph` repairs malformed italic tags before
+    // it splits the text into runs.
+    let text = fix_invalid_italic_tags(&text);
     let text = strip_leading_alignment(&text);
 
     let mut spans = String::new();
@@ -951,6 +971,166 @@ fn netflix_paragraph_markup(paragraph: &Paragraph, number: usize) -> String {
     )
 }
 
+/// One style read from an ASS/SSA header for the C# font fallback.
+#[derive(Debug)]
+struct SsaStyle {
+    name: String,
+    font_family: String,
+    font_size: String,
+    color: String,
+    bold: bool,
+    italic: bool,
+}
+
+/// The ASS v4+ `Format:` order, used when a header has no `Format:` line.
+const SSA_V4_PLUS_FIELDS: &[&str] = &[
+    "name",
+    "fontname",
+    "fontsize",
+    "primarycolour",
+    "secondarycolour",
+    "outlinecolour",
+    "backcolour",
+    "bold",
+    "weight",
+    "underline",
+    "strikeout",
+    "scalex",
+    "scaley",
+    "spacing",
+    "angle",
+    "borderstyle",
+    "outline",
+    "shadow",
+    "alignment",
+    "marginl",
+    "marginr",
+    "marginv",
+    "encoding",
+];
+/// Bounds on a converted style: it is metadata, never markup.
+const MAX_SSA_STYLE_NAME: usize = 64;
+const MAX_SSA_FONT_FAMILY: usize = 128;
+const MAX_SSA_STYLES: usize = 256;
+
+/// Convert `&HAABBGGRR` to the `#rrggbb` form the TTML style uses.
+///
+/// A value that is not an ASS colour becomes white, the C# `GetSsaColor`
+/// default. Only hex digits are accepted, so a hostile value cannot reach an
+/// attribute.
+fn ssa_color_to_hex(value: &str) -> String {
+    let trimmed = value.trim().trim_matches('&').to_ascii_lowercase();
+    let Some(digits) = trimmed.strip_prefix('h') else {
+        return "#ffffff".to_string();
+    };
+    if digits.is_empty() || digits.len() > 8 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return "#ffffff".to_string();
+    }
+    // `&HAABBGGRR&` carries an alpha byte; the TTML style has no alpha.
+    let digits = if digits.len() == 8 {
+        &digits[2..]
+    } else {
+        digits
+    };
+    let padded = format!("{digits:0>6}");
+    format!("#{}{}{}", &padded[4..6], &padded[2..4], &padded[0..2])
+}
+
+/// Read the `[V4+ Styles]` / `[V4 Styles]` table of an ASS/SSA header.
+///
+/// The C# `NetflixTimedText.ToText` converts these into TTML styles when it
+/// has no XML head to keep. A `Format:` line supplies the column order; the
+/// standard v4+ order is the fallback.
+fn ssa_styles_from_header(header: &str) -> Vec<SsaStyle> {
+    let lowered = header.to_ascii_lowercase();
+    if !lowered.contains("[v4+ styles]") && !lowered.contains("[v4 styles]") {
+        return Vec::new();
+    }
+    let mut fields: Vec<String> = SSA_V4_PLUS_FIELDS
+        .iter()
+        .map(|field| field.to_string())
+        .collect();
+    let mut styles = Vec::new();
+    for line in header.lines() {
+        let line = line.trim();
+        if line.len() > 7 && line[..7].eq_ignore_ascii_case("format:") {
+            fields = line[7..]
+                .split(',')
+                .map(|field| field.trim().to_ascii_lowercase())
+                .collect();
+            continue;
+        }
+        if !(line.len() > 6 && line[..6].eq_ignore_ascii_case("style:")) {
+            continue;
+        }
+        let values: Vec<&str> = line[6..].split(',').map(str::trim).collect();
+        let mut style = SsaStyle {
+            name: String::new(),
+            font_family: String::new(),
+            font_size: "100%".to_string(),
+            color: "#ffffff".to_string(),
+            bold: false,
+            italic: false,
+        };
+        for (index, field) in fields.iter().enumerate() {
+            let Some(value) = values.get(index) else {
+                break;
+            };
+            match field.as_str() {
+                "name" => style.name = value.to_string(),
+                "fontname" => style.font_family = value.to_string(),
+                "fontsize" => {
+                    if value
+                        .parse::<f64>()
+                        .is_ok_and(|size| size.is_finite() && size <= 512.0)
+                    {
+                        style.font_size = value.to_string();
+                    }
+                }
+                "primarycolour" => style.color = ssa_color_to_hex(value),
+                "bold" => style.bold = *value == "-1" || *value == "1",
+                "italic" => style.italic = *value == "-1" || *value == "1",
+                _ => {}
+            }
+        }
+        let safe_name = !style.name.is_empty()
+            && style.name.len() <= MAX_SSA_STYLE_NAME
+            && style
+                .name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ' '));
+        if safe_name && styles.len() < MAX_SSA_STYLES {
+            if style.font_family.len() > MAX_SSA_FONT_FAMILY {
+                style.font_family.clear();
+            }
+            styles.push(style);
+        }
+    }
+    styles
+}
+
+/// The `<style>` elements a Netflix writer adds for an ASS/SSA source.
+fn ssa_style_markup(header: &str) -> String {
+    fn attribute_value(value: &str) -> String {
+        escape_xml(value).replace('"', "&quot;")
+    }
+    let mut markup = String::new();
+    for style in ssa_styles_from_header(header) {
+        markup.push_str(&format!(
+            "      <style xml:id=\"{}\" tts:fontFamily=\"{}\" \
+             tts:fontWeight=\"{}\" tts:fontStyle=\"{}\" tts:color=\"{}\" \
+             tts:fontSize=\"{}\"/>\n",
+            attribute_value(&style.name),
+            attribute_value(&style.font_family),
+            if style.bold { "bold" } else { "normal" },
+            if style.italic { "italic" } else { "normal" },
+            style.color,
+            attribute_value(&style.font_size),
+        ));
+    }
+    markup
+}
+
 /// Serialize a Netflix Timed Text document.
 fn write_netflix(subtitle: &Subtitle, title: &str) -> Result<String, FormatError> {
     let document_title = if title.trim().is_empty() {
@@ -972,6 +1152,7 @@ fn write_netflix(subtitle: &Subtitle, title: &str) -> Result<String, FormatError
         );
     }
 
+    let styles = ssa_style_markup(&subtitle.header);
     Ok(format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
          <tt xmlns=\"http://www.w3.org/ns/ttml\" \
@@ -985,6 +1166,7 @@ fn write_netflix(subtitle: &Subtitle, title: &str) -> Result<String, FormatError
          \x20   <styling>\n\
          \x20     <style tts:fontStyle=\"normal\" tts:fontWeight=\"normal\" xml:id=\"s1\" \
          tts:color=\"white\" tts:fontFamily=\"Arial\" tts:fontSize=\"100%\"/>\n\
+         {styles}\
          \x20   </styling>\n\
          \x20   <layout>\n\
          \x20     <region tts:extent=\"80% 40%\" tts:origin=\"10% 10%\" \
@@ -1491,6 +1673,9 @@ fn load_japanese(subtitle: &mut Subtitle, lines: &[String]) -> Result<(), Format
                 paragraph: tag,
             },
         ));
+        // The C# `ReadParagraph` trims the tail of the text it read; a trailing
+        // `<br/>` is layout, not a fourth line of the cue.
+        let text = text.trim_end().to_string();
         if text.trim().is_empty() {
             continue;
         }
@@ -2255,5 +2440,92 @@ mod tests {
             .expect("the cue writes");
         assert!(written.contains("region=\"left\""), "{written}");
         assert!(!written.contains("{\\an"), "{written}");
+    }
+
+    #[test]
+    fn an_ass_header_supplies_the_netflix_font_fallback() {
+        let mut source = subtitle(&[("Hello", 0.0, 1_000.0)]);
+        source.header = concat!(
+            "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n",
+            "Format: Name, Fontname, Fontsize, PrimaryColour, Bold, Italic\n",
+            "Style: Default,Arial,20,&H00FFFFFF,-1,0\n",
+            "Style: Notes,Courier New,12,&H000000FF,0,-1\n"
+        )
+        .to_string();
+        let written = NetflixTimedText.to_text(&source, String::new()).unwrap();
+        assert!(
+            written.contains(
+                "<style xml:id=\"Default\" tts:fontFamily=\"Arial\" tts:fontWeight=\"bold\" \
+                 tts:fontStyle=\"normal\" tts:color=\"#ffffff\" tts:fontSize=\"20\"/>"
+            ),
+            "{written}"
+        );
+        assert!(
+            written.contains(
+                "<style xml:id=\"Notes\" tts:fontFamily=\"Courier New\" tts:fontWeight=\"normal\" \
+                 tts:fontStyle=\"italic\" tts:color=\"#ff0000\" tts:fontSize=\"12\"/>"
+            ),
+            "{written}"
+        );
+        // A subtitle with no ASS header keeps only the template style.
+        let plain = NetflixTimedText
+            .to_text(&subtitle(&[("Hi", 0.0, 1_000.0)]), String::new())
+            .unwrap();
+        assert!(!plain.contains("xml:id=\"Default\""), "{plain}");
+    }
+
+    #[test]
+    fn hostile_ass_styles_cannot_inject_markup() {
+        let mut source = subtitle(&[("Hello", 0.0, 1_000.0)]);
+        source.header = concat!(
+            "[V4+ Styles]\n",
+            "Format: Name, Fontname, Fontsize, PrimaryColour, Bold, Italic\n",
+            "Style: <script>,Arial,20,&H00FFFFFF,0,0\n",
+            "Style: Safe,Arial\" onload=\"alert(1),20,not-a-colour,0,0\n"
+        )
+        .to_string();
+        let written = NetflixTimedText.to_text(&source, String::new()).unwrap();
+        assert!(!written.contains("<script"), "{written}");
+        assert!(!written.contains("onload=\"alert(1)\""), "{written}");
+        assert!(written.contains("onload=&quot;alert(1)"), "{written}");
+        assert!(written.contains("tts:color=\"#ffffff\""), "{written}");
+        assert_eq!(ssa_color_to_hex("&H0000FF&"), "#ff0000");
+        assert_eq!(ssa_color_to_hex("&H00FF00&"), "#00ff00");
+        assert_eq!(ssa_color_to_hex("&H000000FF&"), "#ff0000");
+        assert_eq!(ssa_color_to_hex("&H00FF0000&"), "#0000ff");
+        assert_eq!(ssa_color_to_hex("nonsense"), "#ffffff");
+    }
+
+    #[test]
+    fn the_netflix_writer_repairs_malformed_italic_tags() {
+        let original = subtitle(&[("<I>hello</I>", 0.0, 1_000.0)]);
+        let written = NetflixTimedText.to_text(&original, String::new()).unwrap();
+        assert!(
+            written.contains("<span tts:fontStyle=\"italic\">hello</span>"),
+            "{written}"
+        );
+        let reloaded = load(&NetflixTimedText, &written, "out.dfxp");
+        assert_eq!(reloaded.paragraphs[0].text, "<i>hello</i>");
+    }
+
+    #[test]
+    fn a_japanese_trailing_forced_break_is_layout_not_a_cue_line() {
+        let source = JAPANESE_FIXTURE.replace(
+            "region=\"bottom-left-justified\">こんにちは</p>",
+            "region=\"bottom-left-justified\">こんにちは<br/></p>",
+        );
+        let reloaded = load(&NetflixImsc11Japanese, &source, "netflix.xml");
+        assert_eq!(reloaded.paragraphs[0].text, "こんにちは");
+        assert!(reloaded.paragraphs[1].text.ends_with("</ruby-container>"));
+    }
+
+    #[test]
+    fn loading_drops_every_leading_anchor_but_the_top_center_one() {
+        let source = r#"<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en"><head><metadata><ttm:title>Netflix Subtitle</ttm:title></metadata></head><body><div><p begin="1s" end="2s">{\an2}Dropped</p><p begin="2s" end="3s">{\an8}Kept</p><p begin="3s" end="4s">{\an2}{\an2}Once</p></div></body></tt>"#;
+        let reloaded = load(&NetflixTimedText, source, "x.dfxp");
+        assert_eq!(reloaded.paragraphs.len(), 3);
+        assert_eq!(reloaded.paragraphs[0].text, "Dropped");
+        assert_eq!(reloaded.paragraphs[1].text, "{\\an8}Kept");
+        assert_eq!(reloaded.paragraphs[2].text, "{\\an2}Once");
     }
 }
