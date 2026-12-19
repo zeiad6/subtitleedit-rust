@@ -38,6 +38,7 @@ pub mod f4_text;
 pub mod fab_subtitler;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
+pub mod heavy_formats_a;
 pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
@@ -470,6 +471,12 @@ pub mod formats {
     pub use crate::twenty_three_json::TwentyThreeJson;
     /// TwentyThree json embed — the real implementation lives in [`crate::twenty_three_json_embed`].
     pub use crate::twenty_three_json_embed::TwentyThreeJsonEmbed;
+    // Wave 13 heavy formats A (text/xml). C# refs in heavy_formats_a.rs.
+    pub use crate::heavy_formats_a::{
+        LambdaCap, MsOfficeWorkbook, PListCaption, ProjectionSubtitleList, StructuredTitles,
+        SubtitleEditorProject, TmpegEncAW5, TmpegEncText, UniversalSubtitleFormat, Utx, UtxFrames,
+        VidIcelandic, Xif, Xmp, YouTubeAnnotations,
+    };
     /// Ulead subtitle format — the real implementation lives in [`crate::ulead_subtitle_format`].
     pub use crate::ulead_subtitle_format::UleadSubtitleFormat;
     /// Unknown 100 — the real implementation lives in [`crate::unknown_subtitle_100`].
@@ -903,6 +910,23 @@ impl FormatRegistry {
             Box::new(formats::TranscriberXml),
             Box::new(formats::TwentyThreeJson),
             Box::new(formats::TwentyThreeJsonEmbed),
+            // Wave 13 heavy formats A: appended last so existing shared-extension
+            // writer/detector claims stay unchanged.
+            Box::new(formats::Utx),
+            Box::new(formats::UtxFrames),
+            Box::new(formats::VidIcelandic),
+            Box::new(formats::TmpegEncText),
+            Box::new(formats::TmpegEncAW5),
+            Box::new(formats::StructuredTitles),
+            Box::new(formats::UniversalSubtitleFormat),
+            Box::new(formats::Xif),
+            Box::new(formats::Xmp),
+            Box::new(formats::YouTubeAnnotations),
+            Box::new(formats::PListCaption),
+            Box::new(formats::ProjectionSubtitleList),
+            Box::new(formats::SubtitleEditorProject),
+            Box::new(formats::LambdaCap),
+            Box::new(formats::MsOfficeWorkbook),
         ]
     }
 
@@ -1130,6 +1154,21 @@ mod tests {
                 FormatId::new("Transcriber Xml".to_string(), "trs".to_string()),
                 FormatId::new("TwentyThree json".to_string(), "json".to_string()),
                 FormatId::new("TwentyThree json embed".to_string(), "json".to_string()),
+                FormatId::new("UTX".to_string(), "utx".to_string()),
+                FormatId::new("UTX (frames)".to_string(), "utx".to_string()),
+                FormatId::new("Vid Icelandic".to_string(), "vid".to_string()),
+                FormatId::new("Tmpeg Encoder Text".to_string(), "subtitle".to_string()),
+                FormatId::new("TMPGEnc AW5".to_string(), "xsubtitle".to_string()),
+                FormatId::new("Structured titles".to_string(), "txt".to_string()),
+                FormatId::new("Universal Subtitle Format".to_string(), "usf".to_string()),
+                FormatId::new("XIF".to_string(), "xif".to_string()),
+                FormatId::new("XMP".to_string(), "xmp".to_string()),
+                FormatId::new("YouTube Annotations".to_string(), "xml".to_string()),
+                FormatId::new("PList Caption xml".to_string(), "caption".to_string()),
+                FormatId::new("Projection Subtitle List".to_string(), "psl".to_string()),
+                FormatId::new("Subtitle Editor Project".to_string(), "xml".to_string()),
+                FormatId::new("Lambda Cap".to_string(), "cap".to_string()),
+                FormatId::new("MS Office Workbook".to_string(), "xml".to_string()),
             ],
         );
     }
