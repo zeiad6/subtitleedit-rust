@@ -35,7 +35,7 @@ pub struct TmpegEncXml;
 
 impl SubtitleFormat for TmpegEncXml {
     fn extension(&self) -> &str {
-        ".xsubtitle"
+        "xsubtitle"
     }
 
     fn name(&self) -> &str {
