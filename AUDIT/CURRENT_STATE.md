@@ -81,7 +81,11 @@ Hosted runs at `6db464c` (draft PR #43):
 The first push at `f8e6237` had CI `50510560832` fail only the two
 model-manager HTTPS tests on macOS and Windows (11/13 jobs green); the
 cross-platform test fix `6db464c` resolved them and the runs above are
-for that fixed head.
+for that fixed head. Docs-only CI [`50513637815`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50513637815)
+at `5de3c5b` completed **success**, 13/13 jobs; it exercises no code change
+and does not supersede the `6db464c` evidence above. Wave 14 branches add
+further formats but are not merged yet; their formats are not counted as
+landed in any figure on this page.
 
 ## Wave 12 snapshot — 2026-12-19 (`engineering/wave12-integration`)
 
@@ -769,14 +773,14 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 92 of 429 identifiers, **NOT IMPLEMENTED** for 337 | 94 registrations (87 text, 7 binary; 90 writable, 4 read-only): SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, the eight CSV-family formats (`Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`, `Csv Excel`, `Csv Nuendo`, `.csv`), `Tsv1` and `Tsv2` (`.tsv`), Audacity labels (`.txt`), FFmpeg metadata chapters (`.ffmeta`) and OGM chapters (`.txt`), Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), DVB Teletext (binary, `.dvbttx`), SCC (pop-on with C# colour/italic/alignment and drop-frame), Scenarist, the six Sony DVD Architect variants, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, and the six Adobe Encore line layouts, and the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes; 658 unit + 28 SCC C# parity + 11 fixture-parity + 2 capability-matrix tests in the format crate, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 150 of 429 identifiers, **NOT IMPLEMENTED** for 279 (Wave 13 head `6db464c`; Wave 14 branches are unmerged and not counted) | 152 registrations (139 text, 13 binary; 144 writable, 8 read-only), covering 150 distinct C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, the eight CSV-family formats (`Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`, `Csv Excel`, `Csv Nuendo`, `.csv`), `Tsv1` and `Tsv2` (`.tsv`), Audacity labels (`.txt`), FFmpeg metadata chapters (`.ffmeta`) and OGM chapters (`.txt`), Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), DVB Teletext (binary, `.dvbttx`), SCC (pop-on with C# colour/italic/alignment and drop-frame, plus the pragmatic roll-up subset at `9c90160`; writer pop-on only, D-046), Scenarist, the six Sony DVD Architect variants, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, the six Adobe Encore line layouts, the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes — the 56 Wave 12 registrations in 21 modules, and AWS Transcribe JSON plus CCExtractor Timed Transcript (Wave 13); 1033 tests in the format crate at `6db464c`, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
-| Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. No subtitle editing, sync, or AI subcommands |
-| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 194 tests. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
+| Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. Wave 13 adds `edit`/`repair` subcommands (`3e3d922`); no sync or AI subcommands |
+| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 233 tests at `6db464c`. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, drag-and-drop routed by extension, a bounded recent list, configurable command shortcuts, and autosave recovery in the document's own format. A live timing/text checks panel opens findings, the preferences panel edits every validation threshold and character counter, and saving validates the whole set before writing |
-| Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. "Sync from audio" compares cue times with speech in the decoded waveform and suggests one constant shift between -30 s and +30 s; "Shift all cues" applies it as one undo step, a timing fingerprint refuses a stale suggestion, and a document or media switch cancels the run. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. There is no playback engine or audio output; the media panel lists the video's keyframe positions and can extract a still at a supplied timestamp, but no keyframe sweep proposes cue times. The sync is a global offset, not alignment (D-018) |
+| Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. "Sync from audio" compares cue times with speech in the decoded waveform and suggests one constant shift between -30 s and +30 s; "Shift all cues" applies it as one undo step, a timing fingerprint refuses a stale suggestion, and a document or media switch cancels the run. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. There is no desktop play path or audio output (Wave 13 adds engine-level RGBA frame streaming at `406eac3`, not a play path); the media panel lists the video's keyframe positions, can extract a still at a supplied timestamp, and the Wave 12 bounded keyframe sweep proposes cue starts from listed keyframes. The sync is a global offset, not alignment (D-018) |
 | Timing and text checks | PASS | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags, and repairs those findings; 51 tests. All eleven C# character counters are ported and selected by stored C# class name, the preferences panel edits every threshold, and the panel's Fix all action applies the repairs as one undo step, reporting what stayed unfixed. Spacing is measured against the previous cue in start-time order, the short-gap repair walks the same order, and the minimum gap defaults to the C# profile's 24 ms; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
 | Desktop UX completeness | **PARTIAL** | Drag-and-drop, the media, OCR, privacy-gated translation and preferences panels, the recent strip, recovery bar, status-bar autosave state and right-side panel exclusivity exist. No combined AI workspace and no media playback or audio output |
 | Branding | PASS | Original SVG icon/wordmark, PNG exports, raw RGBA icon, guide; the window embeds the RGBA export |
@@ -785,7 +789,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Cloud transport | PASS for tested paths | TLS via rustls, redirects refused, 8 MiB response cap, 4 MiB request cap, 1 MiB SSE cap, incremental UTF-8; loopback tests only |
 | Model store | PASS, limited | Versioned durable index, atomic write, restart/removal/corruption/tamper tests; no remote registry service |
 | Downloader | PASS, limited | Bounded channel, resume, pause/cancel, 60 s stall timeout, per-chunk flush (D-031); tested against local HTTP fixtures, not a CDN |
-| Local OCR | PASS, limited | `ocr-engine` executes the installed Tesseract CLI over stdin, parses TSV word rows into line-level regions, validates languages, caps image/output sizes and kills the child on a deadline. A real Tesseract 5.5.4 integration test recognises `SUBTITLERUST OCR` from a committed PNG. The desktop OCR panel chooses an image, runs inference as a background task, previews the text, inserts one timed cue per line as one undo step, or replaces the selected cue. The embedded pass samples the video at the midpoint of up to 500 eligible cues in document order and replaces only their text, skipping invalid or out-of-range cues. Bounded at 500 lines / 2,000 characters per line for image OCR and 500 cues / 4,000 characters for the video pass. No keyframe sweep, word-level alignment or ASR/TTS runtime (D-017) |
+| Local OCR | PASS, limited | `ocr-engine` executes the installed Tesseract CLI over stdin, parses TSV word rows into line-level regions, validates languages, caps image/output sizes and kills the child on a deadline. A real Tesseract 5.5.4 integration test recognises `SUBTITLERUST OCR` from a committed PNG. The desktop OCR panel chooses an image, runs inference as a background task, previews the text, inserts one timed cue per line as one undo step, or replaces the selected cue. The embedded pass samples the video at the midpoint of up to 500 eligible cues in document order and replaces only their text, skipping invalid or out-of-range cues. Bounded at 500 lines / 2,000 characters per line for image OCR and 500 cues / 4,000 characters for the video pass. A Wave 12 bounded keyframe sweep proposes cue starts (no frame extracted, no OCR text assigned); no word-level alignment or ASR/TTS runtime (D-017) |
 | Local ASR/TTS execution | **NOT IMPLEMENTED** | No local ASR or TTS runtime adapter is wired; profiles are configuration |
 | Live cloud providers | **NOT VERIFIED** | No paid endpoint is called in CI; the adapter is tested against the crate's loopback server |
 | Arabic ASR benchmark | **NOT VERIFIED** | Figures in `ASR_ENGINE_EVALUATION.md` come from the original repository's artifacts, not this build |
@@ -808,10 +812,13 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Known blockers
 
-1. **337 C# format identifiers** have no implementation; 92 distinct of the
-   429 identifiers have a Rust reader or writer. SCC remains pop-on
-   only (roll-up captions are not assembled; styles, alignment and drop-frame
-   landed at `b6fda92`, D-046), EBU STL has the writer and character-table limits in D-047,
+1. **279 C# format identifiers** have no implementation; 150 distinct of the
+   429 identifiers have a Rust reader or writer (152 registrations). Wave 14
+   branches add further formats but are not merged yet; the unmerged work is
+   not counted as landed. SCC roll-up captions load through the pragmatic
+   CEA-608 RU2/RU3/RU4 plus carriage-return subset at `9c90160` (styles,
+   alignment and drop-frame landed at `b6fda92`; the writer emits pop-on
+   only, D-046), EBU STL has the writer and character-table limits in D-047,
    Adobe Encore has the line-break and fixed-clock limits in D-048, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a
    documented subset (D-052), and the Sony DVD Architect family covers the
@@ -820,12 +827,15 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    local OCR now runs Tesseract and is wired to a desktop panel for timed cue
    insertion, and Wave 5 reads the text of up to 500 eligible cues from the
    video at their midpoints. Wave 6 adds a global constant-offset sync from the
-   audio; keyframe-driven cue discovery and word-level forced alignment are
-   still unbuilt (D-017).
-3. **Media playback and audio output** are unbuilt. The desktop has a still
+   audio (Wave 9: two-point linear drift); Wave 12 adds a bounded keyframe
+   sweep that proposes cue starts without extracting frames or assigning OCR
+   text; word-level forced alignment is still unbuilt (D-017).
+3. **Media playback and audio output** are unbuilt at the desktop. Wave 13
+   adds engine-level RGBA frame streaming (`406eac3`) into a bounded queue;
+   the desktop has no play path and no audio output. The desktop has a still
    frame, waveform, timeline, keyframe-position listing, frame extraction at a
-   supplied timestamp and hard-subtitle export; a keyframe sweep that proposes
-   cue times is still open (D-018).
+   supplied timestamp, hard-subtitle export and the bounded keyframe sweep
+   (D-018).
 4. **Installers and signing** need per-platform toolchains and certificates.
 5. **Live provider and GPU validation** need credentials and hardware the
    permitted runners do not have.
