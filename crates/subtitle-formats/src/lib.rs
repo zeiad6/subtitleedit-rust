@@ -20,6 +20,7 @@ pub mod capmaker_captionate;
 pub mod chapter_text_formats;
 pub mod cheetah;
 pub mod csv_family;
+pub mod dcinema_xml;
 pub mod dvb_teletext;
 pub mod dvd_subtitle;
 pub mod dvd_studio_pro;
@@ -374,6 +375,11 @@ pub mod formats {
     /// ELR Studio closed caption and print formats — the real implementations
     /// live in [`crate::elr_studio`].
     pub use crate::elr_studio::{ELRStudioClosedCaption, ElrPrint};
+    /// D-Cinema interop and SMPTE XML — the real implementations live
+    /// in [`crate::dcinema_xml`].
+    pub use crate::dcinema_xml::{
+        DCinemaInterop, DCinemaSmpte2007, DCinemaSmpte2010, DCinemaSmpte2014,
+    };
 }
 
 /// The binary formats that ship with this build.
@@ -712,6 +718,16 @@ impl FormatRegistry {
             // its own binary header and extensions.
             Box::new(formats::ELRStudioClosedCaption),
             Box::new(formats::ElrPrint),
+            // D-Cinema interop and the SMPTE variants close the registry:
+            // all are `.xml` formats with roots of their own (DCSubtitle /
+            // SubtitleReel) that reject every earlier XML shape, so the
+            // first `.xml` writer above (EBU-TT-D) is unchanged. The SMPTE
+            // order follows C# (2007, 2010, 2014): a namespace-less
+            // SubtitleReel is claimed by all three and resolves to 2007.
+            Box::new(formats::DCinemaInterop),
+            Box::new(formats::DCinemaSmpte2007),
+            Box::new(formats::DCinemaSmpte2010),
+            Box::new(formats::DCinemaSmpte2014),
         ]
     }
 
