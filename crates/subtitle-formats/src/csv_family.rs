@@ -93,7 +93,7 @@ fn exact_frame_rate(frame_rate: f64) -> f64 {
 /// The C# `SubtitleFormat.MillisecondsToFramesMaxFrameRate` at the default
 /// rate: round away from zero to the exact NTSC clock, clamp a full frame count
 /// to `(int)(23.976 - 0.01)` = 23.
-fn milliseconds_to_frames_max_frame_rate(milliseconds: f64) -> i64 {
+pub(crate) fn milliseconds_to_frames_max_frame_rate(milliseconds: f64) -> i64 {
     let frames = (milliseconds / (TimeCode::BASE_UNIT / exact_frame_rate(FRAME_RATE))).round();
     if frames >= FRAME_RATE {
         (FRAME_RATE - 0.01) as i64
@@ -104,7 +104,7 @@ fn milliseconds_to_frames_max_frame_rate(milliseconds: f64) -> i64 {
 
 /// Split a `TimeCode` into the whole clock components C# reads through
 /// `TimeSpan`: total hours, minutes, seconds and milliseconds.
-fn time_parts(time: &TimeCode) -> (i64, i64, i64, i64) {
+pub(crate) fn time_parts(time: &TimeCode) -> (i64, i64, i64, i64) {
     let total = time.total_milliseconds();
     if !total.is_finite() || total > TimeCode::MAX_SUPPORTED_TOTAL_MILLIS {
         return (0, 0, 0, 0);
