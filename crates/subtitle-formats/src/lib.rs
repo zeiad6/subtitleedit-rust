@@ -36,6 +36,7 @@ pub mod pac;
 pub mod premiere_markers;
 pub mod premiere_prproj;
 pub mod realtime;
+pub mod rhozet_harmonic;
 pub mod sami;
 pub mod sbv;
 pub mod scc;
@@ -324,6 +325,10 @@ pub mod formats {
 
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
+
+    /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
+    /// [`crate::rhozet_harmonic`].
+    pub use crate::rhozet_harmonic::{RhozetHarmonic, RhozetHarmonicImage};
 }
 
 /// The binary formats that ship with this build.
@@ -580,6 +585,8 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            Box::new(formats::RhozetHarmonic),
+            Box::new(formats::RhozetHarmonicImage),
         ]
     }
 
