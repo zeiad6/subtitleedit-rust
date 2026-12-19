@@ -17,6 +17,7 @@ pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
 pub mod chapter_text_formats;
+pub mod cheetah;
 pub mod csv_family;
 pub mod dvb_teletext;
 pub mod dvd_subtitle;
@@ -200,6 +201,10 @@ pub mod formats {
     /// [`crate::chapter_text_formats`].
     pub use crate::chapter_text_formats::{AudacityLabels, FfmpegMetadataChapters, OgmChapters};
 
+    /// Cheetah Caption ASC — the real implementation lives in
+    /// [`crate::cheetah`].
+    pub use crate::cheetah::CheetahCaptionAsc;
+
     /// PAC (Screen Electronics) and UniPac / PAC Unicode — the real
     /// implementation lives in [`crate::pac`].
     pub use crate::pac::{Pac, PacUnicode};
@@ -351,6 +356,9 @@ pub mod formats {
 pub mod binary_formats {
     /// Avid STL — the real implementation lives in [`crate::avidstl`].
     pub use crate::avidstl::AvidStl;
+    /// Cheetah Caption and Cheetah Caption Old — the real implementations
+    /// live in [`crate::cheetah`].
+    pub use crate::cheetah::{CheetahCaption, CheetahCaptionOld};
     /// DVB Teletext — the real implementation lives in [`crate::dvb_teletext`].
     pub use crate::dvb_teletext::DvbTeletext;
     /// EBU STL — the real implementation lives in [`crate::ebu`].
@@ -386,6 +394,13 @@ impl BinaryFormatRegistry {
             // DVB Teletext carries its own `.dvbttx` extension and Manzanita
             // preamble, so it cannot collide with the records above.
             Box::new(dvb_teletext::DvbTeletext),
+            // The Cheetah pair shares `.cap` and is appended last so no
+            // earlier format loses the writer its extension resolves to.
+            // The pair is told apart by shape — the new variant's EA 22
+            // scan against the old variant's EA 10 header and parse rule —
+            // in the C# binary registry's order.
+            Box::new(binary_formats::CheetahCaption),
+            Box::new(binary_formats::CheetahCaptionOld),
         ]
     }
 
@@ -634,6 +649,11 @@ impl FormatRegistry {
             Box::new(formats::SwiftTextLineNOAndDur),
             Box::new(formats::SwiftText),
             Box::new(formats::SwiftInterchange2),
+            // Cheetah Caption ASC carries its own `.asc` extension and its
+            // `** Caption Number` marker, so it is appended last: no
+            // existing format loses a file it claims today, and the
+            // shared-extension writer lookup is unchanged.
+            Box::new(formats::CheetahCaptionAsc),
         ]
     }
 
