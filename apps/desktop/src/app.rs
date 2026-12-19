@@ -11,6 +11,9 @@
 //! tested without a window.
 
 use core::Cancel;
+
+// Import accessibility helpers for keyboard navigation
+use crate::a11y::{PanelStates, WhichPanel, dismissal_target};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -1606,7 +1609,7 @@ impl DesktopApp {
                 Task::none()
             }
             Message::DismissPanel => {
-                let panels = OpenPanels {
+                let panels = PanelStates {
                     preferences: self.show_preferences,
                     batch: self.show_batch,
                     issues: self.show_issues,
@@ -1614,14 +1617,14 @@ impl DesktopApp {
                     ocr: self.show_ocr,
                     media: self.show_media,
                 };
-                match DismissTarget::for_panels(panels) {
-                    DismissTarget::Preferences => self.show_preferences = false,
-                    DismissTarget::Batch => self.show_batch = false,
-                    DismissTarget::Issues => self.show_issues = false,
-                    DismissTarget::Ai => self.show_ai = false,
-                    DismissTarget::Ocr => self.show_ocr = false,
-                    DismissTarget::Media => self.show_media = false,
-                    DismissTarget::None => {}
+                match dismissal_target(panels) {
+                    WhichPanel::Preferences => self.show_preferences = false,
+                    WhichPanel::Batch => self.show_batch = false,
+                    WhichPanel::Issues => self.show_issues = false,
+                    WhichPanel::Ai => self.show_ai = false,
+                    WhichPanel::Ocr => self.show_ocr = false,
+                    WhichPanel::Media => self.show_media = false,
+                    WhichPanel::None => {}
                 }
                 Task::none()
             }
@@ -5999,52 +6002,6 @@ fn grid_window_indices(start: usize, end: usize, direction: TextDirection) -> Ve
         .collect()
 }
 
-/// Which panel an Escape press dismisses. The view draws only one right-hand
-/// panel at a time; the checks strip sits below it, so it is dismissed only
-/// when no right-hand panel is open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DismissTarget {
-    Preferences,
-    Batch,
-    Ai,
-    Ocr,
-    Media,
-    Issues,
-    None,
-}
-
-/// The open-panel flags Escape has to choose between.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct OpenPanels {
-    preferences: bool,
-    batch: bool,
-    issues: bool,
-    ai: bool,
-    ocr: bool,
-    media: bool,
-}
-
-impl DismissTarget {
-    /// Pure choice of the topmost open panel, in view priority order.
-    fn for_panels(panels: OpenPanels) -> Self {
-        if panels.preferences {
-            Self::Preferences
-        } else if panels.batch {
-            Self::Batch
-        } else if panels.ai {
-            Self::Ai
-        } else if panels.ocr {
-            Self::Ocr
-        } else if panels.media {
-            Self::Media
-        } else if panels.issues {
-            Self::Issues
-        } else {
-            Self::None
-        }
-    }
-}
-
 /// The message an action id stands for, when it has one.
 fn message_for_action(action: &str) -> Option<Message> {
     match action {
@@ -6156,6 +6113,7 @@ fn drop_target(path: &Path) -> DropTarget {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::a11y::{PanelStates, WhichPanel, dismissal_target};
 
     #[test]
     fn the_cue_grid_direction_follows_the_ui_language() {
@@ -6227,12 +6185,9 @@ mod tests {
 
     #[test]
     fn dismissing_chooses_the_topmost_open_panel() {
+        assert_eq!(dismissal_target(PanelStates::closed()), WhichPanel::None);
         assert_eq!(
-            DismissTarget::for_panels(OpenPanels::default()),
-            DismissTarget::None
-        );
-        assert_eq!(
-            DismissTarget::for_panels(OpenPanels {
+            dismissal_target(PanelStates {
                 preferences: true,
                 batch: true,
                 ai: true,
@@ -6240,23 +6195,23 @@ mod tests {
                 media: true,
                 issues: true,
             }),
-            DismissTarget::Preferences,
+            WhichPanel::Preferences,
             "the right-hand panel wins over the checks strip"
         );
         assert_eq!(
-            DismissTarget::for_panels(OpenPanels {
+            dismissal_target(PanelStates {
                 media: true,
                 issues: true,
-                ..OpenPanels::default()
+                ..PanelStates::closed()
             }),
-            DismissTarget::Media
+            WhichPanel::Media
         );
         assert_eq!(
-            DismissTarget::for_panels(OpenPanels {
+            dismissal_target(PanelStates {
                 issues: true,
-                ..OpenPanels::default()
+                ..PanelStates::closed()
             }),
-            DismissTarget::Issues
+            WhichPanel::Issues
         );
     }
 

@@ -9,6 +9,7 @@
 //! - with `SUBTITLE_RUST_OPEN_FILE=<path>`, it opens that subtitle file, which
 //!   is what a smoke test and a file-association launch both need.
 
+mod a11y;
 mod app;
 mod batch;
 mod burn;
