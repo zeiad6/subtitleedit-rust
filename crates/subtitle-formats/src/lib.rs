@@ -18,6 +18,7 @@ pub mod avid_location_markers;
 pub mod avidstl;
 pub mod chapter_text_formats;
 pub mod csv_family;
+pub mod dcinema_xml;
 pub mod dvb_teletext;
 pub mod ebu;
 pub mod ebu_tt;
@@ -324,6 +325,12 @@ pub mod formats {
 
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
+
+    /// D-Cinema interop and SMPTE XML — the real implementations live
+    /// in [`crate::dcinema_xml`].
+    pub use crate::dcinema_xml::{
+        DCinemaInterop, DCinemaSmpte2007, DCinemaSmpte2010, DCinemaSmpte2014,
+    };
 }
 
 /// The binary formats that ship with this build.
@@ -580,6 +587,16 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            // D-Cinema interop and the SMPTE variants close the registry:
+            // all are `.xml` formats with roots of their own (DCSubtitle /
+            // SubtitleReel) that reject every earlier XML shape, so the
+            // first `.xml` writer above (EBU-TT-D) is unchanged. The SMPTE
+            // order follows C# (2007, 2010, 2014): a namespace-less
+            // SubtitleReel is claimed by all three and resolves to 2007.
+            Box::new(formats::DCinemaInterop),
+            Box::new(formats::DCinemaSmpte2007),
+            Box::new(formats::DCinemaSmpte2010),
+            Box::new(formats::DCinemaSmpte2014),
         ]
     }
 
