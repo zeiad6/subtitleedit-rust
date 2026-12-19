@@ -71,6 +71,7 @@ pub mod subviewer1;
 pub mod swift_text;
 pub mod text;
 pub mod timed_text_drafts;
+pub mod tmpegenc_xml;
 pub mod tmplayer;
 pub mod tsv;
 pub mod ttml;
@@ -411,6 +412,8 @@ pub mod formats {
     /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
     /// [`crate::rhozet_harmonic`].
     pub use crate::rhozet_harmonic::{RhozetHarmonic, RhozetHarmonicImage};
+    /// TMPGEnc VME — the real implementation lives in [`crate::tmpegenc_xml`].
+    pub use crate::tmpegenc_xml::TmpegEncXml;
 }
 
 /// The binary formats that ship with this build.
@@ -799,6 +802,7 @@ impl FormatRegistry {
             Box::new(formats::SoftNicolonSub),
             Box::new(formats::Lrc3DigitsMs),
             Box::new(formats::LrcNoEndTime),
+            Box::new(formats::TmpegEncXml),
         ]
     }
 
