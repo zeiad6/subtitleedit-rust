@@ -14,12 +14,13 @@ use core::Cancel;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use iced::alignment::Horizontal;
 use iced::widget::canvas::{self, Canvas, Frame as CanvasFrame, Geometry};
 use iced::widget::image::Handle as ImageHandle;
 use iced::widget::scrollable::Viewport;
 use iced::widget::space;
 use iced::widget::{
-    Column, Space, button, checkbox, column, container, image as image_widget, pick_list, row,
+    Column, Row, Space, button, checkbox, column, container, image as image_widget, pick_list, row,
     scrollable, slider, text, text_input,
 };
 use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
@@ -42,6 +43,9 @@ use subtitle_engine::validation::{
     CharacterCountStrategy, ValidationIssue, ValidationRules, ValidationSeverity, validate_with,
 };
 use ui_components::locale::{Language, Localization, MessageId};
+use ui_components::rtl::{
+    TextAlignment, TextDirection, aligns_right, body_text_alignment, logical_index_at,
+};
 
 const MEDIA_SUMMARY_SEPARATOR: &str = " · ";
 
@@ -464,6 +468,8 @@ pub enum Message {
     PreferenceLanguageChanged(Language),
     /// Show or hide the batch converter panel.
     ToggleBatch,
+    /// Dismiss the topmost open panel or overlay (the Escape alias).
+    DismissPanel,
     /// Add input files to the batch queue through the native dialog.
     BatchAddFiles,
     /// Take one file out of the batch queue.
@@ -756,6 +762,15 @@ impl DesktopApp {
         app
     }
 
+    /// The writing direction of the current UI language.
+    ///
+    /// Iced 0.14 has no container direction and no widget focus API, so the
+    /// shell asks the pure RTL helpers what to draw and reverses/aligns the
+    /// affected rows itself. English keeps the exact previous layout.
+    fn direction(&self) -> TextDirection {
+        TextDirection::for_language(self.localization.current_language())
+    }
+
     /// Resolve one catalogue message in the current UI language.
     ///
     /// The catalogue is the single source of truth for user-visible text; a
@@ -945,6 +960,9 @@ impl DesktopApp {
             "Undo" => self.t("shortcut.undo"),
             "Redo" => self.t("shortcut.redo"),
             "Find next" => self.t("shortcut.find"),
+            "Batch converter" => self.t("shortcut.batch"),
+            "Preferences" => self.t("shortcut.preferences"),
+            "Close panel" => self.t("shortcut.close_panel"),
             other => other.to_string(),
         }
     }
@@ -1491,6 +1509,26 @@ impl DesktopApp {
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.batch_error.clear();
+                }
+                Task::none()
+            }
+            Message::DismissPanel => {
+                let panels = OpenPanels {
+                    preferences: self.show_preferences,
+                    batch: self.show_batch,
+                    issues: self.show_issues,
+                    ai: self.show_ai,
+                    ocr: self.show_ocr,
+                    media: self.show_media,
+                };
+                match DismissTarget::for_panels(panels) {
+                    DismissTarget::Preferences => self.show_preferences = false,
+                    DismissTarget::Batch => self.show_batch = false,
+                    DismissTarget::Issues => self.show_issues = false,
+                    DismissTarget::Ai => self.show_ai = false,
+                    DismissTarget::Ocr => self.show_ocr = false,
+                    DismissTarget::Media => self.show_media = false,
+                    DismissTarget::None => {}
                 }
                 Task::none()
             }
@@ -4342,8 +4380,12 @@ impl DesktopApp {
         let start = (self.offset_y / ROW_HEIGHT) as usize;
         let end = (start + visible).min(total);
 
+        let direction = self.direction();
+        let row_alignment = horizontal_alignment(body_text_alignment(direction), direction);
         let mut rows = column![].spacing(0);
-        for index in start..end {
+        // Cue numbers travel with their rows: reversing the visual order must
+        // never renumber a cue or change which document row a button selects.
+        for index in grid_window_indices(start, end, direction) {
             let paragraph = match self.document.paragraph(index) {
                 Some(paragraph) => paragraph,
                 None => continue,
@@ -4371,7 +4413,8 @@ impl DesktopApp {
                 container(label)
                     .width(Length::Fill)
                     .height(Length::Fixed(ROW_HEIGHT))
-                    .align_y(Alignment::Center),
+                    .align_y(Alignment::Center)
+                    .align_x(row_alignment),
             )
             .on_press(Message::Select(index))
             .width(Length::Fill)
@@ -4658,69 +4701,83 @@ impl DesktopApp {
     }
 
     fn preferences_panel(&self) -> Element<'_, Message> {
-        let header = row![
-            text(self.t("prefs.title")).size(14),
-            space::horizontal(),
-            button(text(self.t("prefs.close"))).on_press(Message::TogglePreferences),
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center);
+        let direction = self.direction();
+        let label_alignment = horizontal_alignment(body_text_alignment(direction), direction);
+        let header = rtl_row(
+            direction,
+            6.0,
+            vec![
+                text(self.t("prefs.title")).size(14).into(),
+                space::horizontal().into(),
+                button(text(self.t("prefs.close")))
+                    .on_press(Message::TogglePreferences)
+                    .into(),
+            ],
+        );
         let mut body = column![header].spacing(8);
 
-        body = body.push(
-            row![
-                text(self.t("prefs.theme")).size(12),
-                space::horizontal(),
+        body = body.push(rtl_row(
+            direction,
+            0.0,
+            vec![
+                text(self.t("prefs.theme")).size(12).into(),
+                space::horizontal().into(),
                 button(text(if self.dark {
                     self.t("prefs.use_light")
                 } else {
                     self.t("prefs.use_dark")
                 }))
-                .on_press(Message::ToggleTheme),
-            ]
-            .align_y(Alignment::Center),
-        );
-        body = body.push(
-            row![
-                text(self.t("prefs.language")).size(12),
-                space::horizontal(),
+                .on_press(Message::ToggleTheme)
+                .into(),
+            ],
+        ));
+        body = body.push(rtl_row(
+            direction,
+            0.0,
+            vec![
+                text(self.t("prefs.language")).size(12).into(),
+                space::horizontal().into(),
                 pick_list(
                     [Language::En, Language::Ar].as_slice(),
                     Some(self.localization.current_language()),
                     Message::PreferenceLanguageChanged,
                 )
                 .width(Length::Fixed(120.0))
-                .text_size(11),
-            ]
-            .align_y(Alignment::Center),
-        );
-        body = body.push(
-            row![
-                text(self.t("prefs.autosave_seconds")).size(12),
-                space::horizontal(),
+                .text_size(11)
+                .into(),
+            ],
+        ));
+        body = body.push(rtl_row(
+            direction,
+            0.0,
+            vec![
+                text(self.t("prefs.autosave_seconds")).size(12).into(),
+                space::horizontal().into(),
                 text_input(
                     &self.t("prefs.autosave_placeholder"),
-                    &self.preferences_autosave
+                    &self.preferences_autosave,
                 )
                 .on_input(Message::PreferenceAutosaveChanged)
-                .width(Length::Fixed(80.0)),
-            ]
-            .align_y(Alignment::Center),
-        );
+                .width(Length::Fixed(80.0))
+                .into(),
+            ],
+        ));
         body = body.push(text(self.t("prefs.timing_text_checks")).size(13));
-        body = body.push(
-            row![
-                text(self.t("prefs.counting"))
-                    .size(12)
-                    .width(Length::Fixed(110.0)),
+        body = body.push(rtl_row(
+            direction,
+            6.0,
+            vec![
+                container(text(self.t("prefs.counting")).size(12))
+                    .width(Length::Fixed(110.0))
+                    .align_x(label_alignment)
+                    .into(),
                 button(text(
-                    self.validation_strategy_label(self.validation_strategy)
+                    self.validation_strategy_label(self.validation_strategy),
                 ))
-                .on_press(Message::CycleValidationStrategy),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center),
-        );
+                .on_press(Message::CycleValidationStrategy)
+                .into(),
+            ],
+        ));
         body = body.push(
             row![
                 text(self.t("prefs.cps")).size(11),
@@ -4775,32 +4832,38 @@ impl DesktopApp {
                 .map(String::as_str)
                 .unwrap_or("");
             let message_action = action.to_string();
-            body = body.push(
-                row![
-                    text(self.localize_action_label(label))
-                        .size(12)
-                        .width(Length::Fixed(110.0)),
+            body = body.push(rtl_row(
+                direction,
+                6.0,
+                vec![
+                    container(text(self.localize_action_label(label)).size(12))
+                        .width(Length::Fixed(110.0))
+                        .align_x(label_alignment)
+                        .into(),
                     text_input(&self.t("prefs.shortcut_placeholder"), value)
-                        .on_input(move |value| Message::PreferenceShortcutChanged(
-                            message_action.clone(),
-                            value
-                        ))
-                        .width(Length::Fill),
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
-            );
+                        .on_input(move |value| {
+                            Message::PreferenceShortcutChanged(message_action.clone(), value)
+                        })
+                        .width(Length::Fill)
+                        .into(),
+                ],
+            ));
         }
         if !self.preferences_error.is_empty() {
             body = body.push(text(&self.preferences_error).size(11));
         }
-        body = body.push(
-            row![
-                button(text(self.t("prefs.save"))).on_press(Message::SavePreferences),
-                button(text(self.t("prefs.reset"))).on_press(Message::ResetPreferences),
-            ]
-            .spacing(6),
-        );
+        body = body.push(rtl_row(
+            direction,
+            6.0,
+            vec![
+                button(text(self.t("prefs.save")))
+                    .on_press(Message::SavePreferences)
+                    .into(),
+                button(text(self.t("prefs.reset")))
+                    .on_press(Message::ResetPreferences)
+                    .into(),
+            ],
+        ));
         body = body.push(text(self.t("prefs.shortcut_note")).size(10));
 
         container(scrollable(body))
@@ -4814,13 +4877,18 @@ impl DesktopApp {
     /// The right-hand batch converter panel: queue files, choose where and
     /// what to convert, then read one outcome per file.
     fn batch_panel(&self) -> Element<'_, Message> {
-        let header = row![
-            text(self.t("batch.title")).size(14),
-            space::horizontal(),
-            button(text(self.t("batch.close"))).on_press(Message::ToggleBatch),
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center);
+        let direction = self.direction();
+        let header = rtl_row(
+            direction,
+            6.0,
+            vec![
+                text(self.t("batch.title")).size(14).into(),
+                space::horizontal().into(),
+                button(text(self.t("batch.close")))
+                    .on_press(Message::ToggleBatch)
+                    .into(),
+            ],
+        );
         let mut body = column![header].spacing(6);
 
         body = body.push(text(self.t("batch.inputs")).size(13));
@@ -4832,31 +4900,41 @@ impl DesktopApp {
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_else(|| path.display().to_string());
-            body = body.push(
-                row![
-                    text(name).size(11).width(Length::Fill),
-                    button(text(self.t("batch.remove"))).on_press(Message::BatchRemoveInput(index)),
-                ]
-                .spacing(4)
-                .align_y(Alignment::Center),
-            );
+            body = body.push(rtl_row(
+                direction,
+                4.0,
+                vec![
+                    text(name).size(11).width(Length::Fill).into(),
+                    button(text(self.t("batch.remove")))
+                        .on_press(Message::BatchRemoveInput(index))
+                        .into(),
+                ],
+            ));
         }
-        body = body.push(
-            row![
-                button(text(self.t("batch.add_files"))).on_press(Message::BatchAddFiles),
-                button(text(self.t("batch.clear_inputs"))).on_press(Message::BatchClearInputs),
-            ]
-            .spacing(6),
-        );
+        body = body.push(rtl_row(
+            direction,
+            6.0,
+            vec![
+                button(text(self.t("batch.add_files")))
+                    .on_press(Message::BatchAddFiles)
+                    .into(),
+                button(text(self.t("batch.clear_inputs")))
+                    .on_press(Message::BatchClearInputs)
+                    .into(),
+            ],
+        ));
 
-        body = body.push(
-            row![
-                text(self.t("batch.output_dir")).size(12),
-                space::horizontal(),
-                button(text(self.t("batch.choose_dir"))).on_press(Message::BatchChooseOutputDir),
-            ]
-            .align_y(Alignment::Center),
-        );
+        body = body.push(rtl_row(
+            direction,
+            0.0,
+            vec![
+                text(self.t("batch.output_dir")).size(12).into(),
+                space::horizontal().into(),
+                button(text(self.t("batch.choose_dir")))
+                    .on_press(Message::BatchChooseOutputDir)
+                    .into(),
+            ],
+        ));
         body = body.push(
             text_input(&self.t("batch.output_placeholder"), &self.batch_output_dir)
                 .on_input(Message::BatchOutputDirChanged),
@@ -5667,6 +5745,96 @@ fn describe(error: &DocumentError) -> String {
 /// macOS, which `Modifiers::command` already resolves. Shift distinguishes
 /// save-as from save and redo from undo; `Ctrl+Y` is accepted as a second redo
 /// because Windows editors teach it.
+/// Translate a reading-order alignment into the physical alignment the shell
+/// can pass to iced. Centred stays centred; the other two swap in RTL.
+fn horizontal_alignment(alignment: TextAlignment, direction: TextDirection) -> Horizontal {
+    if alignment == TextAlignment::Center {
+        Horizontal::Center
+    } else if aligns_right(alignment, direction) {
+        Horizontal::Right
+    } else {
+        Horizontal::Left
+    }
+}
+
+/// Build a row whose children follow reading order: the first logical child is
+/// drawn from the right edge in RTL and from the left edge in LTR. Spacing and
+/// vertical alignment are identical in both directions.
+fn rtl_row<'a>(
+    direction: TextDirection,
+    spacing: f32,
+    children: Vec<Element<'a, Message>>,
+) -> Row<'a, Message> {
+    let mut children = children;
+    if direction.is_rtl() {
+        children.reverse();
+    }
+    let mut result = Row::new().spacing(spacing).align_y(Alignment::Center);
+    for child in children {
+        result = result.push(child);
+    }
+    result
+}
+
+/// The logical row indices a virtualized grid paints, in visual order.
+///
+/// The scroll spacers still use the document-ordered `start`/`end` window; only
+/// the rows painted inside it follow the writing direction.
+fn grid_window_indices(start: usize, end: usize, direction: TextDirection) -> Vec<usize> {
+    let len = end.saturating_sub(start);
+    (0..len)
+        .filter_map(|position| {
+            logical_index_at(position, len, direction).map(|offset| start + offset)
+        })
+        .collect()
+}
+
+/// Which panel an Escape press dismisses. The view draws only one right-hand
+/// panel at a time; the checks strip sits below it, so it is dismissed only
+/// when no right-hand panel is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DismissTarget {
+    Preferences,
+    Batch,
+    Ai,
+    Ocr,
+    Media,
+    Issues,
+    None,
+}
+
+/// The open-panel flags Escape has to choose between.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct OpenPanels {
+    preferences: bool,
+    batch: bool,
+    issues: bool,
+    ai: bool,
+    ocr: bool,
+    media: bool,
+}
+
+impl DismissTarget {
+    /// Pure choice of the topmost open panel, in view priority order.
+    fn for_panels(panels: OpenPanels) -> Self {
+        if panels.preferences {
+            Self::Preferences
+        } else if panels.batch {
+            Self::Batch
+        } else if panels.ai {
+            Self::Ai
+        } else if panels.ocr {
+            Self::Ocr
+        } else if panels.media {
+            Self::Media
+        } else if panels.issues {
+            Self::Issues
+        } else {
+            Self::None
+        }
+    }
+}
+
 /// The message an action id stands for, when it has one.
 fn message_for_action(action: &str) -> Option<Message> {
     match action {
@@ -5677,6 +5845,9 @@ fn message_for_action(action: &str) -> Option<Message> {
         "undo" => Some(Message::Undo),
         "redo" => Some(Message::Redo),
         "find" => Some(Message::FindNext),
+        "batch" => Some(Message::ToggleBatch),
+        "preferences" => Some(Message::TogglePreferences),
+        "close-panel" => Some(Message::DismissPanel),
         _ => None,
     }
 }
@@ -5775,6 +5946,146 @@ fn drop_target(path: &Path) -> DropTarget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cue_grid_direction_follows_the_ui_language() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let mut app = DesktopApp::new();
+        // Switching language persists preferences: never touch the real file.
+        app.preferences_path = Some(directory.path().join("preferences.json"));
+        assert_eq!(app.direction(), TextDirection::Ltr);
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+        assert_eq!(app.direction(), TextDirection::Rtl);
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::En));
+        assert_eq!(app.direction(), TextDirection::Ltr);
+    }
+
+    #[test]
+    fn the_grid_window_is_ordered_by_the_writing_direction() {
+        for direction in [TextDirection::Ltr, TextDirection::Rtl] {
+            let indices = grid_window_indices(3, 7, direction);
+            let expected = if direction.is_rtl() {
+                vec![6, 5, 4, 3]
+            } else {
+                vec![3, 4, 5, 6]
+            };
+            assert_eq!(indices, expected, "cue numbers stay with their rows");
+        }
+        assert!(grid_window_indices(4, 4, TextDirection::Rtl).is_empty());
+    }
+
+    #[test]
+    fn reading_order_alignment_maps_to_the_physical_alignment() {
+        assert_eq!(
+            horizontal_alignment(TextAlignment::Start, TextDirection::Ltr),
+            Horizontal::Left
+        );
+        assert_eq!(
+            horizontal_alignment(TextAlignment::Start, TextDirection::Rtl),
+            Horizontal::Right
+        );
+        assert_eq!(
+            horizontal_alignment(TextAlignment::End, TextDirection::Ltr),
+            Horizontal::Right
+        );
+        assert_eq!(
+            horizontal_alignment(TextAlignment::End, TextDirection::Rtl),
+            Horizontal::Left
+        );
+        assert_eq!(
+            horizontal_alignment(TextAlignment::Center, TextDirection::Rtl),
+            Horizontal::Center
+        );
+    }
+
+    #[test]
+    fn the_keyboard_actions_dispatch_the_panel_messages() {
+        assert!(matches!(
+            message_for_action("batch"),
+            Some(Message::ToggleBatch)
+        ));
+        assert!(matches!(
+            message_for_action("preferences"),
+            Some(Message::TogglePreferences)
+        ));
+        assert!(matches!(
+            message_for_action("close-panel"),
+            Some(Message::DismissPanel)
+        ));
+        assert!(message_for_action("unknown").is_none());
+    }
+
+    #[test]
+    fn dismissing_chooses_the_topmost_open_panel() {
+        assert_eq!(
+            DismissTarget::for_panels(OpenPanels::default()),
+            DismissTarget::None
+        );
+        assert_eq!(
+            DismissTarget::for_panels(OpenPanels {
+                preferences: true,
+                batch: true,
+                ai: true,
+                ocr: true,
+                media: true,
+                issues: true,
+            }),
+            DismissTarget::Preferences,
+            "the right-hand panel wins over the checks strip"
+        );
+        assert_eq!(
+            DismissTarget::for_panels(OpenPanels {
+                media: true,
+                issues: true,
+                ..OpenPanels::default()
+            }),
+            DismissTarget::Media
+        );
+        assert_eq!(
+            DismissTarget::for_panels(OpenPanels {
+                issues: true,
+                ..OpenPanels::default()
+            }),
+            DismissTarget::Issues
+        );
+    }
+
+    #[test]
+    fn escape_closes_one_panel_at_a_time() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleBatch);
+        let _ = app.update(Message::DismissPanel);
+        assert!(!app.show_batch);
+        assert!(
+            !app.show_media,
+            "the media panel was open under the batch panel"
+        );
+
+        let _ = app.update(Message::ToggleIssues);
+        assert!(app.show_issues);
+        let _ = app.update(Message::DismissPanel);
+        assert!(!app.show_issues);
+        let _ = app.update(Message::DismissPanel);
+        assert!(!app.show_issues, "dismissing with nothing open is harmless");
+    }
+
+    #[test]
+    fn the_panel_action_labels_are_localized() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let mut app = DesktopApp::new();
+        // Switching language persists preferences: never touch the real file.
+        app.preferences_path = Some(directory.path().join("preferences.json"));
+        assert_eq!(
+            app.localize_action_label("Batch converter"),
+            "Batch converter"
+        );
+        assert_eq!(app.localize_action_label("Preferences"), "Preferences");
+        assert_eq!(app.localize_action_label("Close panel"), "Close panel");
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+        assert_eq!(app.localize_action_label("Batch converter"), "محول الدفعات");
+        assert_eq!(app.localize_action_label("Preferences"), "التفضيلات");
+        assert_eq!(app.localize_action_label("Close panel"), "إغلاق اللوحة");
+    }
 
     #[test]
     fn a_typed_time_accepts_the_forms_the_fields_show() {

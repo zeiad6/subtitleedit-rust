@@ -8,7 +8,8 @@
 //! # Limits
 //!
 //! - Shortcuts are one key with the platform command, shift and alt
-//!   modifiers. Function keys and multi-key chords are not supported.
+//!   modifiers. Function keys and multi-key chords are not supported. Bare
+//!   Escape is a fixed dismiss alias, not an editable shortcut.
 //! - The autosave interval is bounded to 10..=3600 seconds.
 //! - Only the actions in [`ACTIONS`] are configurable.
 
@@ -37,6 +38,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("undo", "Undo"),
     ("redo", "Redo"),
     ("find", "Find next"),
+    ("batch", "Batch converter"),
+    ("preferences", "Preferences"),
+    ("close-panel", "Close panel"),
 ];
 
 /// One parsed key binding.
@@ -154,6 +158,21 @@ pub fn parse_shortcut(spec: &str) -> Result<Shortcut, String> {
         alt,
         key,
     })
+}
+
+/// Whether a key press is the fixed "dismiss the open panel" alias.
+///
+/// Escape cannot be stored in [`Shortcut`]: that grammar accepts exactly one
+/// ASCII letter or digit, so a named key would be rejected. Escape is therefore
+/// a fixed alias for the configurable `close-panel` action. A modifier-held
+/// Escape is not a dismiss, so it cannot steal another binding by accident.
+pub fn is_dismiss_key(modifiers: iced::keyboard::Modifiers, key: &iced::keyboard::Key) -> bool {
+    matches!(
+        key.as_ref(),
+        iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape)
+    ) && !modifiers.command()
+        && !modifiers.shift()
+        && !modifiers.alt()
 }
 
 /// The timing and text thresholds stored with the editor preferences.
@@ -630,6 +649,11 @@ impl Preferences {
         modifiers: iced::keyboard::Modifiers,
         key: iced::keyboard::Key,
     ) -> Option<&'static str> {
+        // Escape is checked before the configurable bindings: it is a named
+        // key and can never collide with one of the alphanumeric specs.
+        if is_dismiss_key(modifiers, &key) {
+            return Some("close-panel");
+        }
         for (action, _) in ACTIONS {
             if self
                 .shortcut(action)
@@ -661,20 +685,28 @@ fn valid_endpoint(endpoint: &str) -> bool {
 
 /// The default binding for one action.
 pub fn default_shortcut(action: &str) -> Option<Shortcut> {
-    let (command, shift, key) = match action {
-        "new" => (true, false, 'n'),
-        "open" => (true, false, 'o'),
-        "save" => (true, false, 's'),
-        "save-as" => (true, true, 's'),
-        "undo" => (true, false, 'z'),
-        "redo" => (true, true, 'z'),
-        "find" => (true, false, 'f'),
+    let (command, shift, alt, key) = match action {
+        "new" => (true, false, false, 'n'),
+        "open" => (true, false, false, 'o'),
+        "save" => (true, false, false, 's'),
+        "save-as" => (true, true, false, 's'),
+        "undo" => (true, false, false, 'z'),
+        "redo" => (true, true, false, 'z'),
+        "find" => (true, false, false, 'f'),
+        "batch" => (true, false, false, 'b'),
+        // Alt+P rather than Cmd+P: Cmd+P is a common user rebind for Save and
+        // the default set must not already occupy it.
+        "preferences" => (false, false, true, 'p'),
+        // `close-panel` also has a fixed bare-Escape alias (see
+        // `is_dismiss_key`): the shortcut grammar only accepts one alphanumeric
+        // key, so Escape cannot be stored as a user-editable binding.
+        "close-panel" => (true, false, false, 'w'),
         _ => return None,
     };
     Some(Shortcut {
         command,
         shift,
-        alt: false,
+        alt,
         key,
     })
 }
@@ -740,6 +772,57 @@ mod tests {
             None,
             "a bare shifted letter never triggers a command"
         );
+    }
+
+    /// The keyboard-only actions are real bindings: they have defaults, they
+    /// dispatch, and the panel's duplicate check treats them like any other
+    /// action.
+    #[test]
+    fn panel_actions_have_defaults_and_map_to_their_keys() {
+        let preferences = Preferences::default();
+        assert_eq!(preferences.shortcut("batch"), parse_shortcut("Cmd+B").ok());
+        assert_eq!(
+            preferences.shortcut("preferences"),
+            parse_shortcut("Alt+P").ok()
+        );
+        assert_eq!(
+            preferences.shortcut("close-panel"),
+            parse_shortcut("Cmd+W").ok()
+        );
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("b")),
+            Some("batch")
+        );
+        assert_eq!(
+            preferences.action_for(Modifiers::ALT, key("p")),
+            Some("preferences")
+        );
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("w")),
+            Some("close-panel")
+        );
+
+        let specs = preferences.shortcuts.clone();
+        assert!(Preferences::build(true, 60, &specs).is_ok());
+        let mut conflicting = specs;
+        conflicting.insert("batch".to_string(), "Cmd+O".to_string());
+        let error =
+            Preferences::build(true, 60, &conflicting).expect_err("the duplicate is refused");
+        assert!(error.contains("both use Cmd+O"), "{error}");
+    }
+
+    #[test]
+    fn bare_escape_dismisses_a_panel_but_a_modified_escape_does_not() {
+        let escape = Key::Named(iced::keyboard::key::Named::Escape);
+        let preferences = Preferences::default();
+        assert!(is_dismiss_key(Modifiers::empty(), &escape));
+        assert_eq!(
+            preferences.action_for(Modifiers::empty(), escape.clone()),
+            Some("close-panel")
+        );
+        assert!(!is_dismiss_key(Modifiers::COMMAND, &escape));
+        assert_eq!(preferences.action_for(Modifiers::COMMAND, escape), None);
+        assert!(!is_dismiss_key(Modifiers::empty(), &key("w")));
     }
 
     #[test]

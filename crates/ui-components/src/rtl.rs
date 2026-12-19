@@ -131,6 +131,19 @@ pub fn numeric_field_alignment(direction: TextDirection) -> TextAlignment {
     }
 }
 
+/// Whether a reading-order alignment lands on the visual right edge.
+///
+/// Shells that expose only physical alignment (for example a container that
+/// takes "left"/"right") can use this to translate [`TextAlignment`] without
+/// duplicating the direction rules. `Center` never lands on the right.
+pub fn aligns_right(alignment: TextAlignment, direction: TextDirection) -> bool {
+    match alignment {
+        TextAlignment::Start => direction.is_rtl(),
+        TextAlignment::End => direction.is_ltr(),
+        TextAlignment::Center => false,
+    }
+}
+
 /// Icons whose glyph encodes a direction in reading order and must mirror in
 /// RTL.
 ///
@@ -414,6 +427,49 @@ mod tests {
             1,
             "RTL anchors the first item to the right edge"
         );
+    }
+
+    #[test]
+    fn reading_order_alignment_maps_to_a_visual_edge() {
+        // Body text follows the reading direction: right in RTL, left in LTR.
+        assert!(aligns_right(
+            body_text_alignment(TextDirection::Rtl),
+            TextDirection::Rtl
+        ));
+        assert!(!aligns_right(
+            body_text_alignment(TextDirection::Ltr),
+            TextDirection::Ltr
+        ));
+        // Numerals stay LTR inside RTL text, so an "end" field sits at the
+        // visual left in RTL but at the visual right in LTR.
+        assert!(!aligns_right(
+            numeric_field_alignment(TextDirection::Rtl),
+            TextDirection::Rtl
+        ));
+        assert!(aligns_right(
+            numeric_field_alignment(TextDirection::Ltr),
+            TextDirection::Ltr
+        ));
+        assert!(!aligns_right(TextAlignment::Center, TextDirection::Rtl));
+        assert!(!aligns_right(TextAlignment::Center, TextDirection::Ltr));
+    }
+
+    #[test]
+    fn reading_order_alignment_is_involutive_across_directions() {
+        for alignment in [TextAlignment::Start, TextAlignment::End] {
+            for direction in [TextDirection::Ltr, TextDirection::Rtl] {
+                let other = if direction.is_rtl() {
+                    TextDirection::Ltr
+                } else {
+                    TextDirection::Rtl
+                };
+                assert_ne!(
+                    aligns_right(alignment, direction),
+                    aligns_right(alignment, other),
+                    "{alignment:?} must land on opposite edges in opposite directions"
+                );
+            }
+        }
     }
 
     #[test]
