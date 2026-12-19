@@ -874,8 +874,8 @@ impl SubtitleFormat for SwiftInterchange2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SubtitleFormat;
     use crate::text::split_lines;
-    use crate::{FormatError, SubtitleFormat};
 
     // ---------- Helper ----------
 
@@ -946,7 +946,7 @@ mod tests {
     #[test]
     fn swift_text_empty_subtitle_writes_no_cues() {
         let format = SwiftText;
-        let mut subtitle = Subtitle::empty();
+        let subtitle = Subtitle::empty();
         let text = format.to_text(&subtitle, "title".to_string()).unwrap();
         // Empty subtitle should produce no cues (at minimum, no TIMEIN lines).
         assert!(text.trim().is_empty());
@@ -1142,7 +1142,7 @@ mod tests {
         format
             .load_subtitle(&mut subtitle2, &lines, "out.sif")
             .expect("load ok");
-        assert!(subtitle2.paragraphs.len() >= 1);
+        assert!(!subtitle2.paragraphs.is_empty());
         // Check text was preserved (may have <i> wrap from italic normalization).
         let reloaded_text = &subtitle2.paragraphs[0].text;
         assert!(
@@ -1202,7 +1202,7 @@ mod tests {
     #[test]
     fn swift_interchange2_empty_subtitle() {
         let format = SwiftInterchange2;
-        let mut subtitle = Subtitle::empty();
+        let subtitle = Subtitle::empty();
         let text = format.to_text(&subtitle, "title".to_string()).unwrap();
         // Empty subtitle should produce header only (no paragraph bodies).
         assert!(text.contains("# SWIFT INTERCHANGE FILE V2"));

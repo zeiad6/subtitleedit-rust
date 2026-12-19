@@ -938,29 +938,32 @@ mod tests {
 
     #[test]
     fn registry_keeps_the_spruce_and_ebu_stl_claims() {
-        // The first `.stl` text writer stays Spruce: the DVD variants are
-        // appended last, so extension-based writer lookup is unchanged.
+        // The first `.stl` text writer stays Spruce: the DVD variants were
+        // appended after all earlier formats, so extension-based writer
+        // lookup is unchanged. Later Wave 12 families extend the registry
+        // after this block, which stays contiguous and in C# order.
         let first_stl = FormatRegistry::all()
             .into_iter()
             .find(|format| format.extension() == "stl")
             .expect("an STL writer is registered");
         assert_eq!(first_stl.name(), "Spruce Subtitle File");
 
-        // The five variants close the registry, in C# order.
+        const EXPECTED: [&str; 5] = [
+            "DVD Studio Pro",
+            "DVD Studio Pro with space",
+            "DVD Studio Pro with space (graphic)",
+            "DVD Studio Pro with one space",
+            "DVD Studio Pro with one space/semicolon",
+        ];
         let names: Vec<String> = FormatRegistry::all()
             .iter()
             .map(|format| format.name().to_string())
             .collect();
-        let tail = &names[names.len() - 5..];
-        assert_eq!(
-            tail,
-            [
-                "DVD Studio Pro",
-                "DVD Studio Pro with space",
-                "DVD Studio Pro with space (graphic)",
-                "DVD Studio Pro with one space",
-                "DVD Studio Pro with one space/semicolon",
-            ]
+        assert!(
+            names
+                .windows(EXPECTED.len())
+                .any(|window| window == EXPECTED),
+            "DVD Studio Pro block missing or reordered in registry: {names:?}"
         );
 
         for (source, expected) in [

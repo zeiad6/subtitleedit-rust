@@ -1314,22 +1314,25 @@ mod tests {
     }
 
     #[test]
-    fn all_six_formats_are_registered_at_the_end_of_the_text_registry() {
+    fn all_six_formats_are_registered_as_one_block_in_order() {
+        // Wave 12 branches are merged sequentially, so later families are
+        // appended after this block; the Edius registrations stay contiguous
+        // and in C# order at the position they were appended to.
+        const EXPECTED: [&str; 6] = [
+            "Edius 4 Frames",
+            "Edius 4 Ms",
+            "Edius Marker List 2 Frames",
+            "Edius Marker List 2 Ms",
+            "Edius Marker List 3 Frames",
+            "Edius Marker List 3 Ms",
+        ];
         let ids = FormatRegistry::all()
             .iter()
             .map(|format| format.name().to_string())
             .collect::<Vec<_>>();
-        let tail = &ids[ids.len() - 6..];
-        assert_eq!(
-            tail,
-            [
-                "Edius 4 Frames",
-                "Edius 4 Ms",
-                "Edius Marker List 2 Frames",
-                "Edius Marker List 2 Ms",
-                "Edius Marker List 3 Frames",
-                "Edius Marker List 3 Ms",
-            ]
+        assert!(
+            ids.windows(EXPECTED.len()).any(|window| window == EXPECTED),
+            "Edius block missing or reordered in registry: {ids:?}"
         );
     }
 }
