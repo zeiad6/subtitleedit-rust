@@ -229,9 +229,10 @@ pub mod formats {
     /// MPlayer2 — the real implementation lives in [`crate::mpl2`].
     pub use crate::mpl2::MPlayer2;
 
-    /// MacCaption 1.0 / NCI caption family — the real implementation lives in
-    /// [`crate::maccaption_nci`].
-    pub use crate::maccaption_nci::{MacCaption10, NciCaption, NciTimedRollUpCaptions};
+    /// MacCaption 1.0 / NCI Timed Roll Up (text) — the real implementation lives in
+    /// [`crate::maccaption_nci`]. `NciCaption` is a binary `.cap` format and is
+    /// exposed via [`crate::binary_formats::NciCaption`].
+    pub use crate::maccaption_nci::{MacCaption10, NciTimedRollUpCaptions};
 
     /// TMPlayer — the real implementation lives in [`crate::tmplayer`].
     pub use crate::tmplayer::TmPlayer;
@@ -339,6 +340,8 @@ pub mod binary_formats {
     pub use crate::dvb_teletext::DvbTeletext;
     /// EBU STL — the real implementation lives in [`crate::ebu`].
     pub use crate::ebu::EbuStl;
+    /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
+    pub use crate::maccaption_nci::NciCaption;
 }
 
 /// The binary formats this build knows about, and detection over them.
@@ -370,6 +373,8 @@ impl BinaryFormatRegistry {
             // DVB Teletext carries its own `.dvbttx` extension and Manzanita
             // preamble, so it cannot collide with the records above.
             Box::new(dvb_teletext::DvbTeletext),
+            // NCI Caption (.cap) is a binary record format with CAPT magic.
+            Box::new(binary_formats::NciCaption),
         ]
     }
 
@@ -588,7 +593,6 @@ impl FormatRegistry {
             // MacCaption 1.0 / NCI caption family (ported from C# MacCaption10.cs,
             // NciCaption.cs, NciTimedRollUpCaptions.cs).
             Box::new(formats::MacCaption10),
-            Box::new(formats::NciCaption),
             Box::new(formats::NciTimedRollUpCaptions),
         ]
     }

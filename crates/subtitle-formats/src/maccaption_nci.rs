@@ -32,16 +32,17 @@
 //!   Non-finite/negative/out-of-range values are rejected or clamped safely.
 //!
 //! ## `NciCaption`
-//! - C# reads the binary `.cap` file directly (`FileUtil.ReadAllBytesShared`),
-//!   validates the `CAPT.2.0`/`CAPT.1.2` magic, and parses binary records.
-//!   The `SubtitleFormat` trait exposes decoded text lines only (no raw bytes),
-//!   so this port cannot faithfully inspect binary magic or parse binary
-//!   records from text input. Detection therefore only accepts files whose name
-//!   ends with `.cap` and whose decoded lines contain NUL/control markers
-//!   typical of the binary structure is impossible to guarantee; to avoid
-//!   stealing unrelated text, `is_mine` returns false for normal text input and
-//!   `load_subtitle` rejects as unsupported binary input. Writing is not
-//!   supported and returns `SerializeFailed` (C# also reports not supported).
+//! - Ported as a `BinarySubtitleFormat` (`.cap`) from C# `NciCaption`.
+//! - Detection matches C# shape constraints: size 640..1_024_000, `.cap`
+//!   extension (case-insensitive), and CAPT.1.2 / CAPT.2.0 magic.
+//! - Load follows C# record scan: text records from offset 128, then timing
+//!   tables for CAPT.1.2 (offset 396) or CAPT.2.0 (offset 230). Text is
+//!   decoded as Windows-1252 (C# Encoding 1252), with C# control handling
+//!   (0x00 stop, 0x0D line break + skip 2, 0x87 -> `♪`).
+//! - All indexing is bounds-checked/saturating so malformed or truncated bytes
+//!   never panic; invalid records are skipped.
+//! - `to_bytes` is not supported (C# Save/ToText are unsupported) and returns
+//!   `SerializeFailed`.
 //!
 //! ## `NciTimedRollUpCaptions`
 //! - Ported to match C# behavior: `hh:mm:ss:ff` timecode lines, text lines,
@@ -54,15 +55,22 @@
 //! - Malformed input never panics; bad timecodes are skipped.
 
 use core::{Paragraph, Subtitle, TimeCode};
+use encoding_rs::WINDOWS_1252;
 
 use crate::text::NEWLINE;
-use crate::{FormatError, SubtitleFormat};
+use crate::{BinarySubtitleFormat, FormatError, SubtitleFormat};
 
 const MINIMUM_GAP_MS: f64 = 2.0;
 const NCI_ROLLUP_MAX_DURATION_MS: f64 = 12_000.0;
 
 fn is_ascii_digit(b: u8) -> bool {
     b.is_ascii_digit()
+}
+
+fn renumber_paragraphs(subtitle: &mut Subtitle) {
+    for (index, paragraph) in subtitle.paragraphs.iter_mut().enumerate() {
+        paragraph.number = (index + 1) as i32;
+    }
 }
 
 fn parse_hhmmssff(line: &str) -> Option<(i32, i32, i32, i32)> {
@@ -445,10 +453,88 @@ impl SubtitleFormat for MacCaption10 {
     }
 }
 
+/// NCI Caption (`.cap`) binary format.
+///
+/// Ported from C# `NciCaption`. This is a binary format and is exposed via
+/// `BinarySubtitleFormat` (raw bytes). `to_bytes` is unsupported like C# Save.
 #[derive(Debug, Default)]
 pub struct NciCaption;
 
-impl SubtitleFormat for NciCaption {
+const NCI_CAP_MIN_SIZE: usize = 640;
+const NCI_CAP_MAX_SIZE: usize = 1_024_000;
+const NCI_CAPT_2_0: [u8; 8] = [0x43, 0x41, 0x50, 0x54, 0x00, 0x32, 0x2E, 0x30];
+const NCI_CAPT_1_2: [u8; 8] = [0x43, 0x41, 0x50, 0x54, 0x00, 0x31, 0x2E, 0x32];
+
+fn nci_has_magic(bytes: &[u8]) -> bool {
+    bytes.len() >= 8 && (bytes[..8] == NCI_CAPT_2_0 || bytes[..8] == NCI_CAPT_1_2)
+}
+
+fn nci_is_v1_2(bytes: &[u8]) -> bool {
+    bytes.len() >= 8 && bytes[..8] == NCI_CAPT_1_2
+}
+
+fn nci_decode_timecode(buffer: &[u8], index: usize) -> Option<f64> {
+    let hour = *buffer.get(index)? as i32;
+    let minutes = *buffer.get(index + 1)? as i32;
+    let seconds = *buffer.get(index + 2)? as i32;
+    let frames = *buffer.get(index + 3)? as i32;
+    if !(0..=99).contains(&hour)
+        || !(0..=59).contains(&minutes)
+        || !(0..=59).contains(&seconds)
+        || frames < 0
+    {
+        return None;
+    }
+    let ms = frames_to_milliseconds_max_999(frames);
+    let total =
+        (hour as f64) * 3_600_000.0 + (minutes as f64) * 60_000.0 + (seconds as f64) * 1000.0 + ms;
+    if !total.is_finite() || total < 0.0 {
+        return None;
+    }
+    Some(total)
+}
+
+fn nci_decode_text_record(buffer: &[u8], i: usize) -> String {
+    // C#: sb starts empty, reads buffer[i+4]..buffer[i+63] inclusive while j < i+64
+    let mut out = String::new();
+    let mut j = i + 4;
+    let end = i + 64;
+    while j < end && j < buffer.len() {
+        let b = buffer[j];
+        if b == 0 {
+            break;
+        } else if b == 0x0D {
+            out.push_str(NEWLINE);
+            // C# appends line break then j += 3 (consumes 0x0D and skips two more bytes)
+            j = j.saturating_add(3);
+        } else if b == 0x87 {
+            out.push('♪');
+            j += 1;
+        } else {
+            let (s, _) = WINDOWS_1252.decode_without_bom_handling(&buffer[j..j + 1]);
+            out.push_str(&s);
+            j += 1;
+        }
+    }
+    out
+}
+
+fn nci_is_text_record(buffer: &[u8], i: usize) -> bool {
+    // Matches C# condition:
+    // buffer[i]==0xff && buffer[i+1]==0xff && buffer[i+3]!=0xff && buffer[i-1]!=0xff
+    // && buffer[i+64]==0xff && buffer[i+65]==0xff
+    if i == 0 || i + 65 >= buffer.len() {
+        return false;
+    }
+    buffer[i] == 0xFF
+        && buffer[i + 1] == 0xFF
+        && buffer[i + 3] != 0xFF
+        && buffer[i - 1] != 0xFF
+        && buffer[i + 64] == 0xFF
+        && buffer[i + 65] == 0xFF
+}
+
+impl BinarySubtitleFormat for NciCaption {
     fn extension(&self) -> &str {
         "cap"
     }
@@ -457,37 +543,207 @@ impl SubtitleFormat for NciCaption {
         "NCI Caption"
     }
 
-    fn is_mine(&self, lines: &[String], file_name: &str) -> bool {
-        // C# validates binary CAPT.1.2/CAPT.2.0 magic from raw bytes. This trait
-        // only provides decoded text lines, so binary .cap files cannot be safely
-        // or accurately detected here without risking false positives on text.
-        // We only claim when filename strongly indicates .cap and content looks
-        // like NCI timed roll-up text is NOT present; otherwise false.
+    fn is_mine_bytes(&self, bytes: &[u8], file_name: &str) -> bool {
         let name_ok = file_name.to_ascii_lowercase().ends_with(".cap");
         if !name_ok {
             return false;
         }
-        // Heuristic: reject obvious plain-text subtitle formats.
-        let joined = lines.join("\n");
-        if joined.contains("WEBVTT") || joined.contains("[Script Info]") || joined.contains("-->") {
+        if !(NCI_CAP_MIN_SIZE..NCI_CAP_MAX_SIZE).contains(&bytes.len()) {
             return false;
         }
-        // Cannot verify binary magic from text lines.
-        false
+        nci_has_magic(bytes)
     }
 
-    fn load_subtitle(
+    fn load_subtitle_bytes(
         &self,
-        _subtitle: &mut Subtitle,
-        _lines: &[String],
+        subtitle: &mut Subtitle,
+        bytes: &[u8],
         _file_name: &str,
     ) -> Result<(), FormatError> {
-        Err(FormatError::LoadFailed(
-            "NCI Caption (.cap) is a binary format; raw-byte loading is not supported by this text SubtitleFormat port".to_string(),
-        ))
+        subtitle.paragraphs.clear();
+        subtitle.header.clear();
+
+        if !nci_has_magic(bytes) {
+            return Err(FormatError::LoadFailed(
+                "NCI Caption: missing CAPT.1.2/CAPT.2.0 magic".to_string(),
+            ));
+        }
+        if bytes.len() < 148 {
+            return Err(FormatError::LoadFailed(
+                "NCI Caption: file too small".to_string(),
+            ));
+        }
+
+        // Title exists in C# (82,66) but is not stored in Paragraph model; we ignore safely.
+        let _title = if bytes.len() >= 82 + 66 {
+            let (s, _) = WINDOWS_1252.decode_without_bom_handling(&bytes[82..82 + 66]);
+            s.trim_end_matches('\0').trim().to_string()
+        } else {
+            String::new()
+        };
+
+        // Parse text records (C#: i starts at 128)
+        let mut i: usize = 128;
+        while i + 66 < bytes.len() {
+            if nci_is_text_record(bytes, i) {
+                let text = nci_decode_text_record(bytes, i);
+                subtitle.paragraphs.push(Paragraph::new(
+                    0,
+                    text,
+                    TimeCode::new(0.0),
+                    TimeCode::new(0.0),
+                ));
+                i = i.saturating_add(62);
+            } else {
+                i += 1;
+            }
+        }
+        renumber_paragraphs(subtitle);
+
+        if nci_is_v1_2(bytes) {
+            // C# CAPT.1.2 timing block
+            let mut i: usize = 396;
+            let mut number: i32 = 0;
+            while i + 66 < bytes.len() {
+                if bytes.get(i) == Some(&0xFF)
+                    && bytes.get(i + 1) == Some(&0xFF)
+                    && bytes.get(i + 2) != Some(&0xFF)
+                    && bytes.get(i + 28) == Some(&0xFF)
+                    && bytes.get(i + 29) == Some(&0xFF)
+                    && bytes.get(i + 30) != Some(&0xFF)
+                {
+                    let n = *bytes.get(i + 14).unwrap_or(&0) as i32;
+                    if n == number + 1 {
+                        if let (Some(start_ms), Some(end_ms)) = (
+                            nci_decode_timecode(bytes, i + 18),
+                            nci_decode_timecode(bytes, i + 22),
+                        ) && let Some(p) = subtitle.paragraphs.get_mut(number as usize)
+                        {
+                            p.start_time = TimeCode::new(start_ms);
+                            p.end_time = TimeCode::new(end_ms);
+                            number += 1;
+                        }
+                        i = i.saturating_add(25);
+                    }
+                }
+                i += 1;
+            }
+        } else {
+            // C# CAPT.2.0 timing block
+            let mut i: usize = 230;
+            let start_limit = i;
+            let mut start: usize = start_limit;
+            let mut last_number: i32 = -1;
+            while i + 66 < bytes.len() {
+                if bytes[i] == 0xFF
+                    && bytes[i + 1] == 0xFF
+                    && bytes[i + 2] == 0xFF
+                    && bytes[i + 3] == 0xFF
+                {
+                    if i >= start + 2 {
+                        let length = i - (start + 2);
+                        if length >= 10 {
+                            let mut count: usize = length / 14;
+                            if length % 14 == 10 || length % 14 == 8 {
+                                count += 1;
+                            }
+                            let mut k: usize = 0;
+                            while k < count {
+                                let mut index = start + 2 + (14 * k);
+                                if index + 1 >= bytes.len() {
+                                    break;
+                                }
+                                let mut number =
+                                    bytes[index] as i32 + (bytes[index + 1] as i32) * 256;
+                                if number != last_number + 1 && index >= 2 {
+                                    let temp_number =
+                                        bytes[index - 2] as i32 + (bytes[index - 1] as i32) * 256;
+                                    if temp_number == last_number + 1 {
+                                        index -= 2;
+                                        number = temp_number;
+                                    }
+                                }
+                                if number > last_number && number >= 0 {
+                                    last_number = number;
+                                    let p_index = number as usize;
+                                    if p_index < subtitle.paragraphs.len() {
+                                        if k + 1 < count {
+                                            if let (Some(start_ms), Some(end_ms)) = (
+                                                nci_decode_timecode(bytes, index + 6),
+                                                nci_decode_timecode(bytes, index + 10),
+                                            ) {
+                                                subtitle.paragraphs[p_index].start_time =
+                                                    TimeCode::new(start_ms);
+                                                subtitle.paragraphs[p_index].end_time =
+                                                    TimeCode::new(end_ms);
+                                            }
+                                        } else if let Some(start_ms) =
+                                            nci_decode_timecode(bytes, index + 6)
+                                        {
+                                            subtitle.paragraphs[p_index].start_time =
+                                                TimeCode::new(start_ms);
+                                        }
+                                    }
+                                }
+                                k += 1;
+                            }
+                        }
+                    }
+                    start = i + 2;
+                    i = i.saturating_add(5);
+                }
+                i += 1;
+            }
+        }
+
+        // C# end-time fixup pass 1
+        for idx in 0..subtitle.paragraphs.len() {
+            let end_zero = subtitle
+                .paragraphs
+                .get(idx)
+                .map(|p| p.end_time.total_milliseconds().abs() < 0.01)
+                .unwrap_or(false);
+            if end_zero
+                && let Some(next_start) = subtitle
+                    .paragraphs
+                    .get(idx + 1)
+                    .map(|p| p.start_time.total_milliseconds())
+                && let Some(p) = subtitle.paragraphs.get_mut(idx)
+            {
+                p.end_time = TimeCode::new(next_start - 1.0);
+            }
+        }
+        // C# fixup pass 2
+        for idx in 0..subtitle.paragraphs.len() {
+            let need = subtitle
+                .paragraphs
+                .get(idx)
+                .map(|p| p.end_time.total_milliseconds() - p.start_time.total_milliseconds() <= 0.0)
+                .unwrap_or(false);
+            if need
+                && let Some(next_start) = subtitle
+                    .paragraphs
+                    .get(idx + 1)
+                    .map(|p| p.start_time.total_milliseconds())
+                && let Some(p) = subtitle.paragraphs.get_mut(idx)
+            {
+                p.end_time = TimeCode::new(next_start - 1.0);
+            }
+        }
+
+        subtitle.remove_empty_lines();
+        if let Some(last) = subtitle.paragraphs.last_mut()
+            && last.end_time.total_milliseconds() <= last.start_time.total_milliseconds()
+        {
+            let opt = ((last.text.chars().count() as f64) * 60.0).max(1200.0);
+            let start = last.start_time.total_milliseconds();
+            last.end_time = TimeCode::new(start + opt);
+        }
+        renumber_paragraphs(subtitle);
+        Ok(())
     }
 
-    fn to_text(&self, _subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
+    fn to_bytes(&self, _subtitle: &Subtitle) -> Result<Vec<u8>, FormatError> {
         Err(FormatError::SerializeFailed(
             "NCI Caption (.cap) binary writing is not supported by this port".to_string(),
         ))
@@ -819,6 +1075,92 @@ mod tests {
         assert_eq!(sub.paragraphs[0].text, "Ok");
     }
 
+    fn build_nci_cap(magic: [u8; 8]) -> Vec<u8> {
+        // Minimal synthetic CAPT file with one text record and one CAPT.2.0 timing record.
+        let mut buf = vec![0u8; 640];
+        buf[0..8].copy_from_slice(&magic);
+        // title bytes at 82..148 (optional)
+
+        // Text record at i=128.
+        let i = 128;
+        buf[i] = 0xFF;
+        buf[i + 1] = 0xFF;
+        buf[i + 2] = 0x00;
+        buf[i + 3] = 0x01; // != 0xFF
+        // i-1 must not be 0xFF (it is 0)
+        // text bytes at i+4 .. i+63
+        let text = b"Hello\x0D\x00\x00world\x87";
+        for (k, b) in text.iter().enumerate() {
+            let idx = i + 4 + k;
+            if idx < i + 64 {
+                buf[idx] = *b;
+            }
+        }
+        // terminator already 0 at end of range
+        buf[i + 64] = 0xFF;
+        buf[i + 65] = 0xFF;
+
+        // CAPT.2.0 timing block. The scanner begins at 230 with start = 230,
+        // so records begin at start + 2 = 232 and the FF FF FF FF marker sits
+        // after the record area. A marker at 254 gives length 22 (14 + 8),
+        // which C# counts as two records; k = 0 therefore carries both times.
+        let rec = 232;
+        // number = 0 (first paragraph, C# uses number as paragraph index)
+        buf[rec] = 0;
+        buf[rec + 1] = 0;
+        // start time at rec+6: 00:00:01:00
+        buf[rec + 6] = 0;
+        buf[rec + 7] = 0;
+        buf[rec + 8] = 1;
+        buf[rec + 9] = 0;
+        // end time at rec+10: 00:00:02:00
+        buf[rec + 10] = 0;
+        buf[rec + 11] = 0;
+        buf[rec + 12] = 2;
+        buf[rec + 13] = 0;
+        let marker = 254;
+        buf[marker] = 0xFF;
+        buf[marker + 1] = 0xFF;
+        buf[marker + 2] = 0xFF;
+        buf[marker + 3] = 0xFF;
+        buf
+    }
+
+    fn build_nci_cap_v12() -> Vec<u8> {
+        let mut buf = vec![0u8; 800];
+        buf[0..8].copy_from_slice(&NCI_CAPT_1_2);
+        let i = 128;
+        buf[i] = 0xFF;
+        buf[i + 1] = 0xFF;
+        buf[i + 2] = 0x00;
+        buf[i + 3] = 0x01;
+        let text = b"Hi";
+        for (k, b) in text.iter().enumerate() {
+            buf[i + 4 + k] = *b;
+        }
+        buf[i + 64] = 0xFF;
+        buf[i + 65] = 0xFF;
+
+        // CAPT.1.2 timing record at i=396
+        let t = 396;
+        buf[t] = 0xFF;
+        buf[t + 1] = 0xFF;
+        buf[t + 2] = 0x00; // != 0xFF
+        buf[t + 14] = 1; // number = 1 (C# expects number+1)
+        buf[t + 18] = 0;
+        buf[t + 19] = 0;
+        buf[t + 20] = 1;
+        buf[t + 21] = 15; // 0.5 sec
+        buf[t + 22] = 0;
+        buf[t + 23] = 0;
+        buf[t + 24] = 3;
+        buf[t + 25] = 0;
+        buf[t + 28] = 0xFF;
+        buf[t + 29] = 0xFF;
+        buf[t + 30] = 0x00;
+        buf
+    }
+
     #[test]
     fn nci_caption_name_and_extension() {
         let f = NciCaption;
@@ -827,32 +1169,94 @@ mod tests {
     }
 
     #[test]
-    fn nci_caption_rejects_text_content() {
+    fn nci_caption_detects_magic_versions() {
         let f = NciCaption;
-        assert!(!f.is_mine(&lines("just text"), "sample.cap"));
-        assert!(!f.is_mine(&lines("1\n00:00:00,000 --> 00:00:01,000\nHi"), "a.cap"));
+        let cap20 = build_nci_cap(NCI_CAPT_2_0);
+        let cap12 = build_nci_cap_v12();
+        assert!(f.is_mine_bytes(&cap20, "sample.CAP"));
+        assert!(f.is_mine_bytes(&cap12, "sample.cap"));
     }
 
     #[test]
-    fn nci_caption_load_is_graceful_error() {
+    fn nci_caption_rejects_wrong_extension_or_magic_or_size() {
         let f = NciCaption;
-        let mut sub = Subtitle::empty();
-        let err = f
-            .load_subtitle(&mut sub, &lines("CAPT"), "a.cap")
-            .unwrap_err();
-        match err {
-            FormatError::LoadFailed(msg) => assert!(msg.contains("binary")),
-            _ => panic!("wrong error"),
+        let mut cap20 = build_nci_cap(NCI_CAPT_2_0);
+        assert!(!f.is_mine_bytes(&cap20, "sample.txt"));
+        cap20[0] = 0x00;
+        assert!(!f.is_mine_bytes(&cap20, "sample.cap"));
+        let tiny = vec![0u8; 10];
+        assert!(!f.is_mine_bytes(&tiny, "a.cap"));
+        let huge = vec![0u8; 1_024_001];
+        assert!(!f.is_mine_bytes(&huge, "a.cap"));
+    }
+
+    #[test]
+    fn nci_caption_is_mine_never_panics_on_random_small_input() {
+        let f = NciCaption;
+        // Should not panic
+        assert!(!f.is_mine_bytes(&[], "a.cap"));
+        assert!(!f.is_mine_bytes(&[0xFF; 8], "a.cap"));
+        assert!(!f.is_mine_bytes(&[0x43, 0x41, 0x50], "a.cap"));
+        let mut noisy = build_nci_cap(NCI_CAPT_2_0);
+        for (i, b) in noisy.iter_mut().enumerate() {
+            *b ^= (i as u8).wrapping_mul(31).wrapping_add(7);
         }
+        // no panic regardless of result
+        let _ = f.is_mine_bytes(&noisy, "a.cap");
     }
 
     #[test]
-    fn nci_caption_write_is_graceful_error() {
+    fn nci_caption_loads_synthetic_v20_record() {
         let f = NciCaption;
-        let err = f.to_text(&Subtitle::empty(), "".to_string()).unwrap_err();
+        let bytes = build_nci_cap(NCI_CAPT_2_0);
+        let mut sub = Subtitle::empty();
+        f.load_subtitle_bytes(&mut sub, &bytes, "a.cap").unwrap();
+        assert_eq!(sub.paragraphs.len(), 1);
+        assert_eq!(sub.paragraphs[0].text, "Hello\nworld♪");
+        assert_eq!(sub.paragraphs[0].start_time.total_milliseconds(), 1000.0);
+        assert_eq!(sub.paragraphs[0].end_time.total_milliseconds(), 2000.0);
+    }
+
+    #[test]
+    fn nci_caption_loads_synthetic_v12_record() {
+        let f = NciCaption;
+        let bytes = build_nci_cap_v12();
+        let mut sub = Subtitle::empty();
+        f.load_subtitle_bytes(&mut sub, &bytes, "a.cap").unwrap();
+        assert_eq!(sub.paragraphs.len(), 1);
+        assert_eq!(sub.paragraphs[0].text, "Hi");
+        assert_eq!(sub.paragraphs[0].start_time.total_milliseconds(), 1500.0);
+        assert_eq!(sub.paragraphs[0].end_time.total_milliseconds(), 3000.0);
+    }
+
+    #[test]
+    fn nci_caption_malformed_truncated_bytes_do_not_panic() {
+        let f = NciCaption;
+        let mut bytes = build_nci_cap(NCI_CAPT_2_0);
+        bytes.truncate(200); // truncated mid-structures
+        let mut sub = Subtitle::empty();
+        let _ = f.load_subtitle_bytes(&mut sub, &bytes, "a.cap");
+
+        let mut bad = build_nci_cap(NCI_CAPT_2_0);
+        bad[128] = 0xFF;
+        bad[129] = 0xFF;
+        bad[131] = 0x01;
+        // make internal offsets inconsistent
+        bad[192] = 0xFF;
+        bad[193] = 0xFF;
+        let mut sub2 = Subtitle::empty();
+        let _ = f.load_subtitle_bytes(&mut sub2, &bad, "a.cap");
+    }
+
+    #[test]
+    fn nci_caption_to_bytes_returns_serialize_failed() {
+        let f = NciCaption;
+        let err = f.to_bytes(&Subtitle::empty()).unwrap_err();
         match err {
-            FormatError::SerializeFailed(msg) => assert!(msg.contains("not supported")),
-            _ => panic!("wrong error"),
+            FormatError::SerializeFailed(msg) => {
+                assert!(msg.to_ascii_lowercase().contains("not supported"))
+            }
+            other => panic!("wrong error: {other:?}"),
         }
     }
 
@@ -923,7 +1327,7 @@ mod tests {
             TimeCode::new(1.0),
         ));
         let err = f.to_text(&sub, "".to_string()).unwrap_err();
-        matches!(err, FormatError::SerializeFailed(_));
+        assert!(matches!(err, FormatError::SerializeFailed(_)));
     }
 
     #[test]
@@ -933,9 +1337,9 @@ mod tests {
         let cap = NciCaption;
         let roll_text = sample_rollup();
         assert!(!mcc.is_mine(&lines(&roll_text), "a.flc"));
-        assert!(!cap.is_mine(&lines(&roll_text), "a.flc"));
+        assert!(!cap.is_mine_bytes(roll_text.as_bytes(), "a.cap"));
         let mcc_text = sample_mcc_plain();
         assert!(!roll.is_mine(&lines(&mcc_text), "a.mcc"));
-        assert!(!cap.is_mine(&lines(&mcc_text), "a.mcc"));
+        assert!(!cap.is_mine_bytes(mcc_text.as_bytes(), "a.cap"));
     }
 }
