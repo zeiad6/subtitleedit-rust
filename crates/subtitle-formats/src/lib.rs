@@ -28,6 +28,7 @@ pub mod ebu_tt;
 pub mod ebuttd;
 pub mod edius_markers;
 pub mod f4_text;
+pub mod elr_studio;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
@@ -370,6 +371,9 @@ pub mod formats {
     /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
     /// [`crate::rhozet_harmonic`].
     pub use crate::rhozet_harmonic::{RhozetHarmonic, RhozetHarmonicImage};
+    /// ELR Studio closed caption and print formats — the real implementations
+    /// live in [`crate::elr_studio`].
+    pub use crate::elr_studio::{ELRStudioClosedCaption, ElrPrint};
 }
 
 /// The binary formats that ship with this build.
@@ -703,6 +707,11 @@ impl FormatRegistry {
             Box::new(formats::F4Xml),
             Box::new(formats::RhozetHarmonic),
             Box::new(formats::RhozetHarmonicImage),
+            // ELR Studio closes the registry: the print list is another loose
+            // `.txt` cue list, and the closed caption container is claimed by
+            // its own binary header and extensions.
+            Box::new(formats::ELRStudioClosedCaption),
+            Box::new(formats::ElrPrint),
         ]
     }
 
