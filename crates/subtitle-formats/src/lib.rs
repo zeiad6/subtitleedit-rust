@@ -54,6 +54,7 @@ pub mod ssa;
 pub mod suburbia;
 pub mod subviewer;
 pub mod subviewer1;
+pub mod swift_text;
 pub mod text;
 pub mod timed_text_drafts;
 pub mod tmplayer;
@@ -269,6 +270,11 @@ pub mod formats {
     pub use crate::sony_dvd_architect::{
         SonyDvdArchitect, SonyDvdArchitectExplicitDuration, SonyDvdArchitectLineAndDuration,
         SonyDvdArchitectLineDurationLength, SonyDvdArchitectTabs, SonyDvdArchitectWithLineNumbers,
+    };
+
+    /// Swift text format variants, ported from C# SubtitleFormats.
+    pub use crate::swift_text::{
+        SwiftInterchange2, SwiftText, SwiftTextLineNOAndDur, SwiftTextLineNumber,
     };
 
     /// Timed Text draft 2006-04 — the real implementation lives in
@@ -620,6 +626,14 @@ impl FormatRegistry {
             Box::new(formats::DvdStudioProSpaceGraphic),
             Box::new(formats::DvdStudioProSpaceOne),
             Box::new(formats::DvdStudioProSpaceOneSemicolon),
+            // Swift text format variants close the registry so existing
+            // shared-extension (`.txt`) writers and detectors keep their
+            // earlier claims. Line-number variants are asked before plain
+            // Swift text; Interchange V2 uses its own `.sif` extension.
+            Box::new(formats::SwiftTextLineNumber),
+            Box::new(formats::SwiftTextLineNOAndDur),
+            Box::new(formats::SwiftText),
+            Box::new(formats::SwiftInterchange2),
         ]
     }
 
