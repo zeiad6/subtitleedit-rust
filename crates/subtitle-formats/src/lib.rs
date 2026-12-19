@@ -16,6 +16,7 @@ pub mod avid_caption;
 pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
+pub mod cavena890;
 pub mod chapter_text_formats;
 pub mod csv_family;
 pub mod dvb_teletext;
@@ -330,6 +331,8 @@ pub mod formats {
 pub mod binary_formats {
     /// Avid STL — the real implementation lives in [`crate::avidstl`].
     pub use crate::avidstl::AvidStl;
+    /// Cavena 890 — the real implementation lives in [`crate::cavena890`].
+    pub use crate::cavena890::Cavena890;
     /// DVB Teletext — the real implementation lives in [`crate::dvb_teletext`].
     pub use crate::dvb_teletext::DvbTeletext;
     /// EBU STL — the real implementation lives in [`crate::ebu`].
@@ -365,6 +368,12 @@ impl BinaryFormatRegistry {
             // DVB Teletext carries its own `.dvbttx` extension and Manzanita
             // preamble, so it cannot collide with the records above.
             Box::new(dvb_teletext::DvbTeletext),
+            // Cavena 890 carries its own `.890` extension and a distinctive
+            // header shape (language IDs at bytes 146-147, font names at 187-192/246-251),
+            // so it cannot collide with the formats above.  The detector checks the
+            // extension, size window, language‑ID bytes and font‑name bytes before
+            // scanning paragraph records, making false-claims practically impossible.
+            Box::new(cavena890::Cavena890),
         ]
     }
 
