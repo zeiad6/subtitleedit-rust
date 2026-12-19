@@ -30,7 +30,11 @@ const SAMPLE: &[(&str, f64, f64)] = &[
 /// committed matrix must carry as `read_only`.
 const READ_ONLY: &[&str] = &[
     "Adobe Premiere PrProj Xml",
+    "ELRStudio Closed Caption",
+    "EZTitles binary",
     "Final Cut Pro Image",
+    "HBO GO",
+    "NCI Caption",
     "spt",
     "sptx",
 ];
@@ -651,11 +655,11 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 94;
-    const ASSERTED_TEXT: usize = 87;
-    const ASSERTED_BINARY: usize = 7;
-    const ASSERTED_WRITABLE: usize = 90;
-    const ASSERTED_READ_ONLY: usize = 4;
+    const ASSERTED_TOTAL: usize = 150;
+    const ASSERTED_TEXT: usize = 137;
+    const ASSERTED_BINARY: usize = 13;
+    const ASSERTED_WRITABLE: usize = 142;
+    const ASSERTED_READ_ONLY: usize = 8;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),
         ("text", text, ASSERTED_TEXT),
