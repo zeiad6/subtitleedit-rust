@@ -30,7 +30,9 @@ use ocr_engine::{OcrResult, TesseractOcr, ocr_error, regions_to_text};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use video_engine::playback::{FakeFrameDecoder, FrameQueue, VideoSink, VideoSinkError};
+use video_engine::playback::{
+    FakeFrameDecoder, FrameQueue, VideoSink, VideoSinkError, decode_frame_stream_cancellable,
+};
 use video_engine::{Resolution, VideoInfo, position_paragraph, video_error};
 
 /// The most cues one embedded-subtitle OCR pass samples.
@@ -554,10 +556,44 @@ impl PlaybackEngine {
         Ok(())
     }
 
-    /// Initialize and start video decoding from a media file.
+    /// Initialize and start real continuous video decoding from a media file.
     ///
-    /// **Note:** Uses the fake decoder for testing. Real continuous decode
-    /// requires additional dependencies (see `video_engine::playback::decode_frame_stream`).
+    /// Spawns a background thread that runs `decode_frame_stream_cancellable`
+    /// and feeds the video queue with raw RGBA frames and their ffmpeg
+    /// timestamps. Requires a video sink to be set; the queue supplies
+    /// backpressure and observes generation invalidation.
+    pub fn start_video_decode(
+        &self,
+        media_path: &Path,
+        max_width: u32,
+        max_duration_ms: f64,
+        cancel: Cancel,
+    ) -> Result<(), PlaybackEngineError> {
+        if self.video_sink.is_none() {
+            return Err(PlaybackEngineError::NoVideoStream);
+        }
+
+        let queue = Arc::clone(&self.video_queue);
+        let cancel_flag = cancel;
+        let media_path = media_path.to_path_buf();
+
+        let handle = thread::spawn(move || {
+            decode_frame_stream_cancellable(
+                &media_path,
+                &queue,
+                max_width,
+                max_duration_ms,
+                &cancel_flag,
+            )
+        });
+
+        *self.video_thread.lock().unwrap() = Some(handle);
+        Ok(())
+    }
+
+    /// Start the deterministic fake video decoder for tests and UI wiring.
+    ///
+    /// Use [`Self::start_video_decode`] to decode a real media file.
     pub fn start_video_decode_fake(
         &self,
         frame_count: usize,
@@ -1215,5 +1251,75 @@ mod tests {
         assert_eq!(subtitle.paragraphs[0].end_time, TimeCode::new(1_200.0));
         assert_eq!(subtitle.paragraphs[1].start_time, TimeCode::new(1_500.0));
         assert_eq!(subtitle.paragraphs[1].end_time, TimeCode::new(2_500.0));
+    }
+
+    #[test]
+    fn a_real_video_decode_needs_a_video_sink() {
+        let engine = PlaybackEngine::new(Some(200.0));
+        let error = engine
+            .start_video_decode(Path::new("missing.mp4"), 160, 1_000.0, Cancel::new())
+            .expect_err("a sink is required");
+        assert!(
+            matches!(error, PlaybackEngineError::NoVideoStream),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn the_playback_engine_presents_real_decoded_frames() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            test_support::external_tool_unavailable(
+                "playback real-decode test: ffmpeg/ffprobe are not installed",
+            );
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let clip = directory.path().join("two-frames.avi");
+        let status = Command::new(video_engine::ffmpeg_path())
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=160x120:rate=10:duration=0.2",
+                "-c:v",
+                "mpeg4",
+                "-y",
+            ])
+            .arg(&clip)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if !status.is_ok_and(|status| status.success()) || !clip.is_file() {
+            test_support::external_tool_unavailable(
+                "playback real-decode test: this build cannot encode mpeg4",
+            );
+            return;
+        }
+
+        let mut engine = PlaybackEngine::new(Some(200.0));
+        let sink = Arc::new(video_engine::playback::FakeVideoSink::new());
+        engine.set_video_sink(Arc::clone(&sink) as Arc<dyn VideoSink>);
+        engine.play().expect("playback starts");
+        let cancel = Cancel::new();
+        engine
+            .start_video_decode(&clip, 80, 1_000.0, cancel.clone())
+            .expect("the real decoder starts");
+        engine
+            .start_video_presentation(cancel)
+            .expect("presentation starts");
+        engine.wait().expect("both threads finish cleanly");
+
+        let frames = sink.presented_frames();
+        assert_eq!(frames.len(), 2, "both decoded frames reach the sink");
+        assert!(
+            frames
+                .iter()
+                .all(|frame| frame.width == 80 && frame.height == 60 && frame.is_well_formed())
+        );
+        assert!(frames[0].pts_ms < frames[1].pts_ms);
     }
 }
