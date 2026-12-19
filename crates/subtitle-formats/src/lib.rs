@@ -38,6 +38,7 @@ pub mod fcp_xmeml;
 pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
+pub mod json_family;
 pub mod lrc;
 pub mod lrc_variants;
 pub mod maccaption_nci;
@@ -415,6 +416,15 @@ pub mod formats {
     pub use crate::elr_studio::{ELRStudioClosedCaption, ElrPrint};
     /// EZT XML (`.eztxml`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTSubtitlesProject;
+    /// JSON subtitle family (Wave 13) — real implementations in [`crate::json_family`].
+    pub use crate::json_family::{
+        JsonAeneas, JsonArchtime, JsonSubtitle, JsonTed, JsonType2, JsonType3, JsonType4,
+        JsonType5, JsonType6, JsonType7, JsonType8, JsonType8b, JsonType9, JsonType10, JsonType11,
+        JsonType12, JsonType13, JsonType14, JsonType15, JsonType16, JsonType17, JsonType18,
+        JsonType19, JsonType20, JsonType21, JsonType22, JsonType23, JsonType24, JsonTypeOnlyLoad1,
+        JsonTypeOnlyLoad2, JsonTypeOnlyLoad3, JsonTypeOnlyLoad4, JsonTypeOnlyLoad5,
+        JsonTypeOnlyLoad6,
+    };
     /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
     pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
     /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
@@ -817,6 +827,44 @@ impl FormatRegistry {
             Box::new(formats::SmpteTt2052),
             Box::new(formats::Rtf1),
             Box::new(formats::Rtf2),
+            // Wave 13: JSON family formats. Appended at the end so existing
+            // shared-extension (`.json`/`.txt`) writers and detectors keep
+            // their earlier claims. Load-only formats are included for
+            // detection/loading; their writers return a typed refusal.
+            Box::new(formats::JsonAeneas),
+            Box::new(formats::JsonArchtime),
+            Box::new(formats::JsonTed),
+            Box::new(formats::JsonSubtitle),
+            Box::new(formats::JsonType2),
+            Box::new(formats::JsonType3),
+            Box::new(formats::JsonType4),
+            Box::new(formats::JsonType5),
+            Box::new(formats::JsonType6),
+            Box::new(formats::JsonType7),
+            Box::new(formats::JsonType8),
+            Box::new(formats::JsonType8b),
+            Box::new(formats::JsonType9),
+            Box::new(formats::JsonType10),
+            Box::new(formats::JsonType11),
+            Box::new(formats::JsonType12),
+            Box::new(formats::JsonType13),
+            Box::new(formats::JsonType14),
+            Box::new(formats::JsonType15),
+            Box::new(formats::JsonType16),
+            Box::new(formats::JsonType17),
+            Box::new(formats::JsonType18),
+            Box::new(formats::JsonType19),
+            Box::new(formats::JsonType20),
+            Box::new(formats::JsonType21),
+            Box::new(formats::JsonType22),
+            Box::new(formats::JsonType23),
+            Box::new(formats::JsonType24),
+            Box::new(formats::JsonTypeOnlyLoad1),
+            Box::new(formats::JsonTypeOnlyLoad2),
+            Box::new(formats::JsonTypeOnlyLoad3),
+            Box::new(formats::JsonTypeOnlyLoad4),
+            Box::new(formats::JsonTypeOnlyLoad5),
+            Box::new(formats::JsonTypeOnlyLoad6),
         ]
     }
 
@@ -1022,6 +1070,41 @@ mod tests {
                 FormatId::new("SMPTE-TT 2052".to_string(), "xml".to_string()),
                 FormatId::new("RTF 1".to_string(), "rtf".to_string()),
                 FormatId::new("RTF 2".to_string(), "rtf".to_string()),
+                // Wave 13: JSON family
+                FormatId::new("JSON Aeneas".to_string(), "json".to_string()),
+                FormatId::new("JSON Archtime project".to_string(), "atpj".to_string()),
+                FormatId::new("JSON TED".to_string(), "json".to_string()),
+                FormatId::new("JSON".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 2".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 3".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 4".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 5".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 6".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 7".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 8".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 8b".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 9".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 10".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 11".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 12".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 13".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 14".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 15".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 16".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 17".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 18".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 19".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 20".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 21".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 22".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 23".to_string(), "json".to_string()),
+                FormatId::new("JSON Type 24".to_string(), "json".to_string()),
+                FormatId::new("JSON Type Only load 1".to_string(), "json".to_string()),
+                FormatId::new("JSON Type Only load 2".to_string(), "json".to_string()),
+                FormatId::new("JSON Type Only load 3".to_string(), "json".to_string()),
+                FormatId::new("JSON Type Only load 4".to_string(), "json".to_string()),
+                FormatId::new("JSON Type Only load 5".to_string(), "json".to_string()),
+                FormatId::new("JSON Type Only load 6".to_string(), "json".to_string()),
             ],
         );
     }
