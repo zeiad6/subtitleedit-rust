@@ -24,6 +24,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use subtitle_engine::compare::{CellDiff, CompareOptions, CompareRowKind, Comparison, compare};
+use subtitle_engine::{
+    Casing, apply_casing_to_subtitle,
+    repair::{RepairReport, repair},
+    validation::{ValidationIssue, ValidationRules, ValidationSeverity, validate_with},
+};
 use subtitle_formats::text::decode_lines;
 use subtitle_formats::{
     BinaryFormatRegistry, BinarySubtitleFormat, FormatRegistry, Subtitle, SubtitleFormat,
@@ -122,6 +127,9 @@ pub enum CliError {
     /// The comparison could not be serialized as JSON.
     #[error("cannot serialize the comparison: {0}")]
     Json(String),
+    /// An edit was requested with no operation selected.
+    #[error("nothing to edit: pass --casing or --shift-ms")]
+    NoEdit,
 }
 
 /// A loaded document and the reader that claimed it.
@@ -559,6 +567,351 @@ pub fn inspect(path: &Path) -> Result<FileInfo, CliError> {
         duration_ms: last_end_ms - first_start_ms,
         first_start_ms,
         last_end_ms,
+    })
+}
+
+/// The most detail lines one section of an edit or repair report prints.
+const MAX_REPORTED_LINES: usize = 50;
+
+/// What an `edit` pass changes in a document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EditOptions {
+    /// Casing applied to every cue's text.
+    pub casing: Option<Casing>,
+    /// Milliseconds added to every start and end time; negative values move
+    /// cues earlier.
+    pub shift_ms: Option<i64>,
+}
+
+impl EditOptions {
+    /// Whether at least one operation was selected.
+    pub fn has_changes(&self) -> bool {
+        self.casing.is_some() || self.shift_ms.is_some()
+    }
+}
+
+/// What an `edit` pass changed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EditStats {
+    /// Cues in the document after the pass.
+    pub cues: usize,
+    /// Cues whose start or end time moved.
+    pub shifted: usize,
+}
+
+/// Apply `options` to `subtitle` in place.
+///
+/// Casing is the engine's [`apply_casing_to_subtitle`], the same rule the
+/// desktop applies. A time shift clamps at zero: a cue that would start before
+/// the beginning of the file starts at zero, and its end never falls before its
+/// start, so a negative shift can shorten a cue but cannot invert it.
+pub fn edit_subtitle(subtitle: &mut Subtitle, options: &EditOptions) -> EditStats {
+    if let Some(casing) = options.casing {
+        apply_casing_to_subtitle(subtitle, casing);
+    }
+
+    let mut shifted = 0;
+    if let Some(shift) = options.shift_ms {
+        let shift = shift as f64;
+        for paragraph in &mut subtitle.paragraphs {
+            let start = (paragraph.start_time.total_milliseconds + shift).max(0.0);
+            let end = (paragraph.end_time.total_milliseconds + shift).max(start);
+            if start != paragraph.start_time.total_milliseconds
+                || end != paragraph.end_time.total_milliseconds
+            {
+                shifted += 1;
+            }
+            paragraph.start_time.total_milliseconds = start;
+            paragraph.end_time.total_milliseconds = end;
+        }
+    }
+
+    EditStats {
+        cues: subtitle.paragraphs.len(),
+        shifted,
+    }
+}
+
+/// What `edit` changed and wrote.
+#[derive(Debug)]
+pub struct EditOutcome {
+    /// The file that was read.
+    pub input: PathBuf,
+    /// The file that was written; equal to `input` for an in-place edit.
+    pub output: PathBuf,
+    /// The options that were applied.
+    pub options: EditOptions,
+    /// The applied changes.
+    pub stats: EditStats,
+    /// The writer's display name.
+    pub format_name: String,
+    /// The bytes written.
+    pub bytes: usize,
+}
+
+impl EditOutcome {
+    /// The plain-text report `edit` prints.
+    pub fn render(&self) -> String {
+        let mut out = format!(
+            "{} -> {} [{}]\n  cues: {}\n",
+            self.input.display(),
+            self.output.display(),
+            self.format_name,
+            self.stats.cues
+        );
+        if let Some(casing) = self.options.casing {
+            out.push_str(&format!("  casing: {}\n", casing_name(casing)));
+        }
+        if let Some(shift) = self.options.shift_ms {
+            out.push_str(&format!(
+                "  time shift: {shift:+} ms ({} cue(s) moved)\n",
+                self.stats.shifted
+            ));
+        }
+        out.push_str(&format!("  wrote: {} byte(s)\n", self.bytes));
+        out
+    }
+}
+
+/// The lowercase name of a casing rule, matching the `--casing` values.
+fn casing_name(casing: Casing) -> &'static str {
+    match casing {
+        Casing::Normal => "normal",
+        Casing::Upper => "upper",
+        Casing::Lower => "lower",
+        Casing::Title => "title",
+    }
+}
+
+/// Load `input`, apply `options`, and write the result.
+///
+/// `output` defaults to the input itself, the in-place edit this command
+/// exists for; an explicit path goes through [`plan_jobs`], so a directory or
+/// a extension mismatch behaves exactly as it does for `convert`. `to`
+/// defaults to the reader that detected the file, so an SRT stays SRT.
+pub fn edit_file(
+    input: &Path,
+    output: Option<&Path>,
+    to: Option<&str>,
+    options: &EditOptions,
+    force: bool,
+) -> Result<EditOutcome, CliError> {
+    if !options.has_changes() {
+        return Err(CliError::NoEdit);
+    }
+    let mut loaded = load(input)?;
+    let stats = edit_subtitle(&mut loaded.subtitle, options);
+    let writer = resolve_writer(to, &loaded)?;
+    let output = resolve_output(input, output, writer.extension())?;
+    let bytes = writer.serialize(&loaded.subtitle)?;
+    write_result(input, &output, &bytes, force)?;
+    Ok(EditOutcome {
+        input: input.to_path_buf(),
+        output,
+        options: *options,
+        stats,
+        format_name: writer.name().to_string(),
+        bytes: bytes.len(),
+    })
+}
+
+/// What `repair` found, fixed and wrote.
+#[derive(Debug)]
+pub struct RepairOutcome {
+    /// The file that was read.
+    pub input: PathBuf,
+    /// The file that was written; `None` under `--check`.
+    pub output: Option<PathBuf>,
+    /// The writer's display name; `None` under `--check`.
+    pub format_name: Option<String>,
+    /// Findings in the document before the repair pass.
+    pub before: Vec<ValidationIssue>,
+    /// What the repair pass applied and what it could not.
+    pub report: RepairReport,
+    /// Findings in the document after the repair pass.
+    pub after: Vec<ValidationIssue>,
+    /// Cues in the document after the pass.
+    pub cues: usize,
+    /// The bytes written; zero under `--check`.
+    pub bytes: usize,
+}
+
+impl RepairOutcome {
+    /// Whether the input had findings before any repair.
+    pub fn had_findings(&self) -> bool {
+        !self.before.is_empty()
+    }
+
+    /// The plain-text report `repair` prints.
+    pub fn render(&self) -> String {
+        let mut out = format!("{}\n", self.input.display());
+        out.push_str(&format!(
+            "  findings before: {} ({})\n",
+            self.before.len(),
+            summary_counts(&self.before)
+        ));
+        push_issue_lines(&mut out, &self.before);
+
+        out.push_str(&format!(
+            "  repairs applied: {}\n",
+            self.report.applied_count()
+        ));
+        for repair in self.report.applied.iter().take(MAX_REPORTED_LINES) {
+            out.push_str(&format!("    {}\n", repair.message()));
+        }
+        if self.report.applied_count() > MAX_REPORTED_LINES {
+            out.push_str(&format!(
+                "    ... {} more\n",
+                self.report.applied_count() - MAX_REPORTED_LINES
+            ));
+        }
+
+        out.push_str(&format!(
+            "  unresolved: {}\n",
+            self.report.unresolved_count()
+        ));
+        for repair in self.report.unresolved.iter().take(MAX_REPORTED_LINES) {
+            out.push_str(&format!("    {}\n", repair.message()));
+        }
+        if self.report.unresolved_count() > MAX_REPORTED_LINES {
+            out.push_str(&format!(
+                "    ... {} more\n",
+                self.report.unresolved_count() - MAX_REPORTED_LINES
+            ));
+        }
+
+        out.push_str(&format!(
+            "  findings after: {} ({})\n",
+            self.after.len(),
+            summary_counts(&self.after)
+        ));
+        match &self.output {
+            Some(output) => out.push_str(&format!(
+                "  wrote: {} cue(s), {} byte(s) to {}\n",
+                self.cues,
+                self.bytes,
+                output.display()
+            )),
+            None => out.push_str("  --check: nothing written\n"),
+        }
+        out
+    }
+}
+
+/// "N error(s), M warning(s)" for a finding list.
+fn summary_counts(issues: &[ValidationIssue]) -> String {
+    let errors = issues
+        .iter()
+        .filter(|issue| issue.severity() == ValidationSeverity::Error)
+        .count();
+    let warnings = issues.len() - errors;
+    format!("{errors} error(s), {warnings} warning(s)")
+}
+
+/// Append a finding list, indented and capped at [`MAX_REPORTED_LINES`].
+fn push_issue_lines(out: &mut String, issues: &[ValidationIssue]) {
+    for issue in issues.iter().take(MAX_REPORTED_LINES) {
+        out.push_str(&format!(
+            "    [{}] {}\n",
+            severity_name(issue.severity()),
+            issue.message()
+        ));
+    }
+    if issues.len() > MAX_REPORTED_LINES {
+        out.push_str(&format!(
+            "    ... {} more\n",
+            issues.len() - MAX_REPORTED_LINES
+        ));
+    }
+}
+
+/// The lowercase name of a severity.
+fn severity_name(severity: ValidationSeverity) -> &'static str {
+    match severity {
+        ValidationSeverity::Error => "error",
+        ValidationSeverity::Warning => "warning",
+    }
+}
+
+/// Load `input`, validate, repair and optionally write the result.
+///
+/// `check` stops after the in-memory pass: nothing is written and the outcome
+/// carries no output. The rules are [`ValidationRules::default`], the same
+/// profile the desktop checks against.
+pub fn repair_file(
+    input: &Path,
+    output: Option<&Path>,
+    to: Option<&str>,
+    force: bool,
+    check: bool,
+) -> Result<RepairOutcome, CliError> {
+    let mut loaded = load(input)?;
+    let rules = ValidationRules::default();
+    let before = validate_with(&loaded.subtitle, &rules);
+    let report = repair(&mut loaded.subtitle, &rules);
+    let after = validate_with(&loaded.subtitle, &rules);
+
+    if check {
+        return Ok(RepairOutcome {
+            input: input.to_path_buf(),
+            output: None,
+            format_name: None,
+            before,
+            report,
+            after,
+            cues: loaded.subtitle.paragraphs.len(),
+            bytes: 0,
+        });
+    }
+
+    let writer = resolve_writer(to, &loaded)?;
+    let output = resolve_output(input, output, writer.extension())?;
+    let bytes = writer.serialize(&loaded.subtitle)?;
+    write_result(input, &output, &bytes, force)?;
+    Ok(RepairOutcome {
+        input: input.to_path_buf(),
+        output: Some(output),
+        format_name: Some(writer.name().to_string()),
+        before,
+        report,
+        after,
+        cues: loaded.subtitle.paragraphs.len(),
+        bytes: bytes.len(),
+    })
+}
+
+/// The writer named by `to`, or the one matching the detected reader.
+fn resolve_writer(to: Option<&str>, loaded: &LoadedSubtitle) -> Result<Writer, CliError> {
+    match to {
+        Some(spec) => writer_for(spec),
+        None => writer_for(&loaded.format_name),
+    }
+}
+
+/// The output path: the input for an in-place edit, otherwise the planned path.
+fn resolve_output(
+    input: &Path,
+    output: Option<&Path>,
+    extension: &str,
+) -> Result<PathBuf, CliError> {
+    match output {
+        Some(path) => Ok(plan_jobs(&[input.to_path_buf()], path, extension)?
+            .remove(0)
+            .output),
+        None => Ok(input.to_path_buf()),
+    }
+}
+
+/// Write an edited document, refusing to replace a different existing file
+/// without `force`. Writing over the input itself is the in-place case and
+/// needs no `force`.
+fn write_result(input: &Path, output: &Path, bytes: &[u8], force: bool) -> Result<(), CliError> {
+    if !same_file(input, output) && output.exists() && !force {
+        return Err(CliError::Exists(output.to_path_buf()));
+    }
+    write_atomic(output, bytes).map_err(|source| CliError::Write {
+        path: output.to_path_buf(),
+        source,
     })
 }
 
@@ -1189,5 +1542,169 @@ mod tests {
         assert!(rendered.contains("\"Extra\""), "{rendered}");
         assert_eq!(result.comparison.difference_count, 1);
         assert_eq!(result.comparison.text_difference_count, 1);
+    }
+
+    const SHORT_SRT: &str = "1\n00:00:00,000 --> 00:00:00,100\nToo short\n";
+
+    #[test]
+    fn editing_applies_casing_and_a_clamped_shift() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("sample.srt");
+        let output = directory.path().join("edited.srt");
+        write_file(&input, SRT);
+
+        let outcome = edit_file(
+            &input,
+            Some(&output),
+            None,
+            &EditOptions {
+                casing: Some(Casing::Upper),
+                shift_ms: Some(-1_000),
+            },
+            false,
+        )
+        .expect("the edit writes");
+
+        assert_eq!(outcome.stats.cues, 2);
+        assert_eq!(outcome.stats.shifted, 2);
+        assert_eq!(outcome.format_name, "SubRip");
+        assert!(!outcome.render().contains("--check"));
+        let edited = text(&output);
+        assert!(edited.contains("HELLO"), "{edited}");
+        assert!(edited.contains("WORLD"), "{edited}");
+        // The first cue would start at -500 ms: it starts at zero instead and
+        // keeps a non-negative span.
+        assert!(edited.contains("00:00:00,000 --> 00:00:01,000"), "{edited}");
+        assert!(edited.contains("00:00:02,000 --> 00:00:03,500"), "{edited}");
+    }
+
+    #[test]
+    fn editing_in_place_keeps_the_detected_format() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("sample.srt");
+        write_file(&input, SRT);
+
+        let outcome = edit_file(
+            &input,
+            None,
+            None,
+            &EditOptions {
+                casing: Some(Casing::Lower),
+                shift_ms: None,
+            },
+            false,
+        )
+        .expect("the in-place edit writes");
+
+        assert_eq!(outcome.output, input);
+        assert_eq!(outcome.format_name, "SubRip");
+        let edited = text(&input);
+        assert!(edited.contains("hello"), "{edited}");
+        assert!(edited.contains("world"), "{edited}");
+        assert!(!directory.path().join("sample.srt.tmp").exists());
+    }
+
+    #[test]
+    fn editing_to_another_writer_converts_the_extension() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("sample.srt");
+        let output = directory.path().join("edited.vtt");
+        write_file(&input, SRT);
+
+        edit_file(
+            &input,
+            Some(&output),
+            Some("vtt"),
+            &EditOptions {
+                casing: Some(Casing::Upper),
+                shift_ms: None,
+            },
+            false,
+        )
+        .expect("the edit writes");
+
+        let edited = text(&output);
+        assert!(edited.starts_with("WEBVTT"), "{edited}");
+        assert!(edited.contains("HELLO"), "{edited}");
+    }
+
+    #[test]
+    fn editing_without_an_operation_is_refused() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("sample.srt");
+        write_file(&input, SRT);
+
+        let error = edit_file(&input, None, None, &EditOptions::default(), false)
+            .expect_err("no operation was selected");
+        assert!(matches!(error, CliError::NoEdit), "{error:?}");
+    }
+
+    #[test]
+    fn repairing_extends_a_short_cue_and_reports_the_pass() {
+        use subtitle_engine::repair::RepairKind;
+
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("short.srt");
+        let output = directory.path().join("repaired.srt");
+        write_file(&input, SHORT_SRT);
+
+        let outcome =
+            repair_file(&input, Some(&output), None, false, false).expect("the repair writes");
+
+        assert!(outcome.had_findings());
+        assert!(
+            outcome
+                .report
+                .applied
+                .iter()
+                .any(|repair| repair.kind == RepairKind::ShortDuration),
+            "{:?}",
+            outcome.report
+        );
+        assert!(outcome.after.is_empty(), "{:?}", outcome.after);
+        assert_eq!(outcome.output.as_deref(), Some(output.as_path()));
+        let repaired = text(&output);
+        assert!(
+            repaired.contains("00:00:00,000 --> 00:00:01,000"),
+            "{repaired}"
+        );
+
+        let rendered = outcome.render();
+        assert!(rendered.contains("findings before: 2"), "{rendered}");
+        assert!(rendered.contains("repairs applied: 1"), "{rendered}");
+        assert!(rendered.contains("findings after: 0"), "{rendered}");
+    }
+
+    #[test]
+    fn repairing_in_check_mode_reports_without_writing() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("short.srt");
+        let never = directory.path().join("never.srt");
+        write_file(&input, SHORT_SRT);
+
+        let outcome = repair_file(&input, Some(&never), None, false, true).expect("the check runs");
+
+        assert!(outcome.had_findings());
+        assert!(outcome.output.is_none());
+        assert!(outcome.format_name.is_none());
+        assert_eq!(outcome.bytes, 0);
+        assert!(!never.exists());
+        assert!(outcome.render().contains("--check: nothing written"));
+    }
+
+    #[test]
+    fn repairing_refuses_to_replace_an_existing_output_without_force() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("short.srt");
+        let output = directory.path().join("repaired.srt");
+        write_file(&input, SHORT_SRT);
+        write_file(&output, "existing");
+
+        let error =
+            repair_file(&input, Some(&output), None, false, false).expect_err("the output exists");
+        assert!(matches!(error, CliError::Exists(path) if path == output));
+
+        repair_file(&input, Some(&output), None, true, false).expect("the forced repair");
+        assert!(text(&output).contains("Too short"));
     }
 }
