@@ -36,6 +36,7 @@ pub mod fcp_xmeml;
 pub mod imsc;
 pub mod jacosub;
 pub mod lrc;
+pub mod maccaption_nci;
 mod markup;
 pub mod matroska_chapters;
 pub mod microdvd;
@@ -257,6 +258,11 @@ pub mod formats {
     /// MPlayer2 — the real implementation lives in [`crate::mpl2`].
     pub use crate::mpl2::MPlayer2;
 
+    /// MacCaption 1.0 / NCI Timed Roll Up (text) — the real implementation lives in
+    /// [`crate::maccaption_nci`]. `NciCaption` is a binary `.cap` format and is
+    /// exposed via [`crate::binary_formats::NciCaption`].
+    pub use crate::maccaption_nci::{MacCaption10, NciTimedRollUpCaptions};
+
     /// TMPlayer — the real implementation lives in [`crate::tmplayer`].
     pub use crate::tmplayer::TmPlayer;
 
@@ -400,6 +406,8 @@ pub mod binary_formats {
     pub use crate::dvb_teletext::DvbTeletext;
     /// EBU STL — the real implementation lives in [`crate::ebu`].
     pub use crate::ebu::EbuStl;
+    /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
+    pub use crate::maccaption_nci::NciCaption;
 }
 
 /// The binary formats this build knows about, and detection over them.
@@ -441,6 +449,8 @@ impl BinaryFormatRegistry {
             // CapMaker Plus carries its own `.cap` binary extension and marker
             // byte, so it cannot collide with the formats above.
             Box::new(binary_formats::CapMakerPlus),
+            // NCI Caption (.cap) is a binary record format with CAPT magic.
+            Box::new(binary_formats::NciCaption),
         ]
     }
 
@@ -737,6 +747,10 @@ impl FormatRegistry {
             // existing entry, so existing detection/writer resolution is unchanged.
             Box::new(formats::DfxpBasic),
             Box::new(formats::IsmtDfxp),
+            // MacCaption 1.0 / NCI caption family (ported from C# MacCaption10.cs,
+            // NciCaption.cs, NciTimedRollUpCaptions.cs).
+            Box::new(formats::MacCaption10),
+            Box::new(formats::NciTimedRollUpCaptions),
         ]
     }
 
