@@ -35,6 +35,7 @@ pub mod edius_markers;
 pub mod elr_studio;
 pub mod eztitles;
 pub mod f4_text;
+pub mod fab_subtitler;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod imsc;
@@ -423,6 +424,8 @@ pub mod formats {
     pub use crate::elr_studio::{ELRStudioClosedCaption, ElrPrint};
     /// EZT XML (`.eztxml`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTSubtitlesProject;
+    /// FAB Subtitler — the real implementation lives in [`crate::fab_subtitler`].
+    pub use crate::fab_subtitler::FabSubtitler;
     /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
     pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
     /// Rhozet Harmonic and Rhozet Harmonic Image — the real implementations live in
@@ -830,6 +833,9 @@ impl FormatRegistry {
             // and `.txt`/`.ttxt` writer lookups keep their earlier claims.
             Box::new(formats::AwsTranscribeJson),
             Box::new(formats::CcExtractorTimedTranscript),
+            // Wave 14: FAB Subtitler is appended last so existing `.txt`
+            // writers keep their earlier claims.
+            Box::new(formats::FabSubtitler),
         ]
     }
 
@@ -1040,6 +1046,7 @@ mod tests {
                     "CCExtractor Timed Transcript".to_string(),
                     "ttxt".to_string()
                 ),
+                FormatId::new("FAB Subtitler".to_string(), "txt".to_string()),
             ],
         );
     }
