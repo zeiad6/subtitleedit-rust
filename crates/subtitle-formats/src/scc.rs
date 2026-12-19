@@ -22,20 +22,27 @@
 //!
 //! # Limits and deliberate divergences
 //!
-//! - Roll-up captions (`9425`/`9426`/`9427`) are not assembled. A file made
-//!   only of roll-up captions loads as an empty subtitle.
+//! - Roll-up caption loading is supported for the CEA-608 roll-up commands
+//!   (`9425`/`9426`/`94a7`, and the `9427` parity form) together with
+//!   carriage return (`94ad`): each carriage return commits the current base
+//!   row and emits the visible rolling window (2/3/4 rows). This is a
+//!   pragmatic subset, not a full CEA-608 roll-up state machine; paint-on,
+//!   base-row positioning nuances and mixed pop-on/roll-up edge cases may
+//!   differ from a broadcast decoder and from C# (which does not assemble
+//!   roll-up captions).
 //! - The non-drop reader reads `:` and `,` labels at 30 frames per second and
 //!   refuses `;`. [`ScenaristClosedCaptionsDropFrame`] claims `;` labels on
 //!   the 29.97 clock: frames 00 and 01 are skipped at every minute but each
 //!   tenth, one frame lasts 1001/30000 s, and labels naming a skipped frame
 //!   are refused.
 //! - The writer uses the fixed 30 fps and drop-frame clocks instead of C#'s
-//!   configurable frame rate.
+//!   configurable frame rate. The writer emits pop-on captions only.
 //! - A caption is limited to four lines of 32 visible columns (tags ignored).
 //!   Longer text is word wrapped. A single word wider than 32 columns, or
 //!   text that still needs a fifth line, is refused with an error, where C#
 //!   truncates to four 32-column rows. An unencodable character is likewise
-//!   refused instead of becoming a space.
+//!   refused instead of becoming a space. This refusal is intentional: silent
+//!   truncation or space substitution would corrupt caption content.
 //! - Adjacent cues with touching boundaries get the C# default 24 ms
 //!   `MinimumMillisecondsBetweenLines` gap (the setting is not configurable
 //!   here).
@@ -839,6 +846,8 @@ struct SccLoadState<'a> {
     subtitle: &'a mut Subtitle,
     loaded_text: Option<String>,
     current: Option<usize>,
+    roll_rows: Option<usize>,
+    roll_buffer: Vec<String>,
 }
 
 impl<'a> SccLoadState<'a> {
@@ -847,12 +856,34 @@ impl<'a> SccLoadState<'a> {
             subtitle,
             loaded_text: None,
             current: None,
+            roll_rows: None,
+            roll_buffer: Vec::new(),
         }
     }
 
     /// Apply one timing control from the current SCC line.
     fn apply_control(&mut self, control: u8, time: f64, displayed: &mut bool) {
         match control {
+            0x25 => {
+                // Roll-Up 2 Rows.
+                self.roll_rows = Some(2);
+            }
+            0x26 => {
+                // Roll-Up 3 Rows.
+                self.roll_rows = Some(3);
+            }
+            0x27 => {
+                // Roll-Up 4 Rows (CEA-608 RU4).
+                self.roll_rows = Some(4);
+            }
+            0x2d => {
+                // Carriage Return: in roll-up mode this commits the base row and
+                // scrolls the visible window up.
+                if self.roll_rows.is_some() {
+                    *displayed = true;
+                    self.display_roll_up(time);
+                }
+            }
             0x2f => {
                 // End of Caption: the hidden pop-on caption is shown.
                 *displayed = true;
@@ -864,6 +895,50 @@ impl<'a> SccLoadState<'a> {
             }
             _ => {}
         }
+    }
+
+    /// Show a roll-up caption: the newly decoded text becomes the bottom row
+    /// of the rolling window and the visible caption is replaced.
+    fn display_roll_up(&mut self, time: f64) {
+        let Some(rows) = self.roll_rows else {
+            return;
+        };
+        let Some(text) = self.loaded_text.take() else {
+            return;
+        };
+        let line = text.trim().to_string();
+        if line.is_empty() {
+            return;
+        }
+        self.finish_current(time);
+        self.roll_buffer.push(line);
+        while self.roll_buffer.len() > rows {
+            self.roll_buffer.remove(0);
+        }
+        // Keep one alignment tag for the whole rolling caption instead of
+        // repeating the same `{\anN}` prefix on every row.
+        let alignment = self.roll_buffer.first().and_then(|line| {
+            let rest = line.strip_prefix("{\\an")?;
+            let (level, _) = rest.split_once('}')?;
+            Some(format!("{{\\an{level}}}"))
+        });
+        let mut joined = String::new();
+        for (index, line) in self.roll_buffer.iter().enumerate() {
+            if index > 0 {
+                joined.push_str(NEWLINE);
+                match &alignment {
+                    Some(tag) => joined.push_str(line.strip_prefix(tag).unwrap_or(line)),
+                    None => joined.push_str(line),
+                }
+            } else {
+                joined.push_str(line);
+            }
+        }
+        let start = TimeCode::new(time);
+        self.subtitle
+            .paragraphs
+            .push(Paragraph::new(0, joined, start, start));
+        self.current = Some(self.subtitle.paragraphs.len() - 1);
     }
 
     /// Show the caption in non-displayed memory.
@@ -893,6 +968,9 @@ impl<'a> SccLoadState<'a> {
     fn erase_displayed(&mut self, time: f64) {
         if let Some(current) = self.current.take() {
             self.subtitle.paragraphs[current].end_time = TimeCode::new(time);
+        }
+        if self.roll_rows.is_some() {
+            self.roll_buffer.clear();
         }
     }
 }
@@ -1011,7 +1089,7 @@ impl ScenaristClosedCaptions {
         let part = &parts[k];
         if matches!(
             part.as_str(),
-            "94ae" | "9420" | "94ad" | "9426" | "9425" | "9429"
+            "94ae" | "9420" | "94ad" | "9426" | "9425" | "9427" | "94a7" | "9429"
         ) {
             return k + 1;
         }
@@ -2203,5 +2281,67 @@ mod tests {
         assert_eq!(reloaded.len(), 1);
         let start = reloaded.paragraphs[0].start_time.total_milliseconds();
         assert!((start - 3_600_000.0).abs() < 34.0, "{start}");
+    }
+
+    #[test]
+    fn roll_up_captions_are_loaded_as_scrolling_rows() {
+        let text = "Scenarist_SCC V1.0\n\n\
+            00:00:01:00\t94ae 94ae 9426 9426 94ad 94ad 94d0 94d0 c8e5 ec6c ef20 942c 942c\n\n\
+            00:00:02:00\t94ae 94ae 9426 9426 94ad 94ad 94d0 94d0 57ef f26c 6480 942c 942c\n\n\
+            00:00:03:00\t94ae 94ae 94ad 94ad 94d0 94d0 54e5 73f4 80a1 942c 942c\n\n";
+        let mut subtitle = Subtitle::empty();
+        ScenaristClosedCaptions
+            .load_subtitle(&mut subtitle, &lines(text), "roll.scc")
+            .unwrap();
+        assert!(
+            !subtitle.paragraphs.is_empty(),
+            "roll-up captions should not be dropped"
+        );
+        let joined = subtitle
+            .paragraphs
+            .iter()
+            .map(|p| p.text.clone())
+            .collect::<Vec<_>>()
+            .join("\n---\n");
+        assert!(joined.contains("Hello"), "{joined}");
+        assert!(joined.contains("World"), "{joined}");
+        assert!(joined.contains("Test"), "{joined}");
+        // Roll-up 3 rows means the window keeps at most 3 lines.
+        let last = subtitle.paragraphs.last().unwrap().text.clone();
+        let line_count = last.lines().count();
+        assert!(line_count <= 3, "{last}");
+    }
+
+    #[test]
+    fn roll_up_carriage_return_scrolls_the_window() {
+        let text = "Scenarist_SCC V1.0\n\n\
+            00:00:01:00\t9425 9425 94ad 94ad 94d0 94d0 c8e5 ec6c ef20\n\n\
+            00:00:02:00\t94ad 94ad 94d0 94d0 57ef f26c 6480\n\n\
+            00:00:03:00\t94ad 94ad 94d0 94d0 54e5 73f4 80a1\n\n\
+            00:00:05:00\t942c 942c\n\n";
+        let mut subtitle = Subtitle::empty();
+        ScenaristClosedCaptions
+            .load_subtitle(&mut subtitle, &lines(text), "roll.scc")
+            .unwrap();
+        assert_eq!(subtitle.len(), 3, "each carriage return commits a cue");
+        assert_eq!(subtitle.paragraphs[0].text, "{\\an1}Hello");
+        assert_eq!(subtitle.paragraphs[1].text, "{\\an1}Hello\nWorld");
+        // RU2 keeps only the last 2 rows.
+        assert_eq!(subtitle.paragraphs[2].text, "{\\an1}World\nTest!");
+        assert_eq!(subtitle.paragraphs[2].end_time.total_milliseconds(), 5000.0);
+    }
+
+    #[test]
+    fn malformed_roll_up_input_does_not_panic() {
+        let text = "Scenarist_SCC V1.0\n\n\
+            00:00:01:00\t9425 94ad\n\n\
+            00:00:02:00\t9426 94ad ZZzz\n\n\
+            00:00:03:00\t94a7 94ad 9470\n\n\
+            00:00:04:00\t942c 942c\n\n";
+        let mut subtitle = Subtitle::empty();
+        ScenaristClosedCaptions
+            .load_subtitle(&mut subtitle, &lines(text), "bad.scc")
+            .expect("malformed roll-up input stays a non-panicking load");
+        assert!(subtitle.paragraphs.is_empty());
     }
 }
