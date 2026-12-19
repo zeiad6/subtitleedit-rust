@@ -27,6 +27,7 @@ pub mod invoker;
 pub mod privacy;
 pub mod providers;
 pub mod router;
+pub mod workflow;
 
 pub use invoker::{
     GatePolicy, Invoker, ProviderRegistry, RegistryEntry, RouteOutcome, RouteRecord,
@@ -46,6 +47,7 @@ pub use providers::{
     Transcript, TranscriptAlternative, TranscriptSegment, TranscriptWord, TranslationProvider,
     TranslationRequest, TranslationResult, VoiceDescriptor,
 };
+pub use workflow::{StageArtifact, StageError, StageResult, WorkflowResult, WorkflowStage};
 
 /// How long one runtime gets to answer before the orchestrator gives up on it.
 ///
