@@ -1010,6 +1010,64 @@ impl Localization {
             LocalizedMessage::Simple("{count} keyframe(s) — seeking lands on these".to_string()),
         );
         cat.insert(
+            MessageId::new("media.sweep_title"),
+            LocalizedMessage::Simple("Cue discovery from keyframes".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_propose"),
+            LocalizedMessage::Simple("Propose cue starts".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_count"),
+            LocalizedMessage::Simple(
+                "{count} proposed start(s) — accepting is one undo step".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_accept"),
+            LocalizedMessage::Simple("Accept all".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_dismiss"),
+            LocalizedMessage::Simple("Dismiss".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.needs_media"),
+            LocalizedMessage::Simple("Open a media file first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.no_keyframes"),
+            LocalizedMessage::Simple("No keyframes are listed for this media yet".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.no_proposals"),
+            LocalizedMessage::Simple("The keyframe sweep proposed nothing".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.failed"),
+            LocalizedMessage::Simple("Keyframe sweep: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.proposed"),
+            LocalizedMessage::Simple("{count} cue start(s) proposed from keyframes".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.dismissed"),
+            LocalizedMessage::Simple("Proposals dismissed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.nothing_to_accept"),
+            LocalizedMessage::Simple("There is no proposal to accept".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.stale"),
+            LocalizedMessage::Simple("The media changed; sweep again before accepting".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.accepted"),
+            LocalizedMessage::Simple("Inserted {count} cue(s) as one undo step".to_string()),
+        );
+        cat.insert(
             MessageId::new("media.extract"),
             LocalizedMessage::Simple("Extract".to_string()),
         );
@@ -3207,6 +3265,64 @@ impl Localization {
         cat.insert(
             MessageId::new("media.keyframes"),
             LocalizedMessage::Simple("{count} إطار(ات) مفتاحية — البحث يهبط عليها".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_title"),
+            LocalizedMessage::Simple("اكتشاف الإشارات من الإطارات المفتاحية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_propose"),
+            LocalizedMessage::Simple("اقترح بدايات الإشارات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_count"),
+            LocalizedMessage::Simple("{count} بداية مقترحة — القبول خطوة تراجع واحدة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_accept"),
+            LocalizedMessage::Simple("قبول الكل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("media.sweep_dismiss"),
+            LocalizedMessage::Simple("تجاهل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.needs_media"),
+            LocalizedMessage::Simple("افتح ملف وسائط أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.no_keyframes"),
+            LocalizedMessage::Simple("لا توجد إطارات مفتاحية مدرجة لهذه الوسائط بعد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.no_proposals"),
+            LocalizedMessage::Simple("لم يقترح مسح الإطارات المفتاحية شيئاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.failed"),
+            LocalizedMessage::Simple("مسح الإطارات المفتاحية: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.proposed"),
+            LocalizedMessage::Simple(
+                "تم اقتراح {count} بداية إشارة من الإطارات المفتاحية".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("sweep.dismissed"),
+            LocalizedMessage::Simple("تم تجاهل الاقتراحات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.nothing_to_accept"),
+            LocalizedMessage::Simple("لا يوجد اقتراح للقبول".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.stale"),
+            LocalizedMessage::Simple("تغيرت الوسائط؛ امسح مرة أخرى قبل القبول".to_string()),
+        );
+        cat.insert(
+            MessageId::new("sweep.accepted"),
+            LocalizedMessage::Simple("تم إدراج {count} إشارة كخطوة تراجع واحدة".to_string()),
         );
         cat.insert(
             MessageId::new("media.extract"),

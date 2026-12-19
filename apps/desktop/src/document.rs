@@ -398,6 +398,46 @@ impl Document {
         first
     }
 
+    /// The length given to the last swept cue, and to a cue whose next
+    /// proposal is missing.
+    ///
+    /// Two seconds is the usual reading length of one subtitle line, so an
+    /// accepted sweep produces rows a user can edit straight away.
+    const SWEPT_CUE_DEFAULT_MS: f64 = 2_000.0;
+
+    /// Insert one empty cue at each swept time as one undo step.
+    ///
+    /// The cues are boundaries a user fills in: each starts at its proposal
+    /// and ends at the next one, or [`Self::SWEPT_CUE_DEFAULT_MS`] after the
+    /// last. Times that are not finite or negative are skipped, the rest are
+    /// sorted and deduplicated first, and [`Self::insert_cues`] sanitises the
+    /// ranges it writes. Returns the index of the first inserted cue, or
+    /// `None` when nothing is proposed.
+    ///
+    /// This is the same one-snapshot path as the OCR batch: accepting a sweep
+    /// is one undo step no matter how many cues it creates.
+    pub fn insert_swept_cues(&mut self, after: Option<usize>, times_ms: &[f64]) -> Option<usize> {
+        let mut times: Vec<f64> = times_ms
+            .iter()
+            .copied()
+            .filter(|time| time.is_finite() && *time >= 0.0)
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times.dedup_by(|left, right| *left == *right);
+        let entries: Vec<(String, f64, f64)> = times
+            .iter()
+            .enumerate()
+            .map(|(index, start)| {
+                let end = times
+                    .get(index + 1)
+                    .copied()
+                    .unwrap_or(start + Self::SWEPT_CUE_DEFAULT_MS);
+                (String::new(), *start, end)
+            })
+            .collect();
+        self.insert_cues(after, &entries)
+    }
+
     /// Delete the paragraph at `index`.
     pub fn delete(&mut self, index: usize) {
         self.snapshot();
@@ -1908,5 +1948,43 @@ Testing SeConv subtitle converter.
         assert_eq!(inverted.start_time.total_milliseconds(), 2000.0);
         assert_eq!(inverted.end_time.total_milliseconds(), 2000.0);
         assert!(document.insert_cues(None, &[]).is_none());
+    }
+
+    #[test]
+    fn a_swept_batch_inserts_as_one_undo_step() {
+        let mut document = Document::new();
+        document.insert_after(0);
+        let before = document.paragraph_count();
+        let snapshots = document.history_len();
+
+        let first = document
+            .insert_swept_cues(None, &[2_000.0, 500.0, f64::NAN, -1.0, 500.0])
+            .expect("the batch inserts");
+        assert_eq!(first, before, "the batch appends after the last cue");
+        assert_eq!(document.paragraph_count(), before + 2);
+        assert_eq!(document.history_len(), snapshots + 1, "one undo step");
+        let inserted: Vec<(f64, f64)> = (first..document.paragraph_count())
+            .map(|index| {
+                let paragraph = document.paragraph(index).expect("an inserted row");
+                (
+                    paragraph.start_time.total_milliseconds(),
+                    paragraph.end_time.total_milliseconds(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            inserted,
+            vec![(500.0, 2_000.0), (2_000.0, 4_000.0)],
+            "each cue runs to the next proposal, the last a default length"
+        );
+
+        document.undo().expect("the batch undoes in one step");
+        assert_eq!(document.paragraph_count(), before);
+
+        // Nothing proposed is nothing done: no snapshot, no rows.
+        let snapshots = document.history_len();
+        assert_eq!(document.insert_swept_cues(None, &[]), None);
+        assert_eq!(document.insert_swept_cues(None, &[f64::NAN, -5.0]), None);
+        assert_eq!(document.history_len(), snapshots);
     }
 }

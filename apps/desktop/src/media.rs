@@ -180,6 +180,56 @@ pub fn keyframes(path: &Path, cancel: &Cancel) -> Result<Vec<f64>, String> {
         .map_err(|error| error.to_string())
 }
 
+/// The smallest gap between two proposed cue starts, in milliseconds.
+///
+/// Keyframes can sit a few frames apart; without a floor a sweep would turn
+/// them into cues too short to read or edit.
+pub const MIN_SWEEP_SEPARATION_MS: f64 = 250.0;
+
+/// The most proposals a sweep makes, for the panel's count line.
+pub const MAX_SWEEP_PROPOSALS: usize = video_engine::tracks::MAX_SWEEP_PROPOSALS;
+
+/// The bounds the media panel sweeps with: the engine's default cap and a
+/// quarter-second separation between proposed starts.
+pub fn sweep_bounds() -> video_engine::tracks::SweepBounds {
+    video_engine::tracks::SweepBounds {
+        min_separation: MIN_SWEEP_SEPARATION_MS / 1_000.0,
+        max_proposals: MAX_SWEEP_PROPOSALS,
+        ..video_engine::tracks::SweepBounds::default()
+    }
+}
+
+/// Sweep keyframe positions (seconds) into proposed cue starts (milliseconds).
+///
+/// The engine does the bounded arithmetic; this converts each proposal into
+/// the unit the document uses and drops any position a cue cannot start at
+/// (non-finite, negative, or beyond the supported time range). No frames are
+/// extracted: a proposal is a position to review, not a picture of what is
+/// there.
+pub fn sweep_proposals(
+    keyframes: &[f64],
+    bounds: &video_engine::tracks::SweepBounds,
+) -> Result<Vec<f64>, String> {
+    video_engine::tracks::sweep_keyframe_times(keyframes, bounds)
+        .map_err(|error| error.to_string())
+        .map(|times| times.into_iter().filter_map(cue_time_ms).collect())
+}
+
+/// One sweep time in seconds as a cue start in milliseconds, when it is one.
+fn cue_time_ms(seconds: f64) -> Option<f64> {
+    if !seconds.is_finite() || seconds < 0.0 {
+        return None;
+    }
+    let milliseconds = seconds * 1_000.0;
+    if !milliseconds.is_finite()
+        || milliseconds < 0.0
+        || milliseconds > TimeCode::MAX_SUPPORTED_TOTAL_MILLIS
+    {
+        return None;
+    }
+    Some(milliseconds)
+}
+
 /// Extract a still frame from `path` without borrowing the whole asset.
 ///
 /// The background preview task uses this so it clones only a path, not the
@@ -588,6 +638,46 @@ mod tests {
         let times = keyframes(&clip, &Cancel::new()).expect("the keyframes are listed");
         assert!(!times.is_empty(), "a clip has at least one keyframe");
         assert!(times.windows(2).all(|pair| pair[0] <= pair[1]), "{times:?}");
+    }
+
+    #[test]
+    fn a_keyframe_sweep_proposes_bounded_cue_times_in_milliseconds() {
+        let keyframes = [2.0, 0.5, f64::NAN, -1.0, 0.5, 1.0];
+        let proposals = sweep_proposals(&keyframes, &sweep_bounds()).expect("the sweep answers");
+        assert_eq!(proposals, vec![500.0, 1_000.0, 2_000.0]);
+
+        // The separation collapses a cluster of near keyframes.
+        let clustered = [0.0, 0.05, 0.1, 0.5];
+        let proposals = sweep_proposals(&clustered, &sweep_bounds()).expect("the sweep answers");
+        assert_eq!(proposals, vec![0.0, 500.0]);
+
+        // Nothing is proposed from nothing.
+        assert!(
+            sweep_proposals(&[], &sweep_bounds())
+                .expect("the sweep answers")
+                .is_empty()
+        );
+
+        // A time no cue can hold is dropped rather than inserted.
+        let beyond = [f64::MAX];
+        assert!(
+            sweep_proposals(&beyond, &sweep_bounds())
+                .expect("the sweep answers")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_long_keyframe_list_is_capped() {
+        let keyframes: Vec<f64> = (0..MAX_SWEEP_PROPOSALS as u64 * 2)
+            .map(|step| step as f64)
+            .collect();
+        let proposals = sweep_proposals(&keyframes, &sweep_bounds()).expect("the sweep answers");
+        assert_eq!(proposals.len(), MAX_SWEEP_PROPOSALS);
+        assert!(
+            proposals.windows(2).all(|pair| pair[0] < pair[1]),
+            "the proposals ascend without repeats"
+        );
     }
 
     #[test]
