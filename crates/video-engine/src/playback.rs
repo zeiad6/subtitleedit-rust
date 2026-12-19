@@ -500,6 +500,73 @@ impl VideoSink for FakeVideoSink {
     }
 }
 
+/// A video sink that keeps only the newest frame.
+///
+/// A player presents faster than a user interface redraws, and a queue of
+/// unshown frames would grow without bound. This sink holds one frame: a new
+/// presentation replaces the old one and counts a drop. The UI takes the
+/// latest frame when it redraws, so it always draws current pixels and never
+/// blocks the presentation thread.
+#[derive(Debug, Default)]
+pub struct LatestFrameSink {
+    /// The newest frame, if one has not been taken yet.
+    latest: Mutex<Option<DecodedFrame>>,
+    /// Frames replaced before the UI took them.
+    dropped: AtomicU64,
+    /// Whether the sink is paused.
+    paused: Mutex<bool>,
+}
+
+impl LatestFrameSink {
+    /// Create an empty sink.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Take the newest frame, leaving the sink empty.
+    pub fn take(&self) -> Option<DecodedFrame> {
+        self.latest.lock().unwrap().take()
+    }
+
+    /// How many frames were replaced before they could be drawn.
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
+    }
+}
+
+impl VideoSink for LatestFrameSink {
+    fn present(&self, frame: DecodedFrame) -> Result<(), VideoSinkError> {
+        if *self.paused.lock().unwrap() {
+            return Err(VideoSinkError::Paused);
+        }
+        let mut latest = self.latest.lock().unwrap();
+        if latest.replace(frame).is_some() {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+
+    fn flush(&self, _cancel: Option<&Cancel>) -> Result<(), VideoSinkError> {
+        Ok(())
+    }
+
+    fn pause(&self) -> Result<(), VideoSinkError> {
+        *self.paused.lock().unwrap() = true;
+        Ok(())
+    }
+
+    fn resume(&self) -> Result<(), VideoSinkError> {
+        *self.paused.lock().unwrap() = false;
+        Ok(())
+    }
+
+    fn reset(&self) -> Result<(), VideoSinkError> {
+        *self.latest.lock().unwrap() = None;
+        *self.paused.lock().unwrap() = false;
+        Ok(())
+    }
+}
+
 /// How often the stream decoder re-checks cancellation and generation while
 /// waiting on a pipe or a full queue.
 const STREAM_POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -580,6 +647,30 @@ pub fn decode_frame_stream_cancellable(
     )
 }
 
+/// Decode the part of `path` between `start_ms` and `end_ms` under a cancel
+/// flag, resolving the tools the way the other entry points do.
+pub fn decode_frame_stream_range_cancellable(
+    path: &Path,
+    queue: &FrameQueue,
+    max_width: u32,
+    start_ms: f64,
+    end_ms: f64,
+    cancel: &Cancel,
+) -> Result<(), VideoSinkError> {
+    let ffmpeg = crate::ffmpeg_path();
+    let ffprobe = crate::tool_path("SUBTITLE_RUST_FFPROBE", "ffprobe");
+    decode_frame_stream_range_with(
+        &ffmpeg,
+        &ffprobe,
+        path,
+        queue,
+        max_width,
+        start_ms,
+        end_ms,
+        Some(cancel),
+    )
+}
+
 /// Decode with explicit ffmpeg and ffprobe binaries.
 ///
 /// The explicit-tool entry point lets tests pass a fake or missing binary
@@ -593,10 +684,51 @@ pub fn decode_frame_stream_with(
     max_duration_ms: f64,
     cancel: Option<&Cancel>,
 ) -> Result<(), VideoSinkError> {
+    decode_frame_stream_range_with(
+        ffmpeg,
+        ffprobe,
+        path,
+        queue,
+        max_width,
+        0.0,
+        max_duration_ms,
+        cancel,
+    )
+}
+
+/// Decode the part of `path` between `start_ms` and `end_ms`.
+///
+/// ffmpeg seeks before opening the input (`-ss` ahead of `-i`), so decoding
+/// starts near the requested position instead of reading the file from zero.
+/// The presentation timestamps ffmpeg reports after such a seek are relative
+/// to the seek point, so every frame is stamped with `start_ms + pts` and the
+/// queue carries absolute media times, comparable with the playback clock and
+/// with the audio queue's own position.
+///
+/// Frames whose absolute timestamp reaches `end_ms` are not pushed: the child
+/// is stopped and end-of-stream is signalled, exactly like the duration cap of
+/// [`decode_frame_stream`]. `start_ms` must be finite and non-negative, and
+/// `end_ms` finite and greater than `start_ms`.
+#[allow(clippy::too_many_arguments)]
+pub fn decode_frame_stream_range_with(
+    ffmpeg: &Path,
+    ffprobe: &Path,
+    path: &Path,
+    queue: &FrameQueue,
+    max_width: u32,
+    start_ms: f64,
+    end_ms: f64,
+    cancel: Option<&Cancel>,
+) -> Result<(), VideoSinkError> {
     if cancel.is_some_and(Cancel::is_cancelled) {
         return Err(VideoSinkError::Cancelled);
     }
-    if !max_duration_ms.is_finite() || max_duration_ms <= 0.0 {
+    if !start_ms.is_finite() || start_ms < 0.0 {
+        return Err(VideoSinkError::Decode(
+            "the start position must be a finite non-negative number".to_string(),
+        ));
+    }
+    if !end_ms.is_finite() || end_ms <= start_ms {
         return Err(VideoSinkError::Decode(
             "the duration cap must be a positive number".to_string(),
         ));
@@ -612,8 +744,14 @@ pub fn decode_frame_stream_with(
 
     let filter = format!("scale={width}:{height},showinfo");
     let mut command = Command::new(ffmpeg);
+    command.args(["-nostdin", "-hide_banner", "-nostats", "-loglevel", "info"]);
+    if start_ms > 0.0 {
+        // Seek before opening the input: ffmpeg then decodes from the nearest
+        // keyframe and discards up to the target, which is cheaper than
+        // reading the file from zero.
+        command.args(["-ss", &format!("{:.3}", start_ms / 1000.0)]);
+    }
     command
-        .args(["-nostdin", "-hide_banner", "-nostats", "-loglevel", "info"])
         .arg("-i")
         .arg(path)
         .args(["-map", "0:v:0", "-an", "-sn"])
@@ -674,14 +812,17 @@ pub fn decode_frame_stream_with(
             while pending.len() >= frame_bytes {
                 let pts_ms = match next_frame_pts(&pts_receiver, cancel, queue, expected_gen)? {
                     PtsRead::Timestamp(Some(pts_ms)) => pts_ms,
-                    PtsRead::Timestamp(None) => last_pts
-                        .map_or(frame_index as f64 * frame_duration_ms, |previous| {
-                            previous + frame_duration_ms
-                        }),
+                    PtsRead::Timestamp(None) => last_pts.map_or(
+                        start_ms + frame_index as f64 * frame_duration_ms,
+                        |previous| previous + frame_duration_ms,
+                    ),
                     PtsRead::Closed => return Ok(StreamOutcome::MissingTimestamp),
                 };
                 frame_index += 1;
-                if pts_ms >= max_duration_ms {
+                // ffmpeg restarts its timestamps at the seek point, so the
+                // position in the media is the offset plus the reported time.
+                let pts_ms = (pts_ms + start_ms).max(0.0);
+                if pts_ms >= end_ms {
                     return Ok(StreamOutcome::Capped);
                 }
                 let pixels: Vec<u8> = pending.drain(..frame_bytes).collect();
@@ -1209,6 +1350,27 @@ mod tests {
     }
 
     #[test]
+    fn the_latest_frame_sink_keeps_only_the_newest_frame() {
+        let sink = LatestFrameSink::new();
+        let first = DecodedFrame::new(0.0, 4, 4, vec![1u8; 64], 1);
+        let second = DecodedFrame::new(40.0, 4, 4, vec![2u8; 64], 1);
+        sink.present(first).unwrap();
+        sink.present(second.clone()).unwrap();
+        assert_eq!(sink.dropped(), 1, "the replaced frame is counted");
+        assert_eq!(sink.take(), Some(second));
+        assert_eq!(sink.take(), None, "a taken frame is gone");
+
+        sink.pause().unwrap();
+        assert!(matches!(
+            sink.present(DecodedFrame::new(80.0, 4, 4, vec![3u8; 64], 1)),
+            Err(VideoSinkError::Paused)
+        ));
+        sink.resume().unwrap();
+        sink.reset().unwrap();
+        assert_eq!(sink.take(), None);
+    }
+
+    #[test]
     fn fake_frame_decoder_produces_frames() {
         let queue = FrameQueue::new(100);
         let gen_ = queue.generation();
@@ -1477,6 +1639,96 @@ mod tests {
             "frames at 0, 100, 200 and 300 ms fit the cap"
         );
         assert!(frames.iter().all(|frame| frame.pts_ms < 350.0));
+    }
+
+    #[test]
+    fn decode_frame_stream_range_starts_at_the_requested_position() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let source = "testsrc=size=160x120:rate=10:duration=1";
+        let Some(clip) = media_clip(directory.path(), "seek.avi", source) else {
+            return;
+        };
+        let queue = FrameQueue::new(64);
+
+        decode_frame_stream_range_with(
+            Path::new("ffmpeg"),
+            Path::new("ffprobe"),
+            &clip,
+            &queue,
+            80,
+            300.0,
+            10_000.0,
+            None,
+        )
+        .expect("the sought stream decodes");
+
+        assert!(queue.is_eos());
+        let frames = drain_frames(&queue);
+        assert_eq!(frames.len(), 7, "0.3 s to 1.0 s of a ten fps clip");
+        for (index, frame) in frames.iter().enumerate() {
+            let expected = 300.0 + index as f64 * 100.0;
+            assert!(
+                (frame.pts_ms - expected).abs() < 1.0,
+                "frame {index} is stamped {} instead of {expected}",
+                frame.pts_ms
+            );
+            assert!(frame.is_well_formed());
+        }
+    }
+
+    #[test]
+    fn decode_frame_stream_range_stops_at_its_end() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let source = "testsrc=size=160x120:rate=10:duration=1";
+        let Some(clip) = media_clip(directory.path(), "range.avi", source) else {
+            return;
+        };
+        let queue = FrameQueue::new(64);
+
+        decode_frame_stream_range_with(
+            Path::new("ffmpeg"),
+            Path::new("ffprobe"),
+            &clip,
+            &queue,
+            80,
+            200.0,
+            450.0,
+            None,
+        )
+        .expect("the ranged stream decodes");
+
+        let frames = drain_frames(&queue);
+        assert_eq!(frames.len(), 3, "frames at 200, 300 and 400 ms");
+        assert!(
+            frames
+                .iter()
+                .all(|frame| frame.pts_ms >= 200.0 && frame.pts_ms < 450.0)
+        );
+    }
+
+    #[test]
+    fn decode_frame_stream_range_refuses_an_invalid_range_before_probing() {
+        let queue = FrameQueue::new(8);
+        for (start, end) in [
+            (-1.0, 100.0),
+            (f64::NAN, 100.0),
+            (100.0, 100.0),
+            (100.0, 50.0),
+            (0.0, f64::INFINITY),
+        ] {
+            let error = decode_frame_stream_range_with(
+                Path::new("ffmpeg"),
+                Path::new("ffprobe"),
+                Path::new("anything.mp4"),
+                &queue,
+                80,
+                start,
+                end,
+                None,
+            )
+            .expect_err("the range is invalid");
+            assert!(matches!(error, VideoSinkError::Decode(_)), "{error:?}");
+        }
     }
 
     #[test]

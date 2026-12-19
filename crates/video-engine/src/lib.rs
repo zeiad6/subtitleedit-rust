@@ -882,8 +882,8 @@ pub fn parse_resolution(s: &str) -> Option<Resolution> {
 }
 
 pub use playback::{
-    DecodedFrame, FakeVideoSink, FrameQueue, VideoSink, VideoSinkError, decode_frame_stream,
-    decode_frame_stream_cancellable,
+    DecodedFrame, FakeVideoSink, FrameQueue, LatestFrameSink, VideoSink, VideoSinkError,
+    decode_frame_stream, decode_frame_stream_cancellable, decode_frame_stream_range_cancellable,
 };
 
 /// Share of the frame height the default subtitle band sits at.

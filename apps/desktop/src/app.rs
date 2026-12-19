@@ -12,7 +12,7 @@
 
 use core::Cancel;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use iced::alignment::Horizontal;
 use iced::widget::canvas::{self, Canvas, Frame as CanvasFrame, Geometry};
@@ -159,6 +159,17 @@ pub struct DesktopApp {
     media_preview_error: String,
     /// Whether the media panel occupies the right side.
     show_media: bool,
+    /// The playback transport for the loaded media, while one is open.
+    ///
+    /// It decodes and presents on background threads; dropping it shuts those
+    /// down without waiting, so opening another file never blocks the UI.
+    playback: Option<media::MediaPlayback>,
+    /// The transport state mirrored for the play/pause button.
+    playback_state: audio_engine::PlaybackState,
+    /// Why playback failed or what its last worker error was, or empty.
+    playback_error: String,
+    /// Whether the timeline slider is being dragged: ticks must not move it.
+    media_scrubbing: bool,
     /// A generation counter that makes a stale media analysis harmless.
     media_generation: u64,
     /// The cancellation flag of the media task currently running, if any.
@@ -425,6 +436,12 @@ pub enum Message {
     MediaLoaded(u64, Result<MediaAsset, String>),
     /// The user moved the media timeline.
     MediaSeek(f64),
+    /// Start or pause playing the loaded media.
+    TogglePlayback,
+    /// Stop playing and return the transport to the start.
+    StopPlayback,
+    /// The playback transport's periodic tick: frames and position.
+    PlaybackTick,
     /// Extract a still frame at the current seek position.
     PreviewAtPosition,
     /// Move the seek position to the selected cue and extract its frame.
@@ -668,6 +685,10 @@ impl DesktopApp {
             media_preview: None,
             media_preview_error: String::new(),
             show_media: true,
+            playback: None,
+            playback_state: audio_engine::PlaybackState::Stopped,
+            playback_error: String::new(),
+            media_scrubbing: false,
             media_generation: 0,
             media_cancel: None,
             tracks_cancel: None,
@@ -1276,10 +1297,34 @@ impl DesktopApp {
             Message::MediaSeek(value) => {
                 if value.is_finite() {
                     self.media_position_ms = value.max(0.0);
+                    // A drag previews the time under the thumb; the transport
+                    // seeks once, on release, instead of restarting ffmpeg at
+                    // every intermediate position.
+                    self.media_scrubbing = true;
                 }
                 Task::none()
             }
-            Message::PreviewAtPosition => self.preview_at(self.media_position_ms),
+            Message::TogglePlayback => {
+                self.toggle_playback();
+                Task::none()
+            }
+            Message::StopPlayback => {
+                self.stop_playback();
+                Task::none()
+            }
+            Message::PlaybackTick => {
+                self.playback_tick();
+                Task::none()
+            }
+            Message::PreviewAtPosition => {
+                self.media_scrubbing = false;
+                if self.playback.is_some() {
+                    self.seek_playback(self.media_position_ms);
+                    Task::none()
+                } else {
+                    self.preview_at(self.media_position_ms)
+                }
+            }
             Message::PreviewAtCue => self.seek_to_selected_cue(),
             Message::PreviewLoaded(generation, result) => {
                 self.preview_loaded(generation, result);
@@ -1358,6 +1403,11 @@ impl DesktopApp {
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.show_batch = false;
+                } else if let Some(player) = self.playback.as_ref() {
+                    // A hidden panel has no visible transport: stop the sound
+                    // rather than leaving it playing out of sight.
+                    player.pause();
+                    self.playback_state = player.state();
                 }
                 Task::none()
             }
@@ -2949,6 +2999,8 @@ impl DesktopApp {
     fn analyse_media(&mut self, path: PathBuf) -> Task<Message> {
         self.forget_video_ocr_run();
         self.forget_sync_run();
+        // The transport reads the file being replaced: shut it down first.
+        self.close_playback();
         self.media_busy = true;
         self.media_error.clear();
         self.media_preview_error.clear();
@@ -3199,10 +3251,103 @@ impl DesktopApp {
             })
             .unwrap_or(self.media_position_ms);
         self.media_position_ms = position;
-        if has_video {
+        if self.playback.is_some() {
+            self.seek_playback(position);
+            Task::none()
+        } else if has_video {
             self.preview_at(position)
         } else {
             Task::none()
+        }
+    }
+
+    /// Start or pause the transport for the loaded media.
+    ///
+    /// The first press opens the transport at the timeline's position; later
+    /// presses toggle. Opening and toggling only send commands to the engine's
+    /// supervisor, so nothing here touches the render thread's time.
+    fn toggle_playback(&mut self) {
+        let Some(asset) = self.media.as_ref() else {
+            return;
+        };
+        if self.playback.is_none() {
+            let duration = asset.duration_ms();
+            let has_video = asset.video.is_some();
+            match media::MediaPlayback::open(&asset.path, duration, has_video) {
+                Ok(player) => {
+                    // Start where the timeline stands, not at zero.
+                    player.seek(self.media_position_ms);
+                    self.playback = Some(player);
+                    self.playback_error.clear();
+                }
+                Err(error) => {
+                    self.playback_error = error;
+                    return;
+                }
+            }
+        }
+        let Some(player) = self.playback.as_ref() else {
+            return;
+        };
+        if player.state() == audio_engine::PlaybackState::Playing {
+            player.pause();
+        } else {
+            player.play();
+        }
+        self.playback_state = player.state();
+    }
+
+    /// Stop the transport and put the timeline back at the start.
+    fn stop_playback(&mut self) {
+        let Some(player) = self.playback.as_ref() else {
+            return;
+        };
+        player.stop();
+        self.playback_state = player.state();
+        self.media_position_ms = 0.0;
+        self.media_scrubbing = false;
+    }
+
+    /// Drop the transport; its supervisor shuts the workers down in the
+    /// background.
+    fn close_playback(&mut self) {
+        self.playback = None;
+        self.playback_state = audio_engine::PlaybackState::Stopped;
+        self.playback_error.clear();
+        self.media_scrubbing = false;
+    }
+
+    /// Move the running transport to a position.
+    fn seek_playback(&mut self, position_ms: f64) {
+        if let Some(player) = self.playback.as_ref() {
+            player.seek(position_ms);
+            self.playback_state = player.state();
+        }
+    }
+
+    /// One transport tick: draw the newest frame, follow the clock, surface a
+    /// worker error. Every call is a cheap read; no decode happens here.
+    fn playback_tick(&mut self) {
+        let Some(player) = self.playback.as_ref() else {
+            return;
+        };
+        if let Some(frame) = player.take_frame()
+            && frame.is_well_formed()
+        {
+            self.media_preview = Some(ImageHandle::from_rgba(
+                frame.width,
+                frame.height,
+                frame.pixels,
+            ));
+            self.media_preview_error.clear();
+        }
+        if !self.media_scrubbing {
+            self.media_position_ms = player.position_ms();
+        }
+        self.playback_state = player.state();
+        if let Some(error) = player.take_error() {
+            self.playback_error = error;
+            self.status = self.playback_error.clone();
         }
     }
 
@@ -4100,7 +4245,7 @@ impl DesktopApp {
     pub fn subscription(&self) -> Subscription<Message> {
         // `.with` carries the bindings into the stream: `filter_map` itself
         // must stay non-capturing, which iced enforces at compile time.
-        Subscription::batch([
+        let mut subscriptions = vec![
             iced::keyboard::listen()
                 .with(self.preferences.clone())
                 .filter_map(|(preferences, event)| match event {
@@ -4114,7 +4259,14 @@ impl DesktopApp {
                 _ => None,
             }),
             iced::time::every(DEFAULT_INTERVAL).map(|_| Message::AutosaveTick),
-        ])
+        ];
+        if self.playback.is_some() {
+            // The transport is polled at display rate only while it exists:
+            // one cheap message that reads the clock and takes a frame.
+            subscriptions
+                .push(iced::time::every(Duration::from_millis(33)).map(|_| Message::PlaybackTick));
+        }
+        Subscription::batch(subscriptions)
     }
 
     /// The view half of the Elm loop.
@@ -5356,6 +5508,21 @@ impl DesktopApp {
             .spacing(6)
             .align_y(Alignment::Center),
         );
+        let play_label = if self.playback_state == audio_engine::PlaybackState::Playing {
+            self.t("media.pause")
+        } else {
+            self.t("media.play")
+        };
+        let mut transport = row![
+            button(text(play_label)).on_press(Message::TogglePlayback),
+            button(text(self.t("media.stop"))).on_press(Message::StopPlayback),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        if !self.playback_error.is_empty() {
+            transport = transport.push(text(&self.playback_error).size(11));
+        }
+        body = body.push(transport);
         let mut controls = row![].spacing(6);
         if asset.video.is_some() {
             controls = controls.push(

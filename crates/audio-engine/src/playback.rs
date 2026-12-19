@@ -11,10 +11,11 @@
 //! streams raw f32le mono samples into a `PcmQueue` instead of computing peaks.
 
 use core::Cancel;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Condvar, Mutex, mpsc};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -67,6 +68,9 @@ pub enum PlaybackError {
     /// A stale generation was detected (superseded seek/decode).
     #[error("stale generation: expected {expected}, got {actual}")]
     StaleGeneration { expected: u64, actual: u64 },
+    /// The audio output sink failed.
+    #[error("audio output error: {0}")]
+    Sink(String),
 }
 
 impl From<audio_error::Error> for PlaybackError {
@@ -200,14 +204,13 @@ impl PlaybackClock {
 
     /// Start or resume playback.
     ///
-    /// If Stopped, begins at 0. If Paused, resumes from current position.
+    /// If Playing, nothing changes. From Paused or Stopped it continues at the
+    /// current position: a fresh clock is at zero, and a seek made while
+    /// stopped must not be undone by pressing play.
     /// Returns the new generation.
     pub fn play(&mut self) -> Generation {
         if self.state == PlaybackState::EndOfStream {
             return self.generation;
-        }
-        if self.state == PlaybackState::Stopped {
-            self.base_ms = 0.0;
         }
         self.state = PlaybackState::Playing;
         self.started_at = Some(std::time::Instant::now());
@@ -260,6 +263,41 @@ impl PlaybackClock {
             self.state = PlaybackState::Stopped;
         }
         self.generation.increment()
+    }
+
+    /// Re-anchor the clock to a run's start position when decoder startup
+    /// latency has pushed the clock past it.
+    ///
+    /// When playing and the current position is more than `tolerance_ms` past
+    /// `position_ms` — which happens when a slow decoder (ffprobe plus ffmpeg
+    /// with `-ss`) starts after the clock has already advanced toward the
+    /// run's end — the clock is re-anchored to `position_ms`, clamped to
+    /// `[0, duration_ms]` the same way [`Self::seek`] clamps, and `started_at`
+    /// is reset to now while the state stays `Playing`. A startup-delayed
+    /// first frame is then presented instead of dropped as late.
+    ///
+    /// Returns `true` when the clock was re-anchored, `false` otherwise — also
+    /// `false` for non-finite `position_ms` or `tolerance_ms`, and whenever
+    /// the state is not `Playing`. The state is not changed for `Stopped`,
+    /// `Paused` or `EndOfStream`.
+    pub fn align_run_start(&mut self, position_ms: f64, tolerance_ms: f64) -> bool {
+        if !position_ms.is_finite() || !tolerance_ms.is_finite() {
+            return false;
+        }
+        if self.state != PlaybackState::Playing {
+            return false;
+        }
+        if self.position_ms() <= position_ms + tolerance_ms {
+            return false;
+        }
+        let target = if let Some(duration) = self.duration_ms {
+            position_ms.clamp(0.0, duration)
+        } else {
+            position_ms.max(0.0)
+        };
+        self.base_ms = target;
+        self.started_at = Some(std::time::Instant::now());
+        true
     }
 
     /// Set playback speed (1.0 = normal, 0.5 = half, 2.0 = double).
@@ -809,6 +847,366 @@ impl AudioSink for FakeAudioSink {
     }
 }
 
+/// An audio sink with no output device: it accepts every sample and drops it.
+///
+/// The playback clock still paces presentation, so a headless machine plays
+/// video in real time without pretending it made a sound. Pause and resume are
+/// honoured so the transport behaves the same with or without a device.
+#[derive(Debug, Default)]
+pub struct NullAudioSink {
+    paused: AtomicBool,
+}
+
+impl NullAudioSink {
+    /// Create a null sink.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl AudioSink for NullAudioSink {
+    fn write(&self, samples: &[f32]) -> Result<usize, PlaybackError> {
+        if self.paused.load(Ordering::Relaxed) {
+            return Ok(0);
+        }
+        Ok(samples.len())
+    }
+
+    fn pause(&self) -> Result<(), PlaybackError> {
+        self.paused.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn resume(&self) -> Result<(), PlaybackError> {
+        self.paused.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn flush(&self, _cancel: Option<&Cancel>) -> Result<(), PlaybackError> {
+        Ok(())
+    }
+
+    fn latency_ms(&self) -> f64 {
+        0.0
+    }
+
+    fn reset(&self) -> Result<(), PlaybackError> {
+        self.paused.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+/// How many sample chunks wait between the playback thread and the player
+/// process before a write reports backpressure.
+const SINK_BUFFER_CHUNKS: usize = 8;
+
+/// A real audio sink that streams mono f32 PCM into an external player.
+///
+/// The player is the platform's own command (`aplay`, `paplay` or `pw-play` on
+/// Linux), discovered on `PATH`; nothing is linked into the binary and no
+/// `unsafe` is needed. A writer thread drains a bounded in-process buffer into
+/// the child's standard input, which blocks at the device's rate. That
+/// backpressure is what paces playback, and the fixed buffer is what keeps
+/// memory bounded when the device is slower than the decoder.
+///
+/// The child is killed and reaped by [`AudioSink::reset`] or on drop, so a
+/// stopped playback leaves no process writing to a dead pipe. Pause signals the
+/// child with `SIGSTOP` on Unix (through the `kill` command, as the decoders do)
+/// and resume continues it; elsewhere pause only stops accepting samples and
+/// the device finishes what it already buffered.
+pub struct ProcessAudioSink {
+    sample_rate: u32,
+    program: PathBuf,
+    args: Vec<String>,
+    state: Mutex<ProcessState>,
+    paused: AtomicBool,
+}
+
+struct ProcessState {
+    child: Option<Child>,
+    writer: Option<thread::JoinHandle<()>>,
+    sender: Option<mpsc::SyncSender<Vec<f32>>>,
+    /// Samples the writer thread has handed to the player.
+    played: Arc<AtomicU64>,
+    /// Samples accepted by [`ProcessAudioSink::write`].
+    written: u64,
+    /// Set by the writer thread when the player's pipe closed.
+    writer_done: Arc<AtomicBool>,
+}
+
+impl ProcessAudioSink {
+    /// A sink that streams into `program args...`.
+    ///
+    /// The command must read raw mono f32le samples from standard input. The
+    /// explicit form exists for tests (a script that records its input) and for
+    /// deployments with a player outside `PATH`.
+    pub fn with_command(program: impl Into<PathBuf>, args: Vec<String>, sample_rate: u32) -> Self {
+        Self {
+            sample_rate: sample_rate.max(1),
+            program: program.into(),
+            args,
+            state: Mutex::new(ProcessState {
+                child: None,
+                writer: None,
+                sender: None,
+                played: Arc::new(AtomicU64::new(0)),
+                written: 0,
+                writer_done: Arc::new(AtomicBool::new(false)),
+            }),
+            paused: AtomicBool::new(false),
+        }
+    }
+
+    /// The first installed player on this host, configured for `sample_rate`.
+    ///
+    /// Returns `None` when no supported player is on `PATH`: the caller then
+    /// plays silently with [`NullAudioSink`] instead of failing.
+    pub fn discover(sample_rate: u32) -> Option<Self> {
+        for name in ["aplay", "paplay", "pw-play"] {
+            let Some(program) = find_in_path(name) else {
+                continue;
+            };
+            return Some(Self::with_command(
+                program,
+                player_args(name, sample_rate),
+                sample_rate,
+            ));
+        }
+        None
+    }
+
+    /// Sample rate the sink was configured for.
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// The player command this sink drives, for a status line.
+    pub fn program(&self) -> &Path {
+        &self.program
+    }
+
+    fn ensure_started(&self, state: &mut ProcessState) -> Result<(), PlaybackError> {
+        if state.child.is_some() {
+            return Ok(());
+        }
+        let mut child = Command::new(&self.program)
+            .args(&self.args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| {
+                PlaybackError::Sink(format!(
+                    "could not start {}: {error}",
+                    self.program.display()
+                ))
+            })?;
+        let Some(mut stdin) = child.stdin.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(PlaybackError::Sink(
+                "the audio player has no standard input".to_string(),
+            ));
+        };
+        let (sender, receiver) = mpsc::sync_channel::<Vec<f32>>(SINK_BUFFER_CHUNKS);
+        let played = Arc::clone(&state.played);
+        let writer_done = Arc::clone(&state.writer_done);
+        writer_done.store(false, Ordering::Relaxed);
+        state.writer = Some(thread::spawn(move || {
+            while let Ok(samples) = receiver.recv() {
+                let mut bytes = Vec::with_capacity(samples.len() * 4);
+                for sample in &samples {
+                    bytes.extend_from_slice(&sample.to_le_bytes());
+                }
+                if stdin.write_all(&bytes).is_err() {
+                    break;
+                }
+                played.fetch_add(samples.len() as u64, Ordering::Relaxed);
+            }
+            let _ = stdin.flush();
+            writer_done.store(true, Ordering::Relaxed);
+            // Dropping stdin closes the pipe, so the player can finish.
+        }));
+        state.sender = Some(sender);
+        state.child = Some(child);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    fn signal(&self, signal: &str) {
+        if let Some(child) = self.state.lock().unwrap().child.as_ref() {
+            let _ = Command::new("kill")
+                .args([signal, &child.id().to_string()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn signal(&self, _signal: &str) {}
+}
+
+impl Drop for ProcessAudioSink {
+    fn drop(&mut self) {
+        let _ = self.reset();
+    }
+}
+
+impl AudioSink for ProcessAudioSink {
+    fn write(&self, samples: &[f32]) -> Result<usize, PlaybackError> {
+        if samples.is_empty() || self.paused.load(Ordering::Relaxed) {
+            return Ok(0);
+        }
+        let mut state = self.state.lock().unwrap();
+        self.ensure_started(&mut state)?;
+        if state.writer_done.load(Ordering::Relaxed) {
+            return Err(PlaybackError::Sink(
+                "the audio player stopped reading".to_string(),
+            ));
+        }
+        let Some(sender) = state.sender.as_ref() else {
+            return Err(PlaybackError::Sink(
+                "the audio writer is not running".to_string(),
+            ));
+        };
+        let chunk = samples.to_vec();
+        let length = chunk.len();
+        match sender.try_send(chunk) {
+            Ok(()) => {
+                state.written += length as u64;
+                Ok(length)
+            }
+            // The device is behind: the caller retries the same samples.
+            Err(mpsc::TrySendError::Full(_)) => Ok(0),
+            Err(mpsc::TrySendError::Disconnected(_)) => {
+                Err(PlaybackError::Sink("the audio player exited".to_string()))
+            }
+        }
+    }
+
+    fn pause(&self) -> Result<(), PlaybackError> {
+        self.paused.store(true, Ordering::Relaxed);
+        self.signal("-STOP");
+        Ok(())
+    }
+
+    fn resume(&self) -> Result<(), PlaybackError> {
+        self.paused.store(false, Ordering::Relaxed);
+        self.signal("-CONT");
+        Ok(())
+    }
+
+    fn flush(&self, cancel: Option<&Cancel>) -> Result<(), PlaybackError> {
+        loop {
+            if cancel.is_some_and(Cancel::is_cancelled) {
+                return Err(PlaybackError::Cancelled);
+            }
+            let (played, written, done) = {
+                let state = self.state.lock().unwrap();
+                (
+                    state.played.load(Ordering::Relaxed),
+                    state.written,
+                    state.writer_done.load(Ordering::Relaxed),
+                )
+            };
+            if played >= written {
+                return Ok(());
+            }
+            if done {
+                return Err(PlaybackError::Sink(
+                    "the audio player stopped before the buffer drained".to_string(),
+                ));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn latency_ms(&self) -> f64 {
+        let state = self.state.lock().unwrap();
+        let pending = state
+            .written
+            .saturating_sub(state.played.load(Ordering::Relaxed));
+        pending as f64 * 1000.0 / self.sample_rate as f64
+    }
+
+    fn reset(&self) -> Result<(), PlaybackError> {
+        let mut state = self.state.lock().unwrap();
+        if let Some(mut child) = state.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        state.sender.take();
+        if let Some(writer) = state.writer.take() {
+            let _ = writer.join();
+        }
+        state.written = 0;
+        state.played.store(0, Ordering::Relaxed);
+        state.writer_done.store(false, Ordering::Relaxed);
+        self.paused.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+/// The default sink for this host: a real player when one is installed, the
+/// silent sink otherwise.
+pub fn default_audio_sink(sample_rate: u32) -> Arc<dyn AudioSink> {
+    match ProcessAudioSink::discover(sample_rate) {
+        Some(sink) => Arc::new(sink),
+        None => Arc::new(NullAudioSink::new()),
+    }
+}
+
+/// The arguments that make `name` play raw mono f32le from standard input.
+fn player_args(name: &str, sample_rate: u32) -> Vec<String> {
+    let rate = sample_rate.max(1).to_string();
+    match name {
+        "aplay" => [
+            "-q", "-f", "FLOAT_LE", "-r", &rate, "-c", "1", "-t", "raw", "-",
+        ]
+        .iter()
+        .map(|arg| arg.to_string())
+        .collect(),
+        "paplay" => vec![
+            "--raw".to_string(),
+            "--format=float32le".to_string(),
+            format!("--rate={rate}"),
+            "--channels=1".to_string(),
+        ],
+        "pw-play" => vec![
+            "--format=f32".to_string(),
+            format!("--rate={rate}"),
+            "--channels=1".to_string(),
+            "-".to_string(),
+        ],
+        _ => vec![format!("--rate={rate}")],
+    }
+}
+
+/// The first executable named `name` in `PATH`.
+fn find_in_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).find_map(|directory| {
+        let candidate = directory.join(name);
+        is_executable(&candidate).then_some(candidate)
+    })
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.is_file()
+        && std::fs::metadata(path)
+            .map(|metadata| metadata.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
 /// Signal an entire Unix process group, ignoring failures.
 ///
 /// The standard library has no signal API and the workspace adds no `libc`
@@ -878,6 +1276,29 @@ pub fn decode_pcm_stream_cancellable(
     )
 }
 
+/// Decode from `start_ms` for at most `max_duration_ms` under a cancel flag.
+pub fn decode_pcm_stream_range_cancellable(
+    path: &Path,
+    queue: &PcmQueue,
+    sample_rate: u32,
+    start_ms: f64,
+    max_duration_ms: f64,
+    cancel: &Cancel,
+) -> Result<(), PlaybackError> {
+    let binary = std::env::var_os("SUBTITLE_RUST_FFMPEG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+    decode_pcm_stream_range_with(
+        &binary,
+        path,
+        queue,
+        sample_rate,
+        start_ms,
+        max_duration_ms,
+        Some(cancel),
+    )
+}
+
 /// Decode with explicit ffmpeg binary (testable entry point).
 pub fn decode_pcm_stream_with(
     ffmpeg: &Path,
@@ -887,6 +1308,38 @@ pub fn decode_pcm_stream_with(
     max_duration_ms: f64,
     cancel: Option<&Cancel>,
 ) -> Result<(), PlaybackError> {
+    decode_pcm_stream_range_with(
+        ffmpeg,
+        path,
+        queue,
+        sample_rate,
+        0.0,
+        max_duration_ms,
+        cancel,
+    )
+}
+
+/// Decode the audio between `start_ms` and `start_ms + max_duration_ms`.
+///
+/// ffmpeg seeks before opening the input (`-ss` ahead of `-i`), so the decoder
+/// starts near the requested position instead of reading the file from zero.
+/// The samples carry no timestamp of their own: the caller knows the queue
+/// starts at `start_ms` and tracks the media time from the sample count. The
+/// span cap keeps the same positive-number rule as the unpositioned decode.
+pub fn decode_pcm_stream_range_with(
+    ffmpeg: &Path,
+    path: &Path,
+    queue: &PcmQueue,
+    sample_rate: u32,
+    start_ms: f64,
+    max_duration_ms: f64,
+    cancel: Option<&Cancel>,
+) -> Result<(), PlaybackError> {
+    if !start_ms.is_finite() || start_ms < 0.0 {
+        return Err(PlaybackError::Decode(
+            "the start position must be a finite non-negative number".to_string(),
+        ));
+    }
     if !max_duration_ms.is_finite() || max_duration_ms <= 0.0 {
         return Err(PlaybackError::Decode(
             "the duration cap must be a positive number".to_string(),
@@ -897,10 +1350,11 @@ pub fn decode_pcm_stream_with(
     let max_samples = ((sample_rate as f64 * max_duration_ms) / 1000.0) as usize;
 
     let mut command = Command::new(ffmpeg);
+    command.arg("-nostdin").arg("-v").arg("error");
+    if start_ms > 0.0 {
+        command.args(["-ss", &format!("{:.3}", start_ms / 1000.0)]);
+    }
     command
-        .arg("-nostdin")
-        .arg("-v")
-        .arg("error")
         .arg("-i")
         .arg(path)
         .args(["-vn", "-ac", "1", "-ar"])
@@ -957,7 +1411,9 @@ pub fn decode_pcm_stream_with(
     });
 
     let mut stdout_done = false;
-    while !stdout_done {
+    let mut capped = false;
+    let mut push_error: Option<PlaybackError> = None;
+    'stream: while !stdout_done {
         if cancel.is_some_and(Cancel::is_cancelled) {
             terminate_ffmpeg(&mut child);
             let _ = reader.join();
@@ -997,7 +1453,19 @@ pub fn decode_pcm_stream_with(
                     }
                     offset = chunk_end;
 
-                    let written = queue.push(&samples, cancel, generation)?;
+                    // Never queue past the cap: a block is often larger than
+                    // what is left of it.
+                    let remaining = max_samples - total_samples;
+                    if samples.len() > remaining {
+                        samples.truncate(remaining);
+                    }
+                    let written = match queue.push(&samples, cancel, generation) {
+                        Ok(written) => written,
+                        Err(error) => {
+                            push_error = Some(error);
+                            break 'stream;
+                        }
+                    };
                     total_samples += written;
                     if written < samples.len() {
                         break;
@@ -1006,6 +1474,7 @@ pub fn decode_pcm_stream_with(
                 pending.drain(..offset);
 
                 if total_samples >= max_samples {
+                    capped = true;
                     break;
                 }
             }
@@ -1018,7 +1487,25 @@ pub fn decode_pcm_stream_with(
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => stdout_done = true,
         }
     }
+    if let Some(error) = push_error {
+        terminate_ffmpeg(&mut child);
+        drop(receiver);
+        let _ = reader.join();
+        return Err(error);
+    }
+    if capped {
+        // Nobody reads the pipe past the cap: stop the child so the rest of
+        // the file is neither decoded nor buffered.
+        terminate_ffmpeg(&mut child);
+    }
+    // Drop the receiver before joining: the reader then stops at its next
+    // send instead of buffering whatever the child still writes.
+    drop(receiver);
     let _ = reader.join();
+    if capped {
+        queue.signal_eos();
+        return Ok(());
+    }
 
     // Wait for ffmpeg to exit.
     let status = child
@@ -1171,6 +1658,92 @@ mod tests {
             clock.check_generation(gen_),
             Err(PlaybackError::StaleGeneration { .. })
         ));
+    }
+
+    #[test]
+    fn playback_clock_play_continues_from_a_seek_made_while_stopped() {
+        let mut clock = PlaybackClock::with_duration(10_000.0);
+        clock.seek(4_000.0);
+        assert_eq!(clock.state(), PlaybackState::Stopped);
+        clock.play();
+        thread::sleep(Duration::from_millis(20));
+        assert!(
+            clock.position_ms() >= 4_000.0,
+            "play continues from the seek, not from zero: {}",
+            clock.position_ms()
+        );
+    }
+
+    #[test]
+    fn playback_clock_align_run_start_reanchors_a_late_clock() {
+        let mut clock = PlaybackClock::with_duration(10_000.0);
+        clock.play();
+        let started = std::time::Instant::now();
+        while clock.position_ms() < 400.0 && started.elapsed() < Duration::from_secs(2) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        let before = clock.position_ms();
+        assert!(before > 400.0, "the clock advanced: {before}");
+        assert!(clock.align_run_start(0.0, 250.0));
+        assert_eq!(clock.state(), PlaybackState::Playing);
+        // Re-anchored to the run start and restarted: position runs from zero again.
+        let after = clock.position_ms();
+        assert!(after < before, "re-anchor pulled the clock back: {after}");
+        thread::sleep(Duration::from_millis(30));
+        assert!(clock.position_ms() > after, "the clock keeps advancing");
+    }
+
+    #[test]
+    fn playback_clock_align_run_start_leaves_an_on_time_clock_untouched() {
+        let mut clock = PlaybackClock::with_duration(10_000.0);
+        clock.play();
+        assert!(!clock.align_run_start(0.0, 250.0));
+        assert_eq!(clock.state(), PlaybackState::Playing);
+    }
+
+    #[test]
+    fn playback_clock_align_run_start_reanchors_with_duration_set() {
+        let mut clock = PlaybackClock::with_duration(10_000.0);
+        clock.play();
+        let started = std::time::Instant::now();
+        while clock.position_ms() < 400.0 && started.elapsed() < Duration::from_secs(2) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(clock.position_ms() > 350.0, "the clock advanced");
+        assert!(clock.align_run_start(100.0, 250.0));
+        assert_eq!(clock.state(), PlaybackState::Playing);
+        // Re-anchored to the in-range run start (clamping keeps it in range).
+        let after = clock.position_ms();
+        assert!(
+            (after - 100.0).abs() < 50.0,
+            "re-anchored to the run start: {after}"
+        );
+    }
+
+    #[test]
+    fn playback_clock_align_run_start_ignores_non_playing_states() {
+        let mut clock = PlaybackClock::with_duration(10_000.0);
+        clock.play();
+        thread::sleep(Duration::from_millis(50));
+        clock.pause();
+        assert!(!clock.align_run_start(0.0, 250.0));
+        assert_eq!(clock.state(), PlaybackState::Paused);
+        clock.stop();
+        assert!(!clock.align_run_start(0.0, 250.0));
+        assert_eq!(clock.state(), PlaybackState::Stopped);
+        clock.mark_end_of_stream();
+        assert!(!clock.align_run_start(0.0, 250.0));
+        assert_eq!(clock.state(), PlaybackState::EndOfStream);
+    }
+
+    #[test]
+    fn playback_clock_align_run_start_rejects_non_finite_inputs() {
+        let mut clock = PlaybackClock::with_duration(10_000.0);
+        clock.play();
+        assert!(!clock.align_run_start(f64::NAN, 250.0));
+        assert!(!clock.align_run_start(0.0, f64::NAN));
+        assert!(!clock.align_run_start(f64::INFINITY, 250.0));
+        assert_eq!(clock.state(), PlaybackState::Playing);
     }
 
     #[test]
@@ -1488,5 +2061,197 @@ mod tests {
 
         let result = handle.join().expect("worker returns");
         assert!(matches!(result, Err(PlaybackError::StaleGeneration { .. })));
+    }
+
+    #[test]
+    fn the_null_sink_accepts_samples_and_drops_them() {
+        let sink = NullAudioSink::new();
+        assert_eq!(sink.write(&[0.1, -0.2, 0.3]).unwrap(), 3);
+        assert_eq!(sink.latency_ms(), 0.0);
+        sink.pause().unwrap();
+        assert_eq!(
+            sink.write(&[0.1]).unwrap(),
+            0,
+            "a paused sink takes nothing"
+        );
+        sink.resume().unwrap();
+        assert_eq!(sink.write(&[0.1]).unwrap(), 1);
+        sink.flush(None).unwrap();
+        sink.reset().unwrap();
+        assert_eq!(sink.write(&[0.1]).unwrap(), 1);
+    }
+
+    #[test]
+    fn the_player_arguments_name_the_raw_stream_each_program_reads() {
+        let aplay = player_args("aplay", 48_000);
+        assert!(aplay.contains(&"FLOAT_LE".to_string()), "{aplay:?}");
+        assert!(aplay.contains(&"48000".to_string()), "{aplay:?}");
+        assert!(aplay.contains(&"-".to_string()), "{aplay:?}");
+
+        let paplay = player_args("paplay", 44_100);
+        assert!(
+            paplay.contains(&"--format=float32le".to_string()),
+            "{paplay:?}"
+        );
+        assert!(paplay.contains(&"--rate=44100".to_string()), "{paplay:?}");
+
+        let pw = player_args("pw-play", 8_000);
+        assert!(pw.contains(&"--format=f32".to_string()), "{pw:?}");
+        assert!(
+            pw.contains(&"8000".to_string()) || pw.contains(&"--rate=8000".to_string()),
+            "{pw:?}"
+        );
+    }
+
+    #[test]
+    fn a_missing_program_is_not_found_in_path() {
+        assert!(find_in_path("subtitle-rust-definitely-not-audio-player").is_none());
+        #[cfg(unix)]
+        assert!(find_in_path("sh").is_some(), "a shell is on PATH on unix");
+    }
+
+    #[cfg(unix)]
+    fn write_script(path: &Path, contents: &str) {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut file = std::fs::File::create(path).expect("the script writes");
+        file.write_all(contents.as_bytes())
+            .expect("the script writes");
+        file.sync_all().expect("the script reaches storage");
+        drop(file);
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+            .expect("the script is executable");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_process_sink_delivers_pcm_to_a_real_player_child() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let output = directory.path().join("played.raw");
+        let script = directory.path().join("player.sh");
+        write_script(&script, "#!/bin/sh\ncat > \"$1\"\n");
+        let sink =
+            ProcessAudioSink::with_command(&script, vec![output.display().to_string()], 8000);
+
+        let samples = [0.25f32, -0.5, 1.0, 0.0];
+        let mut offset = 0;
+        while offset < samples.len() {
+            let written = sink.write(&samples[offset..]).expect("the child accepts");
+            if written == 0 {
+                thread::sleep(Duration::from_millis(1));
+            } else {
+                offset += written;
+            }
+        }
+        sink.flush(None).expect("the child drains");
+        assert!(sink.latency_ms() >= 0.0);
+
+        // The writer thread has handed the bytes to the pipe; the script may
+        // still be copying them, so wait for the file before reaping it.
+        let expected = (samples.len() * 4) as u64;
+        let started = std::time::Instant::now();
+        while std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0) < expected
+            && started.elapsed() < Duration::from_secs(5)
+        {
+            thread::sleep(Duration::from_millis(5));
+        }
+        sink.reset().expect("the child is reaped");
+
+        let mut bytes = vec![0u8; expected as usize];
+        let mut file = std::fs::File::open(&output).expect("the child wrote its input");
+        std::io::Read::read_exact(&mut file, &mut bytes).expect("the child wrote every sample");
+        let (chunks, _) = bytes.as_chunks::<4>();
+        let decoded: Vec<f32> = chunks
+            .iter()
+            .map(|chunk| f32::from_le_bytes(*chunk))
+            .collect();
+        assert_eq!(decoded, samples);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_process_sink_accepts_nothing_while_paused() {
+        let sink = ProcessAudioSink::with_command("cat", Vec::new(), 8000);
+        sink.pause().unwrap();
+        assert_eq!(
+            sink.write(&[0.1, 0.2]).unwrap(),
+            0,
+            "a paused sink starts no child and takes nothing"
+        );
+        sink.resume().unwrap();
+        assert_eq!(sink.write(&[0.1, 0.2]).unwrap(), 2);
+        sink.reset().unwrap();
+    }
+
+    #[test]
+    fn decode_pcm_stream_range_starts_at_the_requested_position() {
+        if !crate::ffmpeg_available() {
+            test_support::external_tool_unavailable("ffmpeg range test: ffmpeg is not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let path = directory.path().join("two-seconds.wav");
+        write_wav(&path, 8_000, 2_000);
+
+        let queue = PcmQueue::new(8000, 8000);
+        decode_pcm_stream_range_cancellable(&path, &queue, 8000, 1_000.0, 500.0, &Cancel::new())
+            .expect("ffmpeg decodes the range");
+
+        assert!(queue.is_eos());
+        let expected = 8000 * 500 / 1000;
+        assert!(
+            (queue.len() as isize - expected as isize).abs() <= 200,
+            "half a second from the offset: {} samples",
+            queue.len()
+        );
+    }
+
+    #[test]
+    fn decode_pcm_stream_range_stops_at_the_cap_without_draining_the_file() {
+        if !crate::ffmpeg_available() {
+            test_support::external_tool_unavailable("ffmpeg cap test: ffmpeg is not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let path = directory.path().join("ten-seconds.wav");
+        write_wav(&path, 8_000, 10_000);
+
+        // Room for the cap plus slack: a queue exactly the size of the cap
+        // would block the decoder forever with nobody consuming it.
+        let queue = PcmQueue::new(1600, 8000);
+        let started = std::time::Instant::now();
+        decode_pcm_stream_range_cancellable(&path, &queue, 8000, 0.0, 100.0, &Cancel::new())
+            .expect("the capped decode returns");
+
+        assert!(queue.is_eos(), "a capped stream still ends");
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the rest of the file is not decoded"
+        );
+        assert!(queue.len() <= 800);
+    }
+
+    #[test]
+    fn decode_pcm_stream_range_refuses_an_invalid_range() {
+        let queue = PcmQueue::new(100, 8000);
+        for (start, cap) in [
+            (-1.0, 100.0),
+            (f64::NAN, 100.0),
+            (0.0, 0.0),
+            (0.0, f64::NAN),
+        ] {
+            let error = decode_pcm_stream_range_with(
+                Path::new("ffmpeg"),
+                Path::new("anything.wav"),
+                &queue,
+                8000,
+                start,
+                cap,
+                None,
+            )
+            .expect_err("the range is invalid");
+            assert!(matches!(error, PlaybackError::Decode(_)), "{error:?}");
+        }
     }
 }

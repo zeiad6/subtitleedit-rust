@@ -6,17 +6,23 @@
 //!
 //! # Limits
 //!
-//! - The preview is a still frame at the selected cue or the seek position.
-//!   There is no embedded playback loop or audio output.
+//! - The still preview is a frame at the selected cue or the seek position;
+//!   [`MediaPlayback`] adds the transport that plays the media, but on a host
+//!   with no audio device the audio sink is a real player process only when
+//!   one is installed, and nothing audible is verified here.
 //! - A file with no video stream (or a tool that cannot probe it) still loads
 //!   when its audio decodes, as an audio-only timeline.
 //! - A media file whose tools are missing produces an error naming the tool.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use audio_engine::playback::{AudioSink, PlaybackState, default_audio_sink};
 use audio_engine::{Waveform, WaveformOptions};
 use core::{Cancel, TimeCode};
+use media_pipeline::{PLAYBACK_SAMPLE_RATE, PlaybackEngine};
 use subtitle_formats::Subtitle;
+use video_engine::playback::{DecodedFrame, LatestFrameSink};
 use video_engine::{Frame, VideoInfo, tracks::StreamInfo};
 
 /// Analysis of one media file: whatever parts of video and audio could be read.
@@ -242,6 +248,101 @@ pub fn load_preview_path(path: &Path, time_ms: f64, cancel: &Cancel) -> Result<F
         cancel,
     )
     .map_err(|error| error.to_string())
+}
+
+/// The playback transport for the loaded media.
+///
+/// It wraps [`media_pipeline::PlaybackEngine`], which decodes and presents on
+/// background threads: `play`, `pause`, `seek` and `stop` only send a command
+/// and return, so the desktop's render thread never waits on ffmpeg or on an
+/// audio device. Video frames land in a one-frame slot the UI takes when it
+/// redraws ([`MediaPlayback::take_frame`]); audio goes to the sink.
+pub struct MediaPlayback {
+    engine: PlaybackEngine,
+    frames: Arc<LatestFrameSink>,
+}
+
+impl MediaPlayback {
+    /// Open a transport for `path` with the host's default audio sink.
+    ///
+    /// Nothing decodes until [`Self::play`] is called. `duration_ms` may be
+    /// zero when unknown; it only bounds the decoded span and the seek range.
+    pub fn open(path: &Path, duration_ms: f64, has_video: bool) -> Result<Self, String> {
+        Self::open_with(
+            path,
+            duration_ms,
+            has_video,
+            default_audio_sink(PLAYBACK_SAMPLE_RATE),
+        )
+    }
+
+    /// Open a transport with an explicit audio sink (tests use a fake).
+    pub fn open_with(
+        path: &Path,
+        duration_ms: f64,
+        has_video: bool,
+        audio_sink: Arc<dyn AudioSink>,
+    ) -> Result<Self, String> {
+        let mut engine = PlaybackEngine::new((duration_ms > 0.0).then_some(duration_ms));
+        let frames = Arc::new(LatestFrameSink::new());
+        if has_video {
+            engine
+                .set_video_sink(Arc::clone(&frames) as Arc<dyn video_engine::playback::VideoSink>);
+        }
+        engine.set_audio_sink(audio_sink);
+        engine.set_media(
+            path,
+            video_engine::DEFAULT_MAX_FRAME_WIDTH,
+            PLAYBACK_SAMPLE_RATE,
+        );
+        Ok(Self { engine, frames })
+    }
+
+    /// Start or resume playback.
+    ///
+    /// At the end of the stream it rewinds first, so the play button restarts
+    /// rather than doing nothing.
+    pub fn play(&self) {
+        if self.engine.state() == PlaybackState::EndOfStream {
+            let _ = self.engine.seek(0.0);
+        }
+        let _ = self.engine.play();
+    }
+
+    /// Pause playback, keeping the position.
+    pub fn pause(&self) {
+        let _ = self.engine.pause();
+    }
+
+    /// Seek to `position_ms`; while playing, the decoders restart there.
+    pub fn seek(&self, position_ms: f64) {
+        let _ = self.engine.seek(position_ms);
+    }
+
+    /// Stop playback and return to the start.
+    pub fn stop(&self) {
+        let _ = self.engine.stop();
+    }
+
+    /// The clock's position in milliseconds.
+    pub fn position_ms(&self) -> f64 {
+        self.engine.position_ms()
+    }
+
+    /// The transport state.
+    pub fn state(&self) -> PlaybackState {
+        self.engine.state()
+    }
+
+    /// The newest decoded frame, if one arrived since the last take.
+    pub fn take_frame(&self) -> Option<DecodedFrame> {
+        self.frames.take()
+    }
+
+    /// Take the first background failure since the last run started.
+    pub fn take_error(&self) -> Option<String> {
+        self.engine.take_error()
+    }
 }
 
 /// Cue start positions as fractions of the media duration, for the timeline.
@@ -688,5 +789,105 @@ mod tests {
         assert_eq!(format_offset(10), "+0.010 s");
         assert_eq!(format_offset(-10), "-0.010 s");
         assert_eq!(format_offset(i64::MIN), "-9223372036854775.808 s");
+    }
+
+    /// Wait for `condition` for at most five seconds.
+    fn wait_for(mut condition: impl FnMut() -> bool) -> bool {
+        let started = std::time::Instant::now();
+        while started.elapsed() < std::time::Duration::from_secs(5) {
+            if condition() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        condition()
+    }
+
+    /// Write a mono 16-bit PCM WAV with a constant sine.
+    fn write_wav(path: &Path, sample_rate: u32, milliseconds: u32) {
+        let samples = sample_rate * milliseconds / 1000;
+        let mut data = Vec::with_capacity(samples as usize * 2);
+        for index in 0..samples {
+            let phase = 2.0 * std::f64::consts::PI * 440.0 * index as f64 / sample_rate as f64;
+            data.extend_from_slice(&((phase.sin() * 12_000.0) as i16).to_le_bytes());
+        }
+        let data_len = data.len() as u32;
+        let mut wav = Vec::with_capacity(44 + data.len());
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.extend_from_slice(&data);
+        std::fs::write(path, wav).expect("the test WAV writes");
+    }
+
+    #[test]
+    fn the_playback_transport_feeds_decoded_audio_to_its_sink() {
+        if !tool_available("ffmpeg") {
+            eprintln!("skipping the playback audio test: ffmpeg is not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("tone.wav");
+        write_wav(&path, 8_000, 300);
+
+        let sink = Arc::new(audio_engine::playback::FakeAudioSink::new());
+        let player =
+            MediaPlayback::open_with(&path, 300.0, false, Arc::clone(&sink) as Arc<dyn AudioSink>)
+                .expect("the transport opens");
+
+        player.play();
+        assert!(
+            wait_for(|| sink.written_count() > 0),
+            "decoded PCM reaches the sink"
+        );
+        player.stop();
+        assert!(sink.written_count() > 0);
+    }
+
+    #[test]
+    fn the_playback_transport_presents_video_frames() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            eprintln!("skipping the playback video test: ffmpeg and ffprobe are not installed");
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let Some(path) = make_test_clip(directory.path()) else {
+            eprintln!("skipping the playback video test: this build cannot encode the fixture");
+            return;
+        };
+
+        let sink = Arc::new(audio_engine::playback::FakeAudioSink::new());
+        let player = MediaPlayback::open_with(
+            &path,
+            1_000.0,
+            true,
+            Arc::clone(&sink) as Arc<dyn AudioSink>,
+        )
+        .expect("the transport opens");
+
+        player.play();
+        let mut frame = None;
+        let arrived = wait_for(|| {
+            if let Some(candidate) = player.take_frame() {
+                frame = Some(candidate);
+                return true;
+            }
+            false
+        });
+        player.stop();
+        let frame = frame.expect("a frame arrives");
+        assert!(arrived);
+        assert!(frame.is_well_formed());
+        assert_eq!((frame.width, frame.height), (320, 240));
+        assert!(player.position_ms() >= 0.0);
     }
 }
