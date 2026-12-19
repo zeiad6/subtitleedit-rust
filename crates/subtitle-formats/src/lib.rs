@@ -53,6 +53,7 @@ pub mod subviewer;
 pub mod subviewer1;
 pub mod text;
 pub mod timed_text_drafts;
+pub mod tmpegenc_xml;
 pub mod tmplayer;
 pub mod tsv;
 pub mod ttml;
@@ -324,6 +325,9 @@ pub mod formats {
 
     /// Tsv1 and Tsv2 — the real implementations live in [`crate::tsv`].
     pub use crate::tsv::{Tsv1, Tsv2};
+
+    /// TMPGEnc VME — the real implementation lives in [`crate::tmpegenc_xml`].
+    pub use crate::tmpegenc_xml::TmpegEncXml;
 }
 
 /// The binary formats that ship with this build.
@@ -580,6 +584,7 @@ impl FormatRegistry {
             Box::new(formats::AudacityLabels),
             Box::new(formats::FfmpegMetadataChapters),
             Box::new(formats::OgmChapters),
+            Box::new(formats::TmpegEncXml),
         ]
     }
 
