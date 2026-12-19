@@ -508,6 +508,18 @@ impl Preferences {
                     .to_spec()
             });
         }
+        if Self::has_duplicate_bindings(&self.shortcuts) {
+            // `action_for` resolves a collision by taking the first action in
+            // ACTIONS order, which would silently shadow an edited command.
+            // A corrupt file falls back to the complete unique default set.
+            self.shortcuts = ACTIONS
+                .iter()
+                .filter_map(|(action, _)| {
+                    default_shortcut(action)
+                        .map(|shortcut| (action.to_string(), shortcut.to_spec()))
+                })
+                .collect();
+        }
         // Language: validate it's a supported code, default to English
         self.language = self.language.trim().to_ascii_lowercase();
         if self.language != "en" && self.language != "ar" {
@@ -535,6 +547,17 @@ impl Preferences {
         self.batch_output_dir = self.batch_output_dir.trim().to_string();
         self.batch_target = self.batch_target.trim().to_string();
         self
+    }
+
+    /// Whether two actions ended up with the same parsed binding.
+    fn has_duplicate_bindings(shortcuts: &BTreeMap<String, String>) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        ACTIONS.iter().any(|(action, _)| {
+            shortcuts
+                .get(*action)
+                .and_then(|spec| parse_shortcut(spec).ok())
+                .is_some_and(|shortcut| !seen.insert(shortcut))
+        })
     }
 
     /// Whether the stored disclosure acknowledgement counts for `endpoint`.
@@ -951,6 +974,44 @@ mod tests {
         assert_eq!(preferences.shortcut("save"), default_shortcut("save"));
         assert_eq!(preferences.shortcut("undo"), parse_shortcut("Alt+U").ok());
         assert!(preferences.shortcuts.contains_key("find"));
+    }
+
+    #[test]
+    fn load_repairs_duplicate_shortcut_bindings() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        std::fs::write(&path, br#"{"shortcuts":{"open":"Cmd+O","save":"Cmd+O"}}"#)
+            .expect("the fixture writes");
+        let preferences = Preferences::load(&path);
+
+        assert_eq!(preferences.shortcut("open"), parse_shortcut("Cmd+O").ok());
+        assert_eq!(preferences.shortcut("save"), parse_shortcut("Cmd+S").ok());
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("o")),
+            Some("open")
+        );
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("s")),
+            Some("save")
+        );
+    }
+
+    #[test]
+    fn sanitized_drops_a_rebinding_that_collides_with_a_default() {
+        let mut specs: BTreeMap<String, String> = Preferences::default().shortcuts;
+        specs.insert("new".to_string(), "Cmd+O".to_string());
+        let preferences = Preferences {
+            shortcuts: specs,
+            ..Preferences::default()
+        }
+        .sanitized();
+
+        assert_eq!(preferences.shortcut("new"), default_shortcut("new"));
+        assert_eq!(preferences.shortcut("open"), default_shortcut("open"));
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("o")),
+            Some("open")
+        );
     }
 
     #[test]
