@@ -1,0 +1,304 @@
+# User Guide — ZeidexSoft Subtitle Edit (Rust)
+
+A cross-platform subtitle editor with an integrated local/cloud/hybrid AI
+architecture: an iced desktop shell (`subtitle-edit-desktop`) and a batch CLI
+(`subtitle-edit-cli`), built from one format registry. This is an independent
+Rust reengineering of the C# Subtitle Edit, not an official upstream build.
+
+> **Status.** This tree is engineering in progress (Wave 11). The workspace
+> builds, its tests pass and the shell performs real editing, but the format
+> catalogue, local ASR/TTS/translation, media playback and installers are
+> incomplete. `AUDIT/` names every gap; this guide describes only what exists
+> in this tree.
+
+## Requirements
+
+- **Rust 1.100.0**, pinned by `rust-toolchain.toml`; the workspace is edition
+  2024. `cargo build --workspace --locked` is the supported build.
+- **Linux desktop libraries** (winit's X11/Wayland backends), exactly what CI
+  installs:
+
+  ```sh
+  sudo apt-get install --no-install-recommends -y \
+    libxkbcommon-dev libxkbcommon-x11-dev \
+    libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+    fontconfig fonts-dejavu-core
+  ```
+
+  The font packages matter: without them Arabic rows render as nothing.
+- **Optional external tools** — the app never bundles a codec or model:
+  `ffmpeg` + `ffprobe` (waveform, still frame, sync/drift analysis, burn-in,
+  media tests), `tesseract` plus its language data (OCR). Every test that needs
+  one of them prints a skip and passes when the tool is absent, so the suite
+  runs green without them. `SUBTITLE_RUST_FFMPEG`, `SUBTITLE_RUST_FFPROBE` and
+  `SUBTITLE_RUST_TESSERACT` override the PATH lookup — the named binary runs
+  with the application's privileges, so point them only at trusted tools.
+
+## Build and run
+
+```sh
+cargo build --workspace --locked
+cargo test  --workspace --locked
+
+cargo run -p subtitle-edit-desktop              # the editor
+cargo run -p subtitle-edit-cli -- --help        # the CLI
+```
+
+The desktop opens an empty editor, or a file named at launch:
+
+```sh
+SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
+```
+
+Package and binary names are the ones in `Cargo.toml`: `subtitle-edit-cli` and
+`subtitle-edit-desktop`, each with a `[[bin]]` of the same name.
+
+## Desktop workflow
+
+### Opening a file
+
+- **Menu → Open** uses a native file dialog (filtered to every extension the
+  registry answers for), or **drag and drop** onto the window, or the
+  **recent-files strip** under the menu bar, or the `SUBTITLE_RUST_OPEN_FILE`
+  variable above.
+- A dropped path is classified by extension: `png jpg jpeg tif tiff bmp webp`
+  go to the OCR panel; `mp4 m4v mkv mov webm avi wmv flv m4a mp3 wav flac ogg
+  opus aac` go to the media panel; **everything else is opened as a
+  subtitle**, with the format detected from the content, so an unknown
+  subtitle extension is still tried rather than ignored.
+
+### The window
+
+| Area | Contents |
+|---|---|
+| Menu bar | **File**: Open, Save, Save as, New, Burn subtitles — plus *Restore draft* / *Discard drafts* whenever a draft exists. **Edit**: Undo, Redo, Insert, Delete, Split, Merge. **View**: light/dark theme, media panel, OCR panel, preferences, AI panel (each toggles). |
+| Toolbar | paragraph count, checks summary (opens the findings panel), OCR / AI / preferences buttons, the active format name, the undo/redo history label. |
+| Search bar | find field, replace field, **Find next**, **Replace**, **Replace all**. |
+| Grid | one row per cue — number, `start → end` time code, text with `⏎` for line breaks — virtualized, so 10,000 rows cost only the rows on screen. Click a row to select it. |
+| Editor panel | selected-row label, character count, the text field, and the timing row. |
+| Status bar | the last status message and whether the document is saved or unsaved. |
+| Side panels | preferences, AI, OCR or media — one at a time, to the right of the editor. |
+
+### Editing and timing
+
+- Insert, delete, split and merge act on the selected row; undo/redo is
+  bounded at **256 steps** and whole operations (fix-all, burn, translation,
+  shift) apply as one step.
+- Timing fields accept `hh:mm:ss,fff`, `hh:mm:ss.fff`, `mm:ss.fff` or a plain
+  number of milliseconds (`1500` = 1.5 s); the Arabic decimal separator `٫`
+  is accepted as `.`. Malformed, negative or out-of-range values are refused.
+- **Apply timing** writes the typed start/end; `−100 ms` / `+100 ms` nudge the
+  selected cue, `−100 ms all` / `+100 ms all` shift the whole document. Each
+  is one undo step.
+
+### Timing and text checks
+
+The checks panel lists findings — overlaps, out-of-range durations, long or
+too many lines, empty cues, repeated text, fast reading speeds — capped at 12
+rows on screen plus a "… and more" line. Clicking a finding selects its row;
+**Fix all** repairs what it can in one undo step and reports what stayed
+unfixed. Defaults (all editable in Preferences):
+
+| Rule | Default |
+|---|---|
+| Reading speed | 25 characters per second |
+| Line length | 43 characters |
+| Lines per cue | 2 |
+| Cue duration | 1 000 – 8 000 ms |
+| Minimum gap between cues | 24 ms |
+
+Eleven character-counting strategies are selectable (all characters, no
+spaces, CJK weighting, combining marks, no punctuation, Arabic diacritics
+ignored, and the CPS-only variants); an ASSA/SSA brace comment is ignored only
+in that format.
+
+### Saving
+
+Save / Save as writes the format chosen by the extension, through the same
+registry the CLI uses; `ssa` and `dfxp` are accepted as aliases for the ASSA
+and TTML writers.
+
+## Side panels
+
+- **Media** — open or drop a video/audio file; reads the first video stream
+  through `ffprobe`, decodes a peak waveform through `ffmpeg`, extracts a
+  still frame at the seek position or the selected cue, and draws cue starts
+  on a canvas timeline. It lists the container's tracks and can extract an
+  embedded subtitle track as text (a bitmap track is refused with the OCR
+  reason). *Detect sync offset* compares cue times with decoded speech and
+  suggests one constant shift between −30 s and +30 s; *Shift all cues*
+  applies it as one undo step. *Measure drift* suggests a linear correction
+  only when it clearly beats the constant shift; *Correct drift* applies it in
+  one undo step. At most 5 000 cues are compared; drift needs two cues and
+  five seconds of cue time in each half. Both are aids, not word-level
+  alignment. A running analysis can be cancelled, and a new document or media
+  file cancels it. **Burn subtitles** writes a new video through ffmpeg's
+  `subtitles` filter — the source is never replaced.
+- **OCR** — choose an image, set a Tesseract language, run inference as a
+  background task, review the text, then insert one cue per line at an entered
+  start and duration, or replace the selected cue (capped at 500 lines of
+  2 000 characters). With a video loaded, *Read cues from video* samples the
+  picture at the midpoint of up to 500 eligible cues and replaces their text
+  only (capped at 500 cues of 4 000 characters), leaving timing alone;
+  text you edit while it runs is kept. Languages must already be installed —
+  no model is downloaded and no image leaves the machine.
+- **AI / translation** — an OpenAI-compatible endpoint behind the privacy
+  gate: translate the whole document or the selected cue. A loopback endpoint
+  runs under *Local Only*; a remote endpoint needs the panel's explicit
+  consent checkbox. A run is capped at 200 non-empty cues of 20 000
+  characters, applies as one undo step only after every cue succeeds, and
+  never overwrites text edited while it ran. The panel stores the *name* of
+  the environment variable holding the token (default
+  `SUBTITLE_RUST_AI_API_KEY`), or keeps the token in the OS credential store;
+  only the name/reference is written to `preferences.json`, never the value.
+  Offline mode is on by default.
+
+## Preferences, settings and files on disk
+
+The preferences panel edits theme, UI language, autosave interval, the
+validation thresholds above, the counting strategy and every shortcut, then
+saves or resets the whole panel in one validated write. An invalid value is
+reported in the panel, not written.
+
+The per-user configuration directory (a JSON sidecar each) is:
+
+| Platform | Directory |
+|---|---|
+| Linux/other | `$XDG_CONFIG_HOME/subtitle-edit-rust`, else `~/.config/subtitle-edit-rust` |
+| Windows | `%APPDATA%\ZeidexSoft\Subtitle Edit Rust` |
+| macOS | `~/Library/Application Support/ZeidexSoft/Subtitle Edit Rust` |
+| override | `SUBTITLE_RUST_CONFIG_DIR=<dir>` |
+
+| File/directory | Purpose |
+|---|---|
+| `preferences.json` | theme, language, autosave seconds, validation rules, shortcuts, AI endpoint/model/token-variable/language-pair/consent |
+| `recent.json` | the recent-files list, bounded to 10 entries (the strip shows up to 6) |
+| `recovery/` | autosave snapshots, one payload in the document's own format plus a JSON sidecar with the original path and format |
+
+A missing or corrupt sidecar yields defaults instead of an error; a corrupt
+list must never stop the editor from opening.
+
+## Autosave and recovery
+
+The UI ticks every 5 seconds and, while the document is dirty, writes a
+snapshot once the configured autosave interval has elapsed (default 60 s,
+bounded 10–3600 s). The snapshot uses the same writer a save uses, so styles,
+timings and binary fields survive. A snapshot is deleted when its document is
+saved, reopened from disk or explicitly discarded; **Restore draft** in the
+File row loads the newest one, **Discard drafts** removes them. The recovery
+directory is **not encrypted** — it has the same permissions and the same
+trust boundary as your subtitle files. A failure is reported in the status bar
+and never blocks editing or saving.
+
+## Localization and RTL
+
+The shell resolves every user-visible string through an English/Arabic
+catalogue; the language picker in Preferences (`en` / `ar`) switches it and is
+persisted immediately. Arabic plural forms follow CLDR rules. The pure RTL
+layout helpers live in `crates/ui-components/src/rtl.rs`; the desktop shell in
+this tree applies the localized strings, and no keyboard-only accessibility
+audit has been run yet.
+
+## Keyboard shortcuts
+
+Defaults (`Cmd` is `Ctrl` on Windows/Linux and `⌘` on macOS). All seven are
+rebindable in Preferences:
+
+| Action | Default |
+|---|---|
+| New document | `Cmd/Ctrl+N` |
+| Open | `Cmd/Ctrl+O` |
+| Save | `Cmd/Ctrl+S` |
+| Save as | `Cmd/Ctrl+Shift+S` |
+| Undo | `Cmd/Ctrl+Z` |
+| Redo | `Cmd/Ctrl+Shift+Z` (plain `Cmd/Ctrl+Y` is always accepted as a second redo) |
+| Find next | `Cmd/Ctrl+F` |
+
+A binding is one ASCII letter or digit plus `Cmd`/`Ctrl`, `Shift` and `Alt`;
+function keys, key names and multi-key chords are not supported, a binding must
+include the command or alt modifier, and two actions may not share a binding.
+Anything else is not documented in this build.
+
+## Command-line interface
+
+```sh
+cargo run -p subtitle-edit-cli -- formats
+cargo run -p subtitle-edit-cli -- info movie.srt
+cargo run -p subtitle-edit-cli -- convert movie.srt --to vtt -o movie.vtt
+cargo run -p subtitle-edit-cli -- convert *.srt --to "Avid STL" -o converted/
+cargo run -p subtitle-edit-cli -- streams movie.mkv
+cargo run -p subtitle-edit-cli -- extract movie.mkv --track 2 -o arabic.srt
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --show differences --ignore-formatting
+cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --json
+```
+
+| Command | Arguments and flags |
+|---|---|
+| `formats` | none — lists every registered text reader and binary reader, with the totals |
+| `info` | `FILE...` — format, cue count and comments, first/last time, span, encoding (`binary` for binary formats) |
+| `streams` | `FILE...` — the tracks a media container holds, with resolution and channel count |
+| `extract` | `FILE --track INDEX` required; `-o/--output PATH` optional, defaulting to `<stem>.track<INDEX>.srt` |
+| `compare` | `LEFT RIGHT`; `--ignore-whitespace`, `--ignore-formatting`, `--ignore-numbering`, `--ignore-time-ms MS` (default `0`), `--show all\|differences\|text` (default `all`), `--letters` (count changed words letter by letter), `--json` |
+| `convert` | `FILE...` required; `--to FORMAT` required (writer name such as `"SubRip"`, or an extension — the name wins for shared `.sub`/`.txt`/`.stl`); `-o/--output PATH` required (a file for one input, a directory for a batch); `--force` to replace an existing output |
+
+Batch conversion plans the whole run first: with several inputs the output
+must be an existing directory, two inputs may not map to the same output path,
+a single output whose extension disagrees with the writer is refused (and one
+with no extension gets the writer's appended), each batch output is named
+after its input stem, writes are atomic, and every file is reported with its
+cue and byte counts plus a final total. Existing outputs are kept unless
+`--force` is passed. Exit codes: `0` success, `1` some files failed, `2` a
+usage or planning error.
+
+## Supported formats
+
+| Registrations | Text | Binary | Writable | Read-only |
+|---|---|---|---|---|
+| **94** | **87** | **7** | **90** | **4** |
+
+These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
+(`counts`: `total 94, text 87, binary 7, writable 90, read_only 4`), covering
+92 distinct of the 429 C# identifiers. The full per-format list — extension,
+reader/writer status, priority — lives in that matrix and in
+`AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip
+tested: write then read must keep its cues.
+
+## Troubleshooting and known limitations
+
+| Symptom / question | What the docs say |
+|---|---|
+| The desktop will not start on Linux | Install the X11/Wayland development packages and fonts listed under Requirements; winit's X11 backend needs `libxkbcommon-x11` at run time, not just the `-dev` package. |
+| No sound, no play/pause, no scrubbing video | Expected. Media playback and audio output (D-018) are **not started**: the media panel has a still, waveform and timeline but no play path. |
+| I want to convert a folder of files on the desktop | Not available: the CLI has batch conversion; the desktop has no batch or settings screen (roadmap P2.4). Use `subtitle-edit-cli convert`. |
+| Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists. Local translation does not execute yet. |
+| ASR / TTS / forced alignment / word timings | Blocked on licensed runtimes and models (roadmap Phase 5); the whisper.cpp and piper/espeak-ng adapters are tested with fake tools, and the real binaries are not exercised here. |
+| A `.stl`, `.dvbttx` or other binary file | Binary formats are read and written, but four registrations are read-only by design (Adobe Premiere PrProj, Spt/Sptx and the Final Cut Pro Image variant) because the C# writers refuse. |
+| Windows/macOS behaves differently | Both targets compile and test in CI, but no window is launched there; platform behaviour is unmeasured (roadmap P1.4). |
+| An installable, signed program | There are no platform installers, and tag-gated publication/signing has not run; release artifacts are portable archives only. |
+| Recent list or preferences look empty | A missing, corrupt or oversized sidecar is treated as empty/default on purpose. |
+
+## Security notes
+
+- **Offline by default.** Cloud features are off unless you enable them; only
+  loopback destinations are exempt without consent, and every outbound request
+  is meant to go through one guarded client (see `SECURITY.md`).
+- **Consent for remote AI.** A remote endpoint needs the panel's explicit
+  consent checkbox; a gate denial is reported, not retried around.
+- **Credentials.** The token comes from a named environment variable read at
+  call time, or from the OS credential store; `preferences.json` holds the
+  variable name/reference, endpoint, model, language pair and consent flag —
+  never the token, and never in logs or crash output.
+- **Untrusted input.** Subtitle, image and media files are untrusted input by
+  design; recovery snapshots are written unencrypted in your config directory.
+- **Reporting.** Report vulnerabilities privately through GitHub's "Report a
+  vulnerability" (Security Advisories), never in a public issue; see
+  `SECURITY.md` for scope and the acknowledgement targets.
+
+## Where to look next
+
+`README.md` (feature inventory), `AUDIT/UPDATED_ROADMAP.md` (live phase
+ordering), `AUDIT/FEATURE_PARITY.md` and `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
+(formats), `AUDIT/IMPLEMENTATION_STATUS.md` (exact limits),
+`AUDIT/DEFECT_REGISTER.md` (known defects), `SECURITY.md` (policy),
+`CONTRIBUTING.md` (the local gates).
