@@ -493,7 +493,7 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
 - Branch `engineering/wave12-integration` continues from the Wave 13 code head
   `6db464c` through 60 commits to code head `afaf8fa`; no merge to `main`, no
   tag, no release publication. Draft PR #43 remote head `c3cc6a6` passes CI
-  `50628542062` 13/13; `afaf8fa` awaits push and hosted runs.
+  `50628542062` 13/13; `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
 - **Wave 13b format batches** (`b6d8d8b`, `09dc75e`, `3fcdd42`, `f99de9b`,
   `f8ebd13`, `06014e3`, `3296341`, `e46b6c3`, `8407724`, merged through
   `afaf8fa`): 167 new registrations in 21 new modules — the JSON family (34
@@ -572,3 +572,34 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   auto-generated summary files). Model probes re-run and recorded in
   `AUDIT/MODEL_AVAILABILITY.md`; the pack D subagent session failed on a free
   usage limit, so Wave 16 dispatch waits for re-probe.
+
+### Wave 16 — hosted runs at `e804fd0` and format pack E3b (2026-12-20)
+
+- Pushed `e804fd0` fast-forward to `origin/engineering/wave12-integration`
+  (draft PR #43; no merge to `main`, no tag, no release). Hosted runs at
+  `e804fd0` all green: CI `50671632258` 13/13 jobs (check/test/clippy on
+  Ubuntu, Windows and macOS plus fmt, desktop, media-ocr, benchmark), Security
+  `50671978368` 5/5 (deny, sbom, audit, gitleaks, codeql), Fuzz `50671984727`
+  and Release `50671994762` 6/6 (four target builds, SBOM, dry-run validation;
+  publish and attestation skipped by design).
+- Model probes 2026-12-20b (`/tmp/opencode/free-probes-2026-12-20b.log`):
+  `opencode/muse-ember-1.1-free` and `opencode/subq-savant-1.4-free` answered
+  `PONG` (exit 0); `nvidia/stepfun-ai/step-5-preview` and
+  `nvidia/nvidia/nemotron-3.5-bolt-e4b` timed out (exit 124, no output). No
+  Kimi/Moonshot, GLM/Zhipu or paid provider was used.
+- Wave 16 dispatch: E3a (`ses_d6afcf5b0ffeLcO4rroXAXFQvc`) and U1
+  (`ses_d6afcf54affeZjRB6yiPa4wru2`) on `opencode/muse-ember-1.1-free` failed
+  immediately with "Free usage limit reached"; E3b
+  (`ses_d6afcf5abffeukypJc4wbJL45M`) and U2
+  (`ses_d6afcf52fffeCnfh7pGCZAHfpU`) ran on `opencode/subq-savant-1.4-free`.
+- **E3b merged** (`2db9e12`): `heavy_formats_e3b.rs` (1555 lines, 16 tests)
+  ports `IaiSub` (binary, read-only, write refuses like the C#
+  `NotImplementedException`), `OpenDvt` and `OresmeDocXDocument` (text XML
+  with a dependency-free depth-bounded XML scanner). Registered at the
+  registry tails; `lib.rs` expected-ID vectors updated. Coordinator regenerated
+  `AUDIT/FORMAT_CAPABILITY_MATRIX.json`: **322 registrations (301 text, 21
+  binary), 284 writable, 38 read-only**, 320 distinct of 429 (109 remain);
+  updated `capability_matrix.rs` (`READ_ONLY` adds `IAI subtitle`, constants
+  322/301/21/284/38) and `registry_round_trip.rs` (`IAI subtitle` in
+  `READ_ONLY_BINARY_FORMATS`). Verified: `subtitle-formats` lib 1417 passed,
+  capability matrix 2 passed, `registry_round_trip` 4 passed.

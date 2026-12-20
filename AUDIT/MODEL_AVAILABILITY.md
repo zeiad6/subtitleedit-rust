@@ -193,6 +193,21 @@ actual output is still reviewed and tested before commit. The historical
 sections above keep their own wave's record and do not authorize later use of
 a provider the current rule forbids.
 
+## Wave 16 re-probe — 2026-12-20 (after the free usage limit)
+
+A second `PONG` probe run (`/tmp/opencode/free-probes-2026-12-20b.log`) with a
+90-second timeout per model recorded:
+
+| Identifier | Probe result | Standing |
+|---|---|---|
+| `opencode/muse-ember-1.1-free` | `PONG`, exit 0 | allowed free worker, but a delegated format subagent on this model failed with "Free usage limit reached" |
+| `opencode/subq-savant-1.4-free` | `PONG`, exit 0 | allowed free worker |
+| `nvidia/stepfun-ai/step-5-preview` | timed out (exit 124, no output) | not dispatched |
+| `nvidia/nvidia/nemotron-3.5-bolt-e4b` | timed out (exit 124, no output) | not dispatched |
+
+The probe confirms harness reachability only; the delegated sessions are
+recorded with their actual outcome in `AUDIT/AGENT_EXECUTION_LOG.md`.
+
 ## Consequence for this repository
 
 The AI provider surface stays exactly where it was: the traits, gate, invoker,

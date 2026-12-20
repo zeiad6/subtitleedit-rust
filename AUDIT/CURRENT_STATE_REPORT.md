@@ -10,8 +10,9 @@
 > check` exit 0; gitleaks 389 commits / 10.33 MB no leaks). Wave 15 merges
 > four format packs, an ASR workflow stage and the desktop speech panel;
 > Wave 14 merges playback transport, accessibility and engine sorting. Pack D
-> was rejected. Hosted runs at `c3cc6a6` are CI `50628542062` 13/13; the
-> `afaf8fa` head is not pushed yet. The Wave 13 snapshot below remains the
+> was rejected. Hosted runs at `e804fd0` are CI `50671632258` 13/13, Security
+> `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6; the
+> earlier `c3cc6a6` runs are CI `50628542062` 13/13. The Wave 13 snapshot below remains the
 > prior record.
 >
 > **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152

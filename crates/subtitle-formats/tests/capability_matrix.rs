@@ -38,6 +38,7 @@ const READ_ONLY: &[&str] = &[
     "EZTitles binary",
     "Final Cut Pro Image",
     "HBO GO",
+    "IAI subtitle",
     "JSON Archtime project",
     "JSON Type Only load 1",
     "JSON Type Only load 2",
@@ -684,11 +685,11 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 319;
-    const ASSERTED_TEXT: usize = 299;
-    const ASSERTED_BINARY: usize = 20;
-    const ASSERTED_WRITABLE: usize = 282;
-    const ASSERTED_READ_ONLY: usize = 37;
+    const ASSERTED_TOTAL: usize = 322;
+    const ASSERTED_TEXT: usize = 301;
+    const ASSERTED_BINARY: usize = 21;
+    const ASSERTED_WRITABLE: usize = 284;
+    const ASSERTED_READ_ONLY: usize = 38;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),
         ("text", text, ASSERTED_TEXT),

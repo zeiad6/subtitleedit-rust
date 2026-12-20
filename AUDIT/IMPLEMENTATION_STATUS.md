@@ -67,7 +67,7 @@ is retained as history.
 > 268; CLI 39), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2 allowed
 > warnings, `cargo deny check` exit 0, gitleaks 389 commits / 10.33 MB no
 > leaks. The branch is pushed as draft PR #43 at `c3cc6a6` (CI `50628542062`
-> 13/13); `afaf8fa` awaits push and hosted runs.
+> 13/13); `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
 
 > **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
 > `e22c2eb` to code head `6db464c`: SCC roll-up caption loading and EBU STL

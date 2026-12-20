@@ -86,6 +86,7 @@ const READ_ONLY_BINARY_FORMATS: &[&str] = &[
     "Timeline mvt",
     "Video CD DAT",
     "CHK",
+    "IAI subtitle",
 ];
 
 /// Formats that legitimately read back more cues than they were written.

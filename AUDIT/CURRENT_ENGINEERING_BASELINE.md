@@ -10,8 +10,9 @@
 > `cargo deny check` exit 0, gitleaks 389 commits / 10.33 MB no leaks. Wave 14
 > adds playback transport, accessibility helpers and engine sort criteria; Wave
 > 15 adds four format packs, the ASR workflow stage and the desktop speech
-> panel; pack D was rejected. Hosted runs at `c3cc6a6` are CI `50628542062`
-> 13/13; `afaf8fa` is not pushed yet. The Wave 13 snapshot below is the prior
+> panel; pack D was rejected. Hosted runs at `e804fd0` are CI `50671632258`
+> 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release
+> `50671994762` 6/6; the earlier `c3cc6a6` runs are CI `50628542062` 13/13. The Wave 13 snapshot below is the prior
 > record.
 >
 > **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152

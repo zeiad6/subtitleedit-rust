@@ -26,13 +26,15 @@ What exists today:
   media-ocr-equivalent run: **2319**), fmt, workspace clippy and rustdoc
   clean, `cargo audit` (2 allowed warnings) and `cargo deny` exit 0, and
   gitleaks reports no leaks over 389 commits / 10.33 MB. The branch is
-  pushed as draft PR #43; no merge to `main` and no tag. Hosted at `c3cc6a6`:
-  CI `50628542062` 13/13 green on Ubuntu, Windows and macOS; `afaf8fa`
-  awaits push and hosted runs. The last full hosted set was at `6db464c`:
-  CI `50511684488` 13/13, Security `50511692724` 5/5, Fuzz `50511699137`
-  and Release `50511705361` green. The gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 319 registrations (299 text, 20 binary), 282
-  writable and 37 read-only, covering 317 distinct C# identifiers: SubRip
+  pushed as draft PR #43; no merge to `main` and no tag. Hosted at `e804fd0`: CI `50671632258` 13/13 green on Ubuntu, Windows and
+  macOS, Security `50671978368` 5/5, Fuzz `50671984727` and Release
+  `50671994762` 6/6 green (the earlier `c3cc6a6` set was CI `50628542062`
+  13/13; `6db464c` was CI `50511684488` 13/13, Security `50511692724` 5/5,
+  Fuzz `50511699137` and Release `50511705361`). The gate record is `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — 322 registrations (301 text, 21 binary), 284
+  writable and 38 read-only, covering 320 distinct C# identifiers (Wave 16
+  E3b adds `IaiSub`, `OpenDVT` and `Oresme Docx document` at `2db9e12`):
+  SubRip
   (`.srt`), WebVTT (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV
   (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`), LRC
   (`.lrc`), SAMI (`.smi`), TTML 1.0 (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`),

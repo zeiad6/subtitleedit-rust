@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 319,
-    "text": 299,
-    "binary": 20,
-    "writable": 282,
-    "read_only": 37
+    "total": 322,
+    "text": 301,
+    "binary": 21,
+    "writable": 284,
+    "read_only": 38
   },
   "formats": [
     {
@@ -750,7 +750,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -1417,6 +1417,19 @@
       "read_only": false
     },
     {
+      "name": "IAI subtitle",
+      "extensions": ["sub"],
+      "kind": "binary",
+      "csharp_identifier": "IAI subtitle",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
+    },
+    {
       "name": "Image Logic Autocaption",
       "extensions": ["rtf"],
       "kind": "text",
@@ -2063,7 +2076,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -2171,6 +2184,19 @@
       "read_only": false
     },
     {
+      "name": "OpenDVT",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "OpenDVT",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
       "name": "Oresme",
       "extensions": ["txt"],
       "kind": "text",
@@ -2181,6 +2207,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Oresme Docx document",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Oresme Docx document",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {
@@ -2583,7 +2622,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -2596,7 +2635,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -2635,7 +2674,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -2648,7 +2687,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -2661,7 +2700,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -2700,7 +2739,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -2804,7 +2843,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -2817,7 +2856,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": null,
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -3402,7 +3441,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -3597,7 +3636,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {
@@ -3766,7 +3805,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "SubViewer 2.0",
+      "writer": "IAI subtitle",
       "read_only": false
     },
     {

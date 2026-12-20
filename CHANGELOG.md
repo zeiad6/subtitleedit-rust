@@ -74,7 +74,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   `subtitle-formats` 1442 tests; desktop 268; CLI 39; `cargo audit` exit 0
   with 2 allowed warnings; `cargo deny check` exit 0; gitleaks 389 commits /
   10.33 MB no leaks. Remote draft PR #43 head `c3cc6a6` passes CI
-  `50628542062` 13/13; `afaf8fa` awaits push and hosted runs. No merge to
+  `50628542062` 13/13; `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green. No merge to
   `main`, no tag. Real whisper.cpp/piper/espeak-ng binaries remain absent;
   the desktop still has no play path or audio output (D-018).
 

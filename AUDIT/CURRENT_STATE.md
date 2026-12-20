@@ -1,5 +1,30 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 16 update — 2026-12-20 (`engineering/wave12-integration`)
+
+The Wave 14/15 code head `afaf8fa` was pushed with the docs reconcile
+`e804fd0` (draft PR #43, no merge to `main`, no tag). Hosted runs at
+`e804fd0` are all green: CI `50671632258` 13/13 (check/test/clippy on
+Ubuntu, Windows and macOS plus fmt, desktop, media-ocr and benchmark),
+Security `50671978368` 5/5 (deny, sbom, audit, gitleaks, codeql), Fuzz
+`50671984727` and Release `50671994762` 6/6 (four target builds, SBOM,
+dry-run validation; publish skipped by design).
+
+Wave 16 format work is being merged on top of `e804fd0` from worktrees
+`w16/formats-*`:
+
+- **E3b** (`2db9e12`): `crates/subtitle-formats/src/heavy_formats_e3b.rs`
+  (16 tests) — `IaiSub` (binary, read-only), `OpenDvt` and
+  `OresmeDocXDocument` (text XML). Registry now **322 registrations (301
+text, 21 binary), 284 writable, 38 read-only**, covering **320 distinct
+C# identifiers of 429 (109 remain)**. `capability_matrix.rs` and
+`registry_round_trip.rs` updated for `IAI subtitle`.
+- Wave 16 format subagents ran on the verified-free OpenCode models
+  `opencode/muse-ember-1.1-free` and `opencode/subq-savant-1.4-free`; the
+  muse-ember dispatches failed with "Free usage limit reached" and are
+  recorded in `AUDIT/AGENT_EXECUTION_LOG.md` and
+  `AUDIT/MODEL_AVAILABILITY.md`.
+
 ## Wave 14/15 snapshot — 2026-12-20 (`engineering/wave12-integration`)
 
 The integration branch continues from the Wave 13 code head `6db464c` through
@@ -93,12 +118,15 @@ Local verification at `afaf8fa` (Linux aarch64, toolchain 1.100.0):
   (`advisories ok, bans ok, licenses ok, sources ok`); `gitleaks git
   --log-opts=HEAD --redact` scans 389 commits / 10.33 MB with no leaks.
 
-Hosted runs have not been executed at `afaf8fa` yet: the remote branch
-`origin/engineering/wave12-integration` is at `c3cc6a6`, 15 commits behind
-`HEAD`, and the last hosted CI run at `c3cc6a6`
-([`50628542062`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50628542062))
-completed **success** 13/13 jobs. Pushing the current head and running the
-hosted set is the next integration step.
+Hosted runs at the pushed head `e804fd0` are all green: CI
+[`50671632258`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50671632258)
+13/13 jobs, Security
+[`50671978368`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50671978368)
+5/5, Fuzz
+[`50671984727`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50671984727)
+and Release
+[`50671994762`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50671994762)
+6/6; the earlier `c3cc6a6` set is CI `50628542062` 13/13.
 
 ## Wave 13 snapshot — 2026-12-19 (`engineering/wave12-integration`)
 
@@ -973,8 +1001,10 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 3. Add media playback and audio output and a combined AI workspace to the
    desktop shell.
 4. Update (2026-12-20): Wave 14/15 are merged on `engineering/wave12-integration`
-   at `afaf8fa` (draft PR #43, remote head `c3cc6a6` with CI `50628542062`
-   13/13). The remaining P0 work is the P0 aliases, the format long tail
-   (D-016, 112 identifiers) and a fresh port of the rejected pack D formats.
+   at `afaf8fa`, pushed with docs at `e804fd0` (draft PR #43; hosted CI
+   `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`,
+   Release `50671994762` 6/6). Wave 16 E3b adds IaiSub, OpenDVT and Oresme
+   Docx document at `2db9e12`; the format long tail is now 109 identifiers
+   (D-016), and a fresh port of the rejected pack D formats is still needed.
 5. Produce installers and signing when certificates and platform packaging
    toolchains are available.

@@ -19,7 +19,7 @@ gitleaks 389 commits / 10.33 MB no leaks. Wave 14/15 add 167 registrations in
 invoker paths and workspace pipelines (`fb3e58f`), the ASR workflow stage
 (`50e8c6d`) and the desktop speech panel (`b616a86`). Pack D (14 formats) was
 rejected and not merged. Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062`
-13/13); `afaf8fa` awaits push and hosted runs.
+13/13); `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
 
 **Wave 13 update (2026-12-19).** `engineering/wave12-integration` at code head
 `6db464c` passes the local workspace gate: 152 registrations (139 text, 13

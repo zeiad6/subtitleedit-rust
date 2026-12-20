@@ -55,7 +55,7 @@ SUPERSEDED.
 > desktop 268; CLI 39), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2
 > allowed warnings, `cargo deny check` exit 0, gitleaks 389 commits / 10.33 MB
 > no leaks. Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13);
-> `afaf8fa` awaits push and hosted runs.
+> `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
 >
 > **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
 > `e22c2eb` to code head `6db464c` (Wave 12 docs reconcile `8f2b33f`, HTTPS
@@ -480,7 +480,7 @@ through code head `6db464c`; four local branches merged and pushed as draft PR
 Branch `engineering/wave12-integration`, continuing from Wave 13 at `6db464c`
 through 60 commits to code head `afaf8fa`; draft PR #43 (no merge to `main`,
 no tag). The remote PR head is `c3cc6a6` (CI `50628542062` 13/13); `afaf8fa`
-awaits push and hosted runs.
+was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
 
 | Task | Owner | State | Evidence |
 |---|---|---|---|
@@ -497,4 +497,19 @@ awaits push and hosted runs.
 | W15-04 — pack E2 legacy misc | delegated agent | DONE — merged `3a50ef8` / `c57ade2` | `legacy_misc_formats_e2.rs` (20 tests): FinalDraftTemplate2, VideoCdDat, SamiModern, SamiAvDicPlayer, Idx, Smil30 |
 | W15-05 — pack D formats | delegated agent | REJECTED — not merged | 14 formats (AbcIViewer, AdobeAfterEffectsFTME, Eeg708, Grid608, GpacTtxt, Dost, Drtic, Fte, Footage, PE2, TSB4, Ted20, WinCaps32, ZeroG) rejected for `#!` doc opener, a TODO TSB4 loader returning `LoadFailed`, failed Ted20/WinCaps32 serializers, mis-modeled Drtic and no-op tests; worktree `/tmp/opencode/w15-formats-d` cleaned at `513f3de`, source quarantined at `/tmp/opencode/quarantine/w15-formats-d-legacy_misc_formats.rs` |
 | W15-06 — ASR workflow stage and speech panel | delegated agents | DONE — merged `50e8c6d`, `b616a86`, `2686bb3` | `ai-orchestrator` ASR stage and `asr_translation_pipeline`; `apps/desktop/src/speech.rs` (8 tests) for local whisper.cpp/piper/espeak-ng with word alignment, gap-based cue splitting, undoable cue insert/replace and panel mutual exclusion; missing-audio refusal and Arabic passthrough tests |
-| W15-07 — integration, matrix, docs and gates | coordinator | DONE locally at `afaf8fa` | matrix 319 registrations (299 text, 20 binary), 282 writable, 37 read-only, 317 distinct of 429 (112 remain); local gate 2394 tests, strict 2319, `subtitle-formats` 1442, desktop 268, CLI 39; fmt/clippy/rustdoc clean; audit 2 allowed warnings, deny exit 0; gitleaks 389 commits / 10.33 MB clean; draft PR #43 remote head `c3cc6a6` passes CI `50628542062` 13/13; `afaf8fa` awaits push |
+| W15-07 — integration, matrix, docs and gates | coordinator | DONE locally at `afaf8fa` | matrix 319 registrations (299 text, 20 binary), 282 writable, 37 read-only, 317 distinct of 429 (112 remain); local gate 2394 tests, strict 2319, `subtitle-formats` 1442, desktop 268, CLI 39; fmt/clippy/rustdoc clean; audit 2 allowed warnings, deny exit 0; gitleaks 389 commits / 10.33 MB clean; draft PR #43 remote head `c3cc6a6` passes CI `50628542062` 13/13; `afaf8fa` pushed with docs `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 |
+
+## Wave 16 task registry — 2026-12-20
+
+Branch `engineering/wave12-integration` continues from the pushed docs head
+`e804fd0` (draft PR #43; hosted CI `50671632258` 13/13, Security
+`50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6). Wave 16
+format agents run in worktrees `w16/formats-*` on verified-free OpenCode
+models (`opencode/muse-ember-1.1-free`, `opencode/subq-savant-1.4-free`).
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W16-01 — E3b IaiSub, OpenDVT, Oresme Docx document | delegated agent (`opencode/subq-savant-1.4-free`, session `ses_d6afcf5abffeukypJc4wbJL45M`) + coordinator | DONE — merged `2db9e12` | `heavy_formats_e3b.rs` (16 tests): IaiSub binary read-only, OpenDvt and OresmeDocXDocument text XML; registry 322 registrations (301 text, 21 binary), 284 writable, 38 read-only, 320 distinct of 429 (109 remain); `capability_matrix.rs` anti-drift constants and `registry_round_trip.rs` read-only list updated; `subtitle-formats` lib 1417 tests, matrix 2, `registry_round_trip` 4 passed |
+| W16-02 — E3a AribB36, CanvassSstg1, BelleNuitSubtitler, TextST | delegated agent (`opencode/muse-ember-1.1-free`, session `ses_d6afcf5b0ffeLcO4rroXAXFQvc`) | BLOCKED — free usage limit | subagent failed before writing with "Free usage limit reached"; worktree `/tmp/opencode/w16-formats-e3a` clean at `e804fd0`; needs re-dispatch |
+| W16-03 — U1 UnknownSubtitle37–47 | delegated agent (`opencode/muse-ember-1.1-free`, session `ses_d6afcf54affeZjRB6yiPa4wru2`) | BLOCKED — free usage limit | same failure; worktree `/tmp/opencode/w16-formats-u1` clean at `e804fd0`; needs re-dispatch |
+| W16-04 — U2 UnknownSubtitle48–58 | delegated agent (`opencode/subq-savant-1.4-free`, session `ses_d6afcf52fffeCnfh7pGCZAHfpU`) | IN_PROGRESS | module and registry edits on disk in `/tmp/opencode/w16-formats-u2`; gates and commit pending |

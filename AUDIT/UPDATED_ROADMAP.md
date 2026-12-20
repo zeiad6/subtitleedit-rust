@@ -75,7 +75,7 @@ gates pass at `afaf8fa` (2394 tests; strict media-ocr-equivalent 2319;
 `subtitle-formats` 1442; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2
 allowed warnings; `cargo deny check` exit 0; gitleaks 389 commits / 10.33 MB no
 leaks). Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13);
-`afaf8fa` awaits push and hosted runs. Rows 1.7, P0.1, P1.1, P1.2, P2.3, P3.1
+`afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green. Rows 1.7, P0.1, P1.1, P1.2, P2.3, P3.1
 and the sequencing list carry the updated state below.
 
 Phases are the mission's phases. A phase is closed when its acceptance command
@@ -169,7 +169,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head — **DONE at `90edeba`; Wave 13 pushed as draft PR #43 at `c3cc6a6`** | CI `49444685067` is 11/11 green; Security `49445073771` is 5/5 green; Fuzz `49445079485` passes; Release `49445084889` builds all four targets plus the SBOM and correctly skips the tag-gated publication, all at the wave-7 head `90edeba`. Wave 13 at `6db464c` is pushed as draft PR #43: local gates pass (1890 tests; strict media-ocr-equivalent 1816; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 352 commits / 8.44 MB no leaks) and hosted runs at `6db464c`: CI `50511684488` 13/13 green, Security `50511692724` 5/5 green, Fuzz `50511699137` green, Release `50511705361` green (four builds, SBOM, publish skipped by design). Wave 14/15 at `afaf8fa` passes local gates (2394 tests; strict 2319; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 389 commits / 10.33 MB no leaks); the remote PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and `afaf8fa` awaits push and hosted runs | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
+| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head — **DONE at `90edeba`; Wave 13 pushed as draft PR #43 at `c3cc6a6`** | CI `49444685067` is 11/11 green; Security `49445073771` is 5/5 green; Fuzz `49445079485` passes; Release `49445084889` builds all four targets plus the SBOM and correctly skips the tag-gated publication, all at the wave-7 head `90edeba`. Wave 13 at `6db464c` is pushed as draft PR #43: local gates pass (1890 tests; strict media-ocr-equivalent 1816; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 352 commits / 8.44 MB no leaks) and hosted runs at `6db464c`: CI `50511684488` 13/13 green, Security `50511692724` 5/5 green, Fuzz `50511699137` green, Release `50511705361` green (four builds, SBOM, publish skipped by design). Wave 14/15 at `afaf8fa` passes local gates (2394 tests; strict 2319; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 389 commits / 10.33 MB no leaks); the remote PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
 | P0.2 | Rotate the exposed Google Lens credential (D-015) | documented in `DEFECT_REGISTER.md`; the secret is not in this tree | an exposed credential remains valid until rotated | account owner | Low | old credential revoked, new one stored only in the approved secret store | owner |
 | P0.3 | Produce a signed installer with provenance (D-019) | no installer, signature or attestation exists; the `release` job is tag-gated | users cannot verify what they install | signing identity, packaging work, P0.1 | High | a clean machine installs the signed artifact and verifies its provenance | release engineer |
 
@@ -207,8 +207,10 @@ it open; an item moves only when its acceptance check passes at a named head.
    gates (2394 tests; strict media-ocr-equivalent 2319; `subtitle-formats`
    1442; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 389 commits /
    10.33 MB no leaks) and is pushed as draft PR #43 at `c3cc6a6`; hosted CI
-   `50628542062` at `c3cc6a6` is 13/13 green. Pushing `afaf8fa` and running the
-   hosted set at that head is the next integration step. The last full
+   `50628542062` at `c3cc6a6` is 13/13 green. `afaf8fa` was pushed with docs at `e804fd0`, where CI
+   `50671632258` is 13/13 green, Security `50671978368` 5/5, Fuzz
+   `50671984727` and Release `50671994762` 6/6 are green; Wave 16 format
+   packs are being merged on top. The last full
    hosted-green set before it is Wave 13 at `6db464c` (CI `50511684488` 13/13,
    Security `50511692724` 5/5, Fuzz `50511699137`, Release `50511705361`). No
    merge happens without maintainer authorization.

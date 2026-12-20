@@ -22,7 +22,7 @@ lines**; strict media-ocr-equivalent **2319 passed / 0 failed / 0 ignored over
 61 lines with no skip**; `subtitle-formats` 1442; desktop 268; CLI 39; `cargo
 audit` exit 0 with 2 allowed warnings; `cargo deny check` exit 0; gitleaks 389
 commits / 10.33 MB, no leaks. Draft PR #43 is at remote head `c3cc6a6`, where
-CI `50628542062` is 13/13 green; `afaf8fa` awaits push and hosted runs.
+CI `50628542062` is 13/13 green at `c3cc6a6`; `afaf8fa` was pushed with docs at `e804fd0`, where CI `50671632258` (13/13), Security `50671978368` (5/5), Fuzz `50671984727` and Release `50671994762` (6/6) are green.
 
 **Wave 13 update (2026-12-19).** `engineering/wave12-integration` continues from
 `e22c2eb` to code head `6db464c` (SCC roll-up caption loading and EBU STL
@@ -92,20 +92,20 @@ was cancelled before steps while no runner was assigned).
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
 | Workspace builds | **READY** | fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` exit 0 on the Wave 14/15 integration branch at `afaf8fa` | — |
-| Test suite green | **READY** locally | 2394 passed, 0 failed, 0 ignored over 65 result lines at `afaf8fa` (268 desktop tests; `subtitle-formats` 1442; CLI 39); strict media-ocr-equivalent 2319 passed, 0 failed, 0 ignored over 61 lines with no skip; the remote draft PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and `afaf8fa` awaits push and hosted runs | — |
-| Cross-platform compile + test | **READY** at `c3cc6a6` | hosted CI `50628542062` at `c3cc6a6` passed check, test and clippy on Ubuntu, Windows and macOS (13/13 jobs); the earlier `f8e6237` run failed only the two model-manager TLS tests on macOS/Windows, fixed by `6db464c`; `afaf8fa` has no hosted run yet | — |
+| Test suite green | **READY** locally | 2394 passed, 0 failed, 0 ignored over 65 result lines at `afaf8fa` (268 desktop tests; `subtitle-formats` 1442; CLI 39); strict media-ocr-equivalent 2319 passed, 0 failed, 0 ignored over 61 lines with no skip; the remote draft PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and hosted runs at `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 | — |
+| Cross-platform compile + test | **READY** at `e804fd0` | hosted CI `50671632258` at `e804fd0` passed check, test and clippy on Ubuntu, Windows and macOS (13/13 jobs); Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green at the same head; the earlier `f8e6237` run failed only the two model-manager TLS tests on macOS/Windows, fixed by `6db464c` | — |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
-| Fuzz smoke | **READY** at `6db464c` | hosted Fuzz `50511699137` green at `6db464c`; no hosted run yet at `afaf8fa` | — |
+| Fuzz smoke | **READY** at `e804fd0` | hosted Fuzz `50671984727` green at `e804fd0` (Fuzz `50511699137` at `6db464c`) | — |
 | Dependency advisories | **PARTIAL** | `cargo audit` at `afaf8fa` exit 0, 2 allowed warnings (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253; D-055) | upstream fixes |
 | Licence/bans/sources | **READY** | `cargo deny check` exit 0 | — |
 | Secret scanning | **READY** for the tree | gitleaks over the Wave 14/15 integration ancestry (389 commits, 10.33 MB at `afaf8fa`): no leaks (the synthetic loopback-only TLS key fixture is allowlisted by exact path) | owner rotation for upstream credential |
-| Portable release archives | **READY** (dry run) | Release `50511705361` at `6db464c` built all four targets (x86_64 Linux, aarch64 and x86_64 macOS, x86_64 Windows), the SBOM, and the dry-run validation job; publish and attestation were correctly skipped (`dry_run=true`) | tag-gated publish |
+| Portable release archives | **READY** (dry run) | Release `50671994762` at `e804fd0` (6/6) and Release `50511705361` at `6db464c` built all four targets (x86_64 Linux, aarch64 and x86_64 macOS, x86_64 Windows), the SBOM, and the dry-run validation job; publish and attestation were correctly skipped (`dry_run=true`) | tag-gated publish |
 | **Tag-gated publication** | **NOT VERIFIED** | the publish step is tag-gated and was skipped on every dry run | a tagged dispatch |
 | **Installers** | **NOT READY** | no MSI/MSIX, dmg/pkg, AppImage/deb/rpm | per-platform packaging toolchains |
 | **Code signing** | **NOT READY** | no certificate, no signed artifact | certificates and a signing step |
 | **Update path** | **NOT READY** | no updater, no channel, no rollback | a designed update mechanism |
 | User documentation | **READY** in-tree | `docs/USER_GUIDE.md` documents the desktop workflow, side panels, preferences, localization/RTL, shortcuts, CLI and formats; README, CHANGELOG and AUDIT/ reconcile at `6db464c` | — |
-| Feature completeness | **NOT READY** | 317 distinct of 429 C# identifiers (112 remain); 319 registrations (299 text, 20 binary), 282 writable, 37 read-only, with Wave 14/15's 167 new registrations, playback transport (`0f515f0`), accessibility helpers (`10812e2`/`4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS invoker paths (`fb3e58f`), ASR workflow stage (`50e8c6d`) and desktop speech panel (`b616a86`) merged at `afaf8fa`; local workspace gate green at `afaf8fa` (remote draft PR #43 head `c3cc6a6` passes CI `50628542062`); real ASR/TTS binaries not exercised; playback decodes RGBA frame streams through ffmpeg and has a transport (`0f515f0`), but the desktop has no play path and no audio output (D-018) | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
+| Feature completeness | **NOT READY** | 320 distinct of 429 C# identifiers (109 remain); 322 registrations (301 text, 21 binary), 284 writable, 38 read-only, including Wave 16 E3b (IaiSub, OpenDVT, Oresme Docx document at `2db9e12`), with Wave 14/15's 167 new registrations, playback transport (`0f515f0`), accessibility helpers (`10812e2`/`4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS invoker paths (`fb3e58f`), ASR workflow stage (`50e8c6d`) and desktop speech panel (`b616a86`) merged at `afaf8fa`; local workspace gate green at `afaf8fa` (hosted runs at `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6); real ASR/TTS binaries not exercised; playback decodes RGBA frame streams through ffmpeg and has a transport (`0f515f0`), but the desktop has no play path and no audio output (D-018) | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
 
 ## Definition of done
 
@@ -114,8 +114,8 @@ was cancelled before steps while no runner was assigned).
 | Stable Rust workspace | MET |
 | Professional desktop UI | PARTIAL — working editor; shell localized (`en`/`ar`, 537 IDs each); RTL layout and batch/preferences panels wired at `e22c2eb`; playback and audio output still absent |
 | Core subtitle editing functionality | MET for the shipped formats |
-| Broad and verified subtitle-format compatibility | NOT MET — 317/429 distinct identifiers (319 registrations) |
-| Cross-platform application builds | MET for archives; hosted CI `50511684488` green on Ubuntu, Windows and macOS at `6db464c`, CI `50628542062` 13/13 at `c3cc6a6`, and Release `50511705361` built all four dry-run archives |
+| Broad and verified subtitle-format compatibility | NOT MET — 320/429 distinct identifiers (322 registrations) |
+| Cross-platform application builds | MET for archives; hosted CI `50511684488` green on Ubuntu, Windows and macOS at `6db464c`, CI `50671632258` 13/13 at `e804fd0`, and Release `50671994762` at `e804fd0` built all four dry-run archives |
 | Audio and video processing | PARTIAL — analysis, constant-offset sync, two-point linear drift correction, burn-in, RGBA frame streaming through ffmpeg into a bounded queue (`406eac3`); the desktop has no play path and there is no audio output (D-018) |
 | Functional local AI inference | PARTIAL — OCR runs Tesseract; whisper.cpp and piper/espeak-ng adapters pass fake-tool tests, real binaries absent |
 | Optional cloud AI integrations | NOT MET — one adapter, loopback-tested |
@@ -124,8 +124,8 @@ was cancelled before steps while no runner was assigned).
 | Translation and TTS | PARTIAL — gated translation adapter; TTS adapter exists, real binary unverified |
 | Offline-by-default privacy enforcement | MET in code, unverified against live endpoints |
 | Secure model management | PARTIAL — OS-keyring credential source and durable store; no remote registry |
-| Automated testing and fuzzing | MET at `6db464c` — 2394 local tests at `afaf8fa`, hosted CI `50628542062` at `c3cc6a6`, fuzz `50511699137` green |
-| CI/CD and release packaging | PARTIAL — dry-run archives at `6db464c` (Release `50511705361`); tag-gated publication unverified |
+| Automated testing and fuzzing | MET at `e804fd0` — 2394 local tests at `afaf8fa`, hosted CI `50671632258` 13/13 at `e804fd0`, fuzz `50671984727` green |
+| CI/CD and release packaging | PARTIAL — dry-run archives at `e804fd0` (Release `50671994762`); tag-gated publication unverified |
 | User and developer documentation | MET for the in-tree docs — `docs/USER_GUIDE.md`, README, CHANGELOG and AUDIT/ reconcile at `afaf8fa` |
 | Verified licensing and dependency compliance | MET — cargo-deny, licence policy |
 
