@@ -21,6 +21,8 @@ pub struct PanelStates {
     pub issues: bool,
     /// Whether the AI panel is open.
     pub ai: bool,
+    /// Whether the speech panel is open.
+    pub speech: bool,
     /// Whether the OCR panel is open.
     pub ocr: bool,
     /// Whether the media panel is open.
@@ -36,6 +38,7 @@ impl PanelStates {
             batch: false,
             issues: false,
             ai: false,
+            speech: false,
             ocr: false,
             media: false,
         }
@@ -44,7 +47,13 @@ impl PanelStates {
     /// Returns true if any panel is open.
     #[allow(dead_code)]
     pub fn any_open(&self) -> bool {
-        self.preferences || self.batch || self.issues || self.ai || self.ocr || self.media
+        self.preferences
+            || self.batch
+            || self.issues
+            || self.ai
+            || self.speech
+            || self.ocr
+            || self.media
     }
 }
 
@@ -60,6 +69,8 @@ pub enum WhichPanel {
     Batch,
     /// Dismiss the AI panel.
     Ai,
+    /// Dismiss the speech panel.
+    Speech,
     /// Dismiss the OCR panel.
     Ocr,
     /// Dismiss the media panel.
@@ -73,7 +84,7 @@ pub enum WhichPanel {
 /// Determines which panel Escape should dismiss, if any.
 ///
 /// The order is based on visual layer priority:
-/// preferences > batch > ai > ocr > media > issues > none
+/// preferences > batch > ai > speech > ocr > media > issues > none
 ///
 /// This matches the `view()` function's conditional rendering order.
 pub fn dismissal_target(panels: PanelStates) -> WhichPanel {
@@ -85,6 +96,8 @@ pub fn dismissal_target(panels: PanelStates) -> WhichPanel {
         WhichPanel::Batch
     } else if panels.ai {
         WhichPanel::Ai
+    } else if panels.speech {
+        WhichPanel::Speech
     } else if panels.ocr {
         WhichPanel::Ocr
     } else if panels.media {
@@ -154,6 +167,7 @@ mod tests {
             preferences: true,
             batch: true,
             ai: true,
+            speech: true,
             ocr: true,
             media: true,
             issues: true,
@@ -168,6 +182,7 @@ mod tests {
             batch: true,
             issues: false,
             ai: true,
+            speech: true,
             ocr: true,
             media: true,
         };
@@ -181,6 +196,7 @@ mod tests {
             batch: false,
             issues: true,
             ai: false,
+            speech: false,
             ocr: false,
             media: true,
         };
@@ -231,6 +247,7 @@ mod tests {
             preferences: true,
             batch: true,
             ai: true,
+            speech: true,
             ocr: true,
             media: true,
             issues: true,
@@ -311,6 +328,12 @@ mod tests {
             ..PanelStates::closed()
         };
         assert_eq!(dismissal_target(ocr), WhichPanel::Ocr);
+
+        let speech = PanelStates {
+            speech: true,
+            ..PanelStates::closed()
+        };
+        assert_eq!(dismissal_target(speech), WhichPanel::Speech);
 
         let media = PanelStates {
             media: true,

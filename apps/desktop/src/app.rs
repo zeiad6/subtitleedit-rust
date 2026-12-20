@@ -40,6 +40,7 @@ use crate::preferences::{
 };
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
+use crate::speech;
 use crate::translate::{self, TranslationConfig, TranslationReport};
 use subtitle_engine::repair::RepairReport;
 use subtitle_engine::validation::{
@@ -312,6 +313,40 @@ pub struct DesktopApp {
     burn_generation: u64,
     /// The cancellation flag of the export running, if any.
     burn_cancel: Option<Cancel>,
+    /// Whether the speech panel occupies the right side.
+    show_speech: bool,
+    /// The audio or video file chosen for transcription.
+    asr_audio: Option<PathBuf>,
+    /// The whisper.cpp model file, as typed.
+    asr_model: String,
+    /// The whisper.cpp language argument, as typed.
+    asr_language: String,
+    /// The gap that starts a new cue, as editable text.
+    asr_gap_ms: String,
+    /// Whether whisper.cpp is running.
+    asr_busy: bool,
+    /// Why the last transcription failed, or an empty string.
+    asr_error: String,
+    /// The last completed transcription run.
+    asr: Option<speech::Transcription>,
+    /// A generation counter that makes a stale transcription harmless.
+    asr_generation: u64,
+    /// The cancellation flag of the transcription running, if any.
+    asr_cancel: Option<Cancel>,
+    /// The text the next synthesis speaks.
+    tts_text: String,
+    /// The WAV file the next synthesis writes, as typed.
+    tts_output: String,
+    /// Whether the synthesizer is running.
+    tts_busy: bool,
+    /// Why the last synthesis failed, or an empty string.
+    tts_error: String,
+    /// The last WAV file written, for the panel.
+    tts_written: Option<PathBuf>,
+    /// A generation counter that makes a stale synthesis harmless.
+    tts_generation: u64,
+    /// The cancellation flag of the synthesis running, if any.
+    tts_cancel: Option<Cancel>,
     /// The loaded preferences and their on-disk location.
     preferences: Preferences,
     preferences_path: Option<PathBuf>,
@@ -611,6 +646,40 @@ pub enum Message {
     BurnSubtitles,
     /// The background hard-subtitle export finished.
     BurnFinished(u64, Result<BurnReport, String>),
+    /// Show or hide the speech panel.
+    ToggleSpeech,
+    /// Choose an audio or video file to transcribe.
+    OpenSpeechAudio,
+    /// The whisper.cpp model path changed.
+    AsrModelChanged(String),
+    /// The transcription language changed.
+    AsrLanguageChanged(String),
+    /// The cue gap changed.
+    AsrGapChanged(String),
+    /// Run whisper.cpp over the chosen file.
+    RunAsr,
+    /// Abandon the transcription in flight.
+    CancelAsr,
+    /// The background transcription finished.
+    AsrFinished(u64, Result<speech::Transcription, String>),
+    /// Insert the transcribed cues after the selected row.
+    AsrInsertCues,
+    /// Replace the whole document with the transcribed cues.
+    AsrReplaceDocument,
+    /// The synthesis text changed.
+    TtsTextChanged(String),
+    /// The synthesis output path changed.
+    TtsOutputChanged(String),
+    /// Pick the synthesis output file with the native dialog.
+    ChooseTtsOutput,
+    /// Copy the selected cue's text into the synthesis field.
+    TtsFromSelectedCue,
+    /// Speak the text into the output file.
+    RunTts,
+    /// Abandon the synthesis in flight.
+    CancelTts,
+    /// The background synthesis finished.
+    TtsFinished(u64, Result<(), String>),
     /// Compare the document's cue times with the loaded media's speech.
     RunSyncDetection,
     /// Stop the sync analysis in flight.
@@ -771,6 +840,23 @@ impl DesktopApp {
             burn_output: None,
             burn_generation: 0,
             burn_cancel: None,
+            show_speech: false,
+            asr_audio: None,
+            asr_model: String::new(),
+            asr_language: "en".to_string(),
+            asr_gap_ms: format!("{:.0}", speech::DEFAULT_GAP_MS),
+            asr_busy: false,
+            asr_error: String::new(),
+            asr: None,
+            asr_generation: 0,
+            asr_cancel: None,
+            tts_text: String::new(),
+            tts_output: String::new(),
+            tts_busy: false,
+            tts_error: String::new(),
+            tts_written: None,
+            tts_generation: 0,
+            tts_cancel: None,
             preferences,
             preferences_path,
             preferences_autosave,
@@ -1441,6 +1527,7 @@ impl DesktopApp {
                 self.show_media = !self.show_media;
                 if self.show_media {
                     self.show_ocr = false;
+                    self.show_speech = false;
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.show_batch = false;
@@ -1456,6 +1543,7 @@ impl DesktopApp {
                 self.show_ocr = !self.show_ocr;
                 if self.show_ocr {
                     self.show_media = false;
+                    self.show_speech = false;
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.show_batch = false;
@@ -1467,6 +1555,7 @@ impl DesktopApp {
                 if self.show_preferences {
                     self.show_media = false;
                     self.show_ocr = false;
+                    self.show_speech = false;
                     self.show_ai = false;
                     self.show_batch = false;
                     self.shortcut_edits = self.preferences.shortcuts.clone();
@@ -1481,6 +1570,7 @@ impl DesktopApp {
                 if self.show_ai {
                     self.show_media = false;
                     self.show_ocr = false;
+                    self.show_speech = false;
                     self.show_preferences = false;
                     self.show_batch = false;
                 }
@@ -1640,6 +1730,7 @@ impl DesktopApp {
                 if self.show_batch {
                     self.show_media = false;
                     self.show_ocr = false;
+                    self.show_speech = false;
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.batch_error.clear();
@@ -1652,6 +1743,7 @@ impl DesktopApp {
                     batch: self.show_batch,
                     issues: self.show_issues,
                     ai: self.show_ai,
+                    speech: self.show_speech,
                     ocr: self.show_ocr,
                     media: self.show_media,
                 };
@@ -1660,6 +1752,7 @@ impl DesktopApp {
                     WhichPanel::Batch => self.show_batch = false,
                     WhichPanel::Issues => self.show_issues = false,
                     WhichPanel::Ai => self.show_ai = false,
+                    WhichPanel::Speech => self.show_speech = false,
                     WhichPanel::Ocr => self.show_ocr = false,
                     WhichPanel::Media => self.show_media = false,
                     WhichPanel::None => {}
@@ -1734,6 +1827,63 @@ impl DesktopApp {
                 self.burn_finished(generation, result);
                 Task::none()
             }
+            Message::ToggleSpeech => {
+                self.show_speech = !self.show_speech;
+                if self.show_speech {
+                    self.show_media = false;
+                    self.show_ocr = false;
+                    self.show_preferences = false;
+                    self.show_ai = false;
+                    self.show_batch = false;
+                }
+                Task::none()
+            }
+            Message::OpenSpeechAudio => self.open_speech_audio(),
+            Message::AsrModelChanged(value) => {
+                self.asr_model = value;
+                Task::none()
+            }
+            Message::AsrLanguageChanged(value) => {
+                self.asr_language = value;
+                Task::none()
+            }
+            Message::AsrGapChanged(value) => {
+                self.asr_gap_ms = value;
+                Task::none()
+            }
+            Message::RunAsr => self.run_asr(),
+            Message::CancelAsr => {
+                self.cancel_asr();
+                Task::none()
+            }
+            Message::AsrFinished(generation, result) => self.asr_finished(generation, result),
+            Message::AsrInsertCues => {
+                self.insert_asr_cues();
+                Task::none()
+            }
+            Message::AsrReplaceDocument => {
+                self.replace_document_with_asr();
+                Task::none()
+            }
+            Message::TtsTextChanged(value) => {
+                self.tts_text = value;
+                Task::none()
+            }
+            Message::TtsOutputChanged(value) => {
+                self.tts_output = value;
+                Task::none()
+            }
+            Message::ChooseTtsOutput => self.choose_tts_output(),
+            Message::TtsFromSelectedCue => {
+                self.tts_from_selected_cue();
+                Task::none()
+            }
+            Message::RunTts => self.run_tts(),
+            Message::CancelTts => {
+                self.cancel_tts();
+                Task::none()
+            }
+            Message::TtsFinished(generation, result) => self.tts_finished(generation, result),
             Message::RunSyncDetection => self.run_sync_detection(),
             Message::CancelSyncDetection => {
                 self.cancel_sync_detection();
@@ -3064,6 +3214,7 @@ impl DesktopApp {
         let generation = self.media_generation;
         self.show_media = true;
         self.show_ocr = false;
+        self.show_speech = false;
         self.show_preferences = false;
         self.show_ai = false;
         self.status = self.tf(
@@ -3495,6 +3646,7 @@ impl DesktopApp {
         self.ocr_error.clear();
         self.show_ocr = true;
         self.show_media = false;
+        self.show_speech = false;
         self.show_preferences = false;
         self.show_ai = false;
         self.status = self.tf("ocr.image_loaded", &[("path", &path.display().to_string())]);
@@ -3669,6 +3821,336 @@ impl DesktopApp {
                 ("lines", &lines.to_string()),
             ],
         );
+    }
+
+    /// Pick one audio or video file to transcribe.
+    fn open_speech_audio(&mut self) -> Task<Message> {
+        let picked = rfd::FileDialog::new()
+            .add_filter(
+                self.t("filter.media"),
+                &[
+                    "wav", "mp3", "m4a", "flac", "ogg", "opus", "mp4", "mkv", "mov", "webm",
+                ],
+            )
+            .set_title(self.t("dialog.open_speech_audio"))
+            .pick_file();
+        let Some(path) = picked else {
+            self.status = self.t("error.speech_audio_cancelled");
+            return Task::none();
+        };
+        self.set_speech_audio(path);
+        Task::none()
+    }
+
+    /// Record the chosen audio file and invalidate a run for the old one.
+    fn set_speech_audio(&mut self, path: PathBuf) {
+        if let Some(cancel) = self.asr_cancel.take() {
+            cancel.cancel();
+        }
+        self.asr_generation = self.asr_generation.wrapping_add(1);
+        self.asr_busy = false;
+        self.asr = None;
+        self.asr_error.clear();
+        self.show_speech = true;
+        self.show_media = false;
+        self.show_ocr = false;
+        self.show_preferences = false;
+        self.show_ai = false;
+        self.show_batch = false;
+        self.status = self.tf(
+            "speech.audio_loaded",
+            &[("path", &path.display().to_string())],
+        );
+        self.asr_audio = Some(path);
+    }
+
+    /// Run whisper.cpp over the chosen file as a background task.
+    fn run_asr(&mut self) -> Task<Message> {
+        if self.asr_busy {
+            self.status = self.t("speech.already_running");
+            return Task::none();
+        }
+        let Some(audio) = self.asr_audio.clone() else {
+            self.asr_error = self.t("speech.needs_audio");
+            self.status = self.asr_error.clone();
+            return Task::none();
+        };
+        let model_text = self.asr_model.trim().to_string();
+        if model_text.is_empty() {
+            self.asr_error = self.t("speech.needs_model");
+            self.status = self.asr_error.clone();
+            return Task::none();
+        }
+        let language = self.asr_language.trim().to_string();
+        if language.is_empty() {
+            self.asr_error = self.t("speech.needs_language");
+            self.status = self.asr_error.clone();
+            return Task::none();
+        }
+        let gap_ms = match self.asr_gap_ms.trim().parse::<f64>() {
+            Ok(gap) if speech::validate_gap_ms(gap).is_ok() => gap,
+            _ => {
+                self.asr_error = self.t("speech.invalid_gap");
+                self.status = self.asr_error.clone();
+                return Task::none();
+            }
+        };
+        let model = PathBuf::from(model_text);
+        self.asr_busy = true;
+        self.asr_error.clear();
+        self.asr_generation = self.asr_generation.wrapping_add(1);
+        let generation = self.asr_generation;
+        let task_error = self.t("error.task_transcription");
+        let cancel = Self::replace_cancel(&mut self.asr_cancel);
+        self.status = self.tf(
+            "speech.transcribing_path",
+            &[("path", &audio.display().to_string())],
+        );
+        Task::perform(
+            async move {
+                // whisper.cpp is an external process; see the analysis path.
+                tokio::task::spawn_blocking(move || {
+                    speech::transcribe(&audio, &model, &language, gap_ms, Some(&cancel))
+                })
+                .await
+                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+            },
+            move |result| Message::AsrFinished(generation, result),
+        )
+    }
+
+    fn asr_finished(
+        &mut self,
+        generation: u64,
+        result: Result<speech::Transcription, String>,
+    ) -> Task<Message> {
+        if generation != self.asr_generation {
+            return Task::none();
+        }
+        self.asr_busy = false;
+        self.asr_cancel = None;
+        match result {
+            Ok(transcription) => {
+                let name = transcription.display_name();
+                let summary = transcription.summary();
+                let cues = transcription.cue_count();
+                self.asr = Some(transcription);
+                self.asr_error.clear();
+                self.status = if cues == 0 {
+                    self.tf(
+                        "speech.result_no_cues",
+                        &[("name", &name), ("summary", &summary)],
+                    )
+                } else {
+                    self.tf("speech.result", &[("name", &name), ("summary", &summary)])
+                };
+            }
+            Err(error) => {
+                self.asr = None;
+                self.asr_error = error.clone();
+                self.status = self.tf("speech.error", &[("error", &error)]);
+            }
+        }
+        Task::none()
+    }
+
+    /// Stop the transcription in flight; its late result is ignored.
+    fn cancel_asr(&mut self) {
+        if !self.asr_busy {
+            return;
+        }
+        self.asr_generation = self.asr_generation.wrapping_add(1);
+        self.asr_busy = false;
+        if let Some(cancel) = self.asr_cancel.take() {
+            cancel.cancel();
+        }
+        self.status = self.t("speech.cancelled");
+    }
+
+    /// Insert the transcribed cues after the selected row, as one undo step.
+    fn insert_asr_cues(&mut self) {
+        let Some(transcription) = self.asr.as_ref() else {
+            self.status = self.t("speech.run_first");
+            return;
+        };
+        let cues = transcription.cues();
+        if cues.is_empty() {
+            self.status = self.t("speech.no_text_to_insert");
+            return;
+        }
+        let total = transcription.cue_count();
+        let first_start = cues[0].1;
+        let entries: Vec<(String, f64, f64)> = cues;
+        let Some(index) = self.document.insert_cues(self.selected, &entries) else {
+            self.status = self.t("speech.no_text_to_insert");
+            return;
+        };
+        self.selected = Some(index);
+        self.refresh_editor();
+        let time = media::format_time(first_start);
+        self.status = if total > entries.len() {
+            self.tf(
+                "speech.inserted_some",
+                &[
+                    ("inserted", &entries.len().to_string()),
+                    ("total", &total.to_string()),
+                    ("time", &time),
+                ],
+            )
+        } else {
+            self.tf(
+                "speech.inserted_all",
+                &[("count", &entries.len().to_string()), ("time", &time)],
+            )
+        };
+    }
+
+    /// Replace the whole document with the transcribed cues, as one undo step.
+    fn replace_document_with_asr(&mut self) {
+        let Some(transcription) = self.asr.as_ref() else {
+            self.status = self.t("speech.run_first");
+            return;
+        };
+        let cues = transcription.cues();
+        if cues.is_empty() {
+            self.status = self.t("speech.no_text_to_insert");
+            return;
+        }
+        let count = cues.len();
+        let mut subtitle = core::Subtitle::empty();
+        for (index, (text, start_ms, end_ms)) in cues.into_iter().enumerate() {
+            subtitle.add_paragraph(core::Paragraph::new(
+                index as i32 + 1,
+                text,
+                core::TimeCode::new(start_ms),
+                core::TimeCode::new(end_ms),
+            ));
+        }
+        self.document.replace_subtitle(subtitle);
+        self.selected = None;
+        self.refresh_editor();
+        self.status = self.tf("speech.replaced_document", &[("count", &count.to_string())]);
+    }
+
+    /// Pick the WAV file the next synthesis writes.
+    fn choose_tts_output(&mut self) -> Task<Message> {
+        let picked = rfd::FileDialog::new()
+            .add_filter(self.t("filter.wav"), &["wav"])
+            .set_title(self.t("dialog.save_speech"))
+            .set_file_name("speech.wav")
+            .save_file();
+        let Some(path) = picked else {
+            self.status = self.t("error.speech_output_cancelled");
+            return Task::none();
+        };
+        self.tts_output = path.display().to_string();
+        self.tts_error.clear();
+        Task::none()
+    }
+
+    /// Copy the selected cue's text into the synthesis field.
+    fn tts_from_selected_cue(&mut self) {
+        let Some(index) = self.selected else {
+            self.status = self.t("speech.tts.select_row");
+            return;
+        };
+        let Some(paragraph) = self.document.paragraph(index) else {
+            self.status = self.t("speech.tts.select_row");
+            return;
+        };
+        let text = paragraph.text.trim().to_string();
+        if text.is_empty() {
+            self.status = self.t("speech.tts.selected_empty");
+            return;
+        }
+        self.tts_text = text;
+        self.status = self.tf(
+            "speech.tts.cue_loaded",
+            &[("number", &(index + 1).to_string())],
+        );
+    }
+
+    /// Speak the typed text into the chosen file as a background task.
+    fn run_tts(&mut self) -> Task<Message> {
+        if self.tts_busy {
+            self.status = self.t("speech.tts.already_running");
+            return Task::none();
+        }
+        let text = self.tts_text.trim().to_string();
+        if text.is_empty() {
+            self.tts_error = self.t("speech.tts.needs_text");
+            self.status = self.tts_error.clone();
+            return Task::none();
+        }
+        let output_text = self.tts_output.trim().to_string();
+        if output_text.is_empty() {
+            self.tts_error = self.t("speech.tts.needs_output");
+            self.status = self.tts_error.clone();
+            return Task::none();
+        }
+        let output = PathBuf::from(output_text);
+        if let Err(error) = speech::validate_synthesis(&text, &output) {
+            self.tts_error = error.clone();
+            self.status = error;
+            return Task::none();
+        }
+        self.tts_busy = true;
+        self.tts_error.clear();
+        self.tts_written = None;
+        self.tts_generation = self.tts_generation.wrapping_add(1);
+        let generation = self.tts_generation;
+        let task_error = self.t("error.task_synthesis");
+        let cancel = Self::replace_cancel(&mut self.tts_cancel);
+        self.status = self.tf(
+            "speech.tts.writing_path",
+            &[("path", &output.display().to_string())],
+        );
+        Task::perform(
+            async move {
+                // The synthesizer is an external process; see the analysis path.
+                tokio::task::spawn_blocking(move || {
+                    speech::synthesize(&text, &output, Some(&cancel))
+                })
+                .await
+                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+            },
+            move |result| Message::TtsFinished(generation, result),
+        )
+    }
+
+    fn tts_finished(&mut self, generation: u64, result: Result<(), String>) -> Task<Message> {
+        if generation != self.tts_generation {
+            return Task::none();
+        }
+        self.tts_busy = false;
+        self.tts_cancel = None;
+        match result {
+            Ok(()) => {
+                let path = self.tts_output.trim().to_string();
+                self.tts_written = Some(PathBuf::from(&path));
+                self.tts_error.clear();
+                self.status = self.tf("speech.tts.done", &[("path", &path)]);
+            }
+            Err(error) => {
+                self.tts_written = None;
+                self.tts_error = error.clone();
+                self.status = self.tf("speech.tts.error", &[("error", &error)]);
+            }
+        }
+        Task::none()
+    }
+
+    /// Stop the synthesis in flight; its late result is ignored.
+    fn cancel_tts(&mut self) {
+        if !self.tts_busy {
+            return;
+        }
+        self.tts_generation = self.tts_generation.wrapping_add(1);
+        self.tts_busy = false;
+        if let Some(cancel) = self.tts_cancel.take() {
+            cancel.cancel();
+        }
+        self.status = self.t("speech.tts.cancelled");
     }
 
     /// Read the loaded video at every cue's midpoint and replace the cue texts.
@@ -4352,6 +4834,11 @@ impl DesktopApp {
                 .spacing(6)
                 .height(Length::Fill)
                 .into()
+        } else if self.show_speech {
+            row![editor_area, self.speech_panel()]
+                .spacing(6)
+                .height(Length::Fill)
+                .into()
         } else if self.show_ocr {
             row![editor_area, self.ocr_panel()]
                 .spacing(6)
@@ -4473,6 +4960,11 @@ impl DesktopApp {
         } else {
             "view.ai_panel"
         };
+        let speech_id = if self.show_speech {
+            "view.hide_speech"
+        } else {
+            "view.speech_panel"
+        };
         let view = row![
             button(text(self.t(theme_id))).on_press(Message::ToggleTheme),
             button(text(self.t(media_id))).on_press(Message::ToggleMedia),
@@ -4480,6 +4972,7 @@ impl DesktopApp {
             button(text(self.t(preferences_id))).on_press(Message::TogglePreferences),
             button(text(self.t(batch_id))).on_press(Message::ToggleBatch),
             button(text(self.t(ai_id))).on_press(Message::ToggleAi),
+            button(text(self.t(speech_id))).on_press(Message::ToggleSpeech),
         ]
         .spacing(4);
 
@@ -4516,6 +5009,7 @@ impl DesktopApp {
                 button(text(checks)).on_press(Message::ToggleIssues),
                 button(text(self.t("toolbar.ocr"))).on_press(Message::ToggleOcr),
                 button(text(self.t("toolbar.ai"))).on_press(Message::ToggleAi),
+                button(text(self.t("toolbar.speech"))).on_press(Message::ToggleSpeech),
                 button(text(self.t("toolbar.preferences"))).on_press(Message::TogglePreferences),
                 button(text(self.t("toolbar.batch"))).on_press(Message::ToggleBatch),
                 space::horizontal(),
@@ -5247,6 +5741,169 @@ impl DesktopApp {
 
     /// The right-hand OCR panel: choose an image, run local Tesseract, review
     /// the text, then insert timed cues or replace the selected cue.
+    /// The speech panel: whisper.cpp transcription and local TTS.
+    fn speech_panel(&self) -> Element<'_, Message> {
+        let header = row![
+            text(self.t("speech.title")).size(14),
+            space::horizontal(),
+            button(text(self.t("speech.close"))).on_press(Message::ToggleSpeech),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let mut body = column![header].spacing(6);
+
+        body = body.push(text(self.t("speech.asr.title")).size(12));
+        let audio_label = self
+            .asr_audio
+            .as_ref()
+            .map(|path| {
+                path.file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.display().to_string())
+            })
+            .unwrap_or_else(|| self.t("speech.audio_none"));
+        body = body.push(text(audio_label).size(12));
+        body = body.push(
+            button(text(self.t("speech.open_audio")))
+                .on_press_maybe((!self.asr_busy).then_some(Message::OpenSpeechAudio)),
+        );
+        body = body.push(
+            row![
+                text(self.t("speech.model")).size(11),
+                text_input(&self.t("speech.model_placeholder"), &self.asr_model)
+                    .on_input(Message::AsrModelChanged)
+                    .width(Length::Fill),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text(self.t("speech.language")).size(11),
+                text_input(&self.t("speech.language_placeholder"), &self.asr_language)
+                    .on_input(Message::AsrLanguageChanged)
+                    .width(Length::Fixed(70.0)),
+                text(self.t("speech.gap")).size(11),
+                text_input(&self.t("speech.gap_placeholder"), &self.asr_gap_ms)
+                    .on_input(Message::AsrGapChanged)
+                    .width(Length::Fixed(70.0)),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                button(text(self.t("speech.transcribe")))
+                    .on_press_maybe((!self.asr_busy).then_some(Message::RunAsr)),
+                button(text(self.t("speech.cancel")))
+                    .on_press_maybe(self.asr_busy.then_some(Message::CancelAsr)),
+            ]
+            .spacing(6),
+        );
+
+        if self.asr_busy {
+            body = body.push(text(self.t("speech.running")).size(12));
+        } else if !self.asr_error.is_empty() {
+            body = body.push(text(&self.asr_error).size(12));
+        } else if let Some(transcription) = &self.asr {
+            body = body.push(text(transcription.summary()).size(11));
+            let preview = transcription.preview();
+            if preview.is_empty() {
+                body = body.push(text(self.t("speech.no_text")).size(12));
+            } else {
+                body = body.push(text(self.t("speech.preview")).size(11));
+                body = body.push(
+                    container(scrollable(text(preview).size(12)))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(150.0))
+                        .padding(4)
+                        .style(container::rounded_box),
+                );
+            }
+            body = body.push(
+                text(self.tf(
+                    "speech.gap_used",
+                    &[("gap", &format!("{:.0}", transcription.gap_ms))],
+                ))
+                .size(10),
+            );
+            body = body.push(
+                row![
+                    button(text(self.t("speech.insert_cues"))).on_press(Message::AsrInsertCues),
+                    button(text(self.t("speech.replace_document")))
+                        .on_press(Message::AsrReplaceDocument),
+                ]
+                .spacing(6),
+            );
+            body = body.push(
+                text(self.tf(
+                    "speech.description",
+                    &[
+                        ("max_cues", &speech::MAX_CUES.to_string()),
+                        ("max_chars", &speech::MAX_CUE_CHARS.to_string()),
+                    ],
+                ))
+                .size(10),
+            );
+        } else {
+            body = body.push(text(self.t("speech.panel_hint")).size(12));
+        }
+
+        body = body.push(text(self.t("speech.tts.title")).size(12));
+        body = body.push(
+            row![
+                text_input(&self.t("speech.tts.text_placeholder"), &self.tts_text)
+                    .on_input(Message::TtsTextChanged)
+                    .width(Length::Fill),
+                button(text(self.t("speech.tts.from_selected")))
+                    .on_press(Message::TtsFromSelectedCue),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                text(self.t("speech.tts.output")).size(11),
+                text_input(&self.t("speech.tts.output_placeholder"), &self.tts_output)
+                    .on_input(Message::TtsOutputChanged)
+                    .width(Length::Fill),
+                button(text(self.t("speech.tts.choose_output"))).on_press(Message::ChooseTtsOutput),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            row![
+                button(text(self.t("speech.tts.speak")))
+                    .on_press_maybe((!self.tts_busy).then_some(Message::RunTts)),
+                button(text(self.t("speech.tts.cancel")))
+                    .on_press_maybe(self.tts_busy.then_some(Message::CancelTts)),
+            ]
+            .spacing(6),
+        );
+        if self.tts_busy {
+            body = body.push(text(self.t("speech.tts.running")).size(12));
+        } else if !self.tts_error.is_empty() {
+            body = body.push(text(&self.tts_error).size(12));
+        } else if let Some(output) = &self.tts_written {
+            body = body.push(
+                text(self.tf(
+                    "speech.tts.done",
+                    &[("path", &output.display().to_string())],
+                ))
+                .size(11),
+            );
+        }
+        body = body.push(text(self.t("speech.backend_hint")).size(10));
+
+        container(scrollable(body))
+            .width(Length::Fixed(370.0))
+            .height(Length::Fill)
+            .padding(8)
+            .style(container::rounded_box)
+            .into()
+    }
+
     fn ocr_panel(&self) -> Element<'_, Message> {
         let header = row![
             text(self.t("ocr.title")).size(14),
@@ -6245,6 +6902,7 @@ mod tests {
                 preferences: true,
                 batch: true,
                 ai: true,
+                speech: true,
                 ocr: true,
                 media: true,
                 issues: true,
@@ -8086,6 +8744,156 @@ mod tests {
         let _ = app.update(Message::ToggleOcr);
         assert!(app.show_ocr);
         assert!(!app.show_batch);
+    }
+
+    #[test]
+    fn the_speech_panel_shares_the_right_side_with_the_other_panels() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleSpeech);
+        assert!(app.show_speech);
+        assert!(!app.show_media);
+
+        let _ = app.update(Message::ToggleOcr);
+        assert!(app.show_ocr);
+        assert!(!app.show_speech);
+
+        let _ = app.update(Message::ToggleSpeech);
+        assert!(app.show_speech);
+        assert!(!app.show_ocr);
+        assert!(!app.show_preferences);
+        assert!(!app.show_ai);
+        assert!(!app.show_batch);
+
+        app.show_ai = true;
+        app.set_speech_audio(PathBuf::from("/tmp/interview.wav"));
+        assert!(app.show_speech);
+        assert!(!app.show_ai);
+        assert_eq!(
+            app.asr_audio.as_deref(),
+            Some(Path::new("/tmp/interview.wav"))
+        );
+    }
+
+    #[test]
+    fn transcription_without_audio_model_and_language_is_refused_before_a_task_starts() {
+        let mut app = DesktopApp::new();
+        app.asr_model = "/tmp/model.bin".to_string();
+        let _ = app.update(Message::RunAsr);
+        assert!(!app.asr_busy);
+        assert!(app.asr_error.contains("audio"), "{}", app.asr_error);
+
+        app.set_speech_audio(PathBuf::from("/tmp/interview.wav"));
+        app.asr_model.clear();
+        let _ = app.update(Message::RunAsr);
+        assert!(!app.asr_busy);
+        assert!(app.asr_error.contains("model"), "{}", app.asr_error);
+
+        app.asr_model = "/tmp/model.bin".to_string();
+        app.asr_language.clear();
+        let _ = app.update(Message::RunAsr);
+        assert!(!app.asr_busy);
+        assert!(app.asr_error.contains("language"), "{}", app.asr_error);
+
+        app.asr_language = "ar".to_string();
+        app.asr_gap_ms = "-5".to_string();
+        let _ = app.update(Message::RunAsr);
+        assert!(!app.asr_busy);
+        assert!(app.asr_error.contains("gap"), "{}", app.asr_error);
+    }
+
+    fn transcribed_cues() -> speech::Transcription {
+        let mut subtitle = core::Subtitle::empty();
+        subtitle.add_paragraph(core::Paragraph::new(
+            1,
+            "hello world",
+            core::TimeCode::new(0.0),
+            core::TimeCode::new(800.0),
+        ));
+        subtitle.add_paragraph(core::Paragraph::new(
+            2,
+            "again",
+            core::TimeCode::new(2000.0),
+            core::TimeCode::new(2400.0),
+        ));
+        speech::Transcription {
+            audio_path: PathBuf::from("/tmp/interview.wav"),
+            language: "en".to_string(),
+            gap_ms: 800.0,
+            words: 3,
+            subtitle,
+        }
+    }
+
+    #[test]
+    fn transcription_cues_insert_after_the_selection_and_replace_the_document() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "existing");
+
+        app.asr = Some(transcribed_cues());
+        let _ = app.update(Message::AsrInsertCues);
+        assert_eq!(app.document.paragraph_count(), 3);
+        assert_eq!(app.selected, Some(1));
+        assert_eq!(
+            app.document.paragraph(1).map(|p| p.text.as_str()),
+            Some("hello world")
+        );
+        assert_eq!(
+            app.document.paragraph(2).map(|p| p.text.as_str()),
+            Some("again")
+        );
+
+        let _ = app.update(Message::AsrReplaceDocument);
+        assert_eq!(app.document.paragraph_count(), 2);
+        assert_eq!(
+            app.document.paragraph(0).map(|p| p.text.as_str()),
+            Some("hello world")
+        );
+        assert_eq!(app.selected, None);
+
+        let _ = app.update(Message::Undo);
+        assert_eq!(app.document.paragraph_count(), 3);
+    }
+
+    #[test]
+    fn a_stale_transcription_result_is_ignored() {
+        let mut app = DesktopApp::new();
+        app.asr_busy = true;
+        app.asr_generation = 2;
+        let _ = app.update(Message::AsrFinished(1, Err("late failure".to_string())));
+        assert!(app.asr_busy);
+        assert!(!app.asr_error.contains("late"), "{}", app.asr_error);
+
+        let _ = app.update(Message::AsrFinished(2, Ok(transcribed_cues())));
+        assert!(!app.asr_busy);
+        assert!(app.asr.is_some());
+        assert!(app.status.contains("Transcribed"), "{}", app.status);
+    }
+
+    #[test]
+    fn synthesis_is_refused_without_text_or_output() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::RunTts);
+        assert!(!app.tts_busy);
+        assert!(app.tts_error.contains("text"), "{}", app.tts_error);
+
+        app.tts_text = "مرحبا".to_string();
+        let _ = app.update(Message::RunTts);
+        assert!(!app.tts_busy);
+        assert!(app.tts_error.contains("output"), "{}", app.tts_error);
+    }
+
+    #[test]
+    fn the_selected_cue_text_fills_the_synthesis_field() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::TtsFromSelectedCue);
+        assert!(app.status.contains("select a cue"), "{}", app.status);
+
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "  مرحبا بالعالم  ");
+        app.selected = Some(0);
+        let _ = app.update(Message::TtsFromSelectedCue);
+        assert_eq!(app.tts_text, "مرحبا بالعالم");
     }
 
     #[test]

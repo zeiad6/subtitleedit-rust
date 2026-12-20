@@ -3236,6 +3236,7 @@ name = "subtitle-edit-desktop"
 version = "0.1.0"
 dependencies = [
  "ai-orchestrator",
+ "asr-engine",
  "audio-engine",
  "cloud-providers",
  "core",
@@ -3251,6 +3252,7 @@ dependencies = [
  "test-support",
  "thiserror 2.0.21",
  "tokio",
+ "tts-engine",
  "ui-components",
  "video-engine",
 ]

@@ -22,6 +22,8 @@ audio-engine = { path = "../../crates/audio-engine" }
 video-engine = { path = "../../crates/video-engine" }
 ocr-engine = { path = "../../crates/ocr-engine" }
 media-pipeline = { path = "../../crates/media-pipeline" }
+asr-engine = { path = "../../crates/asr-engine" }
+tts-engine = { path = "../../crates/tts-engine" }
 ai-orchestrator = { path = "../../crates/ai-orchestrator" }
 cloud-providers = { path = "../../crates/cloud-providers" }
 ui-components = { path = "../../crates/ui-components" }

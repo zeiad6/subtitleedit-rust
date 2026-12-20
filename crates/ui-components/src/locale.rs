@@ -2909,6 +2909,277 @@ impl Localization {
             LocalizedMessage::Simple("{label} has no shortcut".to_string()),
         );
 
+        // Speech panel (ASR and TTS)
+        cat.insert(
+            MessageId::new("speech.title"),
+            LocalizedMessage::Simple("Speech — whisper.cpp and local TTS".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.asr.title"),
+            LocalizedMessage::Simple("Transcribe audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.audio_none"),
+            LocalizedMessage::Simple("No audio selected".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.open_audio"),
+            LocalizedMessage::Simple("Choose audio or video…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.model"),
+            LocalizedMessage::Simple("Model".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.model_placeholder"),
+            LocalizedMessage::Simple("path to a whisper.cpp model file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.language"),
+            LocalizedMessage::Simple("Language".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.language_placeholder"),
+            LocalizedMessage::Simple("en".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.gap"),
+            LocalizedMessage::Simple("Cue gap (ms)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.gap_placeholder"),
+            LocalizedMessage::Simple("800".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.transcribe"),
+            LocalizedMessage::Simple("Transcribe".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.cancel"),
+            LocalizedMessage::Simple("Cancel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.running"),
+            LocalizedMessage::Simple("Transcribing…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.no_text"),
+            LocalizedMessage::Simple("The transcript has no text".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.preview"),
+            LocalizedMessage::Simple("Transcript".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.insert_cues"),
+            LocalizedMessage::Simple("Insert cues".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.replace_document"),
+            LocalizedMessage::Simple("Replace document".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.replaced_document"),
+            LocalizedMessage::Simple("Replaced the document with {count} cue(s)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.gap_used"),
+            LocalizedMessage::Simple("Cue gap used: {gap} ms".to_string()),
+        );
+        cat.insert(MessageId::new("speech.description"), LocalizedMessage::Simple("One cue per run of words closer than the gap; at most {max_cues} cues and {max_chars} characters per cue. Nothing is written to the document until you press Insert cues.".to_string()));
+        cat.insert(
+            MessageId::new("speech.panel_hint"),
+            LocalizedMessage::Simple("Transcription runs the locally installed whisper-cli over the chosen file. Nothing is uploaded; a missing binary or model is reported here.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.title"),
+            LocalizedMessage::Simple("Speak text".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.text_placeholder"),
+            LocalizedMessage::Simple("text to speak".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.from_selected"),
+            LocalizedMessage::Simple("Use selected cue".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.output"),
+            LocalizedMessage::Simple("Output WAV".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.output_placeholder"),
+            LocalizedMessage::Simple("path to a new .wav file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.choose_output"),
+            LocalizedMessage::Simple("Choose…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.speak"),
+            LocalizedMessage::Simple("Synthesise".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.cancel"),
+            LocalizedMessage::Simple("Cancel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.running"),
+            LocalizedMessage::Simple("Synthesising…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.done"),
+            LocalizedMessage::Simple("Wrote {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.error"),
+            LocalizedMessage::Simple("Synthesis failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.select_row"),
+            LocalizedMessage::Simple("select a cue first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.selected_empty"),
+            LocalizedMessage::Simple("the selected cue has no text".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.cue_loaded"),
+            LocalizedMessage::Simple("Loaded cue {number} into the text field".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.needs_text"),
+            LocalizedMessage::Simple("type the text to speak first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.needs_output"),
+            LocalizedMessage::Simple("choose an output file first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.already_running"),
+            LocalizedMessage::Simple("a synthesis run is already in flight".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.writing_path"),
+            LocalizedMessage::Simple("Writing {path}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.cancelled"),
+            LocalizedMessage::Simple("Synthesis cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.backend_hint"),
+            LocalizedMessage::Simple("The engine is found through SUBTITLE_RUST_WHISPER_CLI, SUBTITLE_RUST_PIPER and SUBTITLE_RUST_ESPEAK, or PATH. An existing WAV is never overwritten.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.audio_loaded"),
+            LocalizedMessage::Simple("Chosen audio: {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.already_running"),
+            LocalizedMessage::Simple("a transcription run is already in flight".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.needs_audio"),
+            LocalizedMessage::Simple("choose an audio or video file first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.needs_model"),
+            LocalizedMessage::Simple("set the whisper.cpp model file first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.needs_language"),
+            LocalizedMessage::Simple("set a language code such as en or ar first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.invalid_gap"),
+            LocalizedMessage::Simple("the cue gap must be between 0 and 60000 ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.transcribing_path"),
+            LocalizedMessage::Simple("Transcribing {path}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.error"),
+            LocalizedMessage::Simple("Transcription failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.result"),
+            LocalizedMessage::Simple("Transcribed {name}: {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.result_no_cues"),
+            LocalizedMessage::Simple(
+                "Transcribed {name}: {summary} — no cues to insert".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("speech.cancelled"),
+            LocalizedMessage::Simple("Transcription cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.run_first"),
+            LocalizedMessage::Simple("run a transcription first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.no_text_to_insert"),
+            LocalizedMessage::Simple("the transcript has no cues to insert".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.inserted_some"),
+            LocalizedMessage::Simple(
+                "Inserted {inserted} of {total} cue(s), first at {time}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("speech.inserted_all"),
+            LocalizedMessage::Simple("Inserted {count} cue(s), first at {time}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.open_speech_audio"),
+            LocalizedMessage::Simple("Choose audio or video".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.save_speech"),
+            LocalizedMessage::Simple("Save speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("filter.wav"),
+            LocalizedMessage::Simple("WAV audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.speech_audio_cancelled"),
+            LocalizedMessage::Simple("audio choice cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.speech_output_cancelled"),
+            LocalizedMessage::Simple("output choice cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_transcription"),
+            LocalizedMessage::Simple("the transcription task failed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_synthesis"),
+            LocalizedMessage::Simple("the synthesis task failed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.speech_panel"),
+            LocalizedMessage::Simple("Speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_speech"),
+            LocalizedMessage::Simple("Hide speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.speech"),
+            LocalizedMessage::Simple("Speech".to_string()),
+        );
+
         cat
     }
 
@@ -5327,6 +5598,273 @@ impl Localization {
         cat.insert(
             MessageId::new("prefs.shortcut_missing_action"),
             LocalizedMessage::Simple("لا اختصار لـ {label}".to_string()),
+        );
+
+        // لوحة الكلام (النسخ وتوليد الصوت)
+        cat.insert(
+            MessageId::new("speech.title"),
+            LocalizedMessage::Simple("الكلام — whisper.cpp وتحويل النص إلى كلام محلي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.asr.title"),
+            LocalizedMessage::Simple("نسخ الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.audio_none"),
+            LocalizedMessage::Simple("لم يُختر صوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.open_audio"),
+            LocalizedMessage::Simple("اختر صوتاً أو فيديو…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.model"),
+            LocalizedMessage::Simple("النموذج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.model_placeholder"),
+            LocalizedMessage::Simple("مسار ملف نموذج whisper.cpp".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.language"),
+            LocalizedMessage::Simple("اللغة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.language_placeholder"),
+            LocalizedMessage::Simple("en".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.gap"),
+            LocalizedMessage::Simple("فاصل الكيو (ms)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.gap_placeholder"),
+            LocalizedMessage::Simple("800".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.transcribe"),
+            LocalizedMessage::Simple("انسخ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.cancel"),
+            LocalizedMessage::Simple("إلغاء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.running"),
+            LocalizedMessage::Simple("جارٍ النسخ…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.no_text"),
+            LocalizedMessage::Simple("لا نص في التفريغ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.preview"),
+            LocalizedMessage::Simple("التفريغ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.insert_cues"),
+            LocalizedMessage::Simple("أدرج الكيوهات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.replace_document"),
+            LocalizedMessage::Simple("استبدل المستند".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.replaced_document"),
+            LocalizedMessage::Simple("استُبدل المستند بـ {count} كيو".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.gap_used"),
+            LocalizedMessage::Simple("فاصل الكيو المستخدم: {gap} ms".to_string()),
+        );
+        cat.insert(MessageId::new("speech.description"), LocalizedMessage::Simple("كيو واحد لكل سلسلة كلمات أقرب من الفاصل؛ بحد أقصى {max_cues} كيو و{max_chars} حرفاً لكل كيو. لا يُكتب شيء في المستند حتى تضغط «أدرج الكيوهات».".to_string()));
+        cat.insert(
+            MessageId::new("speech.panel_hint"),
+            LocalizedMessage::Simple("يشغّل النسخ أداة whisper-cli المثبتة محلياً على الملف المختار. لا يُرفع شيء؛ ويُبلَّغ هنا عن أي برنامج أو نموذج مفقود.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.title"),
+            LocalizedMessage::Simple("انطق النص".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.text_placeholder"),
+            LocalizedMessage::Simple("النص المراد نطقه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.from_selected"),
+            LocalizedMessage::Simple("استخدم الكيو المحدد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.output"),
+            LocalizedMessage::Simple("ملف WAV الناتج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.output_placeholder"),
+            LocalizedMessage::Simple("مسار ملف .wav جديد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.choose_output"),
+            LocalizedMessage::Simple("اختر…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.speak"),
+            LocalizedMessage::Simple("ولّد الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.cancel"),
+            LocalizedMessage::Simple("إلغاء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.running"),
+            LocalizedMessage::Simple("جارٍ توليد الصوت…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.done"),
+            LocalizedMessage::Simple("كُتب {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.error"),
+            LocalizedMessage::Simple("فشل توليد الصوت: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.select_row"),
+            LocalizedMessage::Simple("اختر كيو أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.selected_empty"),
+            LocalizedMessage::Simple("الكيو المحدد بلا نص".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.cue_loaded"),
+            LocalizedMessage::Simple("حُمّل الكيو {number} في حقل النص".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.needs_text"),
+            LocalizedMessage::Simple("اكتب النص المراد نطقه أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.needs_output"),
+            LocalizedMessage::Simple("اختر ملفاً ناتجاً أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.already_running"),
+            LocalizedMessage::Simple("هناك عملية توليد صوت جارية بالفعل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.writing_path"),
+            LocalizedMessage::Simple("جارٍ كتابة {path}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.tts.cancelled"),
+            LocalizedMessage::Simple("أُلغي توليد الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.backend_hint"),
+            LocalizedMessage::Simple("يُعثر على المحرك عبر SUBTITLE_RUST_WHISPER_CLI وSUBTITLE_RUST_PIPER وSUBTITLE_RUST_ESPEAK أو PATH. لا يُستبدل ملف WAV موجود أبداً.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.audio_loaded"),
+            LocalizedMessage::Simple("الصوت المختار: {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.already_running"),
+            LocalizedMessage::Simple("هناك عملية نسخ جارية بالفعل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.needs_audio"),
+            LocalizedMessage::Simple("اختر ملف صوت أو فيديو أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.needs_model"),
+            LocalizedMessage::Simple("حدد ملف نموذج whisper.cpp أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.needs_language"),
+            LocalizedMessage::Simple("حدد رمز لغة مثل en أو ar أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.invalid_gap"),
+            LocalizedMessage::Simple("يجب أن يكون فاصل الكيو بين 0 و60000 ms".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.transcribing_path"),
+            LocalizedMessage::Simple("جارٍ نسخ {path}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.error"),
+            LocalizedMessage::Simple("فشل النسخ: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.result"),
+            LocalizedMessage::Simple("نُسخ {name}: {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.result_no_cues"),
+            LocalizedMessage::Simple("نُسخ {name}: {summary} — لا كيوهات للإدراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.cancelled"),
+            LocalizedMessage::Simple("أُلغي النسخ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.run_first"),
+            LocalizedMessage::Simple("شغّل النسخ أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.no_text_to_insert"),
+            LocalizedMessage::Simple("لا كيوهات في التفريغ للإدراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.inserted_some"),
+            LocalizedMessage::Simple("أُدرج {inserted} من {total} كيو، الأول عند {time}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.inserted_all"),
+            LocalizedMessage::Simple("أُدرج {count} كيو، الأول عند {time}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.open_speech_audio"),
+            LocalizedMessage::Simple("اختر صوتاً أو فيديو".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.save_speech"),
+            LocalizedMessage::Simple("حفظ الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("filter.wav"),
+            LocalizedMessage::Simple("صوت WAV".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.speech_audio_cancelled"),
+            LocalizedMessage::Simple("أُلغي اختيار الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.speech_output_cancelled"),
+            LocalizedMessage::Simple("أُلغي اختيار الملف الناتج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_transcription"),
+            LocalizedMessage::Simple("فشلت مهمة النسخ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_synthesis"),
+            LocalizedMessage::Simple("فشلت مهمة توليد الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.speech_panel"),
+            LocalizedMessage::Simple("الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_speech"),
+            LocalizedMessage::Simple("إخفاء الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.speech"),
+            LocalizedMessage::Simple("الكلام".to_string()),
         );
 
         cat

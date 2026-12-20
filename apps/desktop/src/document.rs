@@ -321,6 +321,35 @@ impl Document {
         changed.len()
     }
 
+    /// Replace the whole document with a generated subtitle, as one undo step.
+    ///
+    /// The incoming paragraphs are renumbered from one; their text and times
+    /// are kept as the producer wrote them. A replacement that would leave the
+    /// document unchanged takes no snapshot and returns zero. Returns the
+    /// number of paragraphs the document now holds.
+    pub fn replace_subtitle(&mut self, subtitle: Subtitle) -> usize {
+        let unchanged = subtitle.paragraphs.len() == self.subtitle.paragraphs.len()
+            && subtitle
+                .paragraphs
+                .iter()
+                .zip(&self.subtitle.paragraphs)
+                .all(|(next, current)| {
+                    next.text == current.text
+                        && next.start_time.total_milliseconds()
+                            == current.start_time.total_milliseconds()
+                        && next.end_time.total_milliseconds()
+                            == current.end_time.total_milliseconds()
+                });
+        if unchanged {
+            return 0;
+        }
+        self.snapshot();
+        self.subtitle = subtitle;
+        self.renumber();
+        self.dirty = true;
+        self.subtitle.paragraphs.len()
+    }
+
     /// Insert a paragraph after `index`.
     ///
     /// An empty document accepts its first paragraph at index 0; an index past
