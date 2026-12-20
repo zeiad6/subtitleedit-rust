@@ -208,6 +208,40 @@ A second `PONG` probe run (`/tmp/opencode/free-probes-2026-12-20b.log`) with a
 The probe confirms harness reachability only; the delegated sessions are
 recorded with their actual outcome in `AUDIT/AGENT_EXECUTION_LOG.md`.
 
+## Wave 16 wider free probe — 2026-12-20c
+
+A wider `PONG` probe (`/tmp/opencode/free-probes-2026-12-20c.log`, 75-second
+timeout per model) tested the remaining free identifiers so the Wave 16
+format prompts could be spread across distinct models:
+
+| Identifier | Probe result | Standing |
+|---|---|---|
+| `opencode/flint-v1.1-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/hy4-flash-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/iceman-free` | `PONG`, exit 0 after two overloaded retries | allowed but slow; not dispatched |
+| `opencode/mimo-v2.6-flash-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/nemotron-3.5-lightning-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/nemotron-3.5-super-vl-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/muse-ember-1.1-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/subq-savant-1.4-free` | `PONG`, exit 0 | allowed free worker |
+| `openrouter/qwen/qwen3.8-27b:free` | error, unavailable for free (paid slug only) | not dispatched |
+| `openrouter/google/gemma-4-31b-it:free` | error, no endpoint matching guardrail/data policy | not dispatched |
+| `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` | error (no endpoint) | not dispatched |
+| `openrouter/inclusionai/ling-3.0-flash-fin:free` | error (no endpoint) | not dispatched |
+
+No Kimi/Moonshot, GLM/Zhipu or paid provider was probed or dispatched. Wave 16
+dispatches (sessions recorded in `AUDIT/AGENT_EXECUTION_LOG.md`):
+
+| Prompt | Worktree | Model |
+|---|---|---|
+| E3a | `/tmp/opencode/w16-formats-e3a` | `opencode/flint-v1.1-free` |
+| U1 | `/tmp/opencode/w16-formats-u1` | `opencode/hy4-flash-free` |
+| U3 | `/tmp/opencode/w16-formats-u3` | `opencode/mimo-v2.6-flash-free` |
+| U4 | `/tmp/opencode/w16-formats-u4` | `opencode/nemotron-3.5-lightning-free` |
+| U5 | `/tmp/opencode/w16-formats-u5` | `opencode/nemotron-3.5-super-vl-free` |
+| U6 | `/tmp/opencode/w16-formats-u6` | `opencode/muse-ember-1.1-free` |
+| U7 | `/tmp/opencode/w16-formats-u7` | `opencode/subq-savant-1.4-free` |
+
 ## Consequence for this repository
 
 The AI provider surface stays exactly where it was: the traits, gate, invoker,
