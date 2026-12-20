@@ -1,7 +1,7 @@
 //! Headless combined AI workflows.
 //!
 //! Composes the existing single-stage adapters into ordered pipelines
-//! (OCR → translation, translation → TTS) while keeping every stage on the
+//! (ASR → translation, OCR → translation, translation → TTS) while keeping every stage on the
 //! same gate path as a single call: each stage builds its own `RequestIntent`
 //! and runs through the [`Invoker`], so a privacy denial happens before the
 //! adapter is resolved and before any request object reaches the provider.
@@ -26,8 +26,8 @@ use std::path::PathBuf;
 use crate::invoker::{Invoker, RegistryEntry};
 use crate::privacy::{DataClass, PrivacyDenial, RequestIntent, TaskCategory};
 use crate::providers::{
-    AudioArtifact, OcrRequest, OcrResult, ProviderError, SynthesisRequest, TranslationRequest,
-    TranslationResult,
+    AudioArtifact, OcrRequest, OcrResult, ProviderError, SpeechRecognitionRequest,
+    SynthesisRequest, Transcript, TranslationRequest, TranslationResult,
 };
 
 /// Largest text input a downstream stage (translation or TTS) accepts.
@@ -40,6 +40,11 @@ pub const MAX_WORKFLOW_TEXT_BYTES: usize = 1024 * 1024;
 /// One stage of a combined workflow.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WorkflowStage {
+    /// Transcribe audio into a transcript.
+    Asr {
+        audio_path: PathBuf,
+        language: Option<String>,
+    },
     /// Read text from an image.
     Ocr {
         image_path: PathBuf,
@@ -56,8 +61,12 @@ pub enum WorkflowStage {
 }
 
 /// What a successful stage produced.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// `Transcript` carries an optional `f32` confidence, so the artifact and the
+/// result types below compare with `PartialEq` only.
+#[derive(Clone, Debug, PartialEq)]
 pub enum StageArtifact {
+    Asr(Transcript),
     Ocr(OcrResult),
     Translation(TranslationResult),
     Tts(AudioArtifact),
@@ -97,7 +106,7 @@ impl From<ProviderError> for StageError {
 ///
 /// A privacy denial is kept distinct from a provider failure, because the
 /// adapter never ran for a denial and the caller may show a different message.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum StageResult {
     Succeeded {
         stage: WorkflowStage,
@@ -138,7 +147,7 @@ impl StageResult {
 }
 
 /// The outcome of a combined workflow.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkflowResult {
     /// Attempted stages, in pipeline order. Units that were never reached are
     /// not represented here; [`Self::stopped_early`] says whether a downstream
@@ -147,6 +156,14 @@ pub struct WorkflowResult {
     /// `true` when an earlier stage did not succeed and a later stage was
     /// therefore not attempted.
     pub stopped_early: bool,
+}
+
+fn asr_intent() -> RequestIntent {
+    RequestIntent {
+        category: TaskCategory::SpeechRecognition,
+        data_classes: vec![DataClass::Audio],
+        explicitly_requested: false,
+    }
 }
 
 fn ocr_intent() -> RequestIntent {
@@ -183,6 +200,50 @@ fn check_text_bound(text: &str) -> Result<(), StageError> {
     } else {
         Ok(())
     }
+}
+
+async fn run_asr(
+    invoker: &Invoker,
+    entry: &RegistryEntry,
+    audio_path: PathBuf,
+    language: Option<String>,
+) -> StageResult {
+    let stage = WorkflowStage::Asr {
+        audio_path: audio_path.clone(),
+        language: language.clone(),
+    };
+    let request = SpeechRecognitionRequest {
+        audio_path,
+        language,
+        word_timestamps: true,
+        diarize: false,
+        model: None,
+    };
+    match invoker.transcribe(entry, &asr_intent(), request).await {
+        Ok(transcript) => StageResult::Succeeded {
+            stage,
+            artifact: StageArtifact::Asr(transcript),
+        },
+        Err(ProviderError::PrivacyDenied(denial)) => StageResult::Denied { stage, denial },
+        Err(error) => StageResult::Failed {
+            stage,
+            error: error.into(),
+        },
+    }
+}
+
+/// Join the transcript segments into one text block for a downstream stage.
+///
+/// Segment text is trimmed, empty segments are skipped, and the kept segments
+/// are joined with a single space, in transcript order.
+fn transcript_text(transcript: &Transcript) -> String {
+    transcript
+        .segments
+        .iter()
+        .map(|segment| segment.text.trim())
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 async fn run_ocr(
@@ -281,6 +342,56 @@ async fn run_tts(
     }
 }
 
+/// Run ASR followed by translation of the transcript text.
+///
+/// The translation stage receives the transcript segments joined by single
+/// spaces; when ASR is denied or fails, translation is not attempted and
+/// `stopped_early` is `true`.
+pub async fn asr_translation_pipeline(
+    invoker: &Invoker,
+    entry: &RegistryEntry,
+    audio_path: PathBuf,
+    asr_language: Option<String>,
+    target: String,
+    source: Option<String>,
+) -> WorkflowResult {
+    let asr = run_asr(invoker, entry, audio_path, asr_language).await;
+    let text = match &asr {
+        StageResult::Succeeded {
+            artifact: StageArtifact::Asr(transcript),
+            ..
+        } => transcript_text(transcript),
+        _ => {
+            return WorkflowResult {
+                stages: vec![asr],
+                stopped_early: true,
+            };
+        }
+    };
+    if let Err(error) = check_text_bound(&text) {
+        return WorkflowResult {
+            stages: vec![
+                asr,
+                StageResult::Failed {
+                    stage: WorkflowStage::Translation {
+                        text: text.clone(),
+                        target: target.clone(),
+                        source: source.clone(),
+                    },
+                    error,
+                },
+            ],
+            stopped_early: true,
+        };
+    }
+
+    let translation = run_translation(invoker, entry, text, target, source).await;
+    WorkflowResult {
+        stages: vec![asr, translation],
+        stopped_early: false,
+    }
+}
+
 /// Run OCR followed by translation of the recognized text.
 ///
 /// The translation stage receives exactly the OCR text; when OCR is denied or
@@ -355,8 +466,8 @@ mod tests {
     use crate::providers::{
         AIProvider, HealthCheckOptions, HealthReport, HealthState, LanguagePair, ModelId,
         ModelProvider, NegotiatedCapabilities, OcrProvider, ProviderCapabilities,
-        ProviderDescriptor, ProviderFuture, RequestedCapabilities, TextToSpeechProvider,
-        TranslationProvider, VoiceDescriptor,
+        ProviderDescriptor, ProviderFuture, RequestedCapabilities, SpeechRecognitionProvider,
+        TextToSpeechProvider, TranscriptSegment, TranslationProvider, VoiceDescriptor,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -373,12 +484,16 @@ mod tests {
     #[derive(Clone)]
     struct RecordingFake {
         descriptor: ProviderDescriptor,
+        asr_segments: Vec<TranscriptSegment>,
         ocr_text: String,
         translated_text: String,
         tts_path: PathBuf,
+        asr_delay: Duration,
         ocr_delay: Duration,
         translate_delay: Duration,
+        asr_fails: bool,
         ocr_fails: bool,
+        asr_calls: Arc<AtomicUsize>,
         ocr_calls: Arc<AtomicUsize>,
         translate_calls: Arc<AtomicUsize>,
         tts_calls: Arc<AtomicUsize>,
@@ -396,6 +511,7 @@ mod tests {
                     endpoint: None,
                     capabilities: ProviderCapabilities {
                         modalities: vec![
+                            crate::providers::Modality::Audio,
                             crate::providers::Modality::Image,
                             crate::providers::Modality::Text,
                             crate::providers::Modality::GeneratedAudio,
@@ -403,12 +519,35 @@ mod tests {
                         ..ProviderCapabilities::default()
                     },
                 },
+                asr_segments: vec![
+                    TranscriptSegment {
+                        start_ms: 0,
+                        end_ms: 1000,
+                        text: " first line ".to_string(),
+                        words: vec![],
+                    },
+                    TranscriptSegment {
+                        start_ms: 1000,
+                        end_ms: 1500,
+                        text: "   ".to_string(),
+                        words: vec![],
+                    },
+                    TranscriptSegment {
+                        start_ms: 1500,
+                        end_ms: 2500,
+                        text: "second line".to_string(),
+                        words: vec![],
+                    },
+                ],
                 ocr_text: "مرحبا".to_string(),
                 translated_text: "hello".to_string(),
                 tts_path: PathBuf::from("/tmp/workflow-fake.wav"),
+                asr_delay: Duration::ZERO,
                 ocr_delay: Duration::ZERO,
                 translate_delay: Duration::ZERO,
+                asr_fails: false,
                 ocr_fails: false,
+                asr_calls: Arc::default(),
                 ocr_calls: Arc::default(),
                 translate_calls: Arc::default(),
                 tts_calls: Arc::default(),
@@ -463,6 +602,39 @@ mod tests {
         fn resolve_model(&self, id: &ModelId) -> ProviderFuture<Result<ModelId, ProviderError>> {
             let id = id.clone();
             Box::pin(async move { Ok(id) })
+        }
+    }
+
+    impl SpeechRecognitionProvider for RecordingFake {
+        fn transcribe(
+            &self,
+            request: SpeechRecognitionRequest,
+        ) -> ProviderFuture<Result<Transcript, ProviderError>> {
+            let calls = Arc::clone(&self.asr_calls);
+            let delay = self.asr_delay;
+            let fails = self.asr_fails;
+            let segments = self.asr_segments.clone();
+            let language = request.language;
+            Box::pin(async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                if !delay.is_zero() {
+                    tokio::time::sleep(delay).await;
+                }
+                if fails {
+                    return Err(ProviderError::Provider {
+                        provider: "workflow-fake".to_string(),
+                        status: Some(500),
+                        message: "asr failed".to_string(),
+                    });
+                }
+                Ok(Transcript {
+                    model: "fake-model".to_string(),
+                    language,
+                    segments,
+                    alternatives: vec![],
+                    confidence: Some(0.9),
+                })
+            })
         }
     }
 
@@ -564,6 +736,7 @@ mod tests {
             ProviderProfile::local_process("workflow-local"),
             Box::new(fake.clone()),
         )
+        .with_speech(Box::new(fake.clone()))
         .with_ocr(Box::new(fake.clone()))
         .with_translation(Box::new(fake.clone()))
         .with_text_to_speech(Box::new(fake.clone()))
@@ -679,6 +852,7 @@ mod tests {
                 ProviderProfile::remote("workflow-remote", "https://api.example.com/v1"),
                 Box::new(fake.clone()),
             )
+            .with_speech(Box::new(fake.clone()))
             .with_ocr(Box::new(fake.clone()))
             .with_translation(Box::new(fake.clone()))
             .with_text_to_speech(Box::new(fake.clone()))
@@ -796,6 +970,146 @@ mod tests {
             );
             assert_eq!(fake.translate_calls.load(Ordering::SeqCst), 0);
             assert_eq!(fake.tts_calls.load(Ordering::SeqCst), 0);
+        });
+    }
+
+    #[test]
+    fn asr_translation_feeds_transcript_text_into_translation() {
+        block_on(async {
+            let fake = RecordingFake::new();
+            let entry = local_entry(&fake);
+            let invoker = Invoker::new(GatePolicy::default());
+
+            let result = asr_translation_pipeline(
+                &invoker,
+                &entry,
+                PathBuf::from("/tmp/speech.wav"),
+                Some("ar".to_string()),
+                "en".to_string(),
+                None,
+            )
+            .await;
+
+            assert!(!result.stopped_early);
+            assert_eq!(result.stages.len(), 2);
+            assert!(result.stages.iter().all(StageResult::is_success));
+            assert!(matches!(
+                &result.stages[0].artifact(),
+                Some(StageArtifact::Asr(transcript))
+                    if transcript.segments.len() == 3
+                        && transcript.language.as_deref() == Some("ar")
+            ));
+            // Segment text is trimmed, blank segments are skipped, and the
+            // kept segments are joined with one space.
+            assert_eq!(
+                fake.translated_inputs(),
+                vec!["first line second line".to_string()]
+            );
+            assert_eq!(fake.asr_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(fake.translate_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(fake.ocr_calls.load(Ordering::SeqCst), 0);
+            assert_eq!(fake.tts_calls.load(Ordering::SeqCst), 0);
+        });
+    }
+
+    #[test]
+    fn asr_failure_stops_before_translation() {
+        block_on(async {
+            let mut fake = RecordingFake::new();
+            fake.asr_fails = true;
+            let entry = local_entry(&fake);
+            let invoker = Invoker::new(GatePolicy::default());
+
+            let result = asr_translation_pipeline(
+                &invoker,
+                &entry,
+                PathBuf::from("/tmp/speech.wav"),
+                None,
+                "en".to_string(),
+                None,
+            )
+            .await;
+
+            assert!(result.stopped_early);
+            assert_eq!(result.stages.len(), 1);
+            assert!(matches!(
+                &result.stages[0],
+                StageResult::Failed {
+                    error: StageError::Provider(ProviderError::Provider { .. }),
+                    ..
+                }
+            ));
+            assert_eq!(fake.asr_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(fake.translate_calls.load(Ordering::SeqCst), 0);
+        });
+    }
+
+    #[test]
+    fn privacy_denial_on_remote_asr_never_reaches_adapter() {
+        block_on(async {
+            let fake = RecordingFake::new();
+            let remote = RegistryEntry::new(
+                ProviderProfile::remote("workflow-remote", "https://api.example.com/v1"),
+                Box::new(fake.clone()),
+            )
+            .with_speech(Box::new(fake.clone()))
+            .with_translation(Box::new(fake.clone()))
+            .acknowledged();
+            let invoker = Invoker::new(GatePolicy::default());
+
+            let result = asr_translation_pipeline(
+                &invoker,
+                &remote,
+                PathBuf::from("/tmp/speech.wav"),
+                None,
+                "en".to_string(),
+                None,
+            )
+            .await;
+
+            assert!(result.stopped_early);
+            assert_eq!(result.stages.len(), 1);
+            assert!(matches!(&result.stages[0], StageResult::Denied { .. }));
+            assert_eq!(fake.asr_calls.load(Ordering::SeqCst), 0);
+            assert_eq!(fake.translate_calls.load(Ordering::SeqCst), 0);
+        });
+    }
+
+    #[test]
+    fn oversized_transcript_is_rejected_before_translation() {
+        block_on(async {
+            let mut fake = RecordingFake::new();
+            fake.asr_segments = vec![TranscriptSegment {
+                start_ms: 0,
+                end_ms: 1000,
+                text: "x".repeat(MAX_WORKFLOW_TEXT_BYTES + 1),
+                words: vec![],
+            }];
+            let entry = local_entry(&fake);
+            let invoker = Invoker::new(GatePolicy::default());
+
+            let result = asr_translation_pipeline(
+                &invoker,
+                &entry,
+                PathBuf::from("/tmp/speech.wav"),
+                None,
+                "en".to_string(),
+                None,
+            )
+            .await;
+
+            assert!(result.stopped_early);
+            assert_eq!(result.stages.len(), 2);
+            assert!(result.stages[0].is_success());
+            assert!(matches!(
+                &result.stages[1],
+                StageResult::Failed {
+                    error: StageError::InputTooLarge { bytes, limit },
+                    ..
+                } if *bytes == MAX_WORKFLOW_TEXT_BYTES + 1 && *limit == MAX_WORKFLOW_TEXT_BYTES
+            ));
+            assert_eq!(fake.asr_calls.load(Ordering::SeqCst), 1);
+            assert_eq!(fake.translate_calls.load(Ordering::SeqCst), 0);
         });
     }
 }
