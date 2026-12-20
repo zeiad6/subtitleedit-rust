@@ -49,6 +49,17 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "Final Cut Pro Image",
     "ELRStudio Closed Caption",
     "HBO GO",
+    "CLQTT JSON",
+    "Vid Icelandic",
+    "JSON Archtime project",
+    "JSON Type Only load 1",
+    "JSON Type Only load 2",
+    "JSON Type Only load 3",
+    "JSON Type Only load 4",
+    "JSON Type Only load 5",
+    "JSON Type Only load 6",
+    "WSB",
+    "Rdf1",
 ];
 
 /// Binary writers whose C# writer never writes record content.
@@ -57,12 +68,17 @@ const READ_ONLY_BINARY_FORMATS: &[&str] = &["spt", "sptx", "NCI Caption", "EZTit
 /// Formats that legitimately read back more cues than they were written.
 const GROWS_A_CUE: &[&str] = &["YouTube chapters"];
 
-/// Formats whose C#-parity reader applies a legacy 7-bit character mapping to
-/// plain ASCII letters (`w` -> `nj`, `y` -> `dž`, ...), so text containing those
-/// letters does not read back byte-for-byte identical. Every cue survives under
-/// the format's own reader mapping (`DvSubtitle.ReadText` in C#), which is what
-/// this test compares against.
-const LEGACY_TEXT_MAPPING_FORMATS: &[&str] = &["DV Subtitle"];
+/// Formats whose C#-parity reader decodes plain ASCII input through a character
+/// table whose keys overlap unencoded characters, so text containing those
+/// characters does not read back byte-for-byte identical.
+///
+/// - `DV Subtitle`: `DvSubtitle.ReadText` applies a legacy 7-bit mapping
+///   (`w` -> `nj`, `y` -> `dž`, ...).
+/// - `Magic Video Titler`: `MagicVideoTitler.DecodeText` maps the same kinds of
+///   ASCII keys (`w` -> `nj`, `y` -> `dž`, `:` -> `Č`, ...), and `EncodeText`
+///   has no escape for plain keys, so the C# writer cannot round-trip text
+///   carrying them.
+const LEGACY_TEXT_MAPPING_FORMATS: &[&str] = &["DV Subtitle", "Magic Video Titler"];
 
 /// Formats that store only cue end times. The reader reconstructs each start
 /// time from the previous cue's end (0 for the first cue), exactly as the C#
@@ -114,6 +130,36 @@ fn legacy_mapped_text(text: &str) -> String {
         .replace('{', "š")
 }
 
+/// The `MagicVideoTitler.DecodeText` mapping (C# parity) for plain text input.
+fn magic_video_titler_mapped_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            'Q' => out.push_str("Lj"),
+            'q' => out.push_str("lj"),
+            'W' => out.push_str("Nj"),
+            'w' => out.push_str("nj"),
+            '|' => out.push('Ž'),
+            '\\' => out.push('ž'),
+            '}' => out.push('Đ'),
+            ']' => out.push('đ'),
+            '{' => out.push('Š'),
+            '[' => out.push('š'),
+            '"' => out.push('Ć'),
+            '\'' => out.push('ć'),
+            ':' => out.push('Č'),
+            ';' => out.push('č'),
+            'Y' => out.push_str("Dž"),
+            'y' => out.push_str("dž"),
+            '@' => out.push('"'),
+            '>' => out.push(':'),
+            '`' => out.push('\''),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 /// Whether every cue written survives the cycle, by text and by start time.
 fn cues_survive(
     written: &FormatSubtitle,
@@ -128,7 +174,11 @@ fn cues_survive(
     for (index, cue) in written.paragraphs.iter().enumerate() {
         let wanted = visible(&cue.text);
         let wanted = if mapped {
-            legacy_mapped_text(&wanted)
+            match name {
+                "DV Subtitle" => legacy_mapped_text(&wanted),
+                "Magic Video Titler" => magic_video_titler_mapped_text(&wanted),
+                _ => wanted,
+            }
         } else {
             wanted
         };

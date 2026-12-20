@@ -4071,7 +4071,7 @@ impl SubtitleFormat for JsonType6 {
             let next = subtitle.paragraphs.get(i + 1);
             if next.is_none()
                 || next.unwrap().start_time.total_milliseconds() - 200.0
-                    >= p.end_time.total_milliseconds()
+                    < p.end_time.total_milliseconds()
             {
                 let end_ms = p.end_time.total_milliseconds().round() as i64;
                 parts.push(format!("[\"{}\",\"\"]", end_ms));
