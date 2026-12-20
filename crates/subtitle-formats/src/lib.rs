@@ -40,6 +40,7 @@ pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod heavy_formats_a;
 pub mod heavy_formats_b;
+pub mod heavy_formats_b2b;
 pub mod image_formats;
 pub mod imsc;
 pub mod itunes_timed_text;
@@ -498,6 +499,10 @@ pub mod formats {
     };
     // Wave 13 heavy formats B (text). C# refs in heavy_formats_b.rs.
     pub use crate::heavy_formats_b::{MagicVideoTitler, Rdf1, RxMarker, Wsb};
+    // Wave 13b heavy formats B part 2 (text). C# refs in heavy_formats_b2b.rs.
+    pub use crate::heavy_formats_b2b::{
+        PhoenixSubtitle, PinnacleImpression, PlayCaptionsFreeEditor,
+    };
     /// Wave 13b image formats — the real implementations live in
     /// [`crate::image_formats`].
     pub use crate::image_formats::{
@@ -1105,6 +1110,11 @@ impl FormatRegistry {
             // so existing shared-extension writer/detector claims stay unchanged.
             Box::new(formats::DlDd),
             Box::new(formats::DigiBeta),
+            // Wave 13b heavy formats B part 2: appended last so existing
+            // shared-extension (.txt) writer and detector claims stay unchanged.
+            Box::new(formats::PhoenixSubtitle),
+            Box::new(formats::PinnacleImpression),
+            Box::new(formats::PlayCaptionsFreeEditor),
         ]
     }
 
@@ -1455,6 +1465,10 @@ mod tests {
                 // Wave 13 misc legacy text formats (DlDd, DigiBeta)
                 FormatId::new("dl dd span".to_string(), "htm".to_string()),
                 FormatId::new("DigiBeta".to_string(), "txt".to_string()),
+                // Wave 13b heavy formats B part 2
+                FormatId::new("Phoenix Subtitle".to_string(), "pjs".to_string()),
+                FormatId::new("Pinnacle Impression".to_string(), "txt".to_string()),
+                FormatId::new("Play Captions FreeEditor".to_string(), "tmm".to_string(),),
             ],
         );
     }

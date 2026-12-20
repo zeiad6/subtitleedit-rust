@@ -124,7 +124,7 @@ pub(crate) fn time_parts(time: &TimeCode) -> (i64, i64, i64, i64) {
 
 /// Format an integer with C# `WriteInt`/`{0:00}` semantics: a sign followed by
 /// at least `min_digits` decimal digits.
-fn format_min_digits(value: i64, min_digits: usize) -> String {
+pub(crate) fn format_min_digits(value: i64, min_digits: usize) -> String {
     let magnitude = value.unsigned_abs();
     let sign = if value < 0 { "-" } else { "" };
     format!("{sign}{magnitude:0width$}", width = min_digits)

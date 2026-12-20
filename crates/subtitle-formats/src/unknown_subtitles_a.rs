@@ -420,7 +420,7 @@ fn is_hex_digit(c: Option<char>) -> bool {
 /// Port of C# `RichTextToPlainText.ConvertToText` / `StringExtensions.FromRtf`
 /// for the RTF the C# writers produce: control words, escaped specials, hex
 /// escapes, unicode escapes, groups, and the ignorable font/style tables.
-fn from_rtf(rtf: &str) -> String {
+pub(crate) fn from_rtf(rtf: &str) -> String {
     let chars: Vec<char> = rtf.chars().collect();
     let mut output = String::new();
     let mut index = 0usize;
