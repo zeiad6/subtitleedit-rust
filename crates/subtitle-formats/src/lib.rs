@@ -109,6 +109,7 @@ pub mod twenty_three_json_embed;
 pub mod ulead_subtitle_format;
 pub mod unknown_subtitle_100;
 pub mod unknown_subtitle_102;
+pub mod unknown_subtitle_batch_u5;
 pub mod unknown_subtitles_a;
 pub mod vtt;
 pub mod vtt_line_number;
@@ -550,6 +551,13 @@ pub mod formats {
     pub use crate::unknown_subtitle_100::UnknownSubtitle100;
     /// Unknown 102 — the real implementation lives in [`crate::unknown_subtitle_102`].
     pub use crate::unknown_subtitle_102::UnknownSubtitle102;
+    /// Wave 16 formats U5: Unknown 81 … Unknown 92. The real
+    /// implementations live in [`crate::unknown_subtitle_batch_u5`].
+    pub use crate::unknown_subtitle_batch_u5::{
+        UnknownSubtitle81, UnknownSubtitle83, UnknownSubtitle84, UnknownSubtitle85,
+        UnknownSubtitle86, UnknownSubtitle87, UnknownSubtitle88, UnknownSubtitle89,
+        UnknownSubtitle90, UnknownSubtitle91, UnknownSubtitle92,
+    };
     /// Unknown 1 … Unknown 36 — the real implementations live in
     /// [`crate::unknown_subtitles_a`].
     pub use crate::unknown_subtitles_a::{
@@ -1209,6 +1217,19 @@ impl FormatRegistry {
             Box::new(formats::PodcastIndexer),
             Box::new(formats::Gremots),
             Box::new(formats::TwentyThreeJsonEmbedWebSrt),
+            // Wave 16 formats U5: Unknown 81 … Unknown 92, appended last so
+            // every existing shared-extension writer/detector keeps its claim.
+            Box::new(formats::UnknownSubtitle81),
+            Box::new(formats::UnknownSubtitle83),
+            Box::new(formats::UnknownSubtitle84),
+            Box::new(formats::UnknownSubtitle85),
+            Box::new(formats::UnknownSubtitle86),
+            Box::new(formats::UnknownSubtitle87),
+            Box::new(formats::UnknownSubtitle88),
+            Box::new(formats::UnknownSubtitle89),
+            Box::new(formats::UnknownSubtitle90),
+            Box::new(formats::UnknownSubtitle91),
+            Box::new(formats::UnknownSubtitle92),
         ]
     }
 
@@ -1592,6 +1613,17 @@ mod tests {
                 FormatId::new("PodcastIndexer".to_string(), "json".to_string()),
                 FormatId::new("Gremots json".to_string(), "gst".to_string()),
                 FormatId::new("TwentyThree json embed srt".to_string(), "json".to_string()),
+                FormatId::new("Unknown 81".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 83".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 84".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 85".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 86".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 87".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 88".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 89".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 90".to_string(), "ctm".to_string()),
+                FormatId::new("Unknown 91".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 92".to_string(), "xml".to_string()),
             ],
         );
     }
