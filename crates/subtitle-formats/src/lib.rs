@@ -99,6 +99,7 @@ pub mod tmplayer;
 pub mod tmx14;
 pub mod transcriber_xml;
 pub mod transcript_formats;
+pub mod transcript_text_formats;
 pub mod tsv;
 pub mod ttml;
 pub mod turbo_titler;
@@ -328,6 +329,11 @@ pub mod formats {
     /// C# registry, so they stay unregistered.
     pub use crate::legacy_misc_formats_e2::{
         FinalDraftTemplate2, Idx, SamiAvDicPlayer, SamiModern, Smil30,
+    };
+    /// Wave 15 formats B: the transcript text formats. The real
+    /// implementations live in [`crate::transcript_text_formats`].
+    pub use crate::transcript_text_formats::{
+        WhisperRaw, WhisperRaw2, YouTubeTranscript, YouTubeTranscriptOneLine,
     };
 
     /// SubViewer 2.0 — the real implementation lives in [`crate::subviewer`].
@@ -1169,6 +1175,13 @@ impl FormatRegistry {
             // the base SAMI reader keeps its claim on `.smi`.
             Box::new(formats::SamiModern),
             Box::new(formats::SamiAvDicPlayer),
+            // Wave 15 formats B: the transcript text formats. Appended last
+            // so existing shared-extension writers and detectors keep their
+            // claims; each detector is gated on its own cue shape.
+            Box::new(formats::YouTubeTranscript),
+            Box::new(formats::YouTubeTranscriptOneLine),
+            Box::new(formats::WhisperRaw),
+            Box::new(formats::WhisperRaw2),
         ]
     }
 
@@ -1537,6 +1550,11 @@ mod tests {
                 // Wave 15 pack E2
                 FormatId::new("SAMI modern".to_string(), "smi".to_string()),
                 FormatId::new("SAMI AVDicPlayer".to_string(), "smi".to_string()),
+                // Wave 15 formats B
+                FormatId::new("YouTube Transcript".to_string(), "txt".to_string()),
+                FormatId::new("YouTube Transcript one line".to_string(), "txt".to_string()),
+                FormatId::new("Whisper Raw".to_string(), "txt".to_string()),
+                FormatId::new("Whisper Raw 2".to_string(), "txt".to_string()),
             ],
         );
     }
