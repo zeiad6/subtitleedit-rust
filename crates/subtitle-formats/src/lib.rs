@@ -39,6 +39,7 @@ pub mod fab_subtitler;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod heavy_formats_a;
+pub mod image_formats;
 pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
@@ -103,6 +104,7 @@ pub mod unknown_subtitle_102;
 pub mod unknown_subtitles_a;
 pub mod vtt;
 pub mod vtt_line_number;
+pub mod xml_meta_formats;
 pub mod youtube_chapters;
 pub mod youtube_timed_text;
 
@@ -489,6 +491,12 @@ pub mod formats {
         SubtitleEditorProject, TmpegEncAW5, TmpegEncText, UniversalSubtitleFormat, Utx, UtxFrames,
         VidIcelandic, Xif, Xmp, YouTubeAnnotations,
     };
+    /// Wave 13b image formats — the real implementations live in
+    /// [`crate::image_formats`].
+    pub use crate::image_formats::{
+        SatBoxPng, SeImageHtmlIndex, SonicDvdProducer, SonicScenaristBitmaps, SpuImage,
+        TimedTextBase64Image, TimedTextImage, WebVttThumbnail,
+    };
     /// CLQTT JSON, Google Play json and HoliStar Json — the real
     /// implementations live in [`crate::transcript_formats`].
     pub use crate::transcript_formats::{ClqttJson, GooglePlayJson, HollyStarJson};
@@ -510,6 +518,12 @@ pub mod formats {
         UnknownSubtitle27, UnknownSubtitle28, UnknownSubtitle29, UnknownSubtitle30,
         UnknownSubtitle31, UnknownSubtitle32, UnknownSubtitle33, UnknownSubtitle34,
         UnknownSubtitle35, UnknownSubtitle36,
+    };
+    /// Wave 13b XML metadata formats — the real implementations live in
+    /// [`crate::xml_meta_formats`].
+    pub use crate::xml_meta_formats::{
+        CombinedXml, FilmEditXml, FlashXml, IssXml, NinsightXml, SmilTimesheetData, TimeXml,
+        TimeXml2, TimedImagesXml, TimedText200604CData, TimedText200604Ooyala, UTSubtitleXml,
     };
 }
 
@@ -1036,6 +1050,31 @@ impl FormatRegistry {
             Box::new(formats::UnknownSubtitle34),
             Box::new(formats::UnknownSubtitle35),
             Box::new(formats::UnknownSubtitle36),
+            // Wave 13b XML/image formats: appended last so every
+            // shared-extension writer and detector registered above keeps
+            // its earlier claim. The C# CanvassSstg1 stays out of this
+            // registry: it reads a binary Jet (Access) database this crate
+            // has no parser for, and faking it would claim the wrong files.
+            Box::new(formats::TimeXml),
+            Box::new(formats::TimeXml2),
+            Box::new(formats::UTSubtitleXml),
+            Box::new(formats::FilmEditXml),
+            Box::new(formats::TimedImagesXml),
+            Box::new(formats::CombinedXml),
+            Box::new(formats::FlashXml),
+            Box::new(formats::IssXml),
+            Box::new(formats::NinsightXml),
+            Box::new(formats::SmilTimesheetData),
+            Box::new(formats::TimedText200604CData),
+            Box::new(formats::TimedText200604Ooyala),
+            Box::new(formats::SpuImage),
+            Box::new(formats::SeImageHtmlIndex),
+            Box::new(formats::SonicDvdProducer),
+            Box::new(formats::SonicScenaristBitmaps),
+            Box::new(formats::SatBoxPng),
+            Box::new(formats::TimedTextImage),
+            Box::new(formats::TimedTextBase64Image),
+            Box::new(formats::WebVttThumbnail),
         ]
     }
 
@@ -1352,6 +1391,32 @@ mod tests {
                 FormatId::new("Unknown 34".to_string(), "txt".to_string()),
                 FormatId::new("Unknown 35".to_string(), "txt".to_string()),
                 FormatId::new("Unknown 36".to_string(), "txt".to_string()),
+                FormatId::new("Xml".to_string(), "xml".to_string()),
+                FormatId::new("Xml 2".to_string(), "xml".to_string()),
+                FormatId::new("UT Subtitle xml".to_string(), "xml".to_string()),
+                FormatId::new("Film Edit xml".to_string(), "xml".to_string()),
+                FormatId::new("Timed Images XML".to_string(), "xml".to_string()),
+                FormatId::new("Combined xml".to_string(), "xml".to_string()),
+                FormatId::new("Flash Xml".to_string(), "xml".to_string()),
+                FormatId::new("ATS ISS".to_string(), "ats".to_string()),
+                FormatId::new("Ninsight Xml".to_string(), "xml".to_string()),
+                FormatId::new("SMIL Timesheet".to_string(), "html".to_string()),
+                FormatId::new(
+                    "Timed Text draft 2006-04 CDATA".to_string(),
+                    "xml".to_string(),
+                ),
+                FormatId::new(
+                    "Timed Text draft 2006-04 Ooyala".to_string(),
+                    "dfxp".to_string(),
+                ),
+                FormatId::new("SPU Image".to_string(), "xml".to_string()),
+                FormatId::new("SE image HTML index".to_string(), "html".to_string()),
+                FormatId::new("Sonic DVD Producer".to_string(), "txt".to_string()),
+                FormatId::new("Sonic Scenarist Bitmaps".to_string(), "sst".to_string()),
+                FormatId::new("SatBox png".to_string(), "txt".to_string()),
+                FormatId::new("Timed Text Image".to_string(), "xml".to_string()),
+                FormatId::new("Timed Text Base64 Image".to_string(), "xml".to_string()),
+                FormatId::new("WebVTT based thumbnails".to_string(), "vtt".to_string()),
             ],
         );
     }
