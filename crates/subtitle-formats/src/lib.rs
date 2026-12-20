@@ -46,6 +46,7 @@ pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
 pub mod json_family;
+pub mod legacy_misc_formats_e2;
 mod line_format_helpers;
 pub mod lrc;
 pub mod lrc_variants;
@@ -320,6 +321,15 @@ pub mod formats {
     /// SAMI — the real implementation lives in [`crate::sami`].
     pub use crate::sami::Sami;
 
+    /// Wave 15 pack E2 — the real implementations live in
+    /// [`crate::legacy_misc_formats_e2`]. `SamiModern` and `SamiAvDicPlayer`
+    /// are registered; `FinalDraftTemplate2`, `Idx` and `Smil30` are
+    /// implemented and tested but absent from (or commented out of) the active
+    /// C# registry, so they stay unregistered.
+    pub use crate::legacy_misc_formats_e2::{
+        FinalDraftTemplate2, Idx, SamiAvDicPlayer, SamiModern, Smil30,
+    };
+
     /// SubViewer 2.0 — the real implementation lives in [`crate::subviewer`].
     pub use crate::subviewer::SubViewer2;
 
@@ -565,6 +575,9 @@ pub mod binary_formats {
     pub use crate::ebu::EbuStl;
     /// EZTitles binary (`.ezt`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTitlesBinary;
+    /// Video CD DAT — the real implementation lives in
+    /// [`crate::legacy_misc_formats_e2`].
+    pub use crate::legacy_misc_formats_e2::VideoCdDat;
     /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
     pub use crate::maccaption_nci::NciCaption;
     /// CMAF Text (`.cmft`) — the real implementation lives in
@@ -638,6 +651,10 @@ impl BinaryFormatRegistry {
             // cannot collide with the formats above.
             Box::new(binary_formats::TimelineMvt),
             Box::new(binary_formats::Ultech130),
+            // Video CD DAT is a load-only binary format carrying its own
+            // `.dat` extension and MPEG pack signature; appended last so no
+            // existing binary claim moves.
+            Box::new(binary_formats::VideoCdDat),
         ]
     }
 
@@ -1148,6 +1165,10 @@ impl FormatRegistry {
             Box::new(formats::KanopyHtml),
             Box::new(formats::MacSub),
             Box::new(formats::KaraokeCdgCreatorText),
+            // Wave 15 pack E2: the SAMI subclass variants are appended last so
+            // the base SAMI reader keeps its claim on `.smi`.
+            Box::new(formats::SamiModern),
+            Box::new(formats::SamiAvDicPlayer),
         ]
     }
 
@@ -1513,6 +1534,9 @@ mod tests {
                 FormatId::new("Kanopy Html".to_string(), "html".to_string()),
                 FormatId::new("MacSub".to_string(), "txt".to_string()),
                 FormatId::new("Karaoke CDG Creator text".to_string(), "txt".to_string()),
+                // Wave 15 pack E2
+                FormatId::new("SAMI modern".to_string(), "smi".to_string()),
+                FormatId::new("SAMI AVDicPlayer".to_string(), "smi".to_string()),
             ],
         );
     }
@@ -1540,6 +1564,7 @@ mod tests {
                 FormatId::new("PNS".to_string(), "pns".to_string()),
                 FormatId::new("Timeline mvt".to_string(), "mvt".to_string()),
                 FormatId::new("Ultech 1.30 Caption".to_string(), "ult".to_string()),
+                FormatId::new("Video CD DAT".to_string(), "dat".to_string()),
             ],
         );
 
