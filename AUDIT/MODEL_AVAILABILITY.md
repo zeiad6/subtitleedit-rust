@@ -160,6 +160,39 @@ promise about NVIDIA's public endpoint. The direct `integrate.api.nvidia.com`
 result remains HTTP 401 without an operator key, and no code path in this
 repository talks to a hosted NVIDIA endpoint. No key was requested or stored.
 
+## Wave 15 measurement — 2026-12-20
+
+Re-probed through this harness with a tiny `opencode run` turn that asked for
+`PONG` and checked the exit code (`/tmp/opencode/vantyx-model-probes.log`):
+
+| Identifier | Probe result | Standing under the Wave 15 governance rule |
+|---|---|---|
+| `opencode/deepseek-v4.1-flash-free` | `PONG`, exit 0 | **primary coordinator** |
+| `nvidia/stepfun-ai/step-5-preview` | `PONG`, exit 0 | allowed free worker |
+| `nvidia/nvidia/nemotron-3.5-bolt-e4b` | `PONG`, exit 0 | allowed free worker |
+| `opencode/muse-ember-1.1-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/subq-savant-1.4-free` | `PONG`, exit 0 | allowed free worker |
+| `nvidia/moonshotai/kimi-k3.1-pro` | `PONG`, exit 0 | **FORBIDDEN** — Moonshot/Kimi provider is out of scope regardless of availability |
+
+A second probe set (`/tmp/opencode/modeltest2_results.txt`) recorded exit 0 for
+`opencode/subq-savant-1.4-free`, `opencode/iceman-free`,
+`nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`,
+`nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`,
+`opencode/nemotron-3.5-super-vl-free`, `opencode/muse-ember-1.1-free`,
+`nvidia/poolside/laguna-xs-2.1`, `nvidia/thinkingmachines/inkling-2-mini` and
+`nvidia/thinkingmachines/inkling-2-small`; it timed out (exit 124) for
+`nvidia/nvidia/nemotron-3.5-bolt-e4b`,
+`nvidia/minimaxai/minimax-m3.1-flash` and `nvidia/qwen/qwen4-35b-a3b` in that
+run. An exit 0 there records harness reachability, not a verified answer; the
+`PONG` table above is the stronger evidence.
+
+Wave 15 governance rule enforced by the coordinator: no Kimi/Moonshot, no
+GLM/Zhipu, and no paid inference or paid provider keys. Only identifiers with
+a recorded successful probe and no paid access are dispatched, and their
+actual output is still reviewed and tested before commit. The historical
+sections above keep their own wave's record and do not authorize later use of
+a provider the current rule forbids.
+
 ## Consequence for this repository
 
 The AI provider surface stays exactly where it was: the traits, gate, invoker,

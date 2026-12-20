@@ -1,7 +1,20 @@
 # Current Engineering Baseline — 2026-12-14
 
-> **Superseded for counts** by the Wave 13 snapshot in `AUDIT/CURRENT_STATE.md`
-> (2026-12-19, branch `engineering/wave12-integration` at `6db464c`): 152
+> **Superseded for counts** by the Wave 14/15 snapshot in
+> `AUDIT/CURRENT_STATE.md` (2026-12-20, branch `engineering/wave12-integration`
+> at `afaf8fa`): **319 registrations (299 text, 20 binary), 282 writable, 37
+> read-only**, covering **317 distinct of 429 C# identifiers (112 remain)**,
+> from `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Local gate: **2394 tests**
+> (strict media-ocr-equivalent 2319; `subtitle-formats` 1442; desktop 268),
+> fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2 allowed warnings,
+> `cargo deny check` exit 0, gitleaks 389 commits / 10.33 MB no leaks. Wave 14
+> adds playback transport, accessibility helpers and engine sort criteria; Wave
+> 15 adds four format packs, the ASR workflow stage and the desktop speech
+> panel; pack D was rejected. Hosted runs at `c3cc6a6` are CI `50628542062`
+> 13/13; `afaf8fa` is not pushed yet. The Wave 13 snapshot below is the prior
+> record.
+>
+> **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152
 > registrations (139 text, 13 binary), 144 writable, 8 read-only, covering 150
 > distinct of 429 C# identifiers (279 remain), from
 > `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Wave 13 adds SCC roll-up caption

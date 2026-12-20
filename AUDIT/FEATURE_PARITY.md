@@ -15,12 +15,13 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-One hundred fifty distinct of the 429 C# identifiers now have a Rust
-implementation (279 remain; two matrix identifiers are pre-existing
-duplicates). The matrix below still describes the C# source; this table is
+One hundred fifty distinct of the 429 C# identifiers had a Rust
+implementation at Wave 13 (279 remained); **317 distinct identifiers now ship
+at `afaf8fa` (112 remain)**; two matrix identifiers are pre-existing
+duplicates. The matrix below still describes the C# source; this table is
 the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative
-registration list (152 registrations: 139 text, 13 binary; 144 writable, 8
-read-only).
+registration list (**319 registrations: 299 text, 20 binary; 282 writable, 37
+read-only** at `afaf8fa`).
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|
@@ -97,7 +98,7 @@ read-only).
 | `SmpteTt2052` | `smpte_tt2052` | Done for the SMPTE-TT 2052 marker and TTML shape; the frame rate is read from `ttp:frameRate` or defaults to 30 fps | 6 unit |
 | `Rtf1`, `Rtf2` | `rtf_legacy` | Done for the legacy RTF tokenizer and both `\pard` shapes (Rtf1 carries the reading-speed field); missing ends use the optimal-display helper | 10 unit |
 
-The remaining 279 identifiers have no Rust implementation. A family count and
+The remaining 112 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 

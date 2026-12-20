@@ -1,5 +1,105 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 14/15 snapshot — 2026-12-20 (`engineering/wave12-integration`)
+
+The integration branch continues from the Wave 13 code head `6db464c` through
+60 commits to `afaf8fa` (draft PR #43, no merge to `main`, no tag). Wave 14
+merges formats, playback, accessibility, engine sorting and AI workflow work;
+Wave 15 adds four format packs, an ASR workflow stage and the desktop speech
+panel.
+
+- **Formats since `6db464c`** — 167 new registrations (160 text, 7 binary) in
+  21 new modules:
+  - Wave 13b JSON family (`json_family.rs`, 100 tests, `8407724` /
+    `06014e3` / `3f669b7`): `JSON`, `JSON Type 2`–`JSON Type 24`, `JSON Type
+    8b`, `JSON Aeneas`, `JSON TED`, `JSON Archtime project` (read-only),
+    `JSON Type Only load 1`–`6` (read-only), plus `ClqttJson`, `GooglePlayJson`
+    and `HollyStarJson`.
+  - Wave 13b heavy/XML/image/unknown/transcript batches: `heavy_formats_a`
+    (15 tests), `heavy_formats_b` (13), `heavy_formats_b2b` (12),
+    `xml_meta_formats` (23), `image_formats` (12), `unknown_subtitles_a`
+    (36, `Unknown 1`–`36`), `unknown_subtitle_100`/`102`, `transcript_formats`
+    (17, `ClqttJson`, `GooglePlayJson`, `HollyStarJson`), `pns` (19, binary
+    read-only `PNS`), `misc_legacy_formats` (14, CMAFT/Ultech/DigiBeta/DlDd).
+  - Wave 14 line-oriented text (`73942a2`, `eafee1b`, `ea9088c`):
+    `Midway Inscriber CG-X`, `Oresme`, `QuickTime text`, `SON`,
+    `Projection Subtitle List`, `Speechmatics`, `Time Codes Only 2`,
+    `TitleExchange Pro`, `FAB Subtitler`, `Translation Memory xml`,
+    `Transcriber Xml`, `TurboTitler`, `TwentyThree json`, `TwentyThree json
+    embed`, `Ulead subtitle format`, `Unknown 100` and `Unknown 102`.
+  - Wave 15 pack A (`legacy_xml_json_formats.rs`, 35 tests, `afaf8fa`):
+    `ESUB-XF`, `FLVCoreCuePoints`, `NkhCuePoints` (documented C# FLV-shape
+    writer quirk), `Vocapia Split`, `Video Indexer Transcript`,
+    `Transcriptive Json` (read-only), `Wistia json`, `PodcastIndexer`,
+    `Gremots json`, `TwentyThree json embed srt`, plus binary `Ayato` and
+    `CHK` (read-only).
+  - Wave 15 pack B (`transcript_text_formats.rs`, 7 tests, `8d8c8d8` /
+    `2b5fa68`): `YouTube Transcript`, `YouTube Transcript one line`,
+    `Whisper Raw`, `Whisper Raw 2`; `afaf8fa` fixes the Whisper Raw writer to
+    `HH:MM:SS,mmm` and accepts both `.` and `,` on read.
+  - Wave 15 pack C (`timeline_edl_formats.rs`, 23 tests, `926013a` /
+    `038949c`): `Timeline ascii`, `Timeline footage ascii`, `Timeline mvt`
+    (binary read-only), `DaVinci Resolve Marker EDL`, `EDL`, `QubeMasterPro
+    Import`, `MediaTransData`, `Image Logic Autocaption`, `Kanopy Html`,
+    `MacSub`, `Karaoke CDG Creator text` (read-only), `Ultech 1.30 Caption`.
+  - Wave 15 pack E2 (`legacy_misc_formats_e2.rs`, 20 tests, `3a50ef8` /
+    `c57ade2`): `FinalDraftTemplate2`, `VideoCdDat` (binary read-only),
+    `SamiModern`, `SamiAvDicPlayer`, `Idx`, `Smil30`.
+  - Wave 15 pack D (14 formats: AbcIViewer, AdobeAfterEffectsFTME, Eeg708,
+    Grid608, GpacTtxt, Dost, Drtic, Fte, Footage, PE2, TSB4, Ted20, WinCaps32,
+    ZeroG) was **rejected and not merged** (stubs, a TODO TSB4 loader, failed
+    serializers, mis-modeled Drtic, no-op tests); the worktree was cleaned at
+    `513f3de` and the rejected source quarantined at
+    `/tmp/opencode/quarantine/w15-formats-d-legacy_misc_formats.rs`.
+- **Playback transport** (`0f515f0`, D-018): `crates/media-pipeline/src/player.rs`
+  (9 tests) adds the transport with sink pre-checks and clock re-anchor.
+- **AI workflow** (`fb3e58f`, `50e8c6d`, `b616a86`): gated OCR/TTS invoker
+  paths and combined workspace pipelines in `ai-orchestrator/src/workflow.rs`
+  (11 tests); an ASR stage and `asr_translation_pipeline` (D-094); and the
+  desktop speech panel `apps/desktop/src/speech.rs` (8 tests) for local
+  whisper.cpp/piper/espeak-ng with word alignment, gap-based cue splitting,
+  undoable cue insert/replace and mutual exclusion with the other panels.
+- **Accessibility** (`10812e2`, `4ee1fd3`): `apps/desktop/src/a11y.rs`
+  (14 tests) panel-state and Escape-dismissal helpers; duplicate shortcut
+  bindings and language subtag parsing fixed; `AUDIT/ACCESSIBILITY_AUDIT.md`.
+- **Engine** (`81a4f7e`, `a663ad3`): C# `SubtitleSortCriteria` and
+  `Document::sort` as one undo step (`subtitle-engine/src/sort.rs`, 15
+  tests), a localized desktop Sort by start command, the
+  `validation_cost` release example, and skipping a redundant sort in spacing
+  validation.
+- **Format fixes** (`9d09c5a`, `5b9602c`, `bff7b3b`, `58e30e7`): frame-rate
+  constructors for AdobeEncore/AvidCaption/Spruce/JacoSub (D-048/D-051),
+  EBU-TT metadata and Netflix style/text fallbacks (D-052/D-060), Wave 14 F2
+  cue round-trips, and dialog extensions for the newly registered formats.
+
+Capability matrix regenerated at `afaf8fa`: **319 registrations (299 text, 20
+binary), 282 writable, 37 read-only**, covering **317 distinct C# identifiers
+of 429 (112 remain)**; the two pre-existing duplicate identifiers are still
+`Netflix Timed Text` and `Scenarist Closed Captions Drop Frame`.
+
+Local verification at `afaf8fa` (Linux aarch64, toolchain 1.100.0):
+
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
+  --offline -- -D warnings` and `RUSTDOCFLAGS="-D warnings" cargo doc
+  --workspace --no-deps --offline` exit 0;
+- `cargo test --workspace --offline` passes **2394 tests over 65 result lines
+  (0 failed, 0 ignored)**; `subtitle-formats` 1442, desktop 268, CLI 39,
+  `testing` 9, `subtitle-engine` 85;
+- the strict media-ocr-equivalent run (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1
+  cargo test --workspace --offline --exclude asr-engine --exclude tts-engine -- --nocapture`)
+  passes **2319 tests over 61 result lines (0 failed, 0 ignored, no skip)**;
+- `cargo audit --file Cargo.lock` exits 0 with 2 allowed warnings
+  (`ttf-parser 0.25.1`, `lru 0.16.4`); `cargo deny check` exits 0
+  (`advisories ok, bans ok, licenses ok, sources ok`); `gitleaks git
+  --log-opts=HEAD --redact` scans 389 commits / 10.33 MB with no leaks.
+
+Hosted runs have not been executed at `afaf8fa` yet: the remote branch
+`origin/engineering/wave12-integration` is at `c3cc6a6`, 15 commits behind
+`HEAD`, and the last hosted CI run at `c3cc6a6`
+([`50628542062`](https://github.com/zeiad6/subtitleedit-rust/actions/runs/50628542062))
+completed **success** 13/13 jobs. Pushing the current head and running the
+hosted set is the next integration step.
+
 ## Wave 13 snapshot — 2026-12-19 (`engineering/wave12-integration`)
 
 The integration branch continues from the Wave 12 head `e22c2eb` through the
@@ -773,16 +873,16 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Area | Status | Evidence / exact limit |
 |---|---|---|
 | Workspace | PASS | 28 members: 26 crates + CLI + desktop; edition 2024; Rust 1.100.0; `unsafe_code = "forbid"` |
-| Formats | PASS for 150 of 429 identifiers, **NOT IMPLEMENTED** for 279 (Wave 13 head `6db464c`; Wave 14 branches are unmerged and not counted) | 152 registrations (139 text, 13 binary; 144 writable, 8 read-only), covering 150 distinct C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, the eight CSV-family formats (`Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`, `Csv Excel`, `Csv Nuendo`, `.csv`), `Tsv1` and `Tsv2` (`.tsv`), Audacity labels (`.txt`), FFmpeg metadata chapters (`.ffmeta`) and OGM chapters (`.txt`), Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), DVB Teletext (binary, `.dvbttx`), SCC (pop-on with C# colour/italic/alignment and drop-frame, plus the pragmatic roll-up subset at `9c90160`; writer pop-on only, D-046), Scenarist, the six Sony DVD Architect variants, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, the six Adobe Encore line layouts, the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes — the 56 Wave 12 registrations in 21 modules, and AWS Transcribe JSON plus CCExtractor Timed Transcript (Wave 13); 1033 tests in the format crate at `6db464c`, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
+| Formats | PASS for 317 of 429 identifiers, **NOT IMPLEMENTED** for 112 (Wave 14/15 head `afaf8fa`) | 319 registrations (299 text, 20 binary; 282 writable, 37 read-only), covering 317 distinct C# identifiers: SRT, WebVTT, ASS/SSA, SBV, MicroDVD, MPlayer2, TMPlayer, LRC, SAMI, TTML 1.0, EBU-TT-D, EBU-TT Part 1, Timed Text drafts 2006-04 and 2006-10, Netflix Timed Text and Netflix IMSC 1.1 Japanese, RealText, SubViewer 1.0, SubViewer 2.0, Avid DVD, Avid location markers, Adobe Premiere Markers CSV, the eight CSV-family formats (`Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `Csv DaVinci`, `Csv Excel`, `Csv Nuendo`, `.csv`), `Tsv1` and `Tsv2` (`.tsv`), Audacity labels (`.txt`), FFmpeg metadata chapters (`.ffmeta`) and OGM chapters (`.txt`), Adobe Premiere PrProj XML, spt and sptx, SubUrbia, YouTube chapters (`.txt`) and YouTube timed text srv3 (`.ytt`), Avid STL (binary), EBU STL (binary), DVB Teletext (binary, `.dvbttx`), SCC (pop-on with C# colour/italic/alignment and drop-frame, plus the pragmatic roll-up subset at `9c90160`; writer pop-on only, D-046), Scenarist, the six Sony DVD Architect variants, Avid Caption and Drop Frame, Spruce and Spruce With Space, JACOsub, the six Adobe Encore line layouts, the Final Cut Pro XML family — the xmeml v5 base with Test, Test2 and read-only Image, plus the FCPXML 1.2–1.14 readers and writers with the X, Name, Gap, Captions and chapter-marker shapes — the 56 Wave 12 registrations in 21 modules, AWS Transcribe JSON plus CCExtractor Timed Transcript (Wave 13), and the 167 Wave 14/15 registrations in 21 new modules (JSON family, heavy, XML/image, Unknown 1–36, transcript, PNS, line-oriented text, packs A/B/C/E2; pack D rejected); 1442 tests in the format crate at `afaf8fa`, and a cross-registry round-trip test over every registered writer. The 429-identifier matrix is `FEATURE_PARITY.md` |
 | Legacy encodings | PASS | UTF-8 and UTF-16 BOM paths unchanged; `chardetng` + `encoding_rs` decode windows-1251, windows-1250/1252 and windows-1256; the original Cyrillic fixture and a new Arabic fixture assert their text |
 | Format detection | PASS | Each shipped format is detected from its own shape; Avid STL and SCC have their own detection tests and the MPlayer2 one-cue blank-line defect is fixed |
 | Format identity on save | PASS | Save/Save-As writes the named format, not the registry's first match for a shared extension; WebVTT, `.ssa`, MPlayer2 `.sub`, TMPlayer `.txt`, Avid STL and EBU STL binaries on the shared `.stl`, SCC text, unknown and extensionless cases tested |
 | Batch CLI | PASS, limited | `subtitle-edit-cli formats` lists text and binary readers; `info` reports detected format, cue/comment counts, range, span and encoding; `convert` handles one file or a batch through the same registries as the desktop, including binary Avid/EBU STL input and output. Plans the batch before writing, rejects collisions and extension mismatches, writes atomically, respects `--force`, and keeps good outputs when another input fails. Inputs capped at 64 MiB. Wave 13 adds `edit`/`repair` subcommands (`3e3d922`); no sync or AI subcommands |
-| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 233 tests at `6db464c`. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
+| Desktop shell | PASS, limited | iced app opens a file from a dialog, a drop, `SUBTITLE_RUST_OPEN_FILE` or the recent list, shows a virtualized grid, and edits text; 268 tests at `afaf8fa`. Preferences persist the theme, autosave interval, shortcuts and validation thresholds |
 | Desktop workflows | PASS, limited | Search next, replace one/all, exact timing, per-row and whole-document ±100 ms shifts, insert/delete/split/**merge**, bounded undo/redo, Save-As through every shipped extension, drag-and-drop routed by extension, a bounded recent list, configurable command shortcuts, and autosave recovery in the document's own format. A live timing/text checks panel opens findings, the preferences panel edits every validation threshold and character counter, and saving validates the whole set before writing |
-| Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. "Sync from audio" compares cue times with speech in the decoded waveform and suggests one constant shift between -30 s and +30 s; "Shift all cues" applies it as one undo step, a timing fingerprint refuses a stale suggestion, and a document or media switch cancels the run. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. There is no desktop play path or audio output (Wave 13 adds engine-level RGBA frame streaming at `406eac3`, not a play path); the media panel lists the video's keyframe positions, can extract a still at a supplied timestamp, and the Wave 12 bounded keyframe sweep proposes cue starts from listed keyframes. The sync is a global offset, not alignment (D-018) |
+| Media panels | PASS, limited | Open a video or audio file; probe the first video stream, decode a display waveform, extract a still RGBA frame at the seek position or selected cue, draw the waveform, cue starts and playhead on a canvas timeline, and export a new hard-subtitled video through ffmpeg's real `subtitles` filter. "Sync from audio" compares cue times with speech in the decoded waveform and suggests one constant shift between -30 s and +30 s; "Shift all cues" applies it as one undo step, a timing fingerprint refuses a stale suggestion, and a document or media switch cancels the run. The source is never replaced and filter metacharacters in the path cannot reach the graph. Analysis, extraction and export run as iced tasks with generation guards. There is no desktop play path or audio output (Wave 13 adds engine-level RGBA frame streaming at `406eac3` and Wave 14 adds the playback transport at `0f515f0`, neither a desktop play path); the media panel lists the video's keyframe positions, can extract a still at a supplied timestamp, and the Wave 12 bounded keyframe sweep proposes cue starts from listed keyframes. The sync is a global offset, not alignment (D-018) |
 | Timing and text checks | PASS | The engine reports overlaps, negative/short/long durations, a configurable minimum gap, empty cues, line count and length, reading speed and duplicate text from grapheme clusters after tags, and repairs those findings; 51 tests. All eleven C# character counters are ported and selected by stored C# class name, the preferences panel edits every threshold, and the panel's Fix all action applies the repairs as one undo step, reporting what stayed unfixed. Spacing is measured against the previous cue in start-time order, the short-gap repair walks the same order, and the minimum gap defaults to the C# profile's 24 ms; ASSA brace blocks are comments only when the open document is ASSA/SSA (D-053, D-054) |
-| Desktop UX completeness | **PARTIAL** | Drag-and-drop, the media, OCR, privacy-gated translation and preferences panels, the recent strip, recovery bar, status-bar autosave state and right-side panel exclusivity exist. No combined AI workspace and no media playback or audio output |
+| Desktop UX completeness | **PARTIAL** | Drag-and-drop, the media, OCR, privacy-gated translation and preferences panels, the recent strip, recovery bar, status-bar autosave state and right-side panel exclusivity exist. Wave 14 adds the accessibility helpers (`a11y.rs`) and engine sort criteria; Wave 15 adds the speech panel (`speech.rs`) and the ASR workflow stage. Still no combined AI workspace and no media playback or audio output |
 | Branding | PASS | Original SVG icon/wordmark, PNG exports, raw RGBA icon, guide; the window embeds the RGBA export |
 | Release archives | PASS for dry-run builds | Both binaries, README, LICENSE and 28 per-package SBOMs built on four targets. Tagless dispatches skip the publication job |
 | Installers / code signing | **NOT IMPLEMENTED** | No MSI/MSIX, dmg/pkg, AppImage/deb/rpm, or signing |
@@ -790,7 +890,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 | Model store | PASS, limited | Versioned durable index, atomic write, restart/removal/corruption/tamper tests; no remote registry service |
 | Downloader | PASS, limited | Bounded channel, resume, pause/cancel, 60 s stall timeout, per-chunk flush (D-031); tested against local HTTP fixtures, not a CDN |
 | Local OCR | PASS, limited | `ocr-engine` executes the installed Tesseract CLI over stdin, parses TSV word rows into line-level regions, validates languages, caps image/output sizes and kills the child on a deadline. A real Tesseract 5.5.4 integration test recognises `SUBTITLERUST OCR` from a committed PNG. The desktop OCR panel chooses an image, runs inference as a background task, previews the text, inserts one timed cue per line as one undo step, or replaces the selected cue. The embedded pass samples the video at the midpoint of up to 500 eligible cues in document order and replaces only their text, skipping invalid or out-of-range cues. Bounded at 500 lines / 2,000 characters per line for image OCR and 500 cues / 4,000 characters for the video pass. A Wave 12 bounded keyframe sweep proposes cue starts (no frame extracted, no OCR text assigned); no word-level alignment or ASR/TTS runtime (D-017) |
-| Local ASR/TTS execution | **NOT IMPLEMENTED** | No local ASR or TTS runtime adapter is wired; profiles are configuration |
+| Local ASR/TTS execution | **PARTIAL** | `asr-engine` and `tts-engine` adapters spawn whisper.cpp/piper/espeak-ng-style external binaries with bounded output, timeout, cancellation and an Arabic-first language choice; Wave 15 wires them into the desktop speech panel (`b616a86`, 8 tests) with word alignment, gap-based cue splitting and undoable cue insert/replace, and adds an ASR stage to the AI workflow (`50e8c6d`). No real `whisper-cli`/`piper`/`espeak-ng` binary exists on this host, so the adapters are proven by fake scripts and no Arabic ASR quality is measured (D-094, D-025) |
 | Live cloud providers | **NOT VERIFIED** | No paid endpoint is called in CI; the adapter is tested against the crate's loopback server |
 | Arabic ASR benchmark | **NOT VERIFIED** | Figures in `ASR_ENGINE_EVALUATION.md` come from the original repository's artifacts, not this build |
 | GPU inference | BLOCKED | No GPU on permitted hosted runners |
@@ -812,30 +912,34 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Known blockers
 
-1. **279 C# format identifiers** have no implementation; 150 distinct of the
-   429 identifiers have a Rust reader or writer (152 registrations). Wave 14
-   branches add further formats but are not merged yet; the unmerged work is
-   not counted as landed. SCC roll-up captions load through the pragmatic
-   CEA-608 RU2/RU3/RU4 plus carriage-return subset at `9c90160` (styles,
-   alignment and drop-frame landed at `b6fda92`; the writer emits pop-on
-   only, D-046), EBU STL has the writer and character-table limits in D-047,
-   Adobe Encore has the line-break and fixed-clock limits in D-048, the
+1. **112 C# format identifiers** have no implementation; 317 distinct of the
+   429 identifiers have a Rust reader or writer (319 registrations at
+   `afaf8fa`). Wave 14/15 merged 167 new registrations; pack D (14 formats) was
+   rejected and is not counted as landed. SCC roll-up captions load through
+   the pragmatic CEA-608 RU2/RU3/RU4 plus carriage-return subset at `9c90160`
+   (styles, alignment and drop-frame landed at `b6fda92`; the writer emits
+   pop-on only, D-046), EBU STL has the writer and character-table limits in
+   D-047, Adobe Encore has the line-break limits in D-048 with Wave 14
+   frame-rate-aware constructors at `9d09c5a`, the
    Avid/Spruce/JACOsub/Scenarist clock limits are D-051, EBU-TT Part 1 is a
    documented subset (D-052), and the Sony DVD Architect family covers the
    six C# variants with the module-level documented limits.
-2. **Local ASR and TTS execution** still needs licensed runtimes and models;
-   local OCR now runs Tesseract and is wired to a desktop panel for timed cue
-   insertion, and Wave 5 reads the text of up to 500 eligible cues from the
-   video at their midpoints. Wave 6 adds a global constant-offset sync from the
-   audio (Wave 9: two-point linear drift); Wave 12 adds a bounded keyframe
-   sweep that proposes cue starts without extracting frames or assigning OCR
-   text; word-level forced alignment is still unbuilt (D-017).
+2. **Local ASR and TTS execution** now has whisper.cpp/piper/espeak-ng adapters
+   and the Wave 15 desktop speech panel, but still needs licensed runtimes and
+   binaries on this host; local OCR runs Tesseract and is wired to a desktop
+   panel for timed cue insertion, and Wave 5 reads the text of up to 500
+   eligible cues from the video at their midpoints. Wave 6 adds a global
+   constant-offset sync from the audio (Wave 9: two-point linear drift); Wave
+   12 adds a bounded keyframe sweep that proposes cue starts without
+   extracting frames or assigning OCR text; word-level forced alignment is
+   still unbuilt (D-017).
 3. **Media playback and audio output** are unbuilt at the desktop. Wave 13
-   adds engine-level RGBA frame streaming (`406eac3`) into a bounded queue;
-   the desktop has no play path and no audio output. The desktop has a still
-   frame, waveform, timeline, keyframe-position listing, frame extraction at a
-   supplied timestamp, hard-subtitle export and the bounded keyframe sweep
-   (D-018).
+   adds engine-level RGBA frame streaming (`406eac3`) into a bounded queue and
+   Wave 14 adds the playback transport (`0f515f0`) with sink pre-checks and
+   clock re-anchor; the desktop has no play path and no audio output. The
+   desktop has a still frame, waveform, timeline, keyframe-position listing,
+   frame extraction at a supplied timestamp, hard-subtitle export and the
+   bounded keyframe sweep (D-018).
 4. **Installers and signing** need per-platform toolchains and certificates.
 5. **Live provider and GPU validation** need credentials and hardware the
    permitted runners do not have.
@@ -868,8 +972,9 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    licensed runtime and model are available.
 3. Add media playback and audio output and a combined AI workspace to the
    desktop shell.
-4. Update (2026-12-18): PAC/PacUnicode landed in PR #23 and DVB Teletext
-   landed at `891d480` on the Wave 10 branch. The remaining P0 work is the P0
-   aliases and the format long tail (D-016, 337 identifiers).
+4. Update (2026-12-20): Wave 14/15 are merged on `engineering/wave12-integration`
+   at `afaf8fa` (draft PR #43, remote head `c3cc6a6` with CI `50628542062`
+   13/13). The remaining P0 work is the P0 aliases, the format long tail
+   (D-016, 112 identifiers) and a fresh port of the rejected pack D formats.
 5. Produce installers and signing when certificates and platform packaging
    toolchains are available.

@@ -487,3 +487,88 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `50511699137` green; Release `50511705361` green (four target
   builds, SBOM, dry-run release validation; publish and attestation
   skipped because the dispatch set `dry_run=true`).
+
+### Wave 14/15 — format batches, playback transport, accessibility, sorting, AI workflow, speech panel (2026-12-20)
+
+- Branch `engineering/wave12-integration` continues from the Wave 13 code head
+  `6db464c` through 60 commits to code head `afaf8fa`; no merge to `main`, no
+  tag, no release publication. Draft PR #43 remote head `c3cc6a6` passes CI
+  `50628542062` 13/13; `afaf8fa` awaits push and hosted runs.
+- **Wave 13b format batches** (`b6d8d8b`, `09dc75e`, `3fcdd42`, `f99de9b`,
+  `f8ebd13`, `06014e3`, `3296341`, `e46b6c3`, `8407724`, merged through
+  `afaf8fa`): 167 new registrations in 21 new modules — the JSON family (34
+  types with detection, loading and write refusal for load-only variants, 100
+  tests), heavy formats A/B/B2 (UTX, VidIcelandic, XMP, PListCaption,
+  StructuredTitles, USF, XIF, LambdaCap, Tmpeg, MS Office, PhoenixSubtitle,
+  PinnacleImpression, PlayCaptionsFreeEditor, 40 tests), XML metadata and
+  image formats (23 + 12 tests), `Unknown 1`–`36` (36 tests), transcript
+  formats (17 tests), binary PNS (19 tests), CMAFT/DlDd/DigiBeta (14 tests).
+- **Wave 14 line-oriented text formats** (`73942a2`, `eafee1b`, `ea9088c`):
+  Midway Inscriber CG-X, Oresme, QuickTime text, SON, Projection Subtitle
+  List, Speechmatics, Time Codes Only 2, TitleExchange Pro, FAB Subtitler,
+  Translation Memory xml, Transcriber Xml, TurboTitler, TwentyThree
+  json/embed, Ulead subtitle format, Unknown 100/102; matrix and dialog
+  extensions updated.
+- **Playback transport** (`0f515f0`, D-018): `crates/media-pipeline/src/player.rs`
+  (9 tests) adds the transport with sink pre-checks and clock re-anchor; the
+  desktop still has no play path and no audio output.
+- **Accessibility** (`10812e2`, `4ee1fd3`): `apps/desktop/src/a11y.rs` (14
+  tests) panel-state and Escape-dismissal helpers; duplicate shortcut bindings
+  and language subtag parsing fixed; `AUDIT/ACCESSIBILITY_AUDIT.md` written.
+- **Engine sorting** (`81a4f7e`, `a663ad3`): C# `SubtitleSortCriteria` and
+  `Document::sort` as one undo step (`crates/subtitle-engine/src/sort.rs`, 15
+  tests), localized desktop Sort by start command, `validation_cost` release
+  example, spacing-validation sort skip.
+- **AI runtime paths** (`fb3e58f`, `50e8c6d`, `b616a86`, `2686bb3`): gated OCR
+  and TTS invoker paths and combined workspace pipelines (`workflow.rs`, 11
+  tests); an ASR stage and `asr_translation_pipeline` (D-094); desktop speech
+  panel `apps/desktop/src/speech.rs` (8 tests) for local
+  whisper.cpp/piper/espeak-ng with word alignment, gap-based cue splitting,
+  undoable cue insert/replace and panel mutual exclusion; missing-audio refusal
+  and Arabic passthrough tests.
+- **Format quality fixes** (`9d09c5a`, `5b9602c`, `bff7b3b`, `58e30e7`):
+  frame-rate-aware constructors for AdobeEncore/AvidCaption/Spruce/JacoSub
+  (D-048/D-051), EBU-TT metadata and Netflix style/text fallbacks
+  (D-052/D-060), Wave 14 F2 cue round-trips, dialog extensions for new formats.
+- **Wave 15 format packs**: pack A `legacy_xml_json_formats.rs` (35 tests,
+  `afaf8fa`): 10 text formats including ESUB-XF, FLVCoreCuePoints,
+  NkhCuePoints (documented C# FLV-shape writer quirk), Vocapia Split, Video
+  Indexer Transcript, Transcriptive Json (read-only), Wistia json,
+  PodcastIndexer, Gremots json, TwentyThree json embed srt, plus binary Ayato
+  and CHK (read-only); Whisper Raw writer fixed to `HH:MM:SS,mmm` and reads
+  both `.` and `,`. Pack B `transcript_text_formats.rs` (7 tests, `8d8c8d8` /
+  `2b5fa68`): YouTube Transcript, YouTube Transcript one line, Whisper Raw,
+  Whisper Raw 2. Pack C `timeline_edl_formats.rs` (23 tests, `926013a` /
+  `038949c`): Timeline ascii/footage/mvt, DaVinci Resolve Marker EDL, EDL,
+  QubeMasterPro Import, MediaTransData, Image Logic Autocaption, Kanopy Html,
+  MacSub, Karaoke CDG Creator text, Ultech 1.30 Caption. Pack E2
+  `legacy_misc_formats_e2.rs` (20 tests, `3a50ef8` / `c57ade2`):
+  FinalDraftTemplate2, VideoCdDat, SamiModern, SamiAvDicPlayer, Idx, Smil30.
+- **Pack D rejected** (not merged): 14 formats (AbcIViewer,
+  AdobeAfterEffectsFTME, Eeg708, Grid608, GpacTtxt, Dost, Drtic, Fte, Footage,
+  PE2, TSB4, Ted20, WinCaps32, ZeroG) rejected for a `#!` doc opener, a TODO
+  TSB4 loader returning `LoadFailed`, failed Ted20/WinCaps32 serializers,
+  mis-modeled Drtic and no-op tests; worktree `/tmp/opencode/w15-formats-d`
+  cleaned at `513f3de`; source quarantined at
+  `/tmp/opencode/quarantine/w15-formats-d-legacy_misc_formats.rs`.
+- **Integration** (`513f3de`, `c3cc6a6`, `afaf8fa`): matrix regenerated to
+  319 registrations (299 text, 20 binary), 282 writable, 37 read-only, 317
+  distinct C# identifiers of 429 (112 remain; duplicates Netflix Timed Text
+  and Scenarist Closed Captions Drop Frame); anti-drift constants updated;
+  round-trip gate read-only list and `NkhCuePoints`→`FLVCoreCuePoints` reader
+  fallback documented; dialog extensions add `aya`, `chk`, `gst`.
+- **Verification at `afaf8fa`** (Linux aarch64, toolchain 1.100.0): fmt,
+  workspace clippy `-D warnings` and `RUSTDOCFLAGS="-D warnings" cargo doc
+  --workspace --no-deps --offline` clean; `cargo test --workspace --offline`
+  2394 passed / 0 failed / 0 ignored over 65 result lines; strict
+  media-ocr-equivalent run (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1 cargo test
+  --workspace --offline --exclude asr-engine --exclude tts-engine --
+  --nocapture`) 2319 passed / 0 failed / 0 ignored over 61 lines with no skip;
+  `subtitle-formats` 1442 tests; desktop 268; CLI 39; `cargo audit --file
+  Cargo.lock` exit 0 with 2 allowed warnings (ttf-parser RUSTSEC-2026-0192, lru
+  0.16.4 RUSTSEC-2026-0253); `cargo deny check` exit 0 (`advisories ok, bans
+  ok, licenses ok, sources ok`); gitleaks 389 commits / 10.33 MB, no leaks.
+- Documentation reconciliation updated existing audit docs only (no new
+  auto-generated summary files). Model probes re-run and recorded in
+  `AUDIT/MODEL_AVAILABILITY.md`; the pack D subagent session failed on a free
+  usage limit, so Wave 16 dispatch waits for re-probe.

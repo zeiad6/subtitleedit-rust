@@ -21,18 +21,18 @@ pages under `AUDIT/` name every gap rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The Wave 13 integration branch passes
-  the local workspace gate at `6db464c`: **1890 tests** (strict
-  media-ocr-equivalent run: **1816**), fmt, workspace clippy and rustdoc
+  edition 2024, toolchain 1.100.0. The Wave 14/15 integration branch passes
+  the local workspace gate at `afaf8fa`: **2394 tests** (strict
+  media-ocr-equivalent run: **2319**), fmt, workspace clippy and rustdoc
   clean, `cargo audit` (2 allowed warnings) and `cargo deny` exit 0, and
-  gitleaks reports no leaks over 352 commits / 8.44 MB. The branch is
-  pushed as draft PR #43; no merge to `main` and no tag. Hosted at `6db464c`:
-  CI `50511684488` 13/13 green on Ubuntu, Windows and macOS, Security
-  `50511692724` 5/5 green (audit, gitleaks, sbom, deny, CodeQL), Fuzz
-  `50511699137` green and Release `50511705361` green (four target builds,
-  SBOM, dry-run publish skipped). The gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 152 registrations (139 text, 13 binary), 144
-  writable and 8 read-only, covering 150 distinct C# identifiers: SubRip
+  gitleaks reports no leaks over 389 commits / 10.33 MB. The branch is
+  pushed as draft PR #43; no merge to `main` and no tag. Hosted at `c3cc6a6`:
+  CI `50628542062` 13/13 green on Ubuntu, Windows and macOS; `afaf8fa`
+  awaits push and hosted runs. The last full hosted set was at `6db464c`:
+  CI `50511684488` 13/13, Security `50511692724` 5/5, Fuzz `50511699137`
+  and Release `50511705361` green. The gate record is `AUDIT/CURRENT_STATE.md`.
+- **Subtitle formats** — 319 registrations (299 text, 20 binary), 282
+  writable and 37 read-only, covering 317 distinct C# identifiers: SubRip
   (`.srt`), WebVTT (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV
   (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`), LRC
   (`.lrc`), SAMI (`.smi`), TTML 1.0 (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`),
@@ -71,11 +71,17 @@ What exists today:
   SoftNi colon sub; TMPGEnc VME; SMPTE-TT 2052; and RTF 1 and RTF 2.
   Wave 13 adds AWS Transcribe (`.json`) and CCExtractor Timed Transcript
   (`.ttxt`), loads SCC roll-up captions and rejects header-only EBU STL in
-  detection.
+  detection. Wave 14/15 add 167 registrations in 21 new modules: the JSON
+  family (34 types), heavy format batches, XML metadata and image formats,
+  `Unknown 1`–`36`, transcript formats, binary PNS, line-oriented text
+  formats, and packs A (XML/JSON legacy formats plus binary Ayato and CHK),
+  B (YouTube/Whisper transcripts), C (Timeline/EDL family) and E2 (SAMI
+  variants, Idx, Smil30 and more). A pack D batch was rejected and is not
+  merged.
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle
   (format-inherent limits are named in that test);
-  **279 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **112 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
@@ -277,7 +283,7 @@ the application's privileges, so point them only at trusted tools.
 
 ## Verification
 
-`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 13 integration head `6db464c` passes the local gates with **1890 tests** (strict media-ocr-equivalent **1816**; `subtitle-formats` 1033) and 152 format registrations; the branch is pushed as draft PR #43 and hosted runs at `6db464c` are recorded in `AUDIT/CURRENT_STATE.md` (CI `50511684488` 13/13; Security `50511692724` 5/5 green; Fuzz `50511699137`; Release `50511705361`). The hosted
+`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 14/15 integration head `afaf8fa` passes the local gates with **2394 tests** (strict media-ocr-equivalent **2319**; `subtitle-formats` 1442) and 319 format registrations; the branch is pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13 green), and `afaf8fa` awaits push and hosted runs. Hosted runs at `6db464c` are recorded in `AUDIT/CURRENT_STATE.md` (CI `50511684488` 13/13; Security `50511692724` 5/5 green; Fuzz `50511699137`; Release `50511705361`). The hosted
 runs attributed to heads in this section are recorded at the head that produced
 them, not at the head reading about them: the last full green set is at
 `78794eb` — CI

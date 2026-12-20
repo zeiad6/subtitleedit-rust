@@ -40,6 +40,23 @@ SUPERSEDED.
 > no leaks). The branch is local and not pushed; no hosted run exists for
 > Wave 12.
 >
+> **Wave 14/15 (2026-12-20).** `engineering/wave12-integration` continues from
+> `6db464c` through 60 commits to code head `afaf8fa`: Wave 13b format batches
+> (JSON family, heavy, XML/image, unknown, transcript), Wave 14 line-oriented
+> text formats, playback transport (`0f515f0`), accessibility helpers
+> (`10812e2`, `4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS
+> invoker paths and workspace pipelines (`fb3e58f`), Wave 15 format packs A, B,
+> C and E2 (`afaf8fa`, `8d8c8d8`, `926013a`, `3a50ef8`), an ASR workflow stage
+> (`50e8c6d`) and the desktop speech panel (`b616a86`). Pack D (14 formats) was
+> rejected and not merged. The capability matrix at `afaf8fa` measures **319
+> registrations (299 text, 20 binary), 282 writable, 37 read-only**, covering
+> **317 distinct C# identifiers of 429 (112 remain)**. Local gate at `afaf8fa`:
+> **2394 tests** (strict media-ocr-equivalent 2319; `subtitle-formats` 1442;
+> desktop 268; CLI 39), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2
+> allowed warnings, `cargo deny check` exit 0, gitleaks 389 commits / 10.33 MB
+> no leaks. Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13);
+> `afaf8fa` awaits push and hosted runs.
+>
 > **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
 > `e22c2eb` to code head `6db464c` (Wave 12 docs reconcile `8f2b33f`, HTTPS
 > range test `7a8cb5d`, then four merges and three integration commits
@@ -457,3 +474,27 @@ through code head `6db464c`; four local branches merged and pushed as draft PR
 | W13-04 — SCC roll-up and EBU STL detection | branch `engineering/wave13-quality-broadcast` | DONE — merged `0a738bf` | `scc.rs` assembles the RU2/RU3/RU4 plus carriage-return roll-up subset (3 tests; writer emits pop-on only, D-046); EBU STL detection rejects 1,024-byte header-only files while direct loading still works (D-047) |
 | W13-05 — AWS Transcribe JSON and CCExtractor Timed Transcript | branch `engineering/wave13-formats-transcript` | DONE — merged `2723808` | `aws_transcribe_json.rs` and `cc_extractor_timed_transcript.rs` with 7 tests each, registered at the registry tails; `.ttxt` added to desktop dialog filters |
 | W13-06 — integration, matrix, docs and hosted gates | coordinator | DONE at `6db464c` | matrix `62ea45e`: 152 registrations (139 text, 13 binary), 144 writable, 8 read-only, 150 distinct of 429 (279 remain); local gate 1890 tests, strict 1816, `subtitle-formats` 1033, desktop 233, CLI 39; fmt/clippy/rustdoc clean; audit 2 allowed warnings, deny exit 0; gitleaks 352 commits / 8.44 MB clean; hosted CI `50511684488` 13/13, Security `50511692724` 5/5 green, Fuzz `50511699137`, Release `50511705361`; draft PR #43 |
+
+## Wave 14/15 task registry — 2026-12-20
+
+Branch `engineering/wave12-integration`, continuing from Wave 13 at `6db464c`
+through 60 commits to code head `afaf8fa`; draft PR #43 (no merge to `main`,
+no tag). The remote PR head is `c3cc6a6` (CI `50628542062` 13/13); `afaf8fa`
+awaits push and hosted runs.
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W14-01 — Wave 13b format batches | delegated format agents + coordinator | DONE — merged through `afaf8fa` | 167 new registrations in 21 new modules: JSON family (34 types, 100 tests, `8407724` / `06014e3` / `3f669b7`), heavy formats A/B/B2 (`b6d8d8b`, `09dc75e`, `3fcdd42`; 40 tests), XML metadata and image (`f99de9b`, 35 tests), Unknown 1–36 (`f8ebd13`, 36 tests), transcript formats (`06014e3`, 17 tests), PNS binary (`e46b6c3`, 19 tests), CMAFT/DlDd/DigiBeta (`3296341`, 14 tests) |
+| W14-02 — line-oriented text formats | delegated format agents + coordinator | DONE — merged `73942a2`, `eafee1b`, `ea9088c` | Midway Inscriber CG-X, Oresme, QuickTime text, SON, Projection Subtitle List, Speechmatics, Time Codes Only 2, TitleExchange Pro, FAB Subtitler, Translation Memory xml, Transcriber Xml, TurboTitler, TwentyThree json/embed, Ulead subtitle format, Unknown 100/102; matrix and dialog extensions updated |
+| W14-03 — playback transport (D-018) | delegated agent | DONE — merged `0f515f0` | `crates/media-pipeline/src/player.rs` (9 tests): transport state with sink pre-checks and clock re-anchor |
+| W14-04 — accessibility | delegated agent + coordinator | DONE — merged `10812e2`, `4ee1fd3` | `apps/desktop/src/a11y.rs` (14 tests), duplicate shortcut binding and language subtag parsing fixes, `AUDIT/ACCESSIBILITY_AUDIT.md` |
+| W14-05 — engine sort criteria | delegated agent | DONE — merged `81a4f7e` | C# `SubtitleSortCriteria` and `Document::sort` as one undo step (`crates/subtitle-engine/src/sort.rs`, 15 tests), localized desktop Sort by start command, `validation_cost` release example, spacing-validation sort skip (`a663ad3`) |
+| W14-06 — AI runtime paths | delegated agent | DONE — merged `fb3e58f` | gated OCR and TTS invoker paths and combined workspace pipelines (`crates/ai-orchestrator/src/workflow.rs`, 11 tests) |
+| W14-07 — format quality fixes | delegated agents + coordinator | DONE — merged `9d09c5a`, `5b9602c` | frame-rate-aware constructors for AdobeEncore/AvidCaption/Spruce/JacoSub (D-048/D-051); EBU-TT metadata and Netflix style/text fallbacks (D-052/D-060); Wave 14 F2 cue round-trips (`bff7b3b`) |
+| W15-01 — pack A XML/JSON formats | delegated agent | DONE — merged `afaf8fa` | `legacy_xml_json_formats.rs` (35 tests): 10 text formats including ESUB-XF, FLVCoreCuePoints, NkhCuePoints, Vocapia Split, Video Indexer Transcript, Transcriptive Json, Wistia json, PodcastIndexer, Gremots json, TwentyThree json embed srt; binary Ayato and CHK; Whisper Raw writer fix in the same commit |
+| W15-02 — pack B transcript text | delegated agent | DONE — merged `8d8c8d8` / `2b5fa68` | `transcript_text_formats.rs` (7 tests): YouTube Transcript, YouTube Transcript one line, Whisper Raw, Whisper Raw 2 |
+| W15-03 — pack C Timeline/EDL | delegated agent | DONE — merged `926013a` / `038949c` | `timeline_edl_formats.rs` (23 tests): Timeline ascii/footage/mvt, DaVinci Resolve Marker EDL, EDL, QubeMasterPro Import, MediaTransData, Image Logic Autocaption, Kanopy Html, MacSub, Karaoke CDG Creator text, Ultech 1.30 Caption |
+| W15-04 — pack E2 legacy misc | delegated agent | DONE — merged `3a50ef8` / `c57ade2` | `legacy_misc_formats_e2.rs` (20 tests): FinalDraftTemplate2, VideoCdDat, SamiModern, SamiAvDicPlayer, Idx, Smil30 |
+| W15-05 — pack D formats | delegated agent | REJECTED — not merged | 14 formats (AbcIViewer, AdobeAfterEffectsFTME, Eeg708, Grid608, GpacTtxt, Dost, Drtic, Fte, Footage, PE2, TSB4, Ted20, WinCaps32, ZeroG) rejected for `#!` doc opener, a TODO TSB4 loader returning `LoadFailed`, failed Ted20/WinCaps32 serializers, mis-modeled Drtic and no-op tests; worktree `/tmp/opencode/w15-formats-d` cleaned at `513f3de`, source quarantined at `/tmp/opencode/quarantine/w15-formats-d-legacy_misc_formats.rs` |
+| W15-06 — ASR workflow stage and speech panel | delegated agents | DONE — merged `50e8c6d`, `b616a86`, `2686bb3` | `ai-orchestrator` ASR stage and `asr_translation_pipeline`; `apps/desktop/src/speech.rs` (8 tests) for local whisper.cpp/piper/espeak-ng with word alignment, gap-based cue splitting, undoable cue insert/replace and panel mutual exclusion; missing-audio refusal and Arabic passthrough tests |
+| W15-07 — integration, matrix, docs and gates | coordinator | DONE locally at `afaf8fa` | matrix 319 registrations (299 text, 20 binary), 282 writable, 37 read-only, 317 distinct of 429 (112 remain); local gate 2394 tests, strict 2319, `subtitle-formats` 1442, desktop 268, CLI 39; fmt/clippy/rustdoc clean; audit 2 allowed warnings, deny exit 0; gitleaks 389 commits / 10.33 MB clean; draft PR #43 remote head `c3cc6a6` passes CI `50628542062` 13/13; `afaf8fa` awaits push |

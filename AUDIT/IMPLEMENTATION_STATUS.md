@@ -52,6 +52,23 @@ is retained as history.
 > check exit 0, gitleaks 343 commits / 8.23 MB no leaks. The branch is local
 > and not pushed; no hosted run exists for Wave 12.
 
+> **Wave 14/15 (2026-12-20).** `engineering/wave12-integration` continues from
+> `6db464c` through 60 commits to code head `afaf8fa`: Wave 13b format batches
+> (JSON family, heavy, XML/image, unknown, transcript), Wave 14 line-oriented
+> text formats, playback transport (`0f515f0`), accessibility helpers
+> (`10812e2`, `4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS
+> invoker paths and workspace pipelines (`fb3e58f`), Wave 15 format packs A, B,
+> C and E2 (`afaf8fa`, `8d8c8d8`, `926013a`, `3a50ef8`), an ASR workflow stage
+> (`50e8c6d`) and the desktop speech panel (`b616a86`). Pack D (14 formats) was
+> rejected and not merged. The capability matrix at `afaf8fa` now has **319
+> registrations (299 text, 20 binary), 282 writable, 37 read-only, covering 317
+> distinct C# identifiers of 429 (112 remain)**. Local gate at `afaf8fa`: 2394
+> tests (strict media-ocr-equivalent 2319; `subtitle-formats` 1442; desktop
+> 268; CLI 39), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2 allowed
+> warnings, `cargo deny check` exit 0, gitleaks 389 commits / 10.33 MB no
+> leaks. The branch is pushed as draft PR #43 at `c3cc6a6` (CI `50628542062`
+> 13/13); `afaf8fa` awaits push and hosted runs.
+
 > **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
 > `e22c2eb` to code head `6db464c`: SCC roll-up caption loading and EBU STL
 > header-only detection rejection (`9c90160`, merged `0a738bf`), AWS
@@ -87,7 +104,7 @@ is retained as history.
 
 | Area | Status | Evidence and exact limit |
 |---|---|---|
-| Format list | Done | `formats` prints all 152 registrations (139 text, 13 binary) with a split count |
+| Format list | Done | `formats` prints all 319 registrations (299 text, 20 binary) with a split count at `afaf8fa` |
 | Inspection | Done | `info` reports detected format/extension, cue and comment counts, first-to-last range, span and encoding (`binary` for STL); one file or several |
 | Batch conversion | Done | `convert` accepts one input and a file output, or many inputs and a directory; each output takes the input stem. Writer resolution checks exact name, then extension, with `ssa`/`dfxp` aliases. Including binary Avid/EBU STL input and output |
 | Write safety | Done | batch planned before writing; collisions, missing inputs, same-file and output-extension mismatches refused; atomic sibling-temp rename; existing outputs need `--force`; a failed input leaves the other outputs intact |
@@ -138,9 +155,9 @@ is retained as history.
 | F4 / ELR / Rhozet / EZTitles | Done, verified | `f4_text` (18 tests): F4 Text, F4 Rich Text Format, F4 Xml (the F4 family stores end times only); `elr_studio` (12 tests): ELR Studio print and ELRStudio Closed Caption (read-only); `rhozet_harmonic` (14 tests): Rhozet Harmonic and Image; `eztitles` (21 tests): EZT XML and EZTitles binary (read-only) |
 | DFXP / iTunes / LRC / SoftNi | Done, verified | `dfxp_ismt` (12 tests): DFXP Basic and HBO GO (read-only `.ismt`); `itunes_timed_text` (7 tests); `lrc_variants` (9 tests): LRC Lyrics ms and LRC Lyrics, no end time; `softni` (8 tests): SoftNi sub and SoftNi colon sub |
 | TMPGEnc / SMPTE-TT / RTF | Done, verified | `tmpegenc_xml` (8 tests): TMPGEnc VME (`.xsubtitle`); `smpte_tt2052` (6 tests): SMPTE-TT 2052; `rtf_legacy` (10 tests): RTF 1 and RTF 2 |
-| Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests at the wave-7 head; 549 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 10 head `891d480`; 658 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 11 integration head `45dcf76`; **975 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix = 1016 tests at the Wave 12 integration head `e22c2eb`** |
-| Remaining formats | **In progress** | 150 distinct of the 429 C# identifiers are implemented, so 279 remain; counted from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (152 rows with two pre-existing duplicate identifiers: Netflix Timed Text and Scenarist Closed Captions Drop Frame). Wave 14 branches add further formats but are not merged yet; the unmerged work is not counted as landed |
-| Parity matrix | Done | 429 identifiers listed; the 152 shipped registrations (139 text, 13 binary; 144 writable, 8 read-only) are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
+| Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests at the wave-7 head; 549 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 10 head `891d480`; 658 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 11 integration head `45dcf76`; 975 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix = 1016 tests at the Wave 12 integration head `e22c2eb`; **1442 tests at the Wave 14/15 integration head `afaf8fa`** |
+| Remaining formats | **In progress** | 317 distinct of the 429 C# identifiers are implemented, so 112 remain; counted from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (319 rows with two pre-existing duplicate identifiers: Netflix Timed Text and Scenarist Closed Captions Drop Frame). Wave 14/15 merged 167 new registrations; pack D (14 formats) was rejected and is not counted as landed |
+| Parity matrix | Done | 429 identifiers listed; the 319 shipped registrations (299 text, 20 binary; 282 writable, 37 read-only) are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
 
 ## Engine
 

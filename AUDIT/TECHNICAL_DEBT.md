@@ -7,6 +7,20 @@ this page. Every row names the defect number in
 `AUDIT/DEFECT_REGISTER.md` where one exists, the measured evidence, and the
 cost of leaving it. Debt is ranked by what it blocks, not by line count.
 
+**Wave 14/15 update (2026-12-20).** `engineering/wave12-integration` at code
+head `afaf8fa` passes the local workspace gate: 319 registrations (299 text, 20
+binary), 282 writable, 37 read-only, covering 317 distinct C# identifiers of
+429 (112 remain); 2394 tests (strict media-ocr-equivalent 2319;
+`subtitle-formats` 1442; desktop 268; CLI 39), fmt/clippy/rustdoc clean,
+`cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0,
+gitleaks 389 commits / 10.33 MB no leaks. Wave 14/15 add 167 registrations in
+21 new modules, playback transport (`0f515f0`), accessibility helpers
+(`10812e2`, `4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS
+invoker paths and workspace pipelines (`fb3e58f`), the ASR workflow stage
+(`50e8c6d`) and the desktop speech panel (`b616a86`). Pack D (14 formats) was
+rejected and not merged. Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062`
+13/13); `afaf8fa` awaits push and hosted runs.
+
 **Wave 13 update (2026-12-19).** `engineering/wave12-integration` at code head
 `6db464c` passes the local workspace gate: 152 registrations (139 text, 13
 binary), 144 writable, 8 read-only, covering 150 distinct C# identifiers of 429
@@ -42,11 +56,11 @@ Severity: **BLOCKER** (stops a roadmap phase), **HIGH** (a documented feature
 that does not work), **MEDIUM** (a limit a user can hit), **LOW** (quality
 cost).
 
-## 1. Format coverage debt — 279 of 429 identifiers
+## 1. Format coverage debt — 112 of 429 identifiers
 
 | Item | Severity | Measured state | Cost | Exit |
 |---|---|---|---|---|
-| Unported C# handlers | BLOCKER | 152 registrations cover 150 distinct C# identifiers; 279 of the 429 have no reader (Wave 13, `6db464c`; 144 writable, 8 read-only). Wave 13 adds SCC roll-up caption loading, EBU STL header-only detection rejection and two transcript formats (AWS Transcribe JSON, CCExtractor Timed Transcript); Wave 12 added 56 registrations in 21 modules. Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
+| Unported C# handlers | BLOCKER | 319 registrations cover 317 distinct C# identifiers; 112 of the 429 have no reader (Wave 14/15, `afaf8fa`; 282 writable, 37 read-only). Wave 14/15 add 167 registrations in 21 modules, playback transport, accessibility helpers, engine sort criteria, gated OCR/TTS invoker paths, the ASR workflow stage and the desktop speech panel; pack D was rejected. Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
 | One module per family, one identifier each | LOW | `timed_text_drafts.rs` covers 2, `adobe_encore.rs` covers 6 | None; it is the intended shape | — |
 
 The ported families and their documented limits are listed in

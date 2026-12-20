@@ -60,6 +60,24 @@ Security `50511692724` 5/5, Fuzz `50511699137`, Release `50511705361`). Rows
 1.7, 2.1, 2.2, 3.2, 6.3, 6.6, P0.1, P1.1, P1.2, P2.2 and P3.1 carry the updated
 state below.
 
+**Wave 14/15 update (2026-12-20).** `engineering/wave12-integration` continues
+from `6db464c` through 60 commits to code head `afaf8fa`: Wave 13b format
+batches (JSON family, heavy, XML/image, unknown, transcript), Wave 14
+line-oriented text formats (`73942a2`, `eafee1b`, `ea9088c`), playback
+transport (`0f515f0`), accessibility helpers (`10812e2`, `4ee1fd3`), engine sort
+criteria (`81a4f7e`), gated OCR/TTS invoker paths and workspace pipelines
+(`fb3e58f`), Wave 15 format packs A, B, C and E2 (`afaf8fa`, `8d8c8d8`,
+`926013a`, `3a50ef8`), an ASR workflow stage (`50e8c6d`) and the desktop
+speech panel (`b616a86`). Pack D (14 formats) was rejected and not merged.
+Capability matrix at `afaf8fa`: **319 registrations (299 text, 20 binary; 282
+writable, 37 read-only), 317 distinct identifiers of 429 (112 remain)**. Local
+gates pass at `afaf8fa` (2394 tests; strict media-ocr-equivalent 2319;
+`subtitle-formats` 1442; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2
+allowed warnings; `cargo deny check` exit 0; gitleaks 389 commits / 10.33 MB no
+leaks). Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13);
+`afaf8fa` awaits push and hosted runs. Rows 1.7, P0.1, P1.1, P1.2, P2.3, P3.1
+and the sequencing list carry the updated state below.
+
 Phases are the mission's phases. A phase is closed when its acceptance command
 passes on GitHub Actions, not when an agent reports it.
 
@@ -84,7 +102,7 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.4 | Registry integration, ordering and shared-extension identity | **DONE** — `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011. D-026 is closed at `4af3089`: a committed JSON matrix is compared field by field with both registries, and the test refuses a stale row, count or order |
 | 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. DVB Teletext landed at `891d480` on the Wave 10 branch; PAC/UniPac landed in PR #23. The P0 aliases and the format long tail remain | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
 | 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
-| 1.7 | P2 long tail (279 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; 152 registrations (139 text, 13 binary; 144 writable, 8 read-only), 150 distinct identifiers of 429 are covered (279 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
+| 1.7 | P2 long tail (112 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; Wave 14/15 add **167 registrations in 21 modules** at `afaf8fa` (JSON family, heavy, XML/image, unknown, transcript, line-oriented text, packs A/B/C/E2; pack D rejected); 319 registrations (299 text, 20 binary; 282 writable, 37 read-only), 317 distinct identifiers of 429 are covered (112 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -151,7 +169,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head — **DONE at `90edeba`; Wave 13 pushed as draft PR #43** | CI `49444685067` is 11/11 green; Security `49445073771` is 5/5 green; Fuzz `49445079485` passes; Release `49445084889` builds all four targets plus the SBOM and correctly skips the tag-gated publication, all at the wave-7 head `90edeba`. Wave 13 at `6db464c` is pushed as draft PR #43: local gates pass (1890 tests; strict media-ocr-equivalent 1816; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 352 commits / 8.44 MB no leaks) and hosted runs at `6db464c`: CI `50511684488` 13/13 green, Security `50511692724` 5/5 green, Fuzz `50511699137` green, Release `50511705361` green (four builds, SBOM, publish skipped by design) | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
+| P0.1 | Push the branch and run hosted CI, Security, Fuzz and Release at the new head — **DONE at `90edeba`; Wave 13 pushed as draft PR #43 at `c3cc6a6`** | CI `49444685067` is 11/11 green; Security `49445073771` is 5/5 green; Fuzz `49445079485` passes; Release `49445084889` builds all four targets plus the SBOM and correctly skips the tag-gated publication, all at the wave-7 head `90edeba`. Wave 13 at `6db464c` is pushed as draft PR #43: local gates pass (1890 tests; strict media-ocr-equivalent 1816; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 352 commits / 8.44 MB no leaks) and hosted runs at `6db464c`: CI `50511684488` 13/13 green, Security `50511692724` 5/5 green, Fuzz `50511699137` green, Release `50511705361` green (four builds, SBOM, publish skipped by design). Wave 14/15 at `afaf8fa` passes local gates (2394 tests; strict 2319; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 389 commits / 10.33 MB no leaks); the remote PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and `afaf8fa` awaits push and hosted runs | No release can be called green from local evidence alone | push authorization, GitHub Actions | Low | all four workflows green at the pushed head, run IDs recorded | maintainer |
 | P0.2 | Rotate the exposed Google Lens credential (D-015) | documented in `DEFECT_REGISTER.md`; the secret is not in this tree | an exposed credential remains valid until rotated | account owner | Low | old credential revoked, new one stored only in the approved secret store | owner |
 | P0.3 | Produce a signed installer with provenance (D-019) | no installer, signature or attestation exists; the `release` job is tag-gated | users cannot verify what they install | signing identity, packaging work, P0.1 | High | a clean machine installs the signed artifact and verifies its provenance | release engineer |
 
@@ -159,8 +177,8 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P1.1 | Remaining P0/P1 format families (279 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 150 distinct identifiers are covered after Wave 13 (152 registrations) | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
-| P1.2 | Video playback and audio output (D-018) | `406eac3` adds RGBA frame streaming in `video-engine`/`media-pipeline` (real ffmpeg decode, `showinfo` timestamps, bounded `FrameQueue`, cancellation); the media panel has a still, waveform and timeline but no play path and there is no audio output | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
+| P1.1 | Remaining P0/P1 format families (112 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 317 distinct identifiers are covered after Wave 14/15 (319 registrations) | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
+| P1.2 | Video playback and audio output (D-018) | `406eac3` adds RGBA frame streaming in `video-engine`/`media-pipeline` (real ffmpeg decode, `showinfo` timestamps, bounded `FrameQueue`, cancellation); Wave 14 adds the playback transport (`0f515f0`, `crates/media-pipeline/src/player.rs`, 9 tests) with sink pre-checks and clock re-anchor; the desktop still has no play path and there is no audio output | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
 | P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; ASR/TTS report no backend | the AI workspace is translation and OCR only | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
 | P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
 
@@ -170,7 +188,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 |---|---|---|---|---|---|---|---|
 | P2.1 | Drift correction and word-level timing | Wave 9 adds two-point linear drift measurement (`detect_drift` / `analyze_drift_waveform`) and an undoable desktop "Measure drift" / "Correct drift" flow, proven on a real ffmpeg-decoded WAV; word-level timing remains unbuilt | long films whose subtitle drift changes over time stay misaligned without a correction; word timing is still missing | P1.3 for word timing | High | a two-point drift correction is undoable and a measured fixture improves (met for linear drift); word timing remains | algorithm engineer |
 | P2.2 | Large-file and conversion benchmarks | Wave 12 adds `scripts/benchmark_cli.py` and `AUDIT/BENCHMARK_RESULTS.md` with debug CLI `info`/`convert` numbers at 100/1,000/10,000 cues (5 runs each) on `37675b2` and an optional `--max-median-ms` threshold; Wave 13 adds `edit`/`repair` CLI commands and extends the harness to info/edit/repair/convert at 100/1,000/10,000 cues with a median threshold, thin LTO release profile and a `benchmark` CI job (`3e3d922`); no desktop timing or Criterion benches | no CI regression threshold for large subtitles | a benchmark fixture set and CI wiring | Medium | repeatable numbers for open, edit, save and convert, with a threshold | performance engineer |
-| P2.3 | Arabic RTL UI, localization and accessibility | Wave 12 adds the persisted `en`/`ar` language picker, 537 message IDs per catalogue and RTL layout wiring (`logical_index_at`, `aligns_right`, `row_order`, `TextDirection`, `is_dismiss_key`) that drives window/row ordering, control alignment and bare-Escape dismissal at `e22c2eb`; the locale switch and RTL layout are done, but no keyboard-only accessibility audit has been run | keyboard-only users are underserved | translation review, accessibility audit | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
+| P2.3 | Arabic RTL UI, localization and accessibility | Wave 12 adds the persisted `en`/`ar` language picker, 537 message IDs per catalogue and RTL layout wiring (`logical_index_at`, `aligns_right`, `row_order`, `TextDirection`, `is_dismiss_key`) that drives window/row ordering, control alignment and bare-Escape dismissal at `e22c2eb`; Wave 14 adds `apps/desktop/src/a11y.rs` (14 tests, `10812e2`, `4ee1fd3`) with panel-state and Escape-dismissal helpers, fixes duplicate shortcut bindings and language subtag parsing, and writes `AUDIT/ACCESSIBILITY_AUDIT.md`; a screen-reader pass is still unrun | keyboard-only users are underserved | translation review, accessibility audit | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
 | P2.4 | Batch converter and settings screens | **Done at `e22c2eb`**: `apps/desktop/src/batch.rs` (16 tests) plans and runs batches with atomic writes, collision/missing-input refusals, overwrite opt-in and one outcome per file; the panel exposes queue, target, output and overwrite; batch defaults persist in `preferences.json`; 233 desktop tests | desktop users no longer fall back to the CLI | none | Medium | a batch run reports per-file outcomes and settings persist | desktop engineer |
 | P2.5 | Keyframe sweep and keyframe-driven cue discovery | **Done at `e22c2eb`**: `sweep_keyframe_times` with `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500` proposes ascending cue starts from listed keyframes; the desktop Propose/Accept/Dismiss flow accepts them as empty-text cues in one undo step, refuses a stale sweep and extracts no frame | playback and audio output remain absent (P1.2) | none | Medium | a bounded sweep proposes times and a user accepts them as one undo step | media engineer |
 
@@ -178,27 +196,27 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P3.1 | Format long tail beyond the P0/P1 rows | 279 identifiers remain after Wave 13 (152 registrations, 150 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.1 | Format long tail beyond the P0/P1 rows | 112 identifiers remain after Wave 14/15 (319 registrations, 317 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
 | P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
 | P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
 | P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |
 
 ## Sequencing for the next execution batch
 
-1. Wave 13 on `engineering/wave12-integration` at `6db464c` passes the local
-   gates (1890 tests; strict media-ocr-equivalent 1816; fmt/clippy/rustdoc
-   clean; audit/deny exit 0; gitleaks 352 commits / 8.44 MB no leaks) and is
-   pushed as draft PR #43; hosted CI, Security, Fuzz and Release runs at
-   `6db464c` are CI `50511684488` (13/13), Security `50511692724` (5/5), Fuzz `50511699137` and Release `50511705361`. The last
-   hosted-green reference
-   before Wave 13 is the wave-7 head `90edeba` (CI `49444685067` 11/11,
-   Security `49445073771` 5/5, Fuzz `49445079485`, Release `49445084889`). No
+1. Wave 14/15 on `engineering/wave12-integration` at `afaf8fa` passes the local
+   gates (2394 tests; strict media-ocr-equivalent 2319; `subtitle-formats`
+   1442; fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 389 commits /
+   10.33 MB no leaks) and is pushed as draft PR #43 at `c3cc6a6`; hosted CI
+   `50628542062` at `c3cc6a6` is 13/13 green. Pushing `afaf8fa` and running the
+   hosted set at that head is the next integration step. The last full
+   hosted-green set before it is Wave 13 at `6db464c` (CI `50511684488` 13/13,
+   Security `50511692724` 5/5, Fuzz `50511699137`, Release `50511705361`). No
    merge happens without maintainer authorization.
-2. Take the remaining P0/P1 format rows with the same agent pattern. Wave 12's
-   21 modules and 56 registrations at `e22c2eb` and Wave 13's SCC roll-up
-   loading, EBU header-only detection parity, AWS Transcribe JSON and
-   CCExtractor Timed Transcript modules at `6db464c` are the latest worked
-   examples; the priority column ranks what comes next.
+2. Take the remaining P0/P1 format rows with the same agent pattern. Wave 14's
+   line-oriented text modules (`73942a2`, `eafee1b`, `ea9088c`) and Wave 15's
+   packs A/B/C/E2 (`afaf8fa`, `8d8c8d8`, `926013a`, `3a50ef8`) are the latest
+   worked examples; pack D was rejected for stubs and TODO loaders; the
+   priority column ranks what comes next.
 3. Keep `FEATURE_PARITY.md`, `IMPLEMENTATION_STATUS.md`, `README.md`,
    `CHANGELOG.md` and this page at the measured identifier and test counts;
    `AUDIT/FORMAT_CAPABILITY_MATRIX.json` now fails the suite when it drifts.

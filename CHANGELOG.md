@@ -5,6 +5,79 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 14/15 — format packs, playback transport, accessibility, sorting, AI workflow and speech panel — 2026-12-20
+
+#### Added
+
+- `subtitle-formats`: 167 new registrations in 21 new modules, covering 317
+  distinct C# identifiers of 429 (112 remain) at `afaf8fa`:
+  - Wave 13b batches: the JSON family (34 types, 100 tests), heavy formats
+    A/B/B2 (40 tests), XML metadata and image formats (35 tests),
+    `Unknown 1`–`36` (36 tests), transcript formats (17 tests), binary PNS
+    (19 tests), CMAFT/DlDd/DigiBeta (14 tests).
+  - Wave 14 line-oriented text formats (`73942a2`, `eafee1b`, `ea9088c`):
+    Midway Inscriber CG-X, Oresme, QuickTime text, SON, Projection Subtitle
+    List, Speechmatics, Time Codes Only 2, TitleExchange Pro, FAB Subtitler,
+    Translation Memory xml, Transcriber Xml, TurboTitler, TwentyThree
+    json/embed, Ulead subtitle format, Unknown 100/102.
+  - Wave 15 pack A (`legacy_xml_json_formats.rs`, 35 tests): ESUB-XF,
+    FLVCoreCuePoints, NkhCuePoints (documented C# FLV-shape writer quirk),
+    Vocapia Split, Video Indexer Transcript, Transcriptive Json (read-only),
+    Wistia json, PodcastIndexer, Gremots json, TwentyThree json embed srt,
+    binary Ayato and CHK (read-only). The Whisper Raw writer now emits
+    `HH:MM:SS,mmm` and reads both `.` and `,`.
+  - Wave 15 pack B (`transcript_text_formats.rs`, 7 tests): YouTube
+    Transcript, YouTube Transcript one line, Whisper Raw, Whisper Raw 2.
+  - Wave 15 pack C (`timeline_edl_formats.rs`, 23 tests): Timeline
+    ascii/footage/mvt, DaVinci Resolve Marker EDL, EDL, QubeMasterPro Import,
+    MediaTransData, Image Logic Autocaption, Kanopy Html, MacSub, Karaoke CDG
+    Creator text, Ultech 1.30 Caption.
+  - Wave 15 pack E2 (`legacy_misc_formats_e2.rs`, 20 tests):
+    FinalDraftTemplate2, VideoCdDat, SamiModern, SamiAvDicPlayer, Idx,
+    Smil30.
+- `media-pipeline`: playback transport (`0f515f0`, 9 tests) with sink
+  pre-checks and clock re-anchor.
+- `subtitle-engine`: C# `SubtitleSortCriteria` and `Document::sort` as one
+  undo step (`81a4f7e`, 15 tests), localized desktop Sort by start command,
+  `validation_cost` release example, and spacing-validation sort skip.
+- `ai-orchestrator`: gated OCR and TTS invoker paths and combined workspace
+  pipelines (`fb3e58f`, 11 tests); ASR stage and `asr_translation_pipeline`
+  (`50e8c6d`).
+- `desktop`: speech panel (`b616a86`, 8 tests) for local
+  whisper.cpp/piper/espeak-ng with word alignment, gap-based cue splitting,
+  undoable cue insert/replace and panel mutual exclusion; accessibility module
+  `a11y.rs` (14 tests) with panel-state and Escape-dismissal helpers
+  (`10812e2`, `4ee1fd3`).
+- Format fixes: frame-rate-aware constructors for AdobeEncore/AvidCaption/
+  Spruce/JacoSub (`9d09c5a`, D-048/D-051); EBU-TT metadata and Netflix
+  style/text fallbacks (`5b9602c`, D-052/D-060); dialog extensions for new
+  formats (`aya`, `chk`, `gst`).
+- Capability matrix regenerated: **319 registrations (299 text, 20 binary),
+  282 writable, 37 read-only**, covering **317 distinct C# identifiers of 429
+  (112 remain; the two pre-existing duplicates remain Netflix Timed Text and
+  Scenarist Closed Captions Drop Frame)**.
+
+#### Rejected
+
+- Wave 15 pack D (14 formats: AbcIViewer, AdobeAfterEffectsFTME, Eeg708,
+  Grid608, GpacTtxt, Dost, Drtic, Fte, Footage, PE2, TSB4, Ted20, WinCaps32,
+  ZeroG) was not merged: stubs, a TODO TSB4 loader returning `LoadFailed`,
+  failed serializers, mis-modeled Drtic and no-op tests.
+
+#### Limits
+
+- Wave 14/15 integration verification at `afaf8fa` on
+  `engineering/wave12-integration`: fmt, workspace clippy `-D warnings` and
+  rustdoc `-D warnings` clean; `cargo test --workspace --offline` 2394 passed
+  / 0 failed / 0 ignored over 65 result lines; strict media-ocr-equivalent
+  2319 passed / 0 failed / 0 ignored over 61 lines with no skip;
+  `subtitle-formats` 1442 tests; desktop 268; CLI 39; `cargo audit` exit 0
+  with 2 allowed warnings; `cargo deny check` exit 0; gitleaks 389 commits /
+  10.33 MB no leaks. Remote draft PR #43 head `c3cc6a6` passes CI
+  `50628542062` 13/13; `afaf8fa` awaits push and hosted runs. No merge to
+  `main`, no tag. Real whisper.cpp/piper/espeak-ng binaries remain absent;
+  the desktop still has no play path or audio output (D-018).
+
 ### Wave 13 — SCC roll-up, transcript formats, playback frame streaming, CLI edit/repair — 2026-12-19
 
 #### Added
