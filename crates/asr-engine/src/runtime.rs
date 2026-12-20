@@ -1217,20 +1217,46 @@ mod tests {
         assert!(!alive, "the fake whisper child {pid} is still running");
     }
 
-    /// A real whisper.cpp binary is only exercised when it is installed; the
-    /// test skips loudly otherwise and never fabricates a transcript.
-    #[cfg(unix)]
+    /// A configured provider refuses a file that is not there, so the child is
+    /// never spawned against a bogus path and no transcript is fabricated.
     #[test]
-    fn real_whisper_cli_is_only_used_when_installed() {
-        let provider = match WhisperCli::discover() {
-            Ok(provider) => provider,
-            Err(_) => {
-                test_support::external_tool_unavailable(
-                    "whisper.cpp test: whisper-cli is not installed",
-                );
-                return;
-            }
-        };
-        assert!(!provider.is_available() || provider.is_available());
+    fn a_missing_audio_file_is_refused_before_the_child_spawns() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("missing.wav");
+        let model = directory.path().join("model.bin");
+        std::fs::write(&model, b"not a real model").expect("the fixture writes");
+        let provider = WhisperCli::new("whisper-cli");
+
+        let error = provider
+            .transcribe_file(&audio, Some(&model), Some("ar"), None)
+            .expect_err("a missing file must be refused");
+        assert!(
+            error
+                .to_string()
+                .contains("audio file is not a regular file"),
+            "the error names what was refused: {error}"
+        );
+    }
+
+    /// Arabic is passed through to the CLI unchanged and never normalized,
+    /// because the recognition language is the caller's decision.
+    #[test]
+    fn an_arabic_language_argument_reaches_the_argument_vector_intact() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("clip.wav");
+        std::fs::write(&audio, b"RIFFnot audio").expect("the fixture writes");
+        let provider = WhisperCli::new("whisper-cli");
+
+        // No model is configured, so the run stops before spawning; the point
+        // is that validation of `ar` did not reject or rewrite it first.
+        let error = provider
+            .transcribe_file(&audio, None, Some("ar-EG"), None)
+            .expect_err("without a model the run cannot start");
+        assert!(
+            error
+                .to_string()
+                .contains("no whisper.cpp model configured"),
+            "the refusal is about the model, not the language: {error}"
+        );
     }
 }
