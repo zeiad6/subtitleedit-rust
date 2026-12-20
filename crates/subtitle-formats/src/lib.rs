@@ -97,6 +97,7 @@ pub mod twenty_three_json_embed;
 pub mod ulead_subtitle_format;
 pub mod unknown_subtitle_100;
 pub mod unknown_subtitle_102;
+pub mod unknown_subtitles_a;
 pub mod vtt;
 pub mod vtt_line_number;
 pub mod youtube_chapters;
@@ -476,6 +477,19 @@ pub mod formats {
     pub use crate::unknown_subtitle_100::UnknownSubtitle100;
     /// Unknown 102 — the real implementation lives in [`crate::unknown_subtitle_102`].
     pub use crate::unknown_subtitle_102::UnknownSubtitle102;
+    /// Unknown 1 … Unknown 36 — the real implementations live in
+    /// [`crate::unknown_subtitles_a`].
+    pub use crate::unknown_subtitles_a::{
+        UnknownSubtitle1, UnknownSubtitle2, UnknownSubtitle3, UnknownSubtitle4, UnknownSubtitle5,
+        UnknownSubtitle6, UnknownSubtitle7, UnknownSubtitle8, UnknownSubtitle9, UnknownSubtitle10,
+        UnknownSubtitle11, UnknownSubtitle12, UnknownSubtitle13, UnknownSubtitle14,
+        UnknownSubtitle15, UnknownSubtitle16, UnknownSubtitle17, UnknownSubtitle18,
+        UnknownSubtitle19, UnknownSubtitle20, UnknownSubtitle21, UnknownSubtitle22,
+        UnknownSubtitle23, UnknownSubtitle24, UnknownSubtitle25, UnknownSubtitle26,
+        UnknownSubtitle27, UnknownSubtitle28, UnknownSubtitle29, UnknownSubtitle30,
+        UnknownSubtitle31, UnknownSubtitle32, UnknownSubtitle33, UnknownSubtitle34,
+        UnknownSubtitle35, UnknownSubtitle36,
+    };
 }
 
 /// The binary formats that ship with this build.
@@ -903,6 +917,45 @@ impl FormatRegistry {
             Box::new(formats::TranscriberXml),
             Box::new(formats::TwentyThreeJson),
             Box::new(formats::TwentyThreeJsonEmbed),
+            // Wave 13 unknown family pack A (Unknown 1 … Unknown 36): appended
+            // last so every shared-extension writer and detector registered
+            // above keeps its earlier claim.
+            Box::new(formats::UnknownSubtitle1),
+            Box::new(formats::UnknownSubtitle2),
+            Box::new(formats::UnknownSubtitle3),
+            Box::new(formats::UnknownSubtitle4),
+            Box::new(formats::UnknownSubtitle5),
+            Box::new(formats::UnknownSubtitle6),
+            Box::new(formats::UnknownSubtitle7),
+            Box::new(formats::UnknownSubtitle8),
+            Box::new(formats::UnknownSubtitle9),
+            Box::new(formats::UnknownSubtitle10),
+            Box::new(formats::UnknownSubtitle11),
+            Box::new(formats::UnknownSubtitle12),
+            Box::new(formats::UnknownSubtitle13),
+            Box::new(formats::UnknownSubtitle14),
+            Box::new(formats::UnknownSubtitle15),
+            Box::new(formats::UnknownSubtitle16),
+            Box::new(formats::UnknownSubtitle17),
+            Box::new(formats::UnknownSubtitle18),
+            Box::new(formats::UnknownSubtitle19),
+            Box::new(formats::UnknownSubtitle20),
+            Box::new(formats::UnknownSubtitle21),
+            Box::new(formats::UnknownSubtitle22),
+            Box::new(formats::UnknownSubtitle23),
+            Box::new(formats::UnknownSubtitle24),
+            Box::new(formats::UnknownSubtitle25),
+            Box::new(formats::UnknownSubtitle26),
+            Box::new(formats::UnknownSubtitle27),
+            Box::new(formats::UnknownSubtitle28),
+            Box::new(formats::UnknownSubtitle29),
+            Box::new(formats::UnknownSubtitle30),
+            Box::new(formats::UnknownSubtitle31),
+            Box::new(formats::UnknownSubtitle32),
+            Box::new(formats::UnknownSubtitle33),
+            Box::new(formats::UnknownSubtitle34),
+            Box::new(formats::UnknownSubtitle35),
+            Box::new(formats::UnknownSubtitle36),
         ]
     }
 
@@ -1130,6 +1183,42 @@ mod tests {
                 FormatId::new("Transcriber Xml".to_string(), "trs".to_string()),
                 FormatId::new("TwentyThree json".to_string(), "json".to_string()),
                 FormatId::new("TwentyThree json embed".to_string(), "json".to_string()),
+                FormatId::new("Unknown 1".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 2".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 3".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 4".to_string(), "sub".to_string()),
+                FormatId::new("Unknown 5".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 6".to_string(), "titl".to_string()),
+                FormatId::new("Unknown 7".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 8".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 9".to_string(), "html".to_string()),
+                FormatId::new("Unknown 10".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 11".to_string(), "sub".to_string()),
+                FormatId::new("Unknown 12".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 13".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 14".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 15".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 16".to_string(), "cip".to_string()),
+                FormatId::new("Unknown 17".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 18".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 19".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 20".to_string(), "C".to_string()),
+                FormatId::new("Unknown 21".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 22".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 23".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 24".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 25".to_string(), "sub".to_string()),
+                FormatId::new("Unknown 26".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 27".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 28".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 29".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 30".to_string(), "asc".to_string()),
+                FormatId::new("Unknown 31".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 32".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 33".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 34".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 35".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 36".to_string(), "txt".to_string()),
             ],
         );
     }
