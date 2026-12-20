@@ -41,6 +41,7 @@ pub mod fcp_xmeml;
 pub mod heavy_formats_a;
 pub mod heavy_formats_b;
 pub mod heavy_formats_b2b;
+pub mod heavy_formats_e3b;
 pub mod image_formats;
 pub mod imsc;
 pub mod itunes_timed_text;
@@ -521,6 +522,10 @@ pub mod formats {
     pub use crate::heavy_formats_b2b::{
         PhoenixSubtitle, PinnacleImpression, PlayCaptionsFreeEditor,
     };
+    // Wave 16 format pack E3b: OpenDVT and Oresme Docx document are text XML
+    // formats; IaiSub is binary and is exported from `binary_formats` below.
+    // C# refs in heavy_formats_e3b.rs.
+    pub use crate::heavy_formats_e3b::{OpenDvt, OresmeDocXDocument};
     /// Wave 13b image formats — the real implementations live in
     /// [`crate::image_formats`].
     pub use crate::image_formats::{
@@ -588,6 +593,9 @@ pub mod binary_formats {
     pub use crate::ebu::EbuStl;
     /// EZTitles binary (`.ezt`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTitlesBinary;
+    /// IAI subtitle (`.sub`) — the real implementation lives in
+    /// [`crate::heavy_formats_e3b`].
+    pub use crate::heavy_formats_e3b::IaiSub;
     /// Video CD DAT — the real implementation lives in
     /// [`crate::legacy_misc_formats_e2`].
     pub use crate::legacy_misc_formats_e2::VideoCdDat;
@@ -676,6 +684,10 @@ impl BinaryFormatRegistry {
             // no earlier binary claim moves.
             Box::new(binary_formats::Ayato),
             Box::new(binary_formats::Chk),
+            // IAI subtitle carries its own `.sub` extension and the IAI_SUBT
+            // magic at byte 0, so it cannot collide with the records above;
+            // appended last so no earlier binary claim or writer moves.
+            Box::new(binary_formats::IaiSub),
         ]
     }
 
@@ -1209,6 +1221,13 @@ impl FormatRegistry {
             Box::new(formats::PodcastIndexer),
             Box::new(formats::Gremots),
             Box::new(formats::TwentyThreeJsonEmbedWebSrt),
+            // Wave 16 format pack E3b: OpenDVT and Oresme Docx document share
+            // `.xml` with the writers above, so they are appended last to keep
+            // every earlier claim and the EBU-TT-D `.xml` writer unchanged.
+            // Each is gated on its own marker (OpenDVT / `<w:tc>`), and the
+            // Oresme reader additionally requires a row to load.
+            Box::new(formats::OpenDvt),
+            Box::new(formats::OresmeDocXDocument),
         ]
     }
 
@@ -1592,6 +1611,9 @@ mod tests {
                 FormatId::new("PodcastIndexer".to_string(), "json".to_string()),
                 FormatId::new("Gremots json".to_string(), "gst".to_string()),
                 FormatId::new("TwentyThree json embed srt".to_string(), "json".to_string()),
+                // Wave 16 format pack E3b
+                FormatId::new("OpenDVT".to_string(), "xml".to_string()),
+                FormatId::new("Oresme Docx document".to_string(), "xml".to_string()),
             ],
         );
     }
@@ -1622,6 +1644,7 @@ mod tests {
                 FormatId::new("Video CD DAT".to_string(), "dat".to_string()),
                 FormatId::new("Ayato".to_string(), "aya".to_string()),
                 FormatId::new("CHK".to_string(), "chk".to_string()),
+                FormatId::new("IAI subtitle".to_string(), "sub".to_string()),
             ],
         );
 
