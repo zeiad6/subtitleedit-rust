@@ -111,6 +111,7 @@ pub mod ulead_subtitle_format;
 pub mod unknown_subtitle_100;
 pub mod unknown_subtitle_102;
 pub mod unknown_subtitle_batch_u2;
+pub mod unknown_subtitle_batch_u6;
 pub mod unknown_subtitles_a;
 pub mod vtt;
 pub mod vtt_line_number;
@@ -562,6 +563,12 @@ pub mod formats {
         UnknownSubtitle48, UnknownSubtitle49, UnknownSubtitle50, UnknownSubtitle51,
         UnknownSubtitle52, UnknownSubtitle53, UnknownSubtitle54, UnknownSubtitle55,
         UnknownSubtitle56, UnknownSubtitle57, UnknownSubtitle58,
+    };
+    /// Unknown 93 … Unknown 99 and Unknown 101 — the real implementations
+    /// live in [`crate::unknown_subtitle_batch_u6`].
+    pub use crate::unknown_subtitle_batch_u6::{
+        UnknownSubtitle93, UnknownSubtitle94, UnknownSubtitle95, UnknownSubtitle96,
+        UnknownSubtitle97, UnknownSubtitle98, UnknownSubtitle99, UnknownSubtitle101,
     };
     /// Unknown 1 … Unknown 36 — the real implementations live in
     /// [`crate::unknown_subtitles_a`].
@@ -1252,6 +1259,18 @@ impl FormatRegistry {
             Box::new(formats::UnknownSubtitle56),
             Box::new(formats::UnknownSubtitle57),
             Box::new(formats::UnknownSubtitle58),
+            // Wave 16 batch u6: Unknown 93 … Unknown 99 and Unknown 101,
+            // appended last so every earlier shared-extension (.txt/.rtf)
+            // writer and detector keeps its claim. Unknown 96 refuses
+            // Unknown 97-shaped lines, mirroring the C# IsMine.
+            Box::new(formats::UnknownSubtitle93),
+            Box::new(formats::UnknownSubtitle94),
+            Box::new(formats::UnknownSubtitle95),
+            Box::new(formats::UnknownSubtitle96),
+            Box::new(formats::UnknownSubtitle97),
+            Box::new(formats::UnknownSubtitle98),
+            Box::new(formats::UnknownSubtitle99),
+            Box::new(formats::UnknownSubtitle101),
         ]
     }
 
@@ -1650,6 +1669,15 @@ mod tests {
                 FormatId::new("Unknown 56".to_string(), "txt".to_string()),
                 FormatId::new("Unknown 57".to_string(), "txt".to_string()),
                 FormatId::new("Unknown 58".to_string(), "rtf".to_string()),
+                // Wave 16 batch u6: Unknown 93 … Unknown 99, Unknown 101
+                FormatId::new("Unknown 93".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 94".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 95".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 96".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 97".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 98".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 99".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 101".to_string(), "rtf".to_string()),
             ],
         );
     }

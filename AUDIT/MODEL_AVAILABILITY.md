@@ -229,8 +229,13 @@ format prompts could be spread across distinct models:
 | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` | error (no endpoint) | not dispatched |
 | `openrouter/inclusionai/ling-3.0-flash-fin:free` | error (no endpoint) | not dispatched |
 
-No Kimi/Moonshot, GLM/Zhipu or paid provider was probed or dispatched. Wave 16
-dispatches (sessions recorded in `AUDIT/AGENT_EXECUTION_LOG.md`):
+No Kimi/Moonshot, GLM/Zhipu or paid provider was probed or dispatched. The
+first U1 dispatch on `opencode/hy4-flash-free` and the first U3 dispatch on
+`opencode/mimo-v2.6-flash-free` both failed immediately with "Free usage limit
+reached" despite the `PONG` probe; U1 was retried on `opencode/iceman-free` and
+U3 on `opencode/muse-ember-1.1-free`, while U6 completed on muse-ember. The
+probe is reachability evidence only, not a quota guarantee. Wave 16 dispatches
+(sessions recorded in `AUDIT/AGENT_EXECUTION_LOG.md`):
 
 | Prompt | Worktree | Model |
 |---|---|---|
