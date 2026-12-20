@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 261,
-    "text": 248,
+    "total": 281,
+    "text": 268,
     "binary": 13,
-    "writable": 242,
-    "read_only": 19
+    "writable": 255,
+    "read_only": 26
   },
   "formats": [
     {
@@ -17,6 +17,19 @@
       "extensions": ["aqt"],
       "kind": "text",
       "csharp_identifier": "AQTitle",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "ATS ISS",
+      "extensions": ["ats"],
+      "kind": "text",
+      "csharp_identifier": "ATS ISS",
       "detection": "registry",
       "read": true,
       "write": true,
@@ -388,6 +401,19 @@
       "round_trip": "crates/testing",
       "writer": "Cheetah Caption",
       "read_only": false
+    },
+    {
+      "name": "Combined xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Combined xml",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": true
     },
     {
       "name": "Csv",
@@ -923,6 +949,19 @@
       "read_only": false
     },
     {
+      "name": "Film Edit xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Film Edit xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
       "name": "Final Cut Pro Image",
       "extensions": ["xml"],
       "kind": "text",
@@ -1206,6 +1245,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "Final Cut Pro X Xml",
+      "read_only": false
+    },
+    {
+      "name": "Flash Xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Flash Xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {
@@ -1898,6 +1950,19 @@
       "read_only": false
     },
     {
+      "name": "Ninsight Xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Ninsight Xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
       "name": "OGM Chapters",
       "extensions": ["txt"],
       "kind": "text",
@@ -2093,6 +2158,32 @@
       "read_only": false
     },
     {
+      "name": "SE image HTML index",
+      "extensions": ["html"],
+      "kind": "text",
+      "csharp_identifier": "SE image HTML index",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "Unknown 9",
+      "read_only": true
+    },
+    {
+      "name": "SMIL Timesheet",
+      "extensions": ["html"],
+      "kind": "text",
+      "csharp_identifier": "SMIL Timesheet",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Unknown 9",
+      "read_only": false
+    },
+    {
       "name": "SMPTE-TT 2052",
       "extensions": ["xml"],
       "kind": "text",
@@ -2117,6 +2208,32 @@
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
+    },
+    {
+      "name": "SPU Image",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "SPU Image",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": true
+    },
+    {
+      "name": "SatBox png",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "SatBox png",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": true
     },
     {
       "name": "Scenarist",
@@ -2181,6 +2298,32 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubViewer 2.0",
+      "read_only": false
+    },
+    {
+      "name": "Sonic DVD Producer",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Sonic DVD Producer",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Sonic Scenarist Bitmaps",
+      "extensions": ["sst"],
+      "kind": "text",
+      "csharp_identifier": "Sonic Scenarist Bitmaps",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
       "read_only": false
     },
     {
@@ -2496,6 +2639,19 @@
       "read_only": false
     },
     {
+      "name": "Timed Images XML",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Timed Images XML",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": true
+    },
+    {
       "name": "Timed Text 1.0",
       "extensions": ["ttml"],
       "kind": "text",
@@ -2506,6 +2662,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Timed Text Base64 Image",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Timed Text Base64 Image",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {
@@ -2535,6 +2704,19 @@
       "read_only": false
     },
     {
+      "name": "Timed Text Image",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Timed Text Image",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": true
+    },
+    {
       "name": "Timed Text No Namespace",
       "extensions": ["xml"],
       "kind": "text",
@@ -2558,6 +2740,32 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Timed Text draft 2006-04 CDATA",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Timed Text draft 2006-04 CDATA",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Timed Text draft 2006-04 Ooyala",
+      "extensions": ["dfxp"],
+      "kind": "text",
+      "csharp_identifier": "Timed Text draft 2006-04 Ooyala",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Netflix Timed Text",
       "read_only": false
     },
     {
@@ -2688,6 +2896,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "UT Subtitle xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "UT Subtitle xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {
@@ -3289,6 +3510,19 @@
       "read_only": false
     },
     {
+      "name": "WebVTT based thumbnails",
+      "extensions": ["vtt"],
+      "kind": "text",
+      "csharp_identifier": "WebVTT based thumbnails",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "WebVTT",
+      "read_only": true
+    },
+    {
       "name": "XIF",
       "extensions": ["xif"],
       "kind": "text",
@@ -3312,6 +3546,32 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Xml",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Xml",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Xml 2",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Xml 2",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {

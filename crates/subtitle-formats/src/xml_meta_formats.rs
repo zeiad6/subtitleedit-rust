@@ -1598,7 +1598,7 @@ fn format_draft_time(total: f64) -> String {
 
 /// `Timed Text draft 2006-04 CDATA` — the TimedText200604CData class (`.xml`).
 ///
-/// C# subclasses [`TimedText200604`] with `UseCDataForParagraphText = true`;
+/// C# subclasses [`crate::formats::TimedText200604`] with `UseCDataForParagraphText = true`;
 /// the port delegates detection and loading to the same implementation and
 /// writes paragraph text as a CDATA section. The Rust base detector accepts
 /// CDATA documents already, which matches this variant's C# behaviour.
@@ -1659,7 +1659,7 @@ impl SubtitleFormat for TimedText200604CData {
 /// `Timed Text draft 2006-04 Ooyala` — the TimedText200604Ooyala class
 /// (`.dfxp`).
 ///
-/// Detection and loading delegate to [`TimedText200604`]; the writer uses the
+/// Detection and loading delegate to [`crate::formats::TimedText200604`]; the writer uses the
 /// Ooyala skeleton with a `ttm:metadata` title. C# auto-detects the language
 /// for `div xml:lang`; the port writes "und" (undetermined).
 #[derive(Debug)]

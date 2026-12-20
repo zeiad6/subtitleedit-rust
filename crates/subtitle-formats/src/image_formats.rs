@@ -430,18 +430,21 @@ impl SubtitleFormat for SonicDvdProducer {
                 encode_clock_carried(paragraph.start_time),
                 encode_clock_carried(paragraph.end_time)
             );
-            for (line_index, line) in split_lines(&visible_text(&paragraph.text))
-                .iter()
-                .enumerate()
-            {
-                if line_index > 0 {
+            let text_lines = split_lines(&visible_text(&paragraph.text));
+            if text_lines.is_empty() {
+                out.push_str(prefix.trim_end());
+                out.push('\n');
+                continue;
+            }
+            for (line_index, line) in text_lines.iter().enumerate() {
+                if line_index == 0 {
+                    out.push_str(&prefix);
+                } else {
                     out.push_str(&" ".repeat(prefix.len()));
                 }
                 out.push_str(line);
                 out.push('\n');
             }
-            out.push_str(&prefix);
-            out.push('\n');
         }
         Ok(out)
     }

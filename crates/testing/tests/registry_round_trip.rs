@@ -60,6 +60,13 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "JSON Type Only load 6",
     "WSB",
     "Rdf1",
+    "Timed Images XML",
+    "Combined xml",
+    "SPU Image",
+    "SE image HTML index",
+    "SatBox png",
+    "Timed Text Image",
+    "WebVTT based thumbnails",
 ];
 
 /// Binary writers whose C# writer never writes record content.
@@ -79,6 +86,11 @@ const GROWS_A_CUE: &[&str] = &["YouTube chapters"];
 ///   has no escape for plain keys, so the C# writer cannot round-trip text
 ///   carrying them.
 const LEGACY_TEXT_MAPPING_FORMATS: &[&str] = &["DV Subtitle", "Magic Video Titler"];
+
+/// Formats whose payload is a bitmap file name. The C# detector requires the
+/// text to end in an image extension (`.png`, `.tif`, `.bmp`), so the prose
+/// sample is given one before it is written and read back.
+const BITMAP_FILENAME_FORMATS: &[&str] = &["Sonic Scenarist Bitmaps"];
 
 /// Formats that store only cue end times. The reader reconstructs each start
 /// time from the previous cue's end (0 for the first cue), exactly as the C#
@@ -212,11 +224,16 @@ fn cues_survive(
 
 #[test]
 fn every_text_writer_round_trips_its_own_output() {
-    let original = sample();
     let mut failures = Vec::new();
     let mut read_only = Vec::new();
     for format in FormatRegistry::all() {
         let name = format.name().to_string();
+        let mut original = sample();
+        if BITMAP_FILENAME_FORMATS.contains(&name.as_str()) {
+            for cue in &mut original.paragraphs {
+                cue.text.push_str(".png");
+            }
+        }
         let Ok(text) = format.to_text(&original, String::new()) else {
             read_only.push(name);
             continue;
