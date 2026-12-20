@@ -47,6 +47,7 @@ pub mod itunes_timed_text;
 pub mod jacosub;
 pub mod json_family;
 pub mod legacy_misc_formats_e2;
+pub mod legacy_xml_json_formats;
 mod line_format_helpers;
 pub mod lrc;
 pub mod lrc_variants;
@@ -526,6 +527,12 @@ pub mod formats {
         SatBoxPng, SeImageHtmlIndex, SonicDvdProducer, SonicScenaristBitmaps, SpuImage,
         TimedTextBase64Image, TimedTextImage, WebVttThumbnail,
     };
+    /// Wave 15 pack A: legacy XML/JSON subtitle formats. The real
+    /// implementations live in [`crate::legacy_xml_json_formats`].
+    pub use crate::legacy_xml_json_formats::{
+        ESubXf, FlvCoreCuePoints, Gremots, NkhCuePoints, PodcastIndexer, TranscriptiveJson,
+        TwentyThreeJsonEmbedWebSrt, VideoIndexerJson, VocapiaSplit, WistiaJson,
+    };
     /// Wave 15 pack C: Timeline ascii/footage and the EDL marker family -
     /// the real implementations live in [`crate::timeline_edl_formats`].
     /// `TimelineMvt` and `Ultech130` are binary and exposed via
@@ -584,6 +591,9 @@ pub mod binary_formats {
     /// Video CD DAT — the real implementation lives in
     /// [`crate::legacy_misc_formats_e2`].
     pub use crate::legacy_misc_formats_e2::VideoCdDat;
+    /// Wave 15 pack A binary formats — the real implementations live in
+    /// [`crate::legacy_xml_json_formats`].
+    pub use crate::legacy_xml_json_formats::{Ayato, Chk};
     /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
     pub use crate::maccaption_nci::NciCaption;
     /// CMAF Text (`.cmft`) — the real implementation lives in
@@ -661,6 +671,11 @@ impl BinaryFormatRegistry {
             // `.dat` extension and MPEG pack signature; appended last so no
             // existing binary claim moves.
             Box::new(binary_formats::VideoCdDat),
+            // Wave 15 pack A binary formats: Ayato carries its own `.aya`
+            // extension and CHK its own `.chk` extension; both appended last so
+            // no earlier binary claim moves.
+            Box::new(binary_formats::Ayato),
+            Box::new(binary_formats::Chk),
         ]
     }
 
@@ -1182,6 +1197,18 @@ impl FormatRegistry {
             Box::new(formats::YouTubeTranscriptOneLine),
             Box::new(formats::WhisperRaw),
             Box::new(formats::WhisperRaw2),
+            // Wave 15 pack A: legacy XML/JSON formats, appended last so every
+            // earlier shared-extension writer and detector keeps its claim.
+            Box::new(formats::ESubXf),
+            Box::new(formats::FlvCoreCuePoints),
+            Box::new(formats::NkhCuePoints),
+            Box::new(formats::VocapiaSplit),
+            Box::new(formats::VideoIndexerJson),
+            Box::new(formats::TranscriptiveJson),
+            Box::new(formats::WistiaJson),
+            Box::new(formats::PodcastIndexer),
+            Box::new(formats::Gremots),
+            Box::new(formats::TwentyThreeJsonEmbedWebSrt),
         ]
     }
 
@@ -1555,6 +1582,16 @@ mod tests {
                 FormatId::new("YouTube Transcript one line".to_string(), "txt".to_string()),
                 FormatId::new("Whisper Raw".to_string(), "txt".to_string()),
                 FormatId::new("Whisper Raw 2".to_string(), "txt".to_string()),
+                FormatId::new("ESUB-XF".to_string(), "xml".to_string()),
+                FormatId::new("FLVCoreCuePoints".to_string(), "xml".to_string()),
+                FormatId::new("NkhCuePoints".to_string(), "xml".to_string()),
+                FormatId::new("Vocapia Split".to_string(), "xml".to_string()),
+                FormatId::new("Video Indexer Transcript".to_string(), "json".to_string()),
+                FormatId::new("Transcriptive Json".to_string(), "json".to_string()),
+                FormatId::new("Wistia json".to_string(), "json".to_string()),
+                FormatId::new("PodcastIndexer".to_string(), "json".to_string()),
+                FormatId::new("Gremots json".to_string(), "gst".to_string()),
+                FormatId::new("TwentyThree json embed srt".to_string(), "json".to_string()),
             ],
         );
     }
@@ -1583,6 +1620,8 @@ mod tests {
                 FormatId::new("Timeline mvt".to_string(), "mvt".to_string()),
                 FormatId::new("Ultech 1.30 Caption".to_string(), "ult".to_string()),
                 FormatId::new("Video CD DAT".to_string(), "dat".to_string()),
+                FormatId::new("Ayato".to_string(), "aya".to_string()),
+                FormatId::new("CHK".to_string(), "chk".to_string()),
             ],
         );
 

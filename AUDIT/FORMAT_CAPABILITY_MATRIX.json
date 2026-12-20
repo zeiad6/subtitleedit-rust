@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 303,
-    "text": 285,
-    "binary": 18,
-    "writable": 268,
-    "read_only": 35
+    "total": 319,
+    "text": 299,
+    "binary": 20,
+    "writable": 282,
+    "read_only": 37
   },
   "formats": [
     {
@@ -247,6 +247,19 @@
       "read_only": false
     },
     {
+      "name": "Ayato",
+      "extensions": ["aya"],
+      "kind": "binary",
+      "csharp_identifier": "Ayato",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "BDN Xml",
       "extensions": ["xml"],
       "kind": "text",
@@ -284,6 +297,19 @@
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
+    },
+    {
+      "name": "CHK",
+      "extensions": ["chk"],
+      "kind": "binary",
+      "csharp_identifier": "CHK",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
     },
     {
       "name": "CLQTT JSON",
@@ -832,6 +858,19 @@
       "read_only": true
     },
     {
+      "name": "ESUB-XF",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "ESUB-XF",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
       "name": "EZT XML",
       "extensions": ["eztxml"],
       "kind": "text",
@@ -998,6 +1037,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "FLVCoreCuePoints",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "FLVCoreCuePoints",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {
@@ -1323,6 +1375,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "Gremots json",
+      "extensions": ["gst"],
+      "kind": "text",
+      "csharp_identifier": "Gremots json",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
       "read_only": false
     },
     {
@@ -2080,6 +2145,19 @@
       "read_only": false
     },
     {
+      "name": "NkhCuePoints",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "NkhCuePoints",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
       "name": "OGM Chapters",
       "extensions": ["txt"],
       "kind": "text",
@@ -2195,6 +2273,19 @@
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": true
+    },
+    {
+      "name": "PodcastIndexer",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "PodcastIndexer",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": false
     },
     {
       "name": "Projection Subtitle List",
@@ -3068,6 +3159,19 @@
       "read_only": false
     },
     {
+      "name": "Transcriptive Json",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "Transcriptive Json",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": true
+    },
+    {
       "name": "Translation Memory xml",
       "extensions": ["tmx"],
       "kind": "text",
@@ -3137,6 +3241,19 @@
       "extensions": ["json"],
       "kind": "text",
       "csharp_identifier": "TwentyThree json embed",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "TwentyThree json embed srt",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "TwentyThree json embed srt",
       "detection": "registry",
       "read": true,
       "write": true,
@@ -3744,6 +3861,32 @@
       "read_only": true
     },
     {
+      "name": "Video Indexer Transcript",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "Video Indexer Transcript",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "Vocapia Split",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Vocapia Split",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
       "name": "WSB",
       "extensions": ["wsb"],
       "kind": "text",
@@ -3794,6 +3937,45 @@
       "round_trip": "crates/testing",
       "writer": "WebVTT",
       "read_only": true
+    },
+    {
+      "name": "Whisper Raw",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Whisper Raw",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Whisper Raw 2",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Whisper Raw 2",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Wistia json",
+      "extensions": ["json"],
+      "kind": "text",
+      "csharp_identifier": "Wistia json",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SubUrbia",
+      "read_only": false
     },
     {
       "name": "XIF",
@@ -3858,6 +4040,32 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "YouTube Transcript",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "YouTube Transcript",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "YouTube Transcript one line",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "YouTube Transcript one line",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {

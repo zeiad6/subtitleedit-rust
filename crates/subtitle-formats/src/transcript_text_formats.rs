@@ -528,7 +528,8 @@ impl SubtitleFormat for YouTubeTranscriptOneLine {
 
 /// Parse a Whisper Raw time code: `mm:ss.mmm` or `mm:ss:ff.mmm`.
 fn parse_whisper_time(s: &str) -> Option<TimeCode> {
-    let (left, right) = s.split_once('.')?;
+    let normalized = s.replace(',', ".");
+    let (left, right) = normalized.split_once('.')?;
     let right: i64 = right.parse().ok()?;
     if !(0..=999).contains(&right) {
         return None;
@@ -559,12 +560,16 @@ fn parse_whisper_time(s: &str) -> Option<TimeCode> {
     Some(TimeCode::new(total_ms as f64 + right as f64))
 }
 
-/// Format a time as `<seconds>.<milliseconds>` for the Whisper Raw writer.
+/// Format a time the way C# `TimeCode.ToString()` does: `HH:MM:SS,mmm`,
+/// hours padded to at least two digits, comma decimal separator.
 fn encode_whisper_time(time: &TimeCode) -> String {
-    let total = time.total_milliseconds();
-    let whole = (total / 1000.0).trunc() as i64;
-    let ms = (total - whole as f64 * 1000.0).round() as i64;
-    format!("{whole}.{ms:03}")
+    let total = (time.total_milliseconds().round() as i64).max(0);
+    let ms = total % 1000;
+    let whole_seconds = total / 1000;
+    let seconds = whole_seconds % 60;
+    let minutes = (whole_seconds / 60) % 60;
+    let hours = whole_seconds / 3600;
+    format!("{hours:02}:{minutes:02}:{seconds:02},{ms:03}")
 }
 
 /// Parse a Whisper Raw 2 time code: `1.5s`.
@@ -838,7 +843,10 @@ mod tests {
             20000.0
         );
         let text = format.to_text(&subtitle, "t".to_string()).unwrap();
-        assert!(text.contains("[7.500 --> 13.500]   Hello"), "got: {text:?}");
+        assert!(
+            text.contains("[00:00:07,500 --> 00:00:13,500]   Hello"),
+            "got: {text:?}"
+        );
     }
 
     #[test]

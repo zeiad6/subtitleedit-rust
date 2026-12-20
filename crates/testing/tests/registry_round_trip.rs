@@ -72,6 +72,7 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "Timeline ascii",
     "Timeline footage ascii",
     "Karaoke CDG Creator text",
+    "Transcriptive Json",
 ];
 
 /// Binary writers whose C# writer never writes record content.
@@ -84,10 +85,17 @@ const READ_ONLY_BINARY_FORMATS: &[&str] = &[
     "PNS",
     "Timeline mvt",
     "Video CD DAT",
+    "CHK",
 ];
 
 /// Formats that legitimately read back more cues than they were written.
 const GROWS_A_CUE: &[&str] = &["YouTube chapters"];
+
+/// Formats whose C# `ToText` emits another format's document shape, so the
+/// format itself cannot read its own output back (documented C# quirk).
+/// The written document is read back through the named counterpart instead of
+/// skipping the check.
+const WRITES_COUNTERPART_SHAPE: &[(&str, &str)] = &[("NkhCuePoints", "FLVCoreCuePoints")];
 
 /// Formats whose C#-parity reader decodes plain ASCII input through a character
 /// table whose keys overlap unencoded characters, so text containing those
@@ -254,7 +262,17 @@ fn every_text_writer_round_trips_its_own_output() {
         };
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
         let mut read_back = FormatSubtitle::empty();
-        if let Err(error) = format.load_subtitle(&mut read_back, &lines, "round-trip.srt") {
+        let reader = WRITES_COUNTERPART_SHAPE
+            .iter()
+            .find(|(writer, _)| *writer == name)
+            .map(|(_, reader_name)| {
+                FormatRegistry::all()
+                    .into_iter()
+                    .find(|candidate| candidate.name() == *reader_name)
+                    .unwrap_or_else(|| panic!("counterpart reader {reader_name} is registered"))
+            })
+            .unwrap_or(format);
+        if let Err(error) = reader.load_subtitle(&mut read_back, &lines, "round-trip.srt") {
             failures.push(report(&name, &error));
             continue;
         }
