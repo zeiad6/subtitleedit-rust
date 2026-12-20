@@ -53,6 +53,7 @@ mod markup;
 pub mod matroska_chapters;
 pub mod microdvd;
 pub mod midway_inscriber_cgx;
+pub mod misc_legacy_formats;
 pub mod misc_p2_formats;
 pub mod mpl2;
 pub mod netflix_tt;
@@ -462,6 +463,8 @@ pub mod formats {
     /// Line-oriented text formats ported from C# SubtitleFormats: the
     /// implementations live in their own modules under [`crate`].
     pub use crate::midway_inscriber_cgx::MidwayInscriberCGX;
+    /// Legacy text formats from C# SubtitleFormats: dl/dd span, DigiBeta.
+    pub use crate::misc_legacy_formats::{DigiBeta, DlDd};
     /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
     pub use crate::misc_p2_formats::{AQTitle, BdnXml, Bilibili, CaraokeXml};
     pub use crate::oresme::Oresme;
@@ -549,6 +552,9 @@ pub mod binary_formats {
     pub use crate::eztitles::EZTitlesBinary;
     /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
     pub use crate::maccaption_nci::NciCaption;
+    /// CMAF Text (`.cmft`) — the real implementation lives in
+    /// [`crate::misc_legacy_formats`].
+    pub use crate::misc_legacy_formats::Cmaft;
 }
 
 /// The binary formats this build knows about, and detection over them.
@@ -601,6 +607,9 @@ impl BinaryFormatRegistry {
             // extension, size window, language‑ID bytes and font‑name bytes before
             // scanning paragraph records, making false-claims practically impossible.
             Box::new(cavena890::Cavena890),
+            // CMAF Text (.cmft) is load-only; it carries its own extension and
+            // is appended after Cavena 890 so no existing binary claim moves.
+            Box::new(misc_legacy_formats::Cmaft),
         ]
     }
 
@@ -1086,6 +1095,10 @@ impl FormatRegistry {
             Box::new(formats::TimedTextImage),
             Box::new(formats::TimedTextBase64Image),
             Box::new(formats::WebVttThumbnail),
+            // Misc legacy text formats from C# (Wave 13 misc): appended last
+            // so existing shared-extension writer/detector claims stay unchanged.
+            Box::new(formats::DlDd),
+            Box::new(formats::DigiBeta),
         ]
     }
 
@@ -1433,6 +1446,9 @@ mod tests {
                 FormatId::new("Timed Text Image".to_string(), "xml".to_string()),
                 FormatId::new("Timed Text Base64 Image".to_string(), "xml".to_string()),
                 FormatId::new("WebVTT based thumbnails".to_string(), "vtt".to_string()),
+                // Wave 13 misc legacy text formats (DlDd, DigiBeta)
+                FormatId::new("dl dd span".to_string(), "htm".to_string()),
+                FormatId::new("DigiBeta".to_string(), "txt".to_string()),
             ],
         );
     }
@@ -1456,6 +1472,7 @@ mod tests {
                 FormatId::new("NCI Caption".to_string(), "cap".to_string()),
                 FormatId::new("EZTitles binary".to_string(), "ezt".to_string()),
                 FormatId::new("Cavena 890".to_string(), "890".to_string()),
+                FormatId::new("CMAF Text".to_string(), "cmft".to_string()),
             ],
         );
 

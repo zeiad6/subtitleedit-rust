@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 281,
-    "text": 268,
-    "binary": 13,
-    "writable": 255,
-    "read_only": 26
+    "total": 284,
+    "text": 270,
+    "binary": 14,
+    "writable": 256,
+    "read_only": 28
   },
   "formats": [
     {
@@ -290,6 +290,19 @@
       "extensions": ["clqtt"],
       "kind": "text",
       "csharp_identifier": "CLQTT JSON",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
+    },
+    {
+      "name": "CMAF Text",
+      "extensions": ["cmft"],
+      "kind": "binary",
+      "csharp_identifier": "CMAF Text",
       "detection": "registry",
       "read": true,
       "write": false,
@@ -712,6 +725,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubViewer 2.0",
+      "read_only": false
+    },
+    {
+      "name": "DigiBeta",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "DigiBeta",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
@@ -3625,6 +3651,19 @@
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
+    },
+    {
+      "name": "dl dd span",
+      "extensions": ["htm"],
+      "kind": "text",
+      "csharp_identifier": "dl dd span",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
     },
     {
       "name": "iTunes Timed Text",

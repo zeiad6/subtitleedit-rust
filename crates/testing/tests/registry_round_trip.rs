@@ -67,10 +67,12 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "SatBox png",
     "Timed Text Image",
     "WebVTT based thumbnails",
+    "dl dd span",
 ];
 
 /// Binary writers whose C# writer never writes record content.
-const READ_ONLY_BINARY_FORMATS: &[&str] = &["spt", "sptx", "NCI Caption", "EZTitles binary"];
+const READ_ONLY_BINARY_FORMATS: &[&str] =
+    &["spt", "sptx", "NCI Caption", "EZTitles binary", "CMAF Text"];
 
 /// Formats that legitimately read back more cues than they were written.
 const GROWS_A_CUE: &[&str] = &["YouTube chapters"];
