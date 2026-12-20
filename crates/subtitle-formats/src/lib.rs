@@ -39,6 +39,7 @@ pub mod fab_subtitler;
 pub mod fcp_fcpxml;
 pub mod fcp_xmeml;
 pub mod heavy_formats_a;
+pub mod heavy_formats_b;
 pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
@@ -489,6 +490,8 @@ pub mod formats {
         SubtitleEditorProject, TmpegEncAW5, TmpegEncText, UniversalSubtitleFormat, Utx, UtxFrames,
         VidIcelandic, Xif, Xmp, YouTubeAnnotations,
     };
+    // Wave 13 heavy formats B (text). C# refs in heavy_formats_b.rs.
+    pub use crate::heavy_formats_b::{MagicVideoTitler, Rdf1, RxMarker, Wsb};
     /// CLQTT JSON, Google Play json and HoliStar Json — the real
     /// implementations live in [`crate::transcript_formats`].
     pub use crate::transcript_formats::{ClqttJson, GooglePlayJson, HollyStarJson};
@@ -1036,6 +1039,14 @@ impl FormatRegistry {
             Box::new(formats::UnknownSubtitle34),
             Box::new(formats::UnknownSubtitle35),
             Box::new(formats::UnknownSubtitle36),
+            // Wave 13 heavy formats B: Magic Video Titler, WSB, Rdf1, RX marker.
+            // Note: Spc is exported from spc.rs module and already registered at Wave 14.
+            // Appended last so existing shared-extension (.txt, .xml) writers and detectors
+            // keep their earlier claims. WSB and Rdf1 are load-only.
+            Box::new(formats::MagicVideoTitler),
+            Box::new(formats::Wsb),
+            Box::new(formats::Rdf1),
+            Box::new(formats::RxMarker),
         ]
     }
 
@@ -1352,6 +1363,11 @@ mod tests {
                 FormatId::new("Unknown 34".to_string(), "txt".to_string()),
                 FormatId::new("Unknown 35".to_string(), "txt".to_string()),
                 FormatId::new("Unknown 36".to_string(), "txt".to_string()),
+                // Wave 13 heavy formats B: Magic Video Titler, WSB, Rdf1, RX marker.
+                FormatId::new("Magic Video Titler".to_string(), "mvt".to_string()),
+                FormatId::new("WSB".to_string(), "wsb".to_string()),
+                FormatId::new("Rdf1".to_string(), "xml".to_string()),
+                FormatId::new("RX marker".to_string(), "txt".to_string()),
             ],
         );
     }
