@@ -106,6 +106,7 @@ const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "mcc",
     "mvt",
     "pac",
+    "pns",
     "psl",
     "rt",
     "rtf",

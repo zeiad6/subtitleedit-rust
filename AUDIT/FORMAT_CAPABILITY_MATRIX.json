@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 284,
+    "total": 285,
     "text": 270,
-    "binary": 14,
+    "binary": 15,
     "writable": 256,
-    "read_only": 28
+    "read_only": 29
   },
   "formats": [
     {
@@ -2052,6 +2052,19 @@
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
+    },
+    {
+      "name": "PNS",
+      "extensions": ["pns"],
+      "kind": "binary",
+      "csharp_identifier": "PNS",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
     },
     {
       "name": "Projection Subtitle List",

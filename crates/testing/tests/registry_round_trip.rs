@@ -71,8 +71,14 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
 ];
 
 /// Binary writers whose C# writer never writes record content.
-const READ_ONLY_BINARY_FORMATS: &[&str] =
-    &["spt", "sptx", "NCI Caption", "EZTitles binary", "CMAF Text"];
+const READ_ONLY_BINARY_FORMATS: &[&str] = &[
+    "spt",
+    "sptx",
+    "NCI Caption",
+    "EZTitles binary",
+    "CMAF Text",
+    "PNS",
+];
 
 /// Formats that legitimately read back more cues than they were written.
 const GROWS_A_CUE: &[&str] = &["YouTube chapters"];
