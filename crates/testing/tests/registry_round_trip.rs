@@ -68,6 +68,7 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "Timed Text Image",
     "WebVTT based thumbnails",
     "dl dd span",
+    "Play Captions FreeEditor",
 ];
 
 /// Binary writers whose C# writer never writes record content.
