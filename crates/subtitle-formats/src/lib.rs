@@ -110,6 +110,7 @@ pub mod twenty_three_json_embed;
 pub mod ulead_subtitle_format;
 pub mod unknown_subtitle_100;
 pub mod unknown_subtitle_102;
+pub mod unknown_subtitle_batch_u2;
 pub mod unknown_subtitles_a;
 pub mod vtt;
 pub mod vtt_line_number;
@@ -555,6 +556,13 @@ pub mod formats {
     pub use crate::unknown_subtitle_100::UnknownSubtitle100;
     /// Unknown 102 — the real implementation lives in [`crate::unknown_subtitle_102`].
     pub use crate::unknown_subtitle_102::UnknownSubtitle102;
+    /// Unknown 48 … Unknown 58 — the real implementations live in
+    /// [`crate::unknown_subtitle_batch_u2`].
+    pub use crate::unknown_subtitle_batch_u2::{
+        UnknownSubtitle48, UnknownSubtitle49, UnknownSubtitle50, UnknownSubtitle51,
+        UnknownSubtitle52, UnknownSubtitle53, UnknownSubtitle54, UnknownSubtitle55,
+        UnknownSubtitle56, UnknownSubtitle57, UnknownSubtitle58,
+    };
     /// Unknown 1 … Unknown 36 — the real implementations live in
     /// [`crate::unknown_subtitles_a`].
     pub use crate::unknown_subtitles_a::{
@@ -1228,6 +1236,22 @@ impl FormatRegistry {
             // Oresme reader additionally requires a row to load.
             Box::new(formats::OpenDvt),
             Box::new(formats::OresmeDocXDocument),
+            // Wave 16 formats U2: Unknown 48 … Unknown 58. Appended last so
+            // every earlier shared-extension (.txt, .rtf) writer and detector
+            // keeps its claim; the C# registry order is preserved inside the
+            // batch (Unknown 55 is asked before Unknown 58, which reads any
+            // text between bracket lines).
+            Box::new(formats::UnknownSubtitle48),
+            Box::new(formats::UnknownSubtitle49),
+            Box::new(formats::UnknownSubtitle50),
+            Box::new(formats::UnknownSubtitle51),
+            Box::new(formats::UnknownSubtitle52),
+            Box::new(formats::UnknownSubtitle53),
+            Box::new(formats::UnknownSubtitle54),
+            Box::new(formats::UnknownSubtitle55),
+            Box::new(formats::UnknownSubtitle56),
+            Box::new(formats::UnknownSubtitle57),
+            Box::new(formats::UnknownSubtitle58),
         ]
     }
 
@@ -1614,6 +1638,18 @@ mod tests {
                 // Wave 16 format pack E3b
                 FormatId::new("OpenDVT".to_string(), "xml".to_string()),
                 FormatId::new("Oresme Docx document".to_string(), "xml".to_string()),
+                // Wave 16 formats U2
+                FormatId::new("Unknown 48".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 49".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 50".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 51".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 52".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 53".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 54".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 55".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 56".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 57".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 58".to_string(), "rtf".to_string()),
             ],
         );
     }
