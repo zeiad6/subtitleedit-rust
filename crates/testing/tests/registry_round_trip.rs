@@ -69,6 +69,9 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "WebVTT based thumbnails",
     "dl dd span",
     "Play Captions FreeEditor",
+    "Timeline ascii",
+    "Timeline footage ascii",
+    "Karaoke CDG Creator text",
 ];
 
 /// Binary writers whose C# writer never writes record content.
@@ -79,6 +82,8 @@ const READ_ONLY_BINARY_FORMATS: &[&str] = &[
     "EZTitles binary",
     "CMAF Text",
     "PNS",
+    "Timeline mvt",
+    "Video CD DAT",
 ];
 
 /// Formats that legitimately read back more cues than they were written.

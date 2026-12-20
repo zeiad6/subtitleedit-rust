@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 288,
-    "text": 273,
-    "binary": 15,
-    "writable": 258,
-    "read_only": 30
+    "total": 303,
+    "text": 285,
+    "binary": 18,
+    "writable": 268,
+    "read_only": 35
   },
   "formats": [
     {
@@ -728,6 +728,19 @@
       "read_only": false
     },
     {
+      "name": "DaVinci Resolve Marker EDL",
+      "extensions": ["edl"],
+      "kind": "text",
+      "csharp_identifier": "DaVinci Resolve Marker EDL",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "DigiBeta",
       "extensions": ["txt"],
       "kind": "text",
@@ -777,6 +790,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "EDL",
+      "extensions": ["edl"],
+      "kind": "text",
+      "csharp_identifier": "EDL",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "DaVinci Resolve Marker EDL",
       "read_only": false
     },
     {
@@ -1326,6 +1352,19 @@
       "read_only": false
     },
     {
+      "name": "Image Logic Autocaption",
+      "extensions": ["rtf"],
+      "kind": "text",
+      "csharp_identifier": "Image Logic Autocaption",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "F4 Rich Text Format",
+      "read_only": false
+    },
+    {
       "name": "JACOsub",
       "extensions": ["jss"],
       "kind": "text",
@@ -1781,6 +1820,32 @@
       "read_only": true
     },
     {
+      "name": "Kanopy Html",
+      "extensions": ["html"],
+      "kind": "text",
+      "csharp_identifier": "Kanopy Html",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Unknown 9",
+      "read_only": false
+    },
+    {
+      "name": "Karaoke CDG Creator text",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Karaoke CDG Creator text",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": true
+    },
+    {
       "name": "LRC Lyrics",
       "extensions": ["lrc"],
       "kind": "text",
@@ -1872,6 +1937,19 @@
       "read_only": false
     },
     {
+      "name": "MacSub",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "MacSub",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "Magic Video Titler",
       "extensions": ["mvt"],
       "kind": "text",
@@ -1881,7 +1959,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": null,
+      "writer": "Timeline mvt",
       "read_only": false
     },
     {
@@ -1895,6 +1973,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "MediaTransData",
+      "extensions": ["imtpro"],
+      "kind": "text",
+      "csharp_identifier": "MediaTransData",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
       "read_only": false
     },
     {
@@ -2119,6 +2210,19 @@
       "read_only": false
     },
     {
+      "name": "QubeMasterPro Import",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "QubeMasterPro Import",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "QuickTime text",
       "extensions": ["txt"],
       "kind": "text",
@@ -2233,6 +2337,32 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "SAMI AVDicPlayer",
+      "extensions": ["smi"],
+      "kind": "text",
+      "csharp_identifier": "SAMI AVDicPlayer",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SAMI",
+      "read_only": false
+    },
+    {
+      "name": "SAMI modern",
+      "extensions": ["smi"],
+      "kind": "text",
+      "csharp_identifier": "SAMI modern",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "SAMI",
       "read_only": false
     },
     {
@@ -2860,6 +2990,45 @@
       "read_only": false
     },
     {
+      "name": "Timeline ascii",
+      "extensions": ["asc"],
+      "kind": "text",
+      "csharp_identifier": "Timeline ascii",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "Cheetah Caption ASC",
+      "read_only": true
+    },
+    {
+      "name": "Timeline footage ascii",
+      "extensions": ["asc"],
+      "kind": "text",
+      "csharp_identifier": "Timeline footage ascii",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "Cheetah Caption ASC",
+      "read_only": true
+    },
+    {
+      "name": "Timeline mvt",
+      "extensions": ["mvt"],
+      "kind": "binary",
+      "csharp_identifier": "Timeline mvt",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
+    },
+    {
       "name": "TitleExchange Pro",
       "extensions": ["txt"],
       "kind": "text",
@@ -3026,6 +3195,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Ultech 1.30 Caption",
+      "extensions": ["ult"],
+      "kind": "binary",
+      "csharp_identifier": "Ultech 1.30 Caption",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
       "read_only": false
     },
     {
@@ -3546,6 +3728,19 @@
       "writable": false,
       "round_trip": "crates/testing",
       "writer": "Unknown 100",
+      "read_only": true
+    },
+    {
+      "name": "Video CD DAT",
+      "extensions": ["dat"],
+      "kind": "binary",
+      "csharp_identifier": "Video CD DAT",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
       "read_only": true
     },
     {

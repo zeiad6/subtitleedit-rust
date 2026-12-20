@@ -44,6 +44,7 @@ const READ_ONLY: &[&str] = &[
     "JSON Type Only load 4",
     "JSON Type Only load 5",
     "JSON Type Only load 6",
+    "Karaoke CDG Creator text",
     "NCI Caption",
     "PNS",
     "Play Captions FreeEditor",
@@ -53,7 +54,11 @@ const READ_ONLY: &[&str] = &[
     "SatBox png",
     "Timed Images XML",
     "Timed Text Image",
+    "Timeline ascii",
+    "Timeline footage ascii",
+    "Timeline mvt",
     "Vid Icelandic",
+    "Video CD DAT",
     "WSB",
     "WebVTT based thumbnails",
     "dl dd span",
@@ -677,11 +682,11 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 288;
-    const ASSERTED_TEXT: usize = 273;
-    const ASSERTED_BINARY: usize = 15;
-    const ASSERTED_WRITABLE: usize = 258;
-    const ASSERTED_READ_ONLY: usize = 30;
+    const ASSERTED_TOTAL: usize = 303;
+    const ASSERTED_TEXT: usize = 285;
+    const ASSERTED_BINARY: usize = 18;
+    const ASSERTED_WRITABLE: usize = 268;
+    const ASSERTED_READ_ONLY: usize = 35;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),
         ("text", text, ASSERTED_TEXT),
