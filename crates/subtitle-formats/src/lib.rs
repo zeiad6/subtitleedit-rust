@@ -91,6 +91,7 @@ pub mod swift_text;
 pub mod text;
 pub mod time_codes_only2;
 pub mod timed_text_drafts;
+pub mod timeline_edl_formats;
 pub mod title_exchange_pro;
 pub mod tmpegenc_xml;
 pub mod tmplayer;
@@ -509,6 +510,14 @@ pub mod formats {
         SatBoxPng, SeImageHtmlIndex, SonicDvdProducer, SonicScenaristBitmaps, SpuImage,
         TimedTextBase64Image, TimedTextImage, WebVttThumbnail,
     };
+    /// Wave 15 pack C: Timeline ascii/footage and the EDL marker family -
+    /// the real implementations live in [`crate::timeline_edl_formats`].
+    /// `TimelineMvt` and `Ultech130` are binary and exposed via
+    /// [`crate::binary_formats`].
+    pub use crate::timeline_edl_formats::{
+        DaVinciResolveMarkerEdl, Edl, ImageLogicAutocaption, KanopyHtml, KaraokeCdgCreatorText,
+        MacSub, MediaTransData, QubeMasterImport, TimelineAscii, TimelineFootageAscii,
+    };
     /// CLQTT JSON, Google Play json and HoliStar Json — the real
     /// implementations live in [`crate::transcript_formats`].
     pub use crate::transcript_formats::{ClqttJson, GooglePlayJson, HollyStarJson};
@@ -563,6 +572,9 @@ pub mod binary_formats {
     pub use crate::misc_legacy_formats::Cmaft;
     /// PNS — the real implementation lives in [`crate::pns`].
     pub use crate::pns::Pns;
+    /// Timeline mvt and Ultech 1.30 — the real implementations live in
+    /// [`crate::timeline_edl_formats`].
+    pub use crate::timeline_edl_formats::{TimelineMvt, Ultech130};
 }
 
 /// The binary formats this build knows about, and detection over them.
@@ -621,6 +633,11 @@ impl BinaryFormatRegistry {
             // PNS carries its own `.pns` extension and distinctive byte-shape,
             // so it cannot collide with the formats above.
             Box::new(binary_formats::Pns),
+            // Timeline mvt (TPF magic) and Ultech 1.30 (ULTECH magic, 512-byte
+            // header) carry their own extensions and byte shapes, so they
+            // cannot collide with the formats above.
+            Box::new(binary_formats::TimelineMvt),
+            Box::new(binary_formats::Ultech130),
         ]
     }
 
@@ -1115,6 +1132,22 @@ impl FormatRegistry {
             Box::new(formats::PhoenixSubtitle),
             Box::new(formats::PinnacleImpression),
             Box::new(formats::PlayCaptionsFreeEditor),
+            // Wave 15 pack C: Timeline ascii/footage, the EDL pair,
+            // QubeMasterPro, MediaTransData, Kanopy Html, Image Logic
+            // Autocaption, MacSub and Karaoke CDG Creator text. Appended last
+            // so every earlier shared-extension writer and detector keeps its
+            // claim; the DaVinci marker reader (strict `|M:` gate) is asked
+            // before the generic EDL reader that shares `.edl`.
+            Box::new(formats::DaVinciResolveMarkerEdl),
+            Box::new(formats::Edl),
+            Box::new(formats::QubeMasterImport),
+            Box::new(formats::TimelineAscii),
+            Box::new(formats::TimelineFootageAscii),
+            Box::new(formats::MediaTransData),
+            Box::new(formats::ImageLogicAutocaption),
+            Box::new(formats::KanopyHtml),
+            Box::new(formats::MacSub),
+            Box::new(formats::KaraokeCdgCreatorText),
         ]
     }
 
@@ -1469,6 +1502,17 @@ mod tests {
                 FormatId::new("Phoenix Subtitle".to_string(), "pjs".to_string()),
                 FormatId::new("Pinnacle Impression".to_string(), "txt".to_string()),
                 FormatId::new("Play Captions FreeEditor".to_string(), "tmm".to_string(),),
+                // Wave 15 pack C: Timeline/EDL family
+                FormatId::new("DaVinci Resolve Marker EDL".to_string(), "edl".to_string()),
+                FormatId::new("EDL".to_string(), "edl".to_string()),
+                FormatId::new("QubeMasterPro Import".to_string(), "txt".to_string()),
+                FormatId::new("Timeline ascii".to_string(), "asc".to_string()),
+                FormatId::new("Timeline footage ascii".to_string(), "asc".to_string()),
+                FormatId::new("MediaTransData".to_string(), "imtpro".to_string()),
+                FormatId::new("Image Logic Autocaption".to_string(), "rtf".to_string()),
+                FormatId::new("Kanopy Html".to_string(), "html".to_string()),
+                FormatId::new("MacSub".to_string(), "txt".to_string()),
+                FormatId::new("Karaoke CDG Creator text".to_string(), "txt".to_string()),
             ],
         );
     }
@@ -1494,6 +1538,8 @@ mod tests {
                 FormatId::new("Cavena 890".to_string(), "890".to_string()),
                 FormatId::new("CMAF Text".to_string(), "cmft".to_string()),
                 FormatId::new("PNS".to_string(), "pns".to_string()),
+                FormatId::new("Timeline mvt".to_string(), "mvt".to_string()),
+                FormatId::new("Ultech 1.30 Caption".to_string(), "ult".to_string()),
             ],
         );
 
