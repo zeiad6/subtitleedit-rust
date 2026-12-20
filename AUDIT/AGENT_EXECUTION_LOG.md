@@ -603,3 +603,15 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   322/301/21/284/38) and `registry_round_trip.rs` (`IAI subtitle` in
   `READ_ONLY_BINARY_FORMATS`). Verified: `subtitle-formats` lib 1417 passed,
   capability matrix 2 passed, `registry_round_trip` 4 passed.
+
+- **U2 merged** (`f0f174e` on `w16/formats-u2`, merged `702fb71`):
+  `unknown_subtitle_batch_u2.rs` (2962 lines, 33 tests) ports Unknown 48–58
+  as 11 writable text formats (`.txt` for 48–54/56/57, `.rtf` for 55/58),
+  appended after `TwentyThreeJsonEmbedWebSrt` in C# order; merge conflict in
+  `lib.rs` resolved by keeping E3b then U2 appends and both expected-ID
+  vectors. Coordinator regenerated `AUDIT/FORMAT_CAPABILITY_MATRIX.json`:
+  **333 registrations (312 text, 21 binary), 295 writable, 38 read-only**,
+  331 distinct of 429 (98 remain); `capability_matrix.rs` constants updated
+  (333/312/21/295/38). Verified: `subtitle-formats` lib 1450 passed,
+  capability matrix 2 passed, `registry_round_trip` 4 passed.
+

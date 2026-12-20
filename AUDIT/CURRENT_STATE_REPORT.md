@@ -1,19 +1,16 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-> **Superseded for counts** by the Wave 14/15 snapshot in
+> **Superseded for counts** by the Wave 16 snapshot in
 > `AUDIT/CURRENT_STATE.md` (2026-12-20, branch `engineering/wave12-integration`
-> at `afaf8fa`): **319 registrations (299 text, 20 binary), 282 writable, 37
-> read-only**, covering **317 distinct of 429 C# identifiers (112 remain)**.
-> The branch passes the local workspace gate (**2394 tests**; strict
-> media-ocr-equivalent 2319; `subtitle-formats` 1442; desktop 268; fmt/clippy/
-> rustdoc clean; `cargo audit` exit 0 with 2 allowed warnings; `cargo deny
-> check` exit 0; gitleaks 389 commits / 10.33 MB no leaks). Wave 15 merges
-> four format packs, an ASR workflow stage and the desktop speech panel;
-> Wave 14 merges playback transport, accessibility and engine sorting. Pack D
-> was rejected. Hosted runs at `e804fd0` are CI `50671632258` 13/13, Security
-> `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6; the
-> earlier `c3cc6a6` runs are CI `50628542062` 13/13. The Wave 13 snapshot below remains the
-> prior record.
+> at `702fb71`): **333 registrations (312 text, 21 binary), 295 writable, 38
+> read-only**, covering **331 distinct of 429 C# identifiers (98 remain)**.
+> Wave 16 merges E3b (IaiSub, OpenDVT, Oresme Docx document) and U2
+> (Unknown 48–58); Wave 14/15 code head `afaf8fa` passed the local workspace
+> gate (**2394 tests**; strict media-ocr-equivalent 2319). Hosted runs at
+> `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz
+> `50671984727` and Release `50671994762` 6/6; the earlier `c3cc6a6` runs are
+> CI `50628542062` 13/13. The Wave 13 snapshot below remains the prior
+> record.
 >
 > **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152
 > registrations (139 text, 13 binary), 144 writable, 8 read-only, covering 150

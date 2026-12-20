@@ -5,6 +5,31 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 16 — format packs E3b and U2 — 2026-12-20
+
+#### Added
+
+- `subtitle-formats`: `heavy_formats_e3b.rs` (16 tests, `2db9e12`) ports
+  `IaiSub` (binary, read-only; write refuses like the C# `NotImplementedException`),
+  `OpenDvt` (`OpenDVT`/`.xml`) and `OresmeDocXDocument` (`Oresme Docx document`/`.xml`).
+- `subtitle-formats`: `unknown_subtitle_batch_u2.rs` (33 tests, `f0f174e`,
+  merged `702fb71`) ports `Unknown 48`–`Unknown 58` (11 text formats, all
+  writable; `.txt` for 48–54/56/57, `.rtf` for 55/58), appended at the
+  registry tail in C# order.
+- Capability matrix regenerated: **333 registrations (312 text, 21 binary),
+  295 writable, 38 read-only**, covering **331 distinct C# identifiers of 429
+  (98 remain; the two pre-existing duplicates remain Netflix Timed Text and
+  Scenarist Closed Captions Drop Frame)**. `capability_matrix.rs` anti-drift
+  constants updated (333/312/21/295/38); `registry_round_trip.rs` adds
+  `IAI subtitle` to the read-only binary list.
+
+#### Limits
+
+- Wave 16 worktree dispatches on `opencode/muse-ember-1.1-free` failed with
+  "Free usage limit reached"; the E3b and U2 agents ran on
+  `opencode/subq-savant-1.4-free`. The remaining Wave 16 prompts and a fresh
+  pack D port are pending.
+
 ### Wave 14/15 — format packs, playback transport, accessibility, sorting, AI workflow and speech panel — 2026-12-20
 
 #### Added

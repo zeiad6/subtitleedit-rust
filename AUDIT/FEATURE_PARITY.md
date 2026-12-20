@@ -16,12 +16,12 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 ## Rust implementation status
 
 One hundred fifty distinct of the 429 C# identifiers had a Rust
-implementation at Wave 13 (279 remained); **317 distinct identifiers now ship
-at `afaf8fa` (112 remain)**; two matrix identifiers are pre-existing
+implementation at Wave 13 (279 remained); **331 distinct identifiers now ship
+at `702fb71` (98 remain)**; two matrix identifiers are pre-existing
 duplicates. The matrix below still describes the C# source; this table is
 the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative
-registration list (**319 registrations: 299 text, 20 binary; 282 writable, 37
-read-only** at `afaf8fa`).
+registration list (**333 registrations: 312 text, 21 binary; 295 writable, 38
+read-only** at `702fb71`, including Wave 16 E3b and U2).
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|

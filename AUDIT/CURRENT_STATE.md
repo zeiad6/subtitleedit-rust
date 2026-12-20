@@ -15,10 +15,16 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
 
 - **E3b** (`2db9e12`): `crates/subtitle-formats/src/heavy_formats_e3b.rs`
   (16 tests) — `IaiSub` (binary, read-only), `OpenDvt` and
-  `OresmeDocXDocument` (text XML). Registry now **322 registrations (301
-text, 21 binary), 284 writable, 38 read-only**, covering **320 distinct
-C# identifiers of 429 (109 remain)**. `capability_matrix.rs` and
-`registry_round_trip.rs` updated for `IAI subtitle`.
+  `OresmeDocXDocument` (text XML).
+- **U2** (`f0f174e`, merged `702fb71`):
+  `crates/subtitle-formats/src/unknown_subtitle_batch_u2.rs` (33 tests) —
+  `Unknown 48`–`Unknown 58` (11 writable text formats; `.txt` for 48–54/56/57,
+  `.rtf` for 55/58), appended at the registry tail in C# order.
+- Registry now **333 registrations (312 text, 21 binary), 295 writable, 38
+  read-only**, covering **331 distinct C# identifiers of 429 (98 remain)**.
+  `capability_matrix.rs` (333/312/21/295/38) and `registry_round_trip.rs`
+  (`IAI subtitle`) updated; `subtitle-formats` lib 1450 tests, matrix 2,
+  round-trip 4 pass.
 - Wave 16 format subagents ran on the verified-free OpenCode models
   `opencode/muse-ember-1.1-free` and `opencode/subq-savant-1.4-free`; the
   muse-ember dispatches failed with "Free usage limit reached" and are
@@ -1004,7 +1010,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    at `afaf8fa`, pushed with docs at `e804fd0` (draft PR #43; hosted CI
    `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`,
    Release `50671994762` 6/6). Wave 16 E3b adds IaiSub, OpenDVT and Oresme
-   Docx document at `2db9e12`; the format long tail is now 109 identifiers
-   (D-016), and a fresh port of the rejected pack D formats is still needed.
+   Docx document at `2db9e12`, and U2 adds Unknown 48–58 at `702fb71`; the
+   format long tail is now 98 identifiers (D-016), and a fresh port of the
+   rejected pack D formats is still needed.
 5. Produce installers and signing when certificates and platform packaging
    toolchains are available.

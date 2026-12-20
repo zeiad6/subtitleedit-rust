@@ -685,10 +685,10 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 322;
-    const ASSERTED_TEXT: usize = 301;
+    const ASSERTED_TOTAL: usize = 333;
+    const ASSERTED_TEXT: usize = 312;
     const ASSERTED_BINARY: usize = 21;
-    const ASSERTED_WRITABLE: usize = 284;
+    const ASSERTED_WRITABLE: usize = 295;
     const ASSERTED_READ_ONLY: usize = 38;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),

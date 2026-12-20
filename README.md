@@ -31,10 +31,10 @@ What exists today:
   `50671994762` 6/6 green (the earlier `c3cc6a6` set was CI `50628542062`
   13/13; `6db464c` was CI `50511684488` 13/13, Security `50511692724` 5/5,
   Fuzz `50511699137` and Release `50511705361`). The gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 322 registrations (301 text, 21 binary), 284
-  writable and 38 read-only, covering 320 distinct C# identifiers (Wave 16
-  E3b adds `IaiSub`, `OpenDVT` and `Oresme Docx document` at `2db9e12`):
-  SubRip
+- **Subtitle formats** — 333 registrations (312 text, 21 binary), 295
+  writable and 38 read-only, covering 331 distinct C# identifiers (Wave 16
+  adds `IaiSub`, `OpenDVT` and `Oresme Docx document` at `2db9e12` and
+  `Unknown 48`–`Unknown 58` at `702fb71`): SubRip
   (`.srt`), WebVTT (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV
   (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`), LRC
   (`.lrc`), SAMI (`.smi`), TTML 1.0 (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`),
