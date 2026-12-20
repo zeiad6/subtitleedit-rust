@@ -91,6 +91,7 @@ pub mod tmpegenc_xml;
 pub mod tmplayer;
 pub mod tmx14;
 pub mod transcriber_xml;
+pub mod transcript_formats;
 pub mod tsv;
 pub mod ttml;
 pub mod turbo_titler;
@@ -487,6 +488,9 @@ pub mod formats {
         SubtitleEditorProject, TmpegEncAW5, TmpegEncText, UniversalSubtitleFormat, Utx, UtxFrames,
         VidIcelandic, Xif, Xmp, YouTubeAnnotations,
     };
+    /// CLQTT JSON, Google Play json and HoliStar Json — the real
+    /// implementations live in [`crate::transcript_formats`].
+    pub use crate::transcript_formats::{ClqttJson, GooglePlayJson, HollyStarJson};
     /// Ulead subtitle format — the real implementation lives in [`crate::ulead_subtitle_format`].
     pub use crate::ulead_subtitle_format::UleadSubtitleFormat;
     /// Unknown 100 — the real implementation lives in [`crate::unknown_subtitle_100`].
@@ -888,11 +892,15 @@ impl FormatRegistry {
             Box::new(formats::SmpteTt2052),
             Box::new(formats::Rtf1),
             Box::new(formats::Rtf2),
-            // Wave 13 transcript pack: AWS Transcribe JSON and CCExtractor
-            // Timed Transcript. Both are appended last so existing `.json`
-            // and `.txt`/`.ttxt` writer lookups keep their earlier claims.
+            // Wave 13 transcript pack: AWS Transcribe JSON, CCExtractor
+            // Timed Transcript and the transcript formats module. They are
+            // appended last so existing `.json`, `.txt`/`.ttxt` and `.xml`
+            // writer lookups keep their earlier claims.
             Box::new(formats::AwsTranscribeJson),
             Box::new(formats::CcExtractorTimedTranscript),
+            Box::new(formats::ClqttJson),
+            Box::new(formats::GooglePlayJson),
+            Box::new(formats::HollyStarJson),
             // Wave 14 line-oriented text formats: appended last so no earlier
             // shared-extension writer or detector changes. Each detector is
             // gated on its own marker (a tab-separated clock pair, an image
@@ -1185,6 +1193,9 @@ mod tests {
                     "CCExtractor Timed Transcript".to_string(),
                     "ttxt".to_string()
                 ),
+                FormatId::new("CLQTT JSON".to_string(), "clqtt".to_string()),
+                FormatId::new("Google Play json".to_string(), "json".to_string()),
+                FormatId::new("HoliStar Json".to_string(), "json".to_string()),
                 FormatId::new("Time Codes Only 2".to_string(), "txt".to_string()),
                 FormatId::new("SON".to_string(), "son".to_string()),
                 FormatId::new("Midway Inscriber CG-X".to_string(), "txt".to_string()),
@@ -1314,7 +1325,7 @@ mod tests {
 
     #[test]
     fn each_new_format_is_detected_from_its_own_shape() {
-        let cases: [(&str, &str, &str); 29] = [
+        let cases: [(&str, &str, &str); 32] = [
             ("0:00:07.500,0:00:13.500\nhello", "a.sbv", "YouTube sbv"),
             ("{0}{48}hello", "a.sub", "MicroDVD"),
             ("[0][48]hello", "a.txt", "MPlayer2"),
@@ -1426,6 +1437,21 @@ mod tests {
             ),
             ("1\t1000\t4000\tHello world", "a.tsv", "Tsv1"),
             ("1000\t4000\tHello world", "a.tsv", "Tsv2"),
+            (
+                "{\"meta\":{\"timeFormat\":\"FRAMES\"},\"events\":[{\"eventType\":\"TIMED_TEXT_EVENT\",\"start\":1,\"end\":2,\"txt\":\"x\"}]}",
+                "a.clqtt",
+                "CLQTT JSON",
+            ),
+            (
+                "{\"events\":[{\"tStartMs\":1000,\"dDurationMs\":1000,\"segs\":[{\"utf8\":\"Hi\"}]}]}",
+                "a.json",
+                "Google Play json",
+            ),
+            (
+                "{\"SubtitleLanguages\":[{\"SubtitleItems\":[{\"TextLines\":[\"Hi\"],\"ShowTime\":1000,\"HideTime\":2000}]}]}",
+                "a.json",
+                "HoliStar Json",
+            ),
         ];
         for (source, file_name, expected) in cases {
             let lines: Vec<String> = source.lines().map(str::to_string).collect();
