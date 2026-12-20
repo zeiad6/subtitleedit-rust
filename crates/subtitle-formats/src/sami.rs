@@ -97,7 +97,7 @@ impl Sami {
     ///
     /// Detection must stay lighter than a load, so this scans the tags and
     /// rejects the `<sync>` shapes that cannot carry a caption time.
-    fn has_usable_sync(all: &str, lowercased: &str) -> bool {
+    pub(crate) fn has_usable_sync(all: &str, lowercased: &str) -> bool {
         let mut search = 0;
         while let Some(position) = find_ascii_case_insensitive(lowercased, "<sync", search) {
             let after_name = position + "<sync".len();

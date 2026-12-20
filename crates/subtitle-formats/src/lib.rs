@@ -46,6 +46,7 @@ pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
 pub mod json_family;
+pub mod legacy_misc_formats_e2;
 mod line_format_helpers;
 pub mod lrc;
 pub mod lrc_variants;
@@ -319,6 +320,15 @@ pub mod formats {
     /// SAMI — the real implementation lives in [`crate::sami`].
     pub use crate::sami::Sami;
 
+    /// Wave 15 pack E2 — the real implementations live in
+    /// [`crate::legacy_misc_formats_e2`]. `SamiModern` and `SamiAvDicPlayer`
+    /// are registered; `FinalDraftTemplate2`, `Idx` and `Smil30` are
+    /// implemented and tested but absent from (or commented out of) the active
+    /// C# registry, so they stay unregistered.
+    pub use crate::legacy_misc_formats_e2::{
+        FinalDraftTemplate2, Idx, SamiAvDicPlayer, SamiModern, Smil30,
+    };
+
     /// SubViewer 2.0 — the real implementation lives in [`crate::subviewer`].
     pub use crate::subviewer::SubViewer2;
 
@@ -556,6 +566,9 @@ pub mod binary_formats {
     pub use crate::ebu::EbuStl;
     /// EZTitles binary (`.ezt`) — the real implementation lives in [`crate::eztitles`].
     pub use crate::eztitles::EZTitlesBinary;
+    /// Video CD DAT — the real implementation lives in
+    /// [`crate::legacy_misc_formats_e2`].
+    pub use crate::legacy_misc_formats_e2::VideoCdDat;
     /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
     pub use crate::maccaption_nci::NciCaption;
     /// CMAF Text (`.cmft`) — the real implementation lives in
@@ -621,6 +634,10 @@ impl BinaryFormatRegistry {
             // PNS carries its own `.pns` extension and distinctive byte-shape,
             // so it cannot collide with the formats above.
             Box::new(binary_formats::Pns),
+            // Video CD DAT is a load-only binary format carrying its own
+            // `.dat` extension and MPEG pack signature; appended last so no
+            // existing binary claim moves.
+            Box::new(binary_formats::VideoCdDat),
         ]
     }
 
@@ -1115,6 +1132,10 @@ impl FormatRegistry {
             Box::new(formats::PhoenixSubtitle),
             Box::new(formats::PinnacleImpression),
             Box::new(formats::PlayCaptionsFreeEditor),
+            // Wave 15 pack E2: the SAMI subclass variants are appended last so
+            // the base SAMI reader keeps its claim on `.smi`.
+            Box::new(formats::SamiModern),
+            Box::new(formats::SamiAvDicPlayer),
         ]
     }
 
@@ -1469,6 +1490,9 @@ mod tests {
                 FormatId::new("Phoenix Subtitle".to_string(), "pjs".to_string()),
                 FormatId::new("Pinnacle Impression".to_string(), "txt".to_string()),
                 FormatId::new("Play Captions FreeEditor".to_string(), "tmm".to_string(),),
+                // Wave 15 pack E2
+                FormatId::new("SAMI modern".to_string(), "smi".to_string()),
+                FormatId::new("SAMI AVDicPlayer".to_string(), "smi".to_string()),
             ],
         );
     }
@@ -1494,6 +1518,7 @@ mod tests {
                 FormatId::new("Cavena 890".to_string(), "890".to_string()),
                 FormatId::new("CMAF Text".to_string(), "cmft".to_string()),
                 FormatId::new("PNS".to_string(), "pns".to_string()),
+                FormatId::new("Video CD DAT".to_string(), "dat".to_string()),
             ],
         );
 
