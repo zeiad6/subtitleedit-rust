@@ -610,6 +610,25 @@ impl Document {
         Ok(())
     }
 
+    /// Sort the paragraphs and renumber them, as one undo step.
+    ///
+    /// The order is the C# `SubtitleSortCriteria` order; renumbering after the
+    /// sort mirrors the C# UI's `SortSubtitlesBy`
+    /// (`src/ui/Features/Main/MainViewModel.cs:16960-16968`). A sort that
+    /// leaves the order unchanged takes no snapshot and returns `false`.
+    pub fn sort(&mut self, criteria: subtitle_engine::sort::SubtitleSortCriteria) -> bool {
+        let mut sorted = self.subtitle.clone();
+        subtitle_engine::sort::sort_subtitle(&mut sorted, criteria);
+        if sorted.paragraphs == self.subtitle.paragraphs {
+            return false;
+        }
+        self.snapshot();
+        self.subtitle = sorted;
+        self.renumber();
+        self.dirty = true;
+        true
+    }
+
     /// Merge a paragraph with the one after it, joining their text with a line
     /// break and spanning both time ranges. The last paragraph has no successor.
     pub fn merge_with_next(&mut self, index: usize) -> bool {
@@ -2007,5 +2026,87 @@ Testing SeConv subtitle converter.
         assert_eq!(document.insert_swept_cues(None, &[]), None);
         assert_eq!(document.insert_swept_cues(None, &[f64::NAN, -5.0]), None);
         assert_eq!(document.history_len(), snapshots);
+    }
+
+    #[test]
+    fn sorting_reorders_renumbers_and_is_one_undo_step() {
+        use subtitle_engine::sort::SubtitleSortCriteria;
+
+        let mut document = Document::new();
+        document.insert_after(0);
+        document.set_paragraph_text(0, "late");
+        document
+            .set_timing_ms(0, 5000.0, 6000.0)
+            .expect("the timing is valid");
+        document.insert_after(1);
+        document.set_paragraph_text(1, "early");
+        document
+            .set_timing_ms(1, 1000.0, 2000.0)
+            .expect("the timing is valid");
+        document.insert_after(2);
+        document.set_paragraph_text(2, "middle");
+        document
+            .set_timing_ms(2, 3000.0, 4000.0)
+            .expect("the timing is valid");
+        // Save the baseline so the sort leaves the document dirty and its
+        // history grows by exactly one snapshot.
+        document.dirty = false;
+        let history_before = document.history_len();
+
+        assert!(document.sort(SubtitleSortCriteria::StartTime));
+        let texts: Vec<&str> = document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(texts, vec!["early", "middle", "late"]);
+        assert_eq!(
+            document
+                .subtitle()
+                .paragraphs
+                .iter()
+                .map(|paragraph| paragraph.number)
+                .collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
+        assert!(document.is_dirty());
+        assert_eq!(document.history_len(), history_before + 1);
+
+        let after_sort = document.history_len();
+        assert!(
+            !document.sort(SubtitleSortCriteria::StartTime),
+            "an already sorted document is not a new edit"
+        );
+        assert_eq!(document.history_len(), after_sort);
+
+        document
+            .undo()
+            .expect("one undo restores the previous order");
+        let restored: Vec<&str> = document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(restored, vec!["late", "early", "middle"]);
+    }
+
+    #[test]
+    fn sorting_an_empty_or_single_paragraph_document_is_a_no_op() {
+        use subtitle_engine::sort::SubtitleSortCriteria;
+
+        let mut empty = Document::new();
+        assert!(!empty.sort(SubtitleSortCriteria::StartTime));
+        assert!(!empty.is_dirty());
+
+        let mut single = Document::new();
+        single.insert_after(0);
+        single.set_paragraph_text(0, "only");
+        single.dirty = false;
+        let history = single.history_len();
+        assert!(!single.sort(SubtitleSortCriteria::StartTime));
+        assert!(!single.is_dirty());
+        assert_eq!(single.history_len(), history);
     }
 }

@@ -419,6 +419,8 @@ pub enum Message {
     Split,
     /// Merge the selection with the paragraph below it.
     Merge,
+    /// Sort every paragraph by start time, as the C# UI's sort command does.
+    SortByStartTime,
     /// Undo the last edit.
     Undo,
     /// Redo it.
@@ -1237,6 +1239,10 @@ impl DesktopApp {
                 self.merge();
                 Task::none()
             }
+            Message::SortByStartTime => {
+                self.sort_by_start_time();
+                Task::none()
+            }
             Message::Undo => {
                 self.undo();
                 Task::none()
@@ -1875,6 +1881,21 @@ impl DesktopApp {
             }
             Some(_) => self.status = self.t("status.last_row_no_merge"),
             None => self.status = self.t("status.select_row"),
+        }
+    }
+
+    fn sort_by_start_time(&mut self) {
+        if self
+            .document
+            .sort(subtitle_engine::sort::SubtitleSortCriteria::StartTime)
+        {
+            let count = self.document.paragraph_count().to_string();
+            self.status = self.tf("status.sorted", &[("count", &count)]);
+            let count = self.document.paragraph_count();
+            self.selected = self.selected.filter(|index| *index < count);
+            self.refresh_editor();
+        } else {
+            self.status = self.t("status.already_sorted");
         }
     }
 
@@ -4414,6 +4435,7 @@ impl DesktopApp {
             button(text(self.t("edit.delete"))).on_press(Message::Delete),
             button(text(self.t("edit.split"))).on_press(Message::Split),
             button(text(self.t("edit.merge"))).on_press(Message::Merge),
+            button(text(self.t("edit.sort"))).on_press(Message::SortByStartTime),
         ]
         .spacing(4);
 
@@ -8908,6 +8930,51 @@ mod tests {
 
         let saved = preferences::Preferences::load(&preferences_path);
         assert_eq!(saved.language, "ar");
+    }
+
+    #[test]
+    fn the_sort_command_reorders_the_document_and_undoes_in_one_step() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "late");
+        app.document
+            .set_timing_ms(0, 5000.0, 6000.0)
+            .expect("the timing is valid");
+        app.document.insert_after(1);
+        app.document.set_paragraph_text(1, "early");
+        app.document
+            .set_timing_ms(1, 1000.0, 2000.0)
+            .expect("the timing is valid");
+        app.selected = Some(1);
+        app.refresh_editor();
+
+        let _ = app.update(Message::SortByStartTime);
+        let texts: Vec<&str> = app
+            .document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(texts, vec!["early", "late"]);
+        assert!(app.status.contains("Sorted 2 paragraphs"), "{}", app.status);
+        assert_eq!(
+            app.editing, "late",
+            "the selected row shows the cue now at that position"
+        );
+
+        let _ = app.update(Message::SortByStartTime);
+        assert!(app.status.contains("already sorted"), "{}", app.status);
+
+        let _ = app.update(Message::Undo);
+        let restored: Vec<&str> = app
+            .document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(restored, vec!["late", "early"]);
     }
 
     #[test]

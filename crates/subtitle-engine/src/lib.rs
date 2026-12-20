@@ -9,6 +9,7 @@
 
 pub mod compare;
 pub mod repair;
+pub mod sort;
 pub mod validation;
 
 use core::{Paragraph, Subtitle};

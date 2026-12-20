@@ -499,6 +499,10 @@ impl Localization {
             MessageId::new("edit.merge"),
             LocalizedMessage::Simple("Merge".to_string()),
         );
+        cat.insert(
+            MessageId::new("edit.sort"),
+            LocalizedMessage::Simple("Sort by start".to_string()),
+        );
 
         // View menu
         cat.insert(
@@ -754,6 +758,14 @@ impl Localization {
         cat.insert(
             MessageId::new("status.last_row_no_merge"),
             LocalizedMessage::Simple("The last row has nothing below it to merge".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.sorted"),
+            LocalizedMessage::Simple("Sorted {count} paragraphs by start time".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.already_sorted"),
+            LocalizedMessage::Simple("The document is already sorted by start time".to_string()),
         );
         cat.insert(
             MessageId::new("status.undid"),
@@ -2973,6 +2985,10 @@ impl Localization {
             MessageId::new("edit.merge"),
             LocalizedMessage::Simple("دمج".to_string()),
         );
+        cat.insert(
+            MessageId::new("edit.sort"),
+            LocalizedMessage::Simple("ترتيب حسب البداية".to_string()),
+        );
 
         // View menu
         cat.insert(
@@ -3228,6 +3244,14 @@ impl Localization {
         cat.insert(
             MessageId::new("status.last_row_no_merge"),
             LocalizedMessage::Simple("الصف الأخير لا يوجد تحته صف للدمج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.sorted"),
+            LocalizedMessage::Simple("تم ترتيب {count} فقرة حسب وقت البداية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.already_sorted"),
+            LocalizedMessage::Simple("المستند مرتب بالفعل حسب وقت البداية".to_string()),
         );
         cat.insert(
             MessageId::new("status.undid"),
