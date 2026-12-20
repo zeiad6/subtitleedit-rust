@@ -58,6 +58,7 @@ pub mod mpl2;
 pub mod netflix_tt;
 pub mod oresme;
 pub mod pac;
+pub mod pns;
 pub mod premiere_markers;
 pub mod premiere_prproj;
 pub mod quick_time_text;
@@ -549,6 +550,8 @@ pub mod binary_formats {
     pub use crate::eztitles::EZTitlesBinary;
     /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
     pub use crate::maccaption_nci::NciCaption;
+    /// PNS — the real implementation lives in [`crate::pns`].
+    pub use crate::pns::Pns;
 }
 
 /// The binary formats this build knows about, and detection over them.
@@ -601,6 +604,9 @@ impl BinaryFormatRegistry {
             // extension, size window, language‑ID bytes and font‑name bytes before
             // scanning paragraph records, making false-claims practically impossible.
             Box::new(cavena890::Cavena890),
+            // PNS carries its own `.pns` extension and distinctive byte-shape,
+            // so it cannot collide with the formats above.
+            Box::new(binary_formats::Pns),
         ]
     }
 
@@ -1456,6 +1462,7 @@ mod tests {
                 FormatId::new("NCI Caption".to_string(), "cap".to_string()),
                 FormatId::new("EZTitles binary".to_string(), "ezt".to_string()),
                 FormatId::new("Cavena 890".to_string(), "890".to_string()),
+                FormatId::new("PNS".to_string(), "pns".to_string()),
             ],
         );
 
