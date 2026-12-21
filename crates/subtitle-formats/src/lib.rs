@@ -17,6 +17,7 @@ pub mod avid_dvd;
 pub mod avid_location_markers;
 pub mod avidstl;
 pub mod aws_transcribe_json;
+pub mod belle_nuit;
 pub mod capmaker_captionate;
 pub mod cavena890;
 pub mod cc_extractor_timed_transcript;
@@ -453,6 +454,9 @@ pub mod formats {
     /// AWS Transcribe JSON — the real implementation lives in
     /// [`crate::aws_transcribe_json`].
     pub use crate::aws_transcribe_json::AwsTranscribeJson;
+    /// Belle Nuit Subtitler — the real implementation lives in
+    /// [`crate::belle_nuit`].
+    pub use crate::belle_nuit::BelleNuitSubtitler;
     /// CCExtractor Timed Transcript — the real implementation lives in
     /// [`crate::cc_extractor_timed_transcript`].
     pub use crate::cc_extractor_timed_transcript::CcExtractorTimedTranscript;
@@ -1297,6 +1301,10 @@ impl FormatRegistry {
             Box::new(formats::UnknownSubtitle90),
             Box::new(formats::UnknownSubtitle91),
             Box::new(formats::UnknownSubtitle92),
+            // Belle Nuit Subtitler (`.stp`) is a plist-style XML document whose
+            // root must be `<xmldict>`; the extension is unique, so it sits
+            // last and cannot steal another format's writer or detector.
+            Box::new(formats::BelleNuitSubtitler),
         ]
     }
 
@@ -1717,6 +1725,7 @@ mod tests {
                 FormatId::new("Unknown 90".to_string(), "ctm".to_string()),
                 FormatId::new("Unknown 91".to_string(), "xml".to_string()),
                 FormatId::new("Unknown 92".to_string(), "xml".to_string()),
+                FormatId::new("Belle Nuit Subtitler".to_string(), "stp".to_string()),
             ],
         );
     }
