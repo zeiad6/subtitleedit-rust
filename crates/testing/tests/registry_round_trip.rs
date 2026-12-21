@@ -76,6 +76,7 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "TED Caption 2.0",
     "DOST",
     "FTE",
+    "Caption Inc",
 ];
 
 /// Binary writers whose C# writer never writes record content.

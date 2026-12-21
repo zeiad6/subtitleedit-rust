@@ -5,13 +5,26 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 394,
-    "text": 370,
+    "total": 399,
+    "text": 375,
     "binary": 24,
-    "writable": 350,
-    "read_only": 44
+    "writable": 354,
+    "read_only": 45
   },
   "formats": [
+    {
+      "name": "ABC iView",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "ABC iView",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
     {
       "name": "AQTitle",
       "extensions": ["aqt"],
@@ -49,6 +62,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "SubUrbia",
+      "read_only": false
+    },
+    {
+      "name": "Adobe After Effects ft-MarkerExporter",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Adobe After Effects ft-MarkerExporter",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {
@@ -375,6 +401,45 @@
       "round_trip": "crates/testing",
       "writer": "Lambda Cap",
       "read_only": false
+    },
+    {
+      "name": "Cappella",
+      "extensions": ["detx"],
+      "kind": "text",
+      "csharp_identifier": "Cappella",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Caption Assistant",
+      "extensions": ["cac"],
+      "kind": "text",
+      "csharp_identifier": "Caption Assistant",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Caption Inc",
+      "extensions": ["cin"],
+      "kind": "text",
+      "csharp_identifier": "Caption Inc",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
     },
     {
       "name": "Captionate",

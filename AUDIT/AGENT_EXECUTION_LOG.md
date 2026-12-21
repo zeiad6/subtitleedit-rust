@@ -877,3 +877,40 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `AUDIT/UPDATED_ROADMAP.md`, `AUDIT/DEFECT_REGISTER.md` and
   `AUDIT/AGENT_TASK_REGISTRY.md` for the 394/370/24/350/44 counts and 35
   remaining identifiers; historical wave snapshots keep their own counts.
+
+## Wave 17 — named formats A — 2026-12-21 (`engineering/wave12-integration`)
+
+- A delegated agent (`opencode/muse-ember-1.1-free`) ported C#
+  `AbcIViewer`, `AdobeAfterEffectsFTME`, `Cappella`, `CaptionAssistant` and
+  `CaptionsInc` into `crates/subtitle-formats/src/named_formats_w17_a.rs`
+  (1949 lines, 25 tests) and committed it as
+  `134685f7e49ba93d3bb5800f0889473439889d58` on `w17/formats-named-a`; the
+  provider later errored on a final tool-choice call, so the coordinator
+  verified the file, ran the module tests (25 passed), clippy `-D warnings`
+  and rustfmt, and reverted the temporary `lib.rs` edits before the commit.
+- Coordinator cherry-picked `134685f` onto `engineering/wave12-integration` as
+  `7c07022` and registered the five formats at the registry tail in C# order:
+  `AbcIViewer` (`ABC iView`/`.xml`), `AdobeAfterEffectsFtme` (`Adobe After
+  Effects ft-MarkerExporter`/`.xml`), `Cappella` (`Cappella`/`.detx`),
+  `CaptionAssistant` (`Caption Assistant`/`.cac`) and `CaptionsInc` (`Caption
+  Inc`/`.cin`, read-only text trait; `to_text` returns `SerializeFailed` as
+  C# `ToText` returns `"Not supported!"`).
+- `AUDIT/FORMAT_CAPABILITY_MATRIX.json` regenerated: **399 registrations (375
+  text, 24 binary), 354 writable, 45 read-only**, covering **399 distinct C#
+  identifiers of 429 (30 remain; 0 duplicate identifiers)**.
+  `capability_matrix.rs` anti-drift constants become 399/375/24/354/45 and
+  `READ_ONLY` gains `Caption Inc`; `crates/testing/tests/registry_round_trip.rs`
+  `READ_ONLY_TEXT_FORMATS` gains `Caption Inc`; `DIALOG_SUBTITLE_EXTENSIONS`
+  gains `cac`, `cin` and `detx`.
+- Local checks on the integration tree: `capability_matrix` 2 passed;
+  `registry_round_trip` 4 passed; workspace gate results recorded in
+  `AUDIT/CURRENT_STATE.md`.
+- Docs reconciled across `README.md`, `CHANGELOG.md`, `docs/USER_GUIDE.md`,
+  `AUDIT/CURRENT_STATE.md`, `AUDIT/CURRENT_STATE_REPORT.md`,
+  `AUDIT/CURRENT_ENGINEERING_BASELINE.md`, `AUDIT/FEATURE_PARITY.md`,
+  `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/RELEASE_READINESS.md`,
+  `AUDIT/SUBTITLE_FORMATS_PROGRESS.md`, `AUDIT/TECHNICAL_DEBT.md`,
+  `AUDIT/UPDATED_ROADMAP.md`, `AUDIT/DEFECT_REGISTER.md`,
+  `AUDIT/MASTER_COMPLETION_PLAN.md` and `AUDIT/AGENT_TASK_REGISTRY.md` for
+  the 399/375/24/354/45 counts and 30 remaining identifiers; historical wave
+  snapshots keep their own counts.

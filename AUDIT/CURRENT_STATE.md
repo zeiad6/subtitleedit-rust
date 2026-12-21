@@ -22,16 +22,30 @@ Wave 17 format work is being merged on top of `3519c73`:
   (405504 bytes). `CanvassSstg1` (`CANVASs SSTG1`/`.sdb`, read-only binary;
   `to_bytes` returns `SerializeFailed` as C# `ToText` returns
   `"Not supported!"`) registered last in `BinaryFormatRegistry::all()`.
-- Capability matrix regenerated: **394 registrations (370 text, 24 binary),
-  350 writable, 44 read-only**, covering **394 distinct C# identifiers of
-  429 (35 remain; no duplicate identifiers)**. `capability_matrix.rs`
-  constants 394/370/24/350/44; `READ_ONLY` gains `CANVASs SSTG1`, `DOST`
-  and `FTE`; `registry_round_trip.rs` read-only lists updated;
-  `DIALOG_SUBTITLE_EXTENSIONS` gains `dost`, `dtc`, `fte` and `sdb`.
+- **Named formats A** (`134685f`, cherry-picked as `7c07022`):
+  `crates/subtitle-formats/src/named_formats_w17_a.rs` (1949 lines, 25
+  tests) — `AbcIViewer` (`ABC iView`/`.xml`), `AdobeAfterEffectsFtme`
+  (`Adobe After Effects ft-MarkerExporter`/`.xml`), `Cappella`
+  (`Cappella`/`.detx`), `CaptionAssistant` (`Caption Assistant`/`.cac`) and
+  `CaptionsInc` (`Caption Inc`/`.cin`, read-only path-reading text format;
+  writer returns `SerializeFailed` as C# `ToText` returns `"Not supported!"`),
+  appended at the registry tail in C# order.
+- Capability matrix regenerated: **399 registrations (375 text, 24 binary),
+  354 writable, 45 read-only**, covering **399 distinct C# identifiers of
+  429 (30 remain; no duplicate identifiers)**. `capability_matrix.rs`
+  constants 399/375/24/354/45; `READ_ONLY` gains `CANVASs SSTG1`, `Caption
+  Inc`, `DOST` and `FTE`; `registry_round_trip.rs` read-only lists updated;
+  `DIALOG_SUBTITLE_EXTENSIONS` gains `cac`, `cin`, `detx`, `dost`, `dtc`,
+  `fte` and `sdb`.
+- Local gate on the integration worktree (code + wiring + matrix + docs):
+  `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
+  --locked`, `cargo clippy --workspace --all-targets --locked -- -D
+  warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+  --locked` all exit 0; `cargo test --workspace --locked` passes **2640
+  tests, 0 failed, 0 ignored** (2615 from `4a65c45` plus the 25
+  `named_formats_w17_a` tests).
 - Pending Wave 17 agents: Unknown 37–47 (`unknown_subtitle_batch_u1.rs`),
-  Unknown 103–108 (`unknown_subtitle_batch_u7.rs`), named batch A
-  (`named_formats_w17_a.rs`: `AbcIViewer`, `AdobeAfterEffectsFTME`,
-  `Cappella`, `CaptionAssistant`, `CaptionsInc`) and the Word document
+  Unknown 103–108 (`unknown_subtitle_batch_u7.rs`) and the Word document
   readers (`word_document_reader.rs`).
 
 ## Wave 16 update — 2026-12-20/21 (`engineering/wave12-integration`)

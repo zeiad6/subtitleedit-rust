@@ -34,6 +34,7 @@ const READ_ONLY: &[&str] = &[
     "CHK",
     "CLQTT JSON",
     "CMAF Text",
+    "Caption Inc",
     "Combined xml",
     "DOST",
     "ELRStudio Closed Caption",
@@ -702,11 +703,11 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 394;
-    const ASSERTED_TEXT: usize = 370;
+    const ASSERTED_TOTAL: usize = 399;
+    const ASSERTED_TEXT: usize = 375;
     const ASSERTED_BINARY: usize = 24;
-    const ASSERTED_WRITABLE: usize = 350;
-    const ASSERTED_READ_ONLY: usize = 44;
+    const ASSERTED_WRITABLE: usize = 354;
+    const ASSERTED_READ_ONLY: usize = 45;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),
         ("text", text, ASSERTED_TEXT),

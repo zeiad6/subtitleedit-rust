@@ -31,9 +31,11 @@ What exists today:
   `50671994762` 6/6 green (the earlier `c3cc6a6` set was CI `50628542062`
   13/13; `6db464c` was CI `50511684488` 13/13, Security `50511692724` 5/5,
   Fuzz `50511699137` and Release `50511705361`). The gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 394 registrations (370 text, 24 binary), 350
-  writable and 44 read-only, covering 394 distinct C# identifiers with no
-  duplicate matrix rows (35 remain; Wave 17 adds `GPAC TTXT`, `DOST`, `Drtic`,
+- **Subtitle formats** — 399 registrations (375 text, 24 binary), 354
+  writable and 45 read-only, covering 399 distinct C# identifiers with no
+  duplicate matrix rows (30 remain; Wave 17 adds `ABC iView`, `Adobe After
+  Effects ft-MarkerExporter`, `Cappella`, `Caption Assistant` and the
+  read-only `Caption Inc` at `7c07022`, `GPAC TTXT`, `DOST`, `Drtic`,
   `EEG 708`, `Footage` and `FTE` at `99c9967`, plus the read-only binary
   CANVASs SSTG1 (`.sdb`) at `0aedd82`; Wave 16 adds `IaiSub`, `OpenDVT` and
   `Oresme Docx document` at `2db9e12`, `Unknown 48`–`Unknown 58` at

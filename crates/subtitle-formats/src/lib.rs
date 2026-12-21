@@ -64,6 +64,7 @@ pub mod misc_formats_m2;
 pub mod misc_legacy_formats;
 pub mod misc_p2_formats;
 pub mod mpl2;
+pub mod named_formats_w17_a;
 pub mod named_formats_w17_b;
 pub mod netflix_tt;
 pub mod oresme;
@@ -564,6 +565,11 @@ pub mod formats {
     pub use crate::legacy_xml_json_formats::{
         ESubXf, FlvCoreCuePoints, Gremots, NkhCuePoints, PodcastIndexer, TranscriptiveJson,
         TwentyThreeJsonEmbedWebSrt, VideoIndexerJson, VocapiaSplit, WistiaJson,
+    };
+    /// Wave 17 named formats A — the real implementations live in
+    /// [`crate::named_formats_w17_a`].
+    pub use crate::named_formats_w17_a::{
+        AbcIViewer, AdobeAfterEffectsFtme, Cappella, CaptionAssistant, CaptionsInc,
     };
     /// Wave 17 named formats B — the real implementations live in
     /// [`crate::named_formats_w17_b`].
@@ -1418,6 +1424,16 @@ impl FormatRegistry {
             Box::new(formats::Eeg708),
             Box::new(formats::Footage),
             Box::new(formats::Fte),
+            // Wave 17 formats A: AbcIViewer, AdobeAfterEffectsFtme, Cappella,
+            // CaptionAssistant, CaptionsInc. Appended last so every earlier
+            // shared-extension (.xml) writer and detector keeps its claim;
+            // CaptionsInc is a path-reading text format whose writer returns
+            // SerializeFailed because C# ToText returns "Not supported!".
+            Box::new(formats::AbcIViewer),
+            Box::new(formats::AdobeAfterEffectsFtme),
+            Box::new(formats::Cappella),
+            Box::new(formats::CaptionAssistant),
+            Box::new(formats::CaptionsInc),
         ]
     }
 
@@ -1879,6 +1895,14 @@ mod tests {
                 FormatId::new("EEG 708".to_string(), "xml".to_string()),
                 FormatId::new("Footage".to_string(), "txt".to_string()),
                 FormatId::new("FTE".to_string(), "fte".to_string()),
+                FormatId::new("ABC iView".to_string(), "xml".to_string()),
+                FormatId::new(
+                    "Adobe After Effects ft-MarkerExporter".to_string(),
+                    "xml".to_string()
+                ),
+                FormatId::new("Cappella".to_string(), "detx".to_string()),
+                FormatId::new("Caption Assistant".to_string(), "cac".to_string()),
+                FormatId::new("Caption Inc".to_string(), "cin".to_string()),
             ],
         );
     }

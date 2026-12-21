@@ -5,6 +5,31 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 17 — named formats A — 2026-12-21
+
+#### Added
+
+- `subtitle-formats`: `named_formats_w17_a.rs` (1949 lines, 25 tests,
+  `134685f`, cherry-picked as `7c07022`) ports `AbcIViewer` (`ABC iView`/`.xml`),
+  `AdobeAfterEffectsFtme` (`Adobe After Effects ft-MarkerExporter`/`.xml`),
+  `Cappella` (`Cappella`/`.detx`), `CaptionAssistant` (`Caption
+  Assistant`/`.cac`) and `CaptionsInc` (`Caption Inc`/`.cin`, read-only
+  path-reading text format whose writer returns `SerializeFailed` as C#
+  `ToText` returns `"Not supported!"`), appended at the registry tail in C#
+  order. The module header records the C# divergences (23.976 default clock,
+  24 ms gap, 8000 ms display cap, CPS 15.0, `\n` newlines, `LoadFailed`
+  policy).
+
+#### Changed
+
+- Capability matrix regenerated after named formats A: **399 registrations
+  (375 text, 24 binary), 354 writable, 45 read-only**, covering **399 distinct
+  C# identifiers of 429 (30 remain; no duplicate matrix identifiers)**.
+  `capability_matrix.rs` anti-drift constants updated to 399/375/24/354/45;
+  `READ_ONLY` gains `Caption Inc`; `registry_round_trip.rs`
+  `READ_ONLY_TEXT_FORMATS` gains `Caption Inc`; `DIALOG_SUBTITLE_EXTENSIONS`
+  gains `cac`, `cin` and `detx`.
+
 ### Wave 17 — named batch B and CANVASs SSTG1 — 2026-12-21
 
 #### Added
