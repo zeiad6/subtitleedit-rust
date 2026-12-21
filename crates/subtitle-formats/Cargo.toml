@@ -14,4 +14,5 @@ workspace = true
 chardetng = "0.1.17"
 core = { path = "../core" }
 encoding_rs = "0.8.35"
+miniz_oxide = "0.9.1"
 thiserror = { workspace = true }
