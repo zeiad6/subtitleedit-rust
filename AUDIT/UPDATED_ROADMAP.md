@@ -78,6 +78,17 @@ leaks). Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13);
 `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green. Rows 1.7, P0.1, P1.1, P1.2, P2.3, P3.1
 and the sequencing list carry the updated state below.
 
+**Wave 16 update (2026-12-20/21).** On top of `e804fd0`,
+`engineering/wave12-integration` merges E3b (`2db9e12`), U2 (`702fb71`), U6
+and U5 (`aaca1eb`), the SAMI YouTube and matrix reconciliation (`2755b17`,
+docs at `aee9465`) and M2 (`4d6a29a`, merge `93bccab`): 11 more handlers in
+`misc_formats_m2.rs` (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI
+transcription, PE2, Smart Titler, TED Caption 2.0 read-only, TSB4 binary
+read-only, Titra, Wincaps W32 binary read-only and Zero G). Capability matrix
+after M2: **364 registrations (341 text, 23 binary; 323 writable, 41
+read-only), 364 distinct identifiers of 429 (65 remain)**. Hosted CI
+`50709610755` at `aee9465` is 13/13 green; no merge to `main`, no tag.
+
 Phases are the mission's phases. A phase is closed when its acceptance command
 passes on GitHub Actions, not when an agent reports it.
 
@@ -102,7 +113,7 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.4 | Registry integration, ordering and shared-extension identity | **DONE** — `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011. D-026 is closed at `4af3089`: a committed JSON matrix is compared field by field with both registries, and the test refuses a stale row, count or order |
 | 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. DVB Teletext landed at `891d480` on the Wave 10 branch; PAC/UniPac landed in PR #23. The P0 aliases and the format long tail remain | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
 | 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
-| 1.7 | P2 long tail (112 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; Wave 14/15 add **167 registrations in 21 modules** at `afaf8fa` (JSON family, heavy, XML/image, unknown, transcript, line-oriented text, packs A/B/C/E2; pack D rejected); 319 registrations (299 text, 20 binary; 282 writable, 37 read-only), 317 distinct identifiers of 429 are covered (112 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
+| 1.7 | P2 long tail (65 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; Wave 14/15 add **167 registrations in 21 modules** at `afaf8fa` (JSON family, heavy, XML/image, unknown, transcript, line-oriented text, packs A/B/C/E2; pack D rejected); Wave 16 adds E3b, U2, U6, U5, `SamiYouTube` and M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G); 364 registrations (341 text, 23 binary; 323 writable, 41 read-only), 364 distinct identifiers of 429 are covered (65 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -196,7 +207,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P3.1 | Format long tail beyond the P0/P1 rows | 112 identifiers remain after Wave 14/15 (319 registrations, 317 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.1 | Format long tail beyond the P0/P1 rows | 65 identifiers remain after Wave 16 (364 registrations, 364 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
 | P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
 | P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
 | P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |

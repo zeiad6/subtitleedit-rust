@@ -2,14 +2,19 @@
 
 > **Superseded for counts** by the Wave 16 snapshot in
 > `AUDIT/CURRENT_STATE.md` (2026-12-20/21, branch `engineering/wave12-integration`
-> after the Wave 16 reconciliation): **353 registrations (332 text,
-> 21 binary), 315 writable, 38 read-only**, covering **353 distinct of 429 C#
-> identifiers (76 remain; no duplicate matrix identifiers)**. Wave 16 merges
-> E3b (IaiSub, OpenDVT, Oresme Docx document), U2 (Unknown 48–58), U6
-> (Unknown 93–99/101) and U5 (Unknown 81/83–92), plus `SamiYouTube` and the
+> after the Wave 16 reconciliation and the M2 batch): **364 registrations
+> (341 text, 23 binary), 323 writable, 41 read-only**, covering **364
+> distinct of 429 C# identifiers (65 remain; no duplicate matrix
+> identifiers)**. Wave 16 merges E3b (IaiSub, OpenDVT, Oresme Docx document),
+> U2 (Unknown 48–58), U6 (Unknown 93–99/101), U5 (Unknown 81/83–92) and M2
+> (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2,
+> Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), plus
+> `SamiYouTube` and the
 > `SAMI`/`Netflix IMSC 1.1 Japanese`/`Scenarist Closed Captions` identifier
 > corrections; Wave 14/15 code head `afaf8fa` passed the local workspace
-> gate (**2394 tests**; strict media-ocr-equivalent 2319). Hosted runs at
+> gate (**2394 tests**; strict media-ocr-equivalent 2319), and the
+> reconciliation at `aee9465` passed the local workspace gate (**2500
+> tests**) with hosted CI `50709610755` 13/13. Hosted runs at
 > `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz
 > `50671984727` and Release `50671994762` 6/6; the earlier `c3cc6a6` runs are
 > CI `50628542062` 13/13. The Wave 13 snapshot below remains the prior

@@ -284,11 +284,11 @@ usage or planning error.
 
 | Registrations | Text | Binary | Writable | Read-only |
 |---|---|---|---|---|
-| **353** | **332** | **21** | **315** | **38** |
+| **364** | **341** | **23** | **323** | **41** |
 
 These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
-(`counts`: `total 353, text 332, binary 21, writable 315, read_only 38`),
-covering 353 distinct of the 429 C# identifiers (76 remain; every matrix row
+(`counts`: `total 364, text 341, binary 23, writable 323, read_only 41`),
+covering 364 distinct of the 429 C# identifiers (65 remain; every matrix row
 has a unique identifier). Wave 12 added 56 registrations in 21 modules, including
 DVD Studio Pro, Swift text, CapMaker/Captionate, Edius markers, Cheetah, NCI,
 F4, Rhozet Harmonic, EZTitles, D-Cinema, Cavena 890, LRC variants, SoftNi,
@@ -298,7 +298,9 @@ registrations in 21 modules (JSON family, heavy formats, XML metadata and
 image formats, `Unknown 1`–`36`, transcripts, line-oriented text formats and
 packs A/B/C/E2); pack D was rejected. Wave 16 added E3b (`IaiSub`, `OpenDVT`,
 `Oresme Docx document`), U2 (`Unknown 48`–`58`), U6 (`Unknown 93`–`99`/`101`),
-U5 (`Unknown 81`/`83`–`92`) and `SamiYouTube`. The full per-format list —
+U5 (`Unknown 81`/`83`–`92`), `SamiYouTube`, and M2 (`Grid 608`, `InqScribe
+1.1`, `nVivo transcript`, `Otter AI transcription`, `PE2`, `Smart Titler`,
+`TED Caption 2.0`, `TSB4`, `Titra`, `Wincaps W32` and `Zero G`). The full per-format list —
 extension, reader/writer status, priority — lives in that matrix and in
 `AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip
 tested: write then read must keep its cues; format-inherent exceptions are

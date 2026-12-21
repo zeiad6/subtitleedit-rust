@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 353,
-    "text": 332,
-    "binary": 21,
-    "writable": 315,
-    "read_only": 38
+    "total": 364,
+    "text": 341,
+    "binary": 23,
+    "writable": 323,
+    "read_only": 41
   },
   "formats": [
     {
@@ -1391,6 +1391,19 @@
       "read_only": false
     },
     {
+      "name": "Grid 608",
+      "extensions": ["g608"],
+      "kind": "text",
+      "csharp_identifier": "Grid 608",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "HBO GO",
       "extensions": ["ismt"],
       "kind": "text",
@@ -1440,6 +1453,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "F4 Rich Text Format",
+      "read_only": false
+    },
+    {
+      "name": "InqScribe 1.1",
+      "extensions": ["inqscr"],
+      "kind": "text",
+      "csharp_identifier": "InqScribe 1.1",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
       "read_only": false
     },
     {
@@ -2223,6 +2249,19 @@
       "read_only": false
     },
     {
+      "name": "Otter AI transcription",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Otter AI transcription",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "PAC (Screen Electronics)",
       "extensions": ["pac"],
       "kind": "binary",
@@ -2246,6 +2285,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "PE2",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "PE2",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {
@@ -2626,6 +2678,19 @@
       "read_only": false
     },
     {
+      "name": "Smart Titler",
+      "extensions": ["tek"],
+      "kind": "text",
+      "csharp_identifier": "Smart Titler",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "SoftNi colon sub",
       "extensions": ["sub"],
       "kind": "text",
@@ -2938,6 +3003,19 @@
       "read_only": false
     },
     {
+      "name": "TED Caption 2.0",
+      "extensions": ["ted"],
+      "kind": "text",
+      "csharp_identifier": "TED Caption 2.0",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
+    },
+    {
       "name": "TMPGEnc AW5",
       "extensions": ["xsubtitle"],
       "kind": "text",
@@ -2975,6 +3053,19 @@
       "round_trip": "crates/testing",
       "writer": "Scenarist",
       "read_only": false
+    },
+    {
+      "name": "TSB4",
+      "extensions": ["sub"],
+      "kind": "binary",
+      "csharp_identifier": "TSB4",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": "SubViewer 2.0",
+      "read_only": true
     },
     {
       "name": "Time Codes Only 2",
@@ -3176,6 +3267,19 @@
       "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "TitleExchange Pro",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Titra",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Titra",
       "detection": "registry",
       "read": true,
       "write": true,
@@ -4407,6 +4511,19 @@
       "read_only": false
     },
     {
+      "name": "Wincaps W32",
+      "extensions": ["w32"],
+      "kind": "binary",
+      "csharp_identifier": "Wincaps W32",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
+    },
+    {
       "name": "Wistia json",
       "extensions": ["json"],
       "kind": "text",
@@ -4550,6 +4667,19 @@
       "read_only": false
     },
     {
+      "name": "Zero G",
+      "extensions": ["zeg"],
+      "kind": "text",
+      "csharp_identifier": "Zero G",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "dl dd span",
       "extensions": ["htm"],
       "kind": "text",
@@ -4573,6 +4703,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "nVivo transcript",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "nVivo transcript",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
       "read_only": false
     },
     {

@@ -21,6 +21,19 @@ invoker paths and workspace pipelines (`fb3e58f`), the ASR workflow stage
 rejected and not merged. Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062`
 13/13); `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
 
+**Wave 16 update (2026-12-20/21).** `engineering/wave12-integration` adds
+E3b (`2db9e12`), U2 (`702fb71`), U6 and U5 (`aaca1eb`), the SAMI YouTube and
+matrix reconciliation (`2755b17`, docs at `aee9465`) and M2 (`4d6a29a`, merge
+`93bccab`). The capability matrix measures **364 registrations (341 text, 23
+binary), 323 writable, 41 read-only**, covering **364 distinct C# identifiers
+of 429 (65 remain; no duplicate identifiers)**. Hosted CI `50709610755` at
+`aee9465` is 13/13 green; the reconciliation gate at `2755b17` was 2500
+passed / 0 failed. Wave 16 M2 adds 11 handlers in `misc_formats_m2.rs`
+(Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2,
+Smart Titler, TED Caption 2.0 read-only, TSB4 binary read-only, Titra,
+Wincaps W32 binary read-only and Zero G) with the C# divergences recorded in
+the module header. No merge to `main`, no tag.
+
 **Wave 13 update (2026-12-19).** `engineering/wave12-integration` at code head
 `6db464c` passes the local workspace gate: 152 registrations (139 text, 13
 binary), 144 writable, 8 read-only, covering 150 distinct C# identifiers of 429

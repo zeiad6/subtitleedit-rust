@@ -2729,7 +2729,7 @@ mod tests {
     #[test]
     fn tsb4_rejects_garbage_and_toggles_italics() {
         assert!(!Tsb4.is_mine_bytes(b"not a subtitle", "a.sub"));
-        assert!(!Tsb4.is_mine_bytes(&vec![0u8; 200], "a.sub"));
+        assert!(!Tsb4.is_mine_bytes(&[0u8; 200], "a.sub"));
 
         let mut bytes = tsb4_bytes();
         bytes[34] = 6;

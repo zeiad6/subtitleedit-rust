@@ -5,10 +5,21 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
-### Wave 16 — format packs E3b, U2, U6 and U5 — 2026-12-20/21
+### Wave 16 — format packs E3b, U2, U6, U5 and M2 — 2026-12-20/21
 
 #### Added
 
+- `subtitle-formats`: `misc_formats_m2.rs` (22 tests, `4d6a29a`) ports 11
+  handlers: text `Grid 608` (`.g608`), `InqScribe 1.1` (`.inqscr`),
+  `nVivo transcript` (`.txt`), `Otter AI transcription` (`.txt`), `PE2`
+  (`.txt`), `Smart Titler` (`.tek`), `TED Caption 2.0` (`.ted`, read-only),
+  `Titra` (`.txt`) and `Zero G` (`.zeg`); binary `TSB4` (`.sub`, read-only)
+  and `Wincaps W32` (`.w32`, read-only). The module header records the C#
+  divergences (ASCII-only scanners instead of regex, no
+  `AutoBreakLine`/`RemoveUnneededSpaces` reflow, `Grid 608` character
+  counting, InqScribe per-load frame rate, NVivo hour-width quirk, OtterAi
+  negative-time formatting, PE2 trailing cue, SmartTitler font scanner,
+  Ted20 8 KiB chunked reader, TSB4 code-page mapping/clamping).
 - `subtitle-formats`: `heavy_formats_e3b.rs` (16 tests, `2db9e12`) ports
   `IaiSub` (binary, read-only; write refuses like the C# `NotImplementedException`),
   `OpenDvt` (`OpenDVT`/`.xml`) and `OresmeDocXDocument` (`Oresme Docx document`/`.xml`).
@@ -27,9 +38,16 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   registered after `SamiModern` and `SamiAvDicPlayer`); base `Sami` rejects
   documents containing `</SYNC>` while the three subclass variants accept
   open and closed forms.
-- Capability matrix regenerated: **353 registrations (332 text, 21 binary),
-  315 writable, 38 read-only**, covering **353 distinct C# identifiers of 429
-  (76 remain; no duplicate matrix identifiers)**. The `SAMI`,
+- Capability matrix regenerated after M2: **364 registrations (341 text,
+  23 binary), 323 writable, 41 read-only**, covering **364 distinct C#
+  identifiers of 429 (65 remain; no duplicate matrix identifiers)**. The
+  read-only additions are `TED Caption 2.0`, `TSB4` and `Wincaps W32`
+  (`capability_matrix.rs` anti-drift constants updated to
+  364/341/23/323/41).
+- Capability matrix regenerated at `2755b17` (before M2): **353
+  registrations (332 text, 21 binary), 315 writable, 38 read-only**,
+  covering **353 distinct C# identifiers of 429 (76 remain; no duplicate
+  matrix identifiers)**. The `SAMI`,
   `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers
   were corrected and 35 `AUDIT/FEATURE_PARITY.md` names reconciled with the
   C# `Name`/`NameOfFormat` values. `capability_matrix.rs` anti-drift constants

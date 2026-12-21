@@ -73,6 +73,7 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "Timeline footage ascii",
     "Karaoke CDG Creator text",
     "Transcriptive Json",
+    "TED Caption 2.0",
 ];
 
 /// Binary writers whose C# writer never writes record content.
@@ -87,6 +88,8 @@ const READ_ONLY_BINARY_FORMATS: &[&str] = &[
     "Video CD DAT",
     "CHK",
     "IAI subtitle",
+    "TSB4",
+    "Wincaps W32",
 ];
 
 /// Formats that legitimately read back more cues than they were written.
@@ -108,7 +111,11 @@ const WRITES_COUNTERPART_SHAPE: &[(&str, &str)] = &[("NkhCuePoints", "FLVCoreCue
 ///   ASCII keys (`w` -> `nj`, `y` -> `dž`, `:` -> `Č`, ...), and `EncodeText`
 ///   has no escape for plain keys, so the C# writer cannot round-trip text
 ///   carrying them.
-const LEGACY_TEXT_MAPPING_FORMATS: &[&str] = &["DV Subtitle", "Magic Video Titler"];
+/// - `Smart Titler`: `SmartTitler.DecodeText` maps the same kinds of ASCII
+///   keys (`w` -> `nj`, `y` -> `dž`, `@` -> `Ž`, ...), and `EncodeText` leaves
+///   those plain keys alone, so the C# writer cannot round-trip text carrying
+///   them.
+const LEGACY_TEXT_MAPPING_FORMATS: &[&str] = &["DV Subtitle", "Magic Video Titler", "Smart Titler"];
 
 /// Formats whose payload is a bitmap file name. The C# detector requires the
 /// text to end in an image extension (`.png`, `.tif`, `.bmp`), so the prose
@@ -195,6 +202,33 @@ fn magic_video_titler_mapped_text(text: &str) -> String {
     out
 }
 
+/// The `SmartTitler.DecodeText` mapping (C# parity) for plain text input.
+fn smart_titler_mapped_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            'Q' => out.push_str("Lj"),
+            'q' => out.push_str("lj"),
+            'W' => out.push_str("Nj"),
+            'w' => out.push_str("nj"),
+            '@' => out.push('Ž'),
+            '`' => out.push('ž'),
+            '\\' => out.push('Đ'),
+            '|' => out.push('đ'),
+            '[' => out.push('Š'),
+            '{' => out.push('š'),
+            ']' => out.push('Ć'),
+            '}' => out.push('ć'),
+            '^' => out.push('Č'),
+            '~' => out.push('č'),
+            'Y' => out.push_str("Dž"),
+            'y' => out.push_str("dž"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 /// Whether every cue written survives the cycle, by text and by start time.
 fn cues_survive(
     written: &FormatSubtitle,
@@ -212,6 +246,7 @@ fn cues_survive(
             match name {
                 "DV Subtitle" => legacy_mapped_text(&wanted),
                 "Magic Video Titler" => magic_video_titler_mapped_text(&wanted),
+                "Smart Titler" => smart_titler_mapped_text(&wanted),
                 _ => wanted,
             }
         } else {

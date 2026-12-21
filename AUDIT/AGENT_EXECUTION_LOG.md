@@ -723,3 +723,52 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   parity 28, `registry_round_trip` 4; log
   `/tmp/opencode/w12_local_gate4_tests_full.log`). Committed as `2755b17`
   on `engineering/wave12-integration`; no merge to `main`, no tag/release.
+
+## Wave 16 M2 — misc formats batch — 2026-12-21 (`4d6a29a`, merged `93bccab`)
+
+- `crates/subtitle-formats/src/misc_formats_m2.rs` (2870 lines, 22 tests)
+  ports 11 C# handlers: text `Grid 608` (`.g608`), `InqScribe 1.1`
+  (`.inqscr`), `nVivo transcript` (`.txt`), `Otter AI transcription` (`.txt`),
+  `PE2` (`.txt`), `Smart Titler` (`.tek`), `TED Caption 2.0` (`.ted`,
+  read-only), `Titra` (`.txt`) and `Zero G` (`.zeg`); binary `TSB4` (`.sub`,
+  read-only) and `Wincaps W32` (`.w32`, read-only). The module header records
+  the deliberate C# divergences (ASCII-only scanners instead of regex, no
+  `AutoBreakLine`/`RemoveUnneededSpaces` reflow, Grid 608 character counting,
+  InqScribe per-load frame rate, NVivo hour-width quirk, OtterAi negative-time
+  formatting, PE2 trailing cue, SmartTitler font scanner, Ted20 8 KiB chunked
+  reader, TSB4 code-page mapping/clamping).
+- `lib.rs` registers `Grid 608` before `SubRip`, `PE2` before `TmPlayer`, the
+  remaining text formats appended last, and binary `Tsb4`/`WinCaps32` appended
+  last; the expected `FormatId` vectors are updated.
+- `AUDIT/FORMAT_CAPABILITY_MATRIX.json` regenerated after merging: **364
+  registrations (341 text, 23 binary), 323 writable, 41 read-only**, covering
+  **364 distinct C# identifiers of 429 (65 remain; 0 duplicate identifiers)**.
+  `capability_matrix.rs` `READ_ONLY` gains `TED Caption 2.0`, `TSB4` and
+  `Wincaps W32`; the anti-drift constants become 364/341/23/323/41.
+- Present-tense counts updated to 364/341/23/323/41 and 364 distinct / 65
+  remain in `README.md`, `CHANGELOG.md`, `docs/USER_GUIDE.md`,
+  `AUDIT/FEATURE_PARITY.md`, `AUDIT/CURRENT_STATE.md`,
+  `AUDIT/CURRENT_STATE_REPORT.md`, `AUDIT/CURRENT_ENGINEERING_BASELINE.md`,
+  `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/RELEASE_READINESS.md`,
+  `AUDIT/SUBTITLE_FORMATS_PROGRESS.md`, `AUDIT/UPDATED_ROADMAP.md`,
+  `AUDIT/AGENT_TASK_REGISTRY.md`, `AUDIT/TECHNICAL_DEBT.md` and
+  `AUDIT/DEFECT_REGISTER.md`; historical wave snapshots that name their own
+  head keep their historical counts.
+- `AUDIT/CURRENT_STATE.md` records hosted CI `50709610755` at `aee9465`
+  green 13/13 before the M2 merge.
+- Gate fixes after the first local full run (`test=101`, 2 failures in
+  `crates/testing/tests/registry_round_trip.rs`): `TSB4` and `Wincaps W32`
+  are added to `READ_ONLY_BINARY_FORMATS`, and `Smart Titler` joins
+  `LEGACY_TEXT_MAPPING_FORMATS` with the same `DecodeText` mapping check as
+  `DV Subtitle`/`Magic Video Titler`; `apps/desktop/src/app.rs`
+  `DIALOG_SUBTITLE_EXTENSIONS` gains `g608`, `inqscr`, `ted`, `tek`, `zeg`
+  and `w32` for the dialog-extension test; clippy `useless_vec` and the
+  rustdoc `crate::binary_formats` link are fixed.
+- Second full local gate on the M2 tree (Linux aarch64, toolchain 1.100.0):
+  `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
+  --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`
+  and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`
+  exit 0; `cargo test --workspace --locked` **2522 passed, 0 failed, 0
+  ignored over 65 result lines** (desktop 268, subtitle-formats lib 1529,
+  capability matrix 2, fixtures parity 11, scc parity 28,
+  `registry_round_trip` 4; logs `/tmp/opencode/m2_gate2_{fmt,check,clippy,doc,test}.log`).

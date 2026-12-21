@@ -2,15 +2,20 @@
 
 > **Superseded for counts** by the Wave 16 snapshot in
 > `AUDIT/CURRENT_STATE.md` (2026-12-20/21, branch `engineering/wave12-integration`
-> after the Wave 16 reconciliation): **353 registrations (332 text,
-> 21 binary), 315 writable, 38 read-only**, covering **353 distinct of 429 C#
-> identifiers (76 remain; no duplicate matrix identifiers)**, from
+> after the Wave 16 reconciliation and the M2 batch): **364 registrations
+> (341 text, 23 binary), 323 writable, 41 read-only**, covering **364
+> distinct of 429 C# identifiers (65 remain; no duplicate matrix
+> identifiers)**, from
 > `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Wave
 > 16 merges E3b (IaiSub, OpenDVT, Oresme Docx document), U2 (Unknown 48–58),
-> U6 (Unknown 93–99/101) and U5 (Unknown 81/83–92), plus `SamiYouTube` and
+> U6 (Unknown 93–99/101), U5 (Unknown 81/83–92) and M2 (Grid 608, InqScribe
+> 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED
+> Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), plus `SamiYouTube` and
 > the identifier corrections; Wave 14/15 code head
 > `afaf8fa` passed the local gate: **2394 tests** (strict
-> media-ocr-equivalent 2319; `subtitle-formats` 1442; desktop 268), fmt/
+> media-ocr-equivalent 2319; `subtitle-formats` 1442; desktop 268), and the
+> reconciliation at `aee9465` passed the local gate (**2500 tests**) with
+> hosted CI `50709610755` 13/13; fmt/
 > clippy/rustdoc clean, `cargo audit` exit 0 with 2 allowed warnings, `cargo
 > deny check` exit 0, gitleaks 389 commits / 10.33 MB no leaks. Hosted runs at
 > `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz

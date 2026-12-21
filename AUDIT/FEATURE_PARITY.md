@@ -16,13 +16,13 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 ## Rust implementation status
 
 One hundred fifty distinct of the 429 C# identifiers had a Rust
-implementation at Wave 13 (279 remained); **353 distinct identifiers now ship
-on `engineering/wave12-integration` after the Wave 16 reconciliation (76
-remain), and the 353 matrix rows carry 353 unique identifiers (no
+implementation at Wave 13 (279 remained); **364 distinct identifiers now ship
+on `engineering/wave12-integration` after the Wave 16 reconciliation and M2
+(65 remain), and the 364 matrix rows carry 364 unique identifiers (no
 duplicates)**. The matrix below still describes the C# source; this table is
 the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative
-registration list (**353 registrations: 332 text, 21 binary; 315 writable, 38
-read-only**; Wave 16 E3b, U2, U6 and U5 plus `SamiYouTube`, with the `SAMI`,
+registration list (**364 registrations: 341 text, 23 binary; 323 writable, 41
+read-only**; Wave 16 E3b, U2, U6, U5, M2 plus `SamiYouTube`, with the `SAMI`,
 `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers
 corrected to their C# names).
 
@@ -100,8 +100,10 @@ corrected to their C# names).
 | `TmpegEncXml` | `tmpegenc_xml` | Done for TMPGEnc VME (`.xsubtitle`), including its XML layout positions and CDATA text; bounded hand-rolled XML scanning with DTD refusal and no global settings | 8 unit |
 | `SmpteTt2052` | `smpte_tt2052` | Done for the SMPTE-TT 2052 marker and TTML shape; the frame rate is read from `ttp:frameRate` or defaults to 30 fps | 6 unit |
 | `Rtf1`, `Rtf2` | `rtf_legacy` | Done for the legacy RTF tokenizer and both `\pard` shapes (Rtf1 carries the reading-speed field); missing ends use the optimal-display helper | 10 unit |
+| `Grid608`, `InqScribe`, `NVivoTranscript`, `OtterAi`, `PE2`, `SmartTitler`, `Ted20`, `Titra`, `ZeroG` | `misc_formats_m2` | Done for the nine text shapes; `Ted20` is read-only because the C# `ToText` returns `"Not supported!"`. The module header records the C# divergences (ASCII-only scanners, no `AutoBreakLine`/`RemoveUnneededSpaces`, Grid 608 character counting, InqScribe per-load frame rate, NVivo hour-width quirk, OtterAi negative-time formatting, PE2 trailing cue, SmartTitler font scanner, Ted20 8 KiB chunked reader) | 22 unit |
+| `TSB4`, `WinCaps32` | `misc_formats_m2` | Done as binary readers; both read-only (C# `ToText` returns `"Not supported!"` / throws `NotImplementedException`); TSB4 maps code pages to `encoding_rs` labels and clamps frames | 22 unit |
 
-The remaining 112 identifiers have no Rust implementation. A family count and
+The remaining 65 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 

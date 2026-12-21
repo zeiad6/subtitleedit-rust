@@ -31,14 +31,17 @@ What exists today:
   `50671994762` 6/6 green (the earlier `c3cc6a6` set was CI `50628542062`
   13/13; `6db464c` was CI `50511684488` 13/13, Security `50511692724` 5/5,
   Fuzz `50511699137` and Release `50511705361`). The gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 353 registrations (332 text, 21 binary), 315
-  writable and 38 read-only, covering 353 distinct C# identifiers with no
-  duplicate matrix rows (76 remain; Wave 16 adds `IaiSub`, `OpenDVT` and
+- **Subtitle formats** — 364 registrations (341 text, 23 binary), 323
+  writable and 41 read-only, covering 364 distinct C# identifiers with no
+  duplicate matrix rows (65 remain; Wave 16 adds `IaiSub`, `OpenDVT` and
   `Oresme Docx document` at `2db9e12`, `Unknown 48`–`Unknown 58` at
   `702fb71`, `Unknown 93`–`Unknown 99`/`101` at `aaca1eb`, `Unknown 81`/`83`–`92`
-  via `0b2a107` merged into `aaca1eb`, and `SamiYouTube`, with the `SAMI`,
+  via `0b2a107` merged into `aaca1eb`, `SamiYouTube` with the `SAMI`,
   `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers
-  corrected): SubRip
+  corrected, and the M2 batch at `4d6a29a`: `Grid 608`, `InqScribe 1.1`,
+  `nVivo transcript`, `Otter AI transcription`, `PE2`, `Smart Titler`,
+  `TED Caption 2.0` (read-only), `TSB4` (binary, read-only), `Titra`,
+  `Wincaps W32` (binary, read-only) and `Zero G`): SubRip
   (`.srt`), WebVTT (`.vtt`), SubStation Alpha (`.ass`/`.ssa`), YouTube SBV
   (`.sbv`), MicroDVD (`.sub`), MPlayer2 (`.txt`), TMPlayer (`.txt`), LRC
   (`.lrc`), SAMI (`.smi`), TTML 1.0 (`.ttml`/`.dfxp`), EBU-TT-D (`.xml`),
@@ -87,7 +90,7 @@ What exists today:
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle
   (format-inherent limits are named in that test);
-  **112 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **65 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.

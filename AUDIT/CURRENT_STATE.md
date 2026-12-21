@@ -38,6 +38,34 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   asks the text registry first with a binary fallback, matching the C# list
   split; fixes `.sub` Save As resolving to read-only `IaiSub` instead of
   `SubViewer 2.0`. `DIALOG_SUBTITLE_EXTENSIONS` gains `ctm` (Unknown 90).
+- **M2** (`4d6a29a`, merged `93bccab`):
+  `crates/subtitle-formats/src/misc_formats_m2.rs` (22 tests) — 11 handlers:
+  text `Grid 608` (`.g608`), `InqScribe 1.1` (`.inqscr`), `nVivo transcript`
+  (`.txt`), `Otter AI transcription` (`.txt`), `PE2` (`.txt`), `Smart Titler`
+  (`.tek`), `TED Caption 2.0` (`.ted`, read-only), `Titra` (`.txt`) and
+  `Zero G` (`.zeg`); binary `TSB4` (`.sub`, read-only) and `Wincaps W32`
+  (`.w32`, read-only). Text registrations follow C# order where the list
+  fixes it (`Grid 608` before `SubRip`, `PE2` before `TmPlayer`, the rest
+  appended); binary `TSB4`/`WinCaps32` appended last. The module header
+  records the C# divergences (ASCII-only scanners instead of regex, no
+  `AutoBreakLine`/`RemoveUnneededSpaces` reflow, `Grid 608` character
+  counting, InqScribe per-load frame rate, NVivo hour-width quirk, OtterAi
+  negative-time formatting, PE2 trailing cue, SmartTitler font scanner,
+  Ted20 8 KiB chunked reader, TSB4 code-page mapping/clamping). Gate fixes
+  before push: `misc_formats_m2.rs` borrow slice instead of `vec!` (clippy
+  `useless_vec`), `lib.rs` rustdoc link to `crate::binary_formats`,
+  `DIALOG_SUBTITLE_EXTENSIONS` gains `g608`, `inqscr`, `ted`, `tek`, `zeg`
+  and `w32` (desktop dialog-extension test), and
+  `crates/testing/tests/registry_round_trip.rs` documents `TSB4`/`Wincaps
+  W32` as read-only and `Smart Titler` among the legacy text-mapping formats.
+  Full local gate on the M2 tree: `cargo fmt --all -- --check`, `cargo check
+  --workspace --all-targets --locked`, `cargo clippy --workspace
+  --all-targets --locked -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo
+  doc --workspace --no-deps --locked` all exit 0; `cargo test --workspace
+  --locked` **2522 passed, 0 failed, 0 ignored over 65 result lines**
+  (desktop 268, subtitle-formats lib 1529, capability matrix 2, fixtures
+  parity 11, scc parity 28, `registry_round_trip` 4; logs
+  `/tmp/opencode/m2_gate2_{fmt,check,clippy,doc,test}.log`).
 - **SamiYouTube and matrix reconciliation** (`sami.rs`,
   `legacy_misc_formats_e2.rs`, `lib.rs`, `examples/capability_matrix.rs`,
   `tests/capability_matrix.rs`): `SamiYouTube` (`SAMI YouTube`, `.smi`) is
@@ -48,12 +76,12 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   `Scenarist Closed Captions Drop Frame` → `Scenarist Closed Captions`) and
   35 `AUDIT/FEATURE_PARITY.md` names were reconciled with the C# `Name` /
   `NameOfFormat` values.
-- Registry now **353 registrations (332 text, 21 binary), 315 writable, 38
-  read-only**, covering **353 distinct C# identifiers of 429 (76 remain; no
+- Registry now **364 registrations (341 text, 23 binary), 323 writable, 41
+  read-only**, covering **364 distinct C# identifiers of 429 (65 remain; no
   duplicate matrix identifiers)**. `capability_matrix.rs`
-  (353/332/21/315/38) and the example resolver mirror the desktop rule;
+  (364/341/23/323/41) and the example resolver mirror the desktop rule;
   `registry_round_trip.rs` (`IAI subtitle`) updated; `subtitle-formats` lib
-  1507 tests and matrix 2 pass.
+  1529 tests and matrix 2 pass.
 - Local Wave 16 gate at `b42b2cd` (Linux aarch64, toolchain 1.100.0):
   `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
   --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`
@@ -71,7 +99,9 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   clean; `cargo test --workspace --locked` **2500 passed, 0 failed, 0 ignored
   over 65 result lines** (desktop 268, subtitle-formats lib 1507, capability
   matrix 2, fixtures parity 11, scc parity 28, `registry_round_trip` 4; full
-  log `/tmp/opencode/w12_local_gate4_tests_full.log`).
+  log `/tmp/opencode/w12_local_gate4_tests_full.log`). Hosted CI run
+  `50709610755` at `aee9465` is green, 13/13 jobs (fmt, benchmark, desktop,
+  media-ocr, check/clippy/test on Ubuntu, Windows and macOS).
 - OpenCode global compaction aligned to `keep.tokens: 15000` / `buffer: "15%"`
   (`/root/.config/opencode/opencode.jsonc`, backup
   `opencode.jsonc.bak.pre-compaction-align-20261221-005205`).

@@ -493,7 +493,7 @@ pub mod formats {
     /// Wave 16 formats M2: Grid 608, InqScribe 1.1, nVivo transcript, Otter AI
     /// transcription, PE2, Smart Titler, TED Caption 2.0, Titra and Zero G.
     /// The real implementations live in [`crate::misc_formats_m2`]; TSB4 and
-    /// Wincaps W32 are binary and are re-exported from [`binary_formats`].
+    /// Wincaps W32 are binary and are re-exported from [`crate::binary_formats`].
     pub use crate::misc_formats_m2::{
         Grid608, InqScribe, NVivoTranscript, OtterAi, Pe2, SmartTitler, Ted20, Titra, ZeroG,
     };

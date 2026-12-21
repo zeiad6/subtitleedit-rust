@@ -104,7 +104,7 @@ is retained as history.
 
 | Area | Status | Evidence and exact limit |
 |---|---|---|
-| Format list | Done | `formats` prints all 353 registrations (332 text, 21 binary) with a split count after the Wave 16 reconciliation |
+| Format list | Done | `formats` prints all 364 registrations (341 text, 23 binary) with a split count after the Wave 16 reconciliation and M2 |
 | Inspection | Done | `info` reports detected format/extension, cue and comment counts, first-to-last range, span and encoding (`binary` for STL); one file or several |
 | Batch conversion | Done | `convert` accepts one input and a file output, or many inputs and a directory; each output takes the input stem. Writer resolution checks exact name, then extension, with `ssa`/`dfxp` aliases. Including binary Avid/EBU STL input and output |
 | Write safety | Done | batch planned before writing; collisions, missing inputs, same-file and output-extension mismatches refused; atomic sibling-temp rename; existing outputs need `--force`; a failed input leaves the other outputs intact |
@@ -156,8 +156,8 @@ is retained as history.
 | DFXP / iTunes / LRC / SoftNi | Done, verified | `dfxp_ismt` (12 tests): DFXP Basic and HBO GO (read-only `.ismt`); `itunes_timed_text` (7 tests); `lrc_variants` (9 tests): LRC Lyrics ms and LRC Lyrics, no end time; `softni` (8 tests): SoftNi sub and SoftNi colon sub |
 | TMPGEnc / SMPTE-TT / RTF | Done, verified | `tmpegenc_xml` (8 tests): TMPGEnc VME (`.xsubtitle`); `smpte_tt2052` (6 tests): SMPTE-TT 2052; `rtf_legacy` (10 tests): RTF 1 and RTF 2 |
 | Format crate total | Done | 407 unit tests + 11 fixture-parity tests + 2 capability-matrix tests at the wave-7 head; 549 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 10 head `891d480`; 658 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix tests at the Wave 11 integration head `45dcf76`; 975 unit + 28 SCC parity + 11 fixture-parity + 2 capability-matrix = 1016 tests at the Wave 12 integration head `e22c2eb`; **1442 tests at the Wave 14/15 integration head `afaf8fa`** |
-| Remaining formats | **In progress** | 353 distinct of the 429 C# identifiers are implemented, so 76 remain; counted from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (353 rows, 353 distinct identifiers, no duplicates). Wave 16 merged E3b (IaiSub, OpenDVT, Oresme Docx document), U2 (Unknown 48–58), U6 (Unknown 93–99/101) and U5 (Unknown 81/83–92), and added `SamiYouTube` while correcting the `SAMI`, `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers; pack D (14 formats) was rejected and is not counted as landed |
-| Parity matrix | Done | 429 identifiers listed; the 353 shipped registrations (332 text, 21 binary; 315 writable, 38 read-only) are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
+| Remaining formats | **In progress** | 364 distinct of the 429 C# identifiers are implemented, so 65 remain; counted from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (364 rows, 364 distinct identifiers, no duplicates). Wave 16 merged E3b (IaiSub, OpenDVT, Oresme Docx document), U2 (Unknown 48–58), U6 (Unknown 93–99/101), U5 (Unknown 81/83–92) and M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), and added `SamiYouTube` while correcting the `SAMI`, `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers; pack D (14 formats) was rejected and is not counted as landed |
+| Parity matrix | Done | 429 identifiers listed; the 364 shipped registrations (341 text, 23 binary; 323 writable, 41 read-only) are also a committed machine-readable matrix (`AUDIT/FORMAT_CAPABILITY_MATRIX.json`) compared field by field with both registries (D-026) |
 
 ## Engine
 
