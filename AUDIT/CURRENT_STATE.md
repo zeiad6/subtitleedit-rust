@@ -65,7 +65,9 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   --locked` **2522 passed, 0 failed, 0 ignored over 65 result lines**
   (desktop 268, subtitle-formats lib 1529, capability matrix 2, fixtures
   parity 11, scc parity 28, `registry_round_trip` 4; logs
-  `/tmp/opencode/m2_gate2_{fmt,check,clippy,doc,test}.log`).
+  `/tmp/opencode/m2_gate2_{fmt,check,clippy,doc,test}.log`). Hosted CI run
+  `50722051548` at `5a98c00` is green, 13/13 jobs (fmt, benchmark, desktop,
+  media-ocr, check/clippy/test on Ubuntu, Windows and macOS).
 - **SamiYouTube and matrix reconciliation** (`sami.rs`,
   `legacy_misc_formats_e2.rs`, `lib.rs`, `examples/capability_matrix.rs`,
   `tests/capability_matrix.rs`): `SamiYouTube` (`SAMI YouTube`, `.smi`) is

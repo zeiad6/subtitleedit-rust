@@ -772,3 +772,6 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   ignored over 65 result lines** (desktop 268, subtitle-formats lib 1529,
   capability matrix 2, fixtures parity 11, scc parity 28,
   `registry_round_trip` 4; logs `/tmp/opencode/m2_gate2_{fmt,check,clippy,doc,test}.log`).
+- Hosted CI `50722051548` at `5a98c00` (M2 + docs reconciliation) is green
+  13/13 jobs: fmt, benchmark, desktop, media-ocr, and check/clippy/test on
+  Ubuntu, Windows and macOS.
