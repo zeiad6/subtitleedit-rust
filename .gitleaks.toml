@@ -39,6 +39,7 @@ paths = [
     '''^crates/model-manager/tests/fixtures/test-key\.pem$''',
     '''^AUDIT/results/''',
     '''(?i)^SECURITY\.md$''',    # this policy document quotes placeholder shapes
+    '''^crates/model-manager/tests/fixtures/test-key\.pem$''',  # synthetic 127.0.0.1 loopback TLS fixture; test-only, generated for tests
 ]
 
 # Explicitly NOT allowlisted (deliberate, per SEC-1):
