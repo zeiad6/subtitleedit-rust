@@ -126,6 +126,7 @@ const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "pjs",
     "pns",
     "psl",
+    "pst",
     "rt",
     "rtf",
     "sbv",

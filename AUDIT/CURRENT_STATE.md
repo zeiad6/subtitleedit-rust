@@ -46,24 +46,32 @@ Wave 17 format work is being merged on top of `3519c73`:
   read-only writer returning `SerializeFailed` as C# `ToText` throws
   `NotImplementedException`. Registered last as `TextSt`
   (`Blu-ray TextST`/`.m2ts`); `DIALOG_SUBTITLE_EXTENSIONS` gains `m2ts`.
-- Capability matrix regenerated: **400 registrations (376 text, 24 binary),
-  354 writable, 46 read-only**, covering **400 distinct C# identifiers of
-  429 (29 remain; no duplicate identifiers)**. `capability_matrix.rs`
-  constants 400/376/24/354/46; `READ_ONLY` gains `Blu-ray TextST`,
+- **Unknown 37–47 (U1)** (`feat(formats): add unknown format family U1
+  (Unknown 37-47)`): `crates/subtitle-formats/src/unknown_subtitle_batch_u1.rs`
+  (2276 lines, 25 tests) ports `UnknownSubtitle37.cs` … `UnknownSubtitle47.cs`
+  — RTF-wrapped Unknown 37/39/45, 24 fps footage/rest Unknown 41,
+  `SUB[<n> N/I ...]` Unknown 42, XML Unknown 43, suffix-index Unknown 44,
+  PST Unknown 46 and tab-separated Unknown 47. Registered at the registry
+  tail in C# order after `TextSt`; `DIALOG_SUBTITLE_EXTENSIONS` gains `pst`.
+  The shared RTF and line-joining helpers in `unknown_subtitles_a.rs` were
+  widened to `pub(crate)`.
+- Capability matrix regenerated: **411 registrations (387 text, 24 binary),
+  365 writable, 46 read-only**, covering **411 distinct C# identifiers of
+  429 (18 remain; no duplicate identifiers)**. `capability_matrix.rs`
+  constants 411/387/24/365/46; `READ_ONLY` gains `Blu-ray TextST`,
   `CANVASs SSTG1`, `Caption Inc`, `DOST` and `FTE`;
   `registry_round_trip.rs` read-only lists updated;
   `DIALOG_SUBTITLE_EXTENSIONS` gains `cac`, `cin`, `detx`, `dost`, `dtc`,
-  `fte`, `m2ts` and `sdb`.
+  `fte`, `m2ts`, `pst` and `sdb`.
 - Local gate on the integration worktree (code + wiring + matrix + docs):
   `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
   --locked`, `cargo clippy --workspace --all-targets --locked -- -D
   warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-  --locked` all exit 0; `cargo test --workspace --locked` passes **2686
-  tests, 0 failed, 0 ignored** (2659 from `1113adf` plus the 27 `textst`
-  tests).
-- Pending Wave 17 agents: Unknown 37–47 (`unknown_subtitle_batch_u1.rs`),
-  Unknown 103–108 (`unknown_subtitle_batch_u7.rs`) and ARIB B36/B24
-  (`arib_b36.rs`/`arib_b24.rs`).
+  --locked` all exit 0; `cargo test --workspace --locked` passes **2711
+  tests, 0 failed, 0 ignored** (2686 from `664478c` plus the 25
+  `unknown_subtitle_batch_u1` tests).
+- Pending Wave 17 agents: Unknown 103–108 (`unknown_subtitle_batch_u7.rs`)
+  and ARIB B36/B24 (`arib_b36.rs`/`arib_b24.rs`).
 
 ## Wave 16 update — 2026-12-20/21 (`engineering/wave12-integration`)
 

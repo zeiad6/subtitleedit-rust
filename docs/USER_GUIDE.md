@@ -284,11 +284,11 @@ usage or planning error.
 
 | Registrations | Text | Binary | Writable | Read-only |
 |---|---|---|---|---|
-| **400** | **376** | **24** | **354** | **46** |
+| **411** | **387** | **24** | **365** | **46** |
 
 These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
-(`counts`: `total 400, text 376, binary 24, writable 354, read_only 46`),
-covering 400 distinct of the 429 C# identifiers (29 remain; every matrix row
+(`counts`: `total 411, text 387, binary 24, writable 365, read_only 46`),
+covering 411 distinct of the 429 C# identifiers (18 remain; every matrix row
 has a unique identifier). Wave 12 added 56 registrations in 21 modules, including
 DVD Studio Pro, Swift text, CapMaker/Captionate, Edius markers, Cheetah, NCI,
 F4, Rhozet Harmonic, EZTitles, D-Cinema, Cavena 890, LRC variants, SoftNi,
@@ -305,8 +305,9 @@ U5 (`Unknown 81`/`83`–`92`), `SamiYouTube`, M2 (`Grid 608`, `InqScribe
 (`.stp`). Wave 17 added named formats A (`ABC iView`, `Adobe After Effects
 ft-MarkerExporter`, `Cappella`, `Caption Assistant` and the read-only
 `Caption Inc`), named batch B (`GPAC TTXT`, `DOST`, `Drtic`, `EEG 708`,
-`Footage` and `FTE`), the read-only binary CANVASs SSTG1 (`.sdb`) and the
-read-only `Blu-ray TextST` reader (`.m2ts`). The
+`Footage` and `FTE`), the read-only binary CANVASs SSTG1 (`.sdb`), the
+read-only `Blu-ray TextST` reader (`.m2ts`) and Unknown 37–47 (11 writable
+text formats). The
 full per-format list —
 extension, reader/writer status, priority — lives in that matrix and in
 `AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip

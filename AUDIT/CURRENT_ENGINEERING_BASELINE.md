@@ -3,16 +3,16 @@
 > **Superseded for counts** by the Wave 17 snapshot in
 > `AUDIT/CURRENT_STATE.md` (2026-12-21, branch `engineering/wave12-integration`
 > after the Wave 16 merges and the Wave 17 named formats A, named batch B,
-> CANVASs SSTG1 and Blu-ray TextST):
-> **400 registrations (376 text, 24 binary), 354 writable, 46 read-only**,
-> covering **400 distinct of 429 C# identifiers (29 remain; no duplicate
+> CANVASs SSTG1, Blu-ray TextST and the Unknown 37–47 batch):
+> **411 registrations (387 text, 24 binary), 365 writable, 46 read-only**,
+> covering **411 distinct of 429 C# identifiers (18 remain; no duplicate
 > matrix identifiers)**, from
 > `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Wave 17 adds named formats A
 > (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`,
 > read-only `CaptionsInc` at `7c07022`), named batch B (`GpacTtxt`, `Dost`,
 > `Drtic`, `Eeg708`, `Footage`, `Fte` at `99c9967`), the read-only binary
-> CANVASs SSTG1 (`CanvassSstg1` at `0aedd82`) and the read-only Blu-ray
-> TextST reader (`.m2ts`, `7976d18`). Wave
+> CANVASs SSTG1 (`CanvassSstg1` at `0aedd82`), the read-only Blu-ray TextST
+> reader (`.m2ts`, `7976d18`) and Unknown 37–47 (`4b2b55c`). Wave
 > 16 merges E3b (IaiSub, OpenDVT, Oresme Docx document), U2 (Unknown 48–58),
 > U6 (Unknown 93–99/101), U5 (Unknown 81/83–92), M2 (Grid 608, InqScribe
 > 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED

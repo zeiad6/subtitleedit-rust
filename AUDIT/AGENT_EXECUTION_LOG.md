@@ -974,3 +974,27 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `registry_round_trip` 4 passed. Docs updated in `AUDIT/CURRENT_STATE.md`,
   this log, `AUDIT/AGENT_TASK_REGISTRY.md` (W17-05) and the Wave 17 count
   summaries in README/CHANGELOG/USER_GUIDE/AUDIT.
+
+## Wave 17 — Unknown 37–47 (U1) — 2026-12-21 (`engineering/wave12-integration`)
+
+- Coordinator ported C# `UnknownSubtitle37.cs` … `UnknownSubtitle47.cs` into
+  `crates/subtitle-formats/src/unknown_subtitle_batch_u1.rs` (2276 lines, 25
+  tests) and committed it as `4b2b55c` on `engineering/wave12-integration`:
+  RTF-wrapped Unknown 37/39/45, 24 fps footage/rest Unknown 41,
+  `SUB[<n> N/I ...]` Unknown 42, XML Unknown 43, suffix-index Unknown 44, PST
+  Unknown 46 and tab-separated Unknown 47. All 11 are writable text formats.
+  The shared RTF and line-joining helpers in `unknown_subtitles_a.rs` were
+  widened to `pub(crate)` in the same commit. Module tests: 25 passed, 0
+  failed; clippy `-D warnings` and rustfmt clean.
+- Coordinator wired the batch: `pub mod unknown_subtitle_batch_u1;`,
+  re-exports and 11 `FormatRegistry::all()` entries appended after `TextSt`
+  in C# order, the in-lib registry list extended by the 11 `FormatId`s, and
+  `"pst"` added to `DIALOG_SUBTITLE_EXTENSIONS` in `apps/desktop/src/app.rs`.
+  `capability_matrix.rs` constants updated to 411/387/24/365/46.
+- Capability matrix regenerated to **411 registrations (387 text, 24 binary),
+  365 writable, 46 read-only**, covering **411 distinct C# identifiers of
+  429 (18 remain; no duplicate identifiers)**. Targeted checks:
+  `the_registry_lists_the_shipped_formats` passed (1718 lib tests total),
+  `capability_matrix` 2 passed, `registry_round_trip` 4 passed. The delegated
+  U7 and ARIB agents produced no implementation; coordinator proceeds on
+  those directly after this closeout.

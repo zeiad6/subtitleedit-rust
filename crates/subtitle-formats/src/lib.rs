@@ -117,6 +117,7 @@ pub mod twenty_three_json_embed;
 pub mod ulead_subtitle_format;
 pub mod unknown_subtitle_100;
 pub mod unknown_subtitle_102;
+pub mod unknown_subtitle_batch_u1;
 pub mod unknown_subtitle_batch_u2;
 pub mod unknown_subtitle_batch_u3;
 #[allow(
@@ -595,6 +596,13 @@ pub mod formats {
     pub use crate::unknown_subtitle_100::UnknownSubtitle100;
     /// Unknown 102 — the real implementation lives in [`crate::unknown_subtitle_102`].
     pub use crate::unknown_subtitle_102::UnknownSubtitle102;
+    /// Unknown 37 … Unknown 47 — the real implementations live in
+    /// [`crate::unknown_subtitle_batch_u1`].
+    pub use crate::unknown_subtitle_batch_u1::{
+        UnknownSubtitle37, UnknownSubtitle38, UnknownSubtitle39, UnknownSubtitle40,
+        UnknownSubtitle41, UnknownSubtitle42, UnknownSubtitle43, UnknownSubtitle44,
+        UnknownSubtitle45, UnknownSubtitle46, UnknownSubtitle47,
+    };
     /// Unknown 48 … Unknown 58 — the real implementations live in
     /// [`crate::unknown_subtitle_batch_u2`].
     pub use crate::unknown_subtitle_batch_u2::{
@@ -1444,6 +1452,21 @@ impl FormatRegistry {
             // writer returns SerializeFailed because the C# ToText throws
             // NotImplementedException.
             Box::new(formats::TextSt),
+            // Wave 17 formats U1: Unknown 37 … Unknown 47. Appended last so
+            // every earlier shared-extension (.txt/.rtf/.xml) writer and
+            // detector keeps its claim; the C# registry order is preserved
+            // inside the batch.
+            Box::new(formats::UnknownSubtitle37),
+            Box::new(formats::UnknownSubtitle38),
+            Box::new(formats::UnknownSubtitle39),
+            Box::new(formats::UnknownSubtitle40),
+            Box::new(formats::UnknownSubtitle41),
+            Box::new(formats::UnknownSubtitle42),
+            Box::new(formats::UnknownSubtitle43),
+            Box::new(formats::UnknownSubtitle44),
+            Box::new(formats::UnknownSubtitle45),
+            Box::new(formats::UnknownSubtitle46),
+            Box::new(formats::UnknownSubtitle47),
         ]
     }
 
@@ -1914,6 +1937,17 @@ mod tests {
                 FormatId::new("Caption Assistant".to_string(), "cac".to_string()),
                 FormatId::new("Caption Inc".to_string(), "cin".to_string()),
                 FormatId::new("Blu-ray TextST".to_string(), "m2ts".to_string()),
+                FormatId::new("Unknown 37".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 38".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 39".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 40".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 41".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 42".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 43".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 44".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 45".to_string(), "rtf".to_string()),
+                FormatId::new("Unknown 46".to_string(), "pst".to_string()),
+                FormatId::new("Unknown 47".to_string(), "txt".to_string()),
             ],
         );
     }

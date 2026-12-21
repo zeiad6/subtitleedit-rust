@@ -5,6 +5,25 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 17 — Unknown 37–47 (U1) — 2026-12-21
+
+#### Added
+
+- `subtitle-formats`: `unknown_subtitle_batch_u1.rs` (2276 lines, 25 tests,
+  `4b2b55c`) ports `UnknownSubtitle37.cs` … `UnknownSubtitle47.cs`:
+  RTF-wrapped Unknown 37/39/45, 24 fps footage/rest Unknown 41,
+  `SUB[<n> N/I ...]` Unknown 42, XML Unknown 43, suffix-index Unknown 44,
+  PST Unknown 46 and tab-separated Unknown 47. All 11 are writable text
+  formats registered at the registry tail in C# order after `Blu-ray TextST`;
+  `DIALOG_SUBTITLE_EXTENSIONS` gains `pst`.
+
+#### Changed
+
+- Capability matrix regenerated after Unknown 37–47: **411 registrations
+  (387 text, 24 binary), 365 writable, 46 read-only**, covering **411 distinct
+  C# identifiers of 429 (18 remain; no duplicate matrix identifiers)**.
+  `capability_matrix.rs` anti-drift constants updated to 411/387/24/365/46.
+
 ### Wave 17 — Blu-ray TextST reader — 2026-12-21
 
 #### Added

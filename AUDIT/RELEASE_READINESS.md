@@ -11,11 +11,12 @@ was re-measured or re-run on the Wave 9 code unless it says otherwise.
 formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`,
 `CaptionAssistant` and read-only `CaptionsInc` at `7c07022`), named batch B
 (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte` at `99c9967`), the
-read-only binary CANVASs SSTG1 (`CanvassSstg1` at `0aedd82`) and the
-read-only Blu-ray TextST reader (`.m2ts`, `7976d18`). The
-capability matrix measures **400 registrations (376 text, 24 binary), 354
-writable, 46 read-only**, covering **400 distinct C# identifiers of 429
-(29 remain; no duplicate identifiers)**. No merge to `main`, no tag.
+read-only binary CANVASs SSTG1 (`CanvassSstg1` at `0aedd82`), the
+read-only Blu-ray TextST reader (`.m2ts`, `7976d18`) and Unknown 37–47
+(`unknown_subtitle_batch_u1.rs` at `4b2b55c`). The
+capability matrix measures **411 registrations (387 text, 24 binary), 365
+writable, 46 read-only**, covering **411 distinct C# identifiers of 429
+(18 remain; no duplicate identifiers)**. No merge to `main`, no tag.
 Hosted CI `50867301021` at `4a65c45` is 12/13 (every job green except the
 macOS `test` job, cancelled in the queue by runner capacity); CI
 `50861209849` at `99c9967` is 10/13 (the three macOS jobs cancelled in the
@@ -120,7 +121,7 @@ was cancelled before steps while no runner was assigned).
 | **Code signing** | **NOT READY** | no certificate, no signed artifact | certificates and a signing step |
 | **Update path** | **NOT READY** | no updater, no channel, no rollback | a designed update mechanism |
 | User documentation | **READY** in-tree | `docs/USER_GUIDE.md` documents the desktop workflow, side panels, preferences, localization/RTL, shortcuts, CLI and formats; README, CHANGELOG and AUDIT/ reconcile at `6db464c` | — |
-| Feature completeness | **NOT READY** | 400 distinct of 429 C# identifiers (29 remain; no duplicate matrix identifiers); 400 registrations (376 text, 24 binary), 354 writable, 46 read-only, including Wave 17 named formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only `CaptionsInc` at `7c07022`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte` at `99c9967`), the read-only binary CANVASs SSTG1 (CanvassSstg1 at `0aedd82`) and the read-only Blu-ray TextST reader (`.m2ts` at `7976d18`), Wave 16 E3b (IaiSub, OpenDVT, Oresme Docx document at `2db9e12`), U2 (Unknown 48–58 at `702fb71`), U6 (Unknown 93–99/101 at `aaca1eb`), U5 (Unknown 81/83–92, `0b2a107` merged into `aaca1eb`), the Wave 16 reconciliation (`SamiYouTube`, plus the `SAMI`/`Netflix IMSC 1.1 Japanese`/`Scenarist Closed Captions` identifier corrections), M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G at `4d6a29a`), U3 (Unknown 59–69 at `bfe83af`), U4 (Unknown 70–80 at `37b38f5`) and Belle Nuit Subtitler (`.stp` at `2726d81`), with Wave 14/15's 167 new registrations, playback transport (`0f515f0`), accessibility helpers (`10812e2`/`4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS invoker paths (`fb3e58f`), ASR workflow stage (`50e8c6d`) and desktop speech panel (`b616a86`) merged at `afaf8fa`; local workspace gates green at `afaf8fa`, `aee9465` (2500 tests; hosted CI `50709610755` 13/13) and the M2 tree (2522 tests; hosted CI `50722051548` at `5a98c00` 13/13), with hosted runs at `e804fd0` CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6; real ASR/TTS binaries not exercised; playback decodes RGBA frame streams through ffmpeg and has a transport (`0f515f0`), but the desktop has no play path and no audio output (D-018) | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
+| Feature completeness | **NOT READY** | 411 distinct of 429 C# identifiers (18 remain; no duplicate matrix identifiers); 411 registrations (387 text, 24 binary), 365 writable, 46 read-only, including Wave 17 named formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only `CaptionsInc` at `7c07022`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte` at `99c9967`), the read-only binary CANVASs SSTG1 (CanvassSstg1 at `0aedd82`), the read-only Blu-ray TextST reader (`.m2ts` at `7976d18`) and Unknown 37–47 (`unknown_subtitle_batch_u1.rs` at `4b2b55c`), Wave 16 E3b (IaiSub, OpenDVT, Oresme Docx document at `2db9e12`), U2 (Unknown 48–58 at `702fb71`), U6 (Unknown 93–99/101 at `aaca1eb`), U5 (Unknown 81/83–92, `0b2a107` merged into `aaca1eb`), the Wave 16 reconciliation (`SamiYouTube`, plus the `SAMI`/`Netflix IMSC 1.1 Japanese`/`Scenarist Closed Captions` identifier corrections), M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G at `4d6a29a`), U3 (Unknown 59–69 at `bfe83af`), U4 (Unknown 70–80 at `37b38f5`) and Belle Nuit Subtitler (`.stp` at `2726d81`), with Wave 14/15's 167 new registrations, playback transport (`0f515f0`), accessibility helpers (`10812e2`/`4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS invoker paths (`fb3e58f`), ASR workflow stage (`50e8c6d`) and desktop speech panel (`b616a86`) merged at `afaf8fa`; local workspace gates green at `afaf8fa`, `aee9465` (2500 tests; hosted CI `50709610755` 13/13) and the M2 tree (2522 tests; hosted CI `50722051548` at `5a98c00` 13/13), with hosted runs at `e804fd0` CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6; real ASR/TTS binaries not exercised; playback decodes RGBA frame streams through ffmpeg and has a transport (`0f515f0`), but the desktop has no play path and no audio output (D-018) | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
 
 ## Definition of done
 
@@ -129,7 +130,7 @@ was cancelled before steps while no runner was assigned).
 | Stable Rust workspace | MET |
 | Professional desktop UI | PARTIAL — working editor; shell localized (`en`/`ar`, 537 IDs each); RTL layout and batch/preferences panels wired at `e22c2eb`; playback and audio output still absent |
 | Core subtitle editing functionality | MET for the shipped formats |
-| Broad and verified subtitle-format compatibility | NOT MET — 400/429 distinct identifiers (400 registrations) |
+| Broad and verified subtitle-format compatibility | NOT MET — 411/429 distinct identifiers (411 registrations) |
 | Cross-platform application builds | MET for archives; hosted CI `50511684488` green on Ubuntu, Windows and macOS at `6db464c`, CI `50671632258` 13/13 at `e804fd0`, and Release `50671994762` at `e804fd0` built all four dry-run archives |
 | Audio and video processing | PARTIAL — analysis, constant-offset sync, two-point linear drift correction, burn-in, RGBA frame streaming through ffmpeg into a bounded queue (`406eac3`); the desktop has no play path and there is no audio output (D-018) |
 | Functional local AI inference | PARTIAL — OCR runs Tesseract; whisper.cpp and piper/espeak-ng adapters pass fake-tool tests, real binaries absent |
@@ -148,7 +149,7 @@ was cancelled before steps while no runner was assigned).
 
 1. Tag-gated publication has never run.
 2. No installer and no signing.
-3. 29 C# format identifiers unimplemented (400 distinct of 429 covered; 400 registrations).
+3. 18 C# format identifiers unimplemented (411 distinct of 429 covered; 411 registrations).
 4. Real ASR/TTS binaries and any real audio output unverified; no continuous video playback.
 5. Cross-platform desktop runtime unmeasured (hosted CI `50511684488` 13/13 and docs-only CI `50513637815` at `5de3c5b` are green for compile/test; the recorded `6db464c` runs remain the code-head evidence).
 6. No independent review of the whole codebase; the wave-8 security review
