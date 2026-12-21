@@ -391,7 +391,7 @@ fn cp1252_to_char(byte: u8) -> char {
 }
 
 /// Port of C# `StringExtensions.ToRtf()` (plain text -> RTF).
-fn to_rtf(value: &str) -> String {
+pub(crate) fn to_rtf(value: &str) -> String {
     let mut escaped = String::with_capacity(value.len() + 16);
     for ch in value.chars() {
         match ch {
@@ -556,7 +556,7 @@ pub(crate) fn from_rtf(rtf: &str) -> String {
     output
 }
 
-fn starts_with_rtf_header(lines: &[String]) -> bool {
+pub(crate) fn starts_with_rtf_header(lines: &[String]) -> bool {
     for line in lines {
         if line.trim().is_empty() {
             continue;
@@ -566,7 +566,7 @@ fn starts_with_rtf_header(lines: &[String]) -> bool {
     false
 }
 
-fn join_lines_trimmed(lines: &[String]) -> String {
+pub(crate) fn join_lines_trimmed(lines: &[String]) -> String {
     lines
         .iter()
         .map(|line| line.trim_end())
