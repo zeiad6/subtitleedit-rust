@@ -31,9 +31,11 @@ What exists today:
   `50671994762` 6/6 green (the earlier `c3cc6a6` set was CI `50628542062`
   13/13; `6db464c` was CI `50511684488` 13/13, Security `50511692724` 5/5,
   Fuzz `50511699137` and Release `50511705361`). The gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 387 registrations (364 text, 23 binary), 346
-  writable and 41 read-only, covering 387 distinct C# identifiers with no
-  duplicate matrix rows (42 remain; Wave 16 adds `IaiSub`, `OpenDVT` and
+- **Subtitle formats** — 394 registrations (370 text, 24 binary), 350
+  writable and 44 read-only, covering 394 distinct C# identifiers with no
+  duplicate matrix rows (35 remain; Wave 17 adds `GPAC TTXT`, `DOST`, `Drtic`,
+  `EEG 708`, `Footage` and `FTE` at `99c9967`, plus the read-only binary
+  CANVASs SSTG1 (`.sdb`) at `0aedd82`; Wave 16 adds `IaiSub`, `OpenDVT` and
   `Oresme Docx document` at `2db9e12`, `Unknown 48`–`Unknown 58` at
   `702fb71`, `Unknown 93`–`Unknown 99`/`101` at `aaca1eb`, `Unknown 81`/`83`–`92`
   via `0b2a107` merged into `aaca1eb`, `SamiYouTube` with the `SAMI`,
@@ -93,7 +95,7 @@ What exists today:
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle
   (format-inherent limits are named in that test);
-  **65 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **35 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.

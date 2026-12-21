@@ -21,6 +21,14 @@ invoker paths and workspace pipelines (`fb3e58f`), the ASR workflow stage
 rejected and not merged. Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062`
 13/13); `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
 
+**Wave 17 update (2026-12-21).** `engineering/wave12-integration` adds named
+batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte`, `342832e`
+integrated as `99c9967`) and the read-only binary CANVASs SSTG1
+(`jet_database.rs`, `canvass_sstg1.rs`, `ac20bfd` cherry-picked as
+`0aedd82`). The capability matrix measures **394 registrations (370 text, 24
+binary), 350 writable, 44 read-only**, covering **394 distinct C# identifiers
+of 429 (35 remain; no duplicate identifiers)**. No merge to `main`, no tag.
+
 **Wave 16 update (2026-12-20/21).** `engineering/wave12-integration` adds
 E3b (`2db9e12`), U2 (`702fb71`), U6 and U5 (`aaca1eb`), the SAMI YouTube and
 matrix reconciliation (`2755b17`, docs at `aee9465`), M2 (`4d6a29a`, merge

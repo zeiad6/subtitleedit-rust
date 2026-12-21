@@ -126,6 +126,7 @@ const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "rtf",
     "sbv",
     "scc",
+    "sdb",
     "sif",
     "smi",
     "son",

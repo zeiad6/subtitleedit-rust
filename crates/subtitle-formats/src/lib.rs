@@ -18,6 +18,7 @@ pub mod avid_location_markers;
 pub mod avidstl;
 pub mod aws_transcribe_json;
 pub mod belle_nuit;
+pub mod canvass_sstg1;
 pub mod capmaker_captionate;
 pub mod cavena890;
 pub mod cc_extractor_timed_transcript;
@@ -47,6 +48,7 @@ pub mod image_formats;
 pub mod imsc;
 pub mod itunes_timed_text;
 pub mod jacosub;
+pub mod jet_database;
 pub mod json_family;
 pub mod legacy_misc_formats_e2;
 pub mod legacy_xml_json_formats;
@@ -642,6 +644,9 @@ pub mod formats {
 pub mod binary_formats {
     /// Avid STL — the real implementation lives in [`crate::avidstl`].
     pub use crate::avidstl::AvidStl;
+    /// CANVASs SSTG1 (`.sdb`) — the real implementation lives in
+    /// [`crate::canvass_sstg1`].
+    pub use crate::canvass_sstg1::CanvassSstg1;
     /// CapMaker Plus — the real implementation lives in [`crate::capmaker_captionate`].
     pub use crate::capmaker_captionate::CapMakerPlus;
     /// Cavena 890 — the real implementation lives in [`crate::cavena890`].
@@ -758,6 +763,10 @@ impl BinaryFormatRegistry {
             // Appended last so the `.sub` writer stays IAI subtitle.
             Box::new(binary_formats::Tsb4),
             Box::new(binary_formats::WinCaps32),
+            // CANVASs SSTG1 (`.sdb`) is a read-only Jet 4 database carrying
+            // its own signature; appended last so no existing binary claim
+            // moves.
+            Box::new(binary_formats::CanvassSstg1),
         ]
     }
 
@@ -1903,6 +1912,7 @@ mod tests {
                 FormatId::new("IAI subtitle".to_string(), "sub".to_string()),
                 FormatId::new("TSB4".to_string(), "sub".to_string()),
                 FormatId::new("Wincaps W32".to_string(), "w32".to_string()),
+                FormatId::new("CANVASs SSTG1".to_string(), "sdb".to_string()),
             ],
         );
 

@@ -284,11 +284,11 @@ usage or planning error.
 
 | Registrations | Text | Binary | Writable | Read-only |
 |---|---|---|---|---|
-| **387** | **364** | **23** | **346** | **41** |
+| **394** | **370** | **24** | **350** | **44** |
 
 These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
-(`counts`: `total 387, text 364, binary 23, writable 346, read_only 41`),
-covering 387 distinct of the 429 C# identifiers (42 remain; every matrix row
+(`counts`: `total 394, text 370, binary 24, writable 350, read_only 44`),
+covering 394 distinct of the 429 C# identifiers (35 remain; every matrix row
 has a unique identifier). Wave 12 added 56 registrations in 21 modules, including
 DVD Studio Pro, Swift text, CapMaker/Captionate, Edius markers, Cheetah, NCI,
 F4, Rhozet Harmonic, EZTitles, D-Cinema, Cavena 890, LRC variants, SoftNi,
@@ -302,7 +302,9 @@ U5 (`Unknown 81`/`83`–`92`), `SamiYouTube`, M2 (`Grid 608`, `InqScribe
 1.1`, `nVivo transcript`, `Otter AI transcription`, `PE2`, `Smart Titler`,
 `TED Caption 2.0`, `TSB4`, `Titra`, `Wincaps W32` and `Zero G`), U3
 (`Unknown 59`–`69`), U4 (`Unknown 70`–`80`) and Belle Nuit Subtitler
-(`.stp`). The full per-format list —
+(`.stp`). Wave 17 added named batch B (`GPAC TTXT`, `DOST`, `Drtic`,
+`EEG 708`, `Footage` and `FTE`) and the read-only binary CANVASs SSTG1
+(`.sdb`). The full per-format list —
 extension, reader/writer status, priority — lives in that matrix and in
 `AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip
 tested: write then read must keep its cues; format-inherent exceptions are

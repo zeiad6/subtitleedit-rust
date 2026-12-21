@@ -16,16 +16,18 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 ## Rust implementation status
 
 One hundred fifty distinct of the 429 C# identifiers had a Rust
-implementation at Wave 13 (279 remained); **387 distinct identifiers now ship
-on `engineering/wave12-integration` after the Wave 16 reconciliation, M2 and
-the U3/U4/Belle merges (42 remain), and the 387 matrix rows carry 387 unique
-identifiers (no duplicates)**. The matrix below still describes the C# source;
-this table is the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is
-the authoritative registration list (**387 registrations: 364 text, 23 binary;
-346 writable, 41 read-only**; Wave 16 E3b, U2, U6, U5, M2, U3, U4, Belle Nuit
+implementation at Wave 13 (279 remained); **394 distinct identifiers now ship
+on `engineering/wave12-integration` after the Wave 16 reconciliation, M2,
+U3/U4/Belle merges and the Wave 17 named batch B and CANVASs SSTG1 work (35
+remain), and the 394 matrix rows carry 394 unique identifiers (no
+duplicates)**. The matrix below still describes the C# source; this table is
+the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the
+authoritative registration list (**394 registrations: 370 text, 24 binary;
+350 writable, 44 read-only**; Wave 16 E3b, U2, U6, U5, M2, U3, U4, Belle Nuit
 plus `SamiYouTube`, with the `SAMI`,
 `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers
-corrected to their C# names).
+corrected to their C# names, and Wave 17 `GpacTtxt`, `Dost`, `Drtic`,
+`Eeg708`, `Footage`, `Fte` and `CanvassSstg1`).
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|
@@ -106,8 +108,10 @@ corrected to their C# names).
 | `UnknownSubtitle59`–`UnknownSubtitle69` | `unknown_subtitle_batch_u3` | Done for the 11 text shapes (all writable); the module header records the C# divergences (no `AutoBreakLine` reflow for 59/65, 23.976 default frame clock, ASCII matchers, UTF-16 suffix length, clock clamping and the hand-written XML reader for 67) | 35 unit |
 | `UnknownSubtitle70`–`UnknownSubtitle80` | `unknown_subtitle_batch_u4` | Done for the 11 text shapes (all writable); the module header records the C# divergences (23.976 default frame arithmetic, stylized tag round-trip, derived end times, hand-written XML readers for 76/78, fixed-prefix alignment for 79 and `//` line breaks for 80) | 11 unit |
 | `BelleNuitSubtitler` | `belle_nuit` | Done for the `.stp` plist-style `titlelist`, `/tc` clocks, style-to-ASS alignment mapping and italic repair; the writer emits the static XML skeleton and the local scanner refuses DTD-defined entities, as the module header records | 20 unit |
+| `GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte` | `named_formats_w17_b` | Done for the six text shapes; `Dost` and `Fte` are read-only because the C# `ToText` returns `"Not implemented"` and throws `NotImplementedException`. The module header records the C# divergences (GPAC `sampleTime` chaining, DOST `$DROP=` frame handling, Drtic inheriting MicroDVD with its `JRT2` header, EEG 708 next-caption end pairing, Footage 23.976 time-code arithmetic and 2000-character limit, FTE 73-byte path-read records with the C# duration recalculation) | 11 unit |
+| `CanvassSstg1` | `canvass_sstg1`, `jet_database` | Done as a read-only binary `.sdb` reader over a read-only Jet 4 page reader (shared `jet_database` module); the C# `ToText` returns `"Not supported!"` and Rust returns `SerializeFailed`. The module header records the empty-database `LoadFailed` policy, unknown `iFrameType` 29.97 fallback, char-index token positions and `AwayFromZero` frame rounding | 16 unit |
 
-The remaining 42 identifiers have no Rust implementation. A family count and
+The remaining 35 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 

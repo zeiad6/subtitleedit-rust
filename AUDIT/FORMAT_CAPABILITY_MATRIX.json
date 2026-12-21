@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 393,
+    "total": 394,
     "text": 370,
-    "binary": 23,
+    "binary": 24,
     "writable": 350,
-    "read_only": 43
+    "read_only": 44
   },
   "formats": [
     {
@@ -297,6 +297,19 @@
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
+    },
+    {
+      "name": "CANVASs SSTG1",
+      "extensions": ["sdb"],
+      "kind": "binary",
+      "csharp_identifier": "CANVASs SSTG1",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
     },
     {
       "name": "CCExtractor Timed Transcript",

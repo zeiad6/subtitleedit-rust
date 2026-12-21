@@ -5,6 +5,34 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 17 — named batch B and CANVASs SSTG1 — 2026-12-21
+
+#### Added
+
+- `subtitle-formats`: `named_formats_w17_b.rs` (11 tests, `342832e`, integrated
+  as `99c9967`) ports `GpacTtxt` (`GPAC TTXT`/`.ttxt`), `Dost` (`DOST`/`.dost`,
+  read-only), `Drtic` (`Drtic`/`.dtc`), `Eeg708` (`EEG 708`/`.xml`),
+  `Footage` (`Footage`/`.txt`) and `Fte` (`FTE`/`.fte`, read-only), appended at
+  the registry tail; the module header records the C# divergences and the
+  Rust `SerializeFailed` read-only policy.
+- `subtitle-formats`: `jet_database.rs` (7 tests) and `canvass_sstg1.rs`
+  (9 tests, `ac20bfd`, cherry-picked as `0aedd82`) add the read-only Jet 4
+  database reader and the CANVASs SSTG1 binary `.sdb` reader, with fixture
+  `tests/fixtures/sample_SSTG1.sdb` (405504 bytes). `CanvassSstg1` is
+  registered last in `BinaryFormatRegistry::all()` (name `CANVASs SSTG1`,
+  extension `sdb`); `to_bytes` returns `SerializeFailed` as C# `ToText`
+  returns `"Not supported!"`.
+
+#### Changed
+
+- Capability matrix regenerated after named batch B and CANVASs SSTG1:
+  **394 registrations (370 text, 24 binary), 350 writable, 44 read-only**,
+  covering **394 distinct C# identifiers of 429 (35 remain; no duplicate
+  matrix identifiers)**. `capability_matrix.rs` anti-drift constants updated to
+  394/370/24/350/44; `READ_ONLY` gains `CANVASs SSTG1` and `DOST`/`FTE`;
+  `registry_round_trip.rs` binary/text read-only lists updated;
+  `DIALOG_SUBTITLE_EXTENSIONS` gains `dost`, `dtc`, `fte` and `sdb`.
+
 ### Wave 16 — format packs E3b, U2, U6, U5, M2, U3, U4 and Belle — 2026-12-20/21
 
 #### Added

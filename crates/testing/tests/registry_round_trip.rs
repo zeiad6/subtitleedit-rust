@@ -92,6 +92,7 @@ const READ_ONLY_BINARY_FORMATS: &[&str] = &[
     "IAI subtitle",
     "TSB4",
     "Wincaps W32",
+    "CANVASs SSTG1",
 ];
 
 /// Formats that legitimately read back more cues than they were written.

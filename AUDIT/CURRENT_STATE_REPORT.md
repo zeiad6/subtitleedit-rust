@@ -1,11 +1,13 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-> **Superseded for counts** by the Wave 16 snapshot in
+> **Superseded for counts** by the Wave 17 snapshot in
 > `AUDIT/CURRENT_STATE.md` (2026-12-21, branch `engineering/wave12-integration`
-> after the Wave 16 reconciliation, M2, U3, U4 and Belle Nuit merges):
-> **387 registrations (364 text, 23 binary), 346 writable, 41 read-only**,
-> covering **387 distinct of 429 C# identifiers (42 remain; no duplicate
-> matrix identifiers)**. Wave 16 merges E3b (IaiSub, OpenDVT, Oresme Docx
+> after the Wave 16 merges and the Wave 17 named batch B and CANVASs SSTG1):
+> **394 registrations (370 text, 24 binary), 350 writable, 44 read-only**,
+> covering **394 distinct of 429 C# identifiers (35 remain; no duplicate
+> matrix identifiers)**. Wave 17 adds named batch B (GpacTtxt, Dost, Drtic,
+> Eeg708, Footage, Fte at `99c9967`) and the read-only binary CANVASs SSTG1
+> (CanvassSstg1 at `0aedd82`). Wave 16 merges E3b (IaiSub, OpenDVT, Oresme Docx
 > document), U2 (Unknown 48–58), U6 (Unknown 93–99/101), U5 (Unknown
 > 81/83–92), M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI
 > transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32

@@ -1,5 +1,39 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 17 update — 2026-12-21 (`engineering/wave12-integration`)
+
+Wave 16 closed at `3519c73` with **387 registrations (364 text, 23 binary),
+346 writable, 41 read-only**, covering 387 distinct of 429 C# identifiers
+(42 remain); local gate all 0 with **2588 tests** passed, hosted CI
+`50839880528` completed 12/13 (macOS job cancelled by runner capacity, not
+code).
+
+Wave 17 format work is being merged on top of `3519c73`:
+
+- **Named batch B** (`342832e`, integrated as `99c9967`):
+  `crates/subtitle-formats/src/named_formats_w17_b.rs` (1444 lines, 11
+  tests) — `GpacTtxt` (`GPAC TTXT`/`.ttxt`), `Dost` (`DOST`/`.dost`,
+  read-only), `Drtic` (`Drtic`/`.dtc`), `Eeg708` (`EEG 708`/`.xml`),
+  `Footage` (`Footage`/`.txt`) and `Fte` (`FTE`/`.fte`, read-only), appended
+  at the registry tail.
+- **CANVASs SSTG1 + Jet database reader** (`ac20bfd`, cherry-picked as
+  `0aedd82`): `jet_database.rs` (930 lines, 7 tests), `canvass_sstg1.rs`
+  (748 lines, 9 tests) and fixture `tests/fixtures/sample_SSTG1.sdb`
+  (405504 bytes). `CanvassSstg1` (`CANVASs SSTG1`/`.sdb`, read-only binary;
+  `to_bytes` returns `SerializeFailed` as C# `ToText` returns
+  `"Not supported!"`) registered last in `BinaryFormatRegistry::all()`.
+- Capability matrix regenerated: **394 registrations (370 text, 24 binary),
+  350 writable, 44 read-only**, covering **394 distinct C# identifiers of
+  429 (35 remain; no duplicate identifiers)**. `capability_matrix.rs`
+  constants 394/370/24/350/44; `READ_ONLY` gains `CANVASs SSTG1`, `DOST`
+  and `FTE`; `registry_round_trip.rs` read-only lists updated;
+  `DIALOG_SUBTITLE_EXTENSIONS` gains `dost`, `dtc`, `fte` and `sdb`.
+- Pending Wave 17 agents: Unknown 37–47 (`unknown_subtitle_batch_u1.rs`),
+  Unknown 103–108 (`unknown_subtitle_batch_u7.rs`), named batch A
+  (`named_formats_w17_a.rs`: `AbcIViewer`, `AdobeAfterEffectsFTME`,
+  `Cappella`, `CaptionAssistant`, `CaptionsInc`) and the Word document
+  readers (`word_document_reader.rs`).
+
 ## Wave 16 update — 2026-12-20/21 (`engineering/wave12-integration`)
 
 The Wave 14/15 code head `afaf8fa` was pushed with the docs reconcile

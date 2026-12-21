@@ -840,3 +840,40 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   capability_matrix` 2 passed; `cargo test -p testing --test
   registry_round_trip` 4 passed; `cargo test -p subtitle-edit-desktop
   the_dialogs_offer` passed.
+
+## Wave 17 — CANVASs SSTG1 and Jet database reader — 2026-12-21 (`engineering/wave12-integration`)
+
+- Agent E1 (`opencode/muse-ember-1.1-free`, session
+  `ses_d665bdb43ffejtStD4fX4fBlBo`) implemented `jet_database.rs` (930 lines,
+  7 tests), `canvass_sstg1.rs` (748 lines, 9 tests) and fixture
+  `crates/subtitle-formats/tests/fixtures/sample_SSTG1.sdb` (405504 bytes) from
+  C# `SubtitleFormats/CanvassSstg1.cs` and its Jet 4 dependency; committed as
+  `ac20bfd5ade893c624a28aff8f466e800c5f5bbb` on `w17/formats-canvass` after
+  `jet_database` 7 tests and `canvass_sstg1` 9 tests passed and clippy
+  `-D warnings` was clean. Documented divergences: C# silent empty becomes
+  Rust `LoadFailed` (also empty Track/cues); unknown `Globals.iFrameType`
+  fallback 29.97 (C# current setting); `to_bytes` returns `SerializeFailed`;
+  char-index token positions vs UTF-16; `\n` joins;
+  `frames_to_milliseconds_at` rounds ties away from zero (`AwayFromZero`).
+- Coordinator cherry-picked `ac20bfd` onto `engineering/wave12-integration` as
+  `0aedd82` and wired `CanvassSstg1` at the tail of
+  `BinaryFormatRegistry::all()` with module exports and the binary-ids test row
+  (`CANVASs SSTG1`, `sdb`), keeping the existing registry order intact.
+- `AUDIT/FORMAT_CAPABILITY_MATRIX.json` regenerated: **394 registrations (370
+  text, 24 binary), 350 writable, 44 read-only**, covering **394 distinct C#
+  identifiers of 429 (35 remain; 0 duplicate identifiers)**.
+  `capability_matrix.rs` anti-drift constants become 394/370/24/350/44 and
+  `READ_ONLY` gains `CANVASs SSTG1`; `crates/testing/tests/registry_round_trip.rs`
+  `READ_ONLY_BINARY_FORMATS` gains `CANVASs SSTG1`; `DIALOG_SUBTITLE_EXTENSIONS`
+  gains `sdb`.
+- Local checks on the integration tree: `cargo test -p subtitle-formats --lib
+  canvass_sstg1` **9 passed**, `jet_database` **7 passed**; `capability_matrix`
+  2 passed; `registry_round_trip` 4 passed; registry format-list tests 2 passed.
+- Docs reconciled across `README.md`, `CHANGELOG.md`, `docs/USER_GUIDE.md`,
+  `AUDIT/CURRENT_STATE.md`, `AUDIT/CURRENT_STATE_REPORT.md`,
+  `AUDIT/CURRENT_ENGINEERING_BASELINE.md`, `AUDIT/FEATURE_PARITY.md`,
+  `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/RELEASE_READINESS.md`,
+  `AUDIT/SUBTITLE_FORMATS_PROGRESS.md`, `AUDIT/TECHNICAL_DEBT.md`,
+  `AUDIT/UPDATED_ROADMAP.md`, `AUDIT/DEFECT_REGISTER.md` and
+  `AUDIT/AGENT_TASK_REGISTRY.md` for the 394/370/24/350/44 counts and 35
+  remaining identifiers; historical wave snapshots keep their own counts.
