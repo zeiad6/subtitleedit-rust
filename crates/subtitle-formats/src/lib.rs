@@ -111,6 +111,12 @@ pub mod ulead_subtitle_format;
 pub mod unknown_subtitle_100;
 pub mod unknown_subtitle_102;
 pub mod unknown_subtitle_batch_u2;
+#[allow(
+    clippy::collapsible_if,
+    clippy::explicit_counter_loop,
+    clippy::collapsible_str_replace
+)]
+pub mod unknown_subtitle_batch_u4;
 pub mod unknown_subtitle_batch_u5;
 pub mod unknown_subtitle_batch_u6;
 pub mod unknown_subtitles_a;
@@ -564,6 +570,14 @@ pub mod formats {
         UnknownSubtitle48, UnknownSubtitle49, UnknownSubtitle50, UnknownSubtitle51,
         UnknownSubtitle52, UnknownSubtitle53, UnknownSubtitle54, UnknownSubtitle55,
         UnknownSubtitle56, UnknownSubtitle57, UnknownSubtitle58,
+    };
+
+    /// Unknown 70 … Unknown 80 — the real implementations live in
+    /// [`crate::unknown_subtitle_batch_u4`].
+    pub use crate::unknown_subtitle_batch_u4::{
+        UnknownSubtitle70, UnknownSubtitle71, UnknownSubtitle72, UnknownSubtitle73,
+        UnknownSubtitle74, UnknownSubtitle75, UnknownSubtitle76, UnknownSubtitle77,
+        UnknownSubtitle78, UnknownSubtitle79, UnknownSubtitle80,
     };
     /// Wave 16 formats U5: Unknown 81 … Unknown 92. The real
     /// implementations live in [`crate::unknown_subtitle_batch_u5`].
@@ -1292,6 +1306,19 @@ impl FormatRegistry {
             Box::new(formats::UnknownSubtitle90),
             Box::new(formats::UnknownSubtitle91),
             Box::new(formats::UnknownSubtitle92),
+            // Wave 16 formats U4: Unknown 70 … Unknown 80, appended last so
+            // every existing shared-extension writer/detector keeps its claim.
+            Box::new(formats::UnknownSubtitle70),
+            Box::new(formats::UnknownSubtitle71),
+            Box::new(formats::UnknownSubtitle72),
+            Box::new(formats::UnknownSubtitle73),
+            Box::new(formats::UnknownSubtitle74),
+            Box::new(formats::UnknownSubtitle75),
+            Box::new(formats::UnknownSubtitle76),
+            Box::new(formats::UnknownSubtitle77),
+            Box::new(formats::UnknownSubtitle78),
+            Box::new(formats::UnknownSubtitle79),
+            Box::new(formats::UnknownSubtitle80),
         ]
     }
 
@@ -1711,6 +1738,18 @@ mod tests {
                 FormatId::new("Unknown 90".to_string(), "ctm".to_string()),
                 FormatId::new("Unknown 91".to_string(), "xml".to_string()),
                 FormatId::new("Unknown 92".to_string(), "xml".to_string()),
+                // Wave 16 formats U4
+                FormatId::new("Unknown 70".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 71".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 72".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 73".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 74".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 75".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 76".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 77".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 78".to_string(), "xml".to_string()),
+                FormatId::new("Unknown 79".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 80".to_string(), "txt".to_string()),
             ],
         );
     }
