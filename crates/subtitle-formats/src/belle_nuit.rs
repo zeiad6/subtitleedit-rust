@@ -50,7 +50,7 @@
 //!   mirroring the C# early returns that only set `_errorCount`.
 //! - Characters that cannot appear in XML 1.0 are written as U+FFFD; the
 //!   C# writer would throw on them instead. Invalid italic markup is
-//!   repaired with the crate's [`fix_invalid_italic_tags`] port.
+//!   repaired with the crate's `fix_invalid_italic_tags` port.
 
 use core::{Paragraph, Subtitle, TimeCode};
 

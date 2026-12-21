@@ -775,3 +775,42 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
 - Hosted CI `50722051548` at `5a98c00` (M2 + docs reconciliation) is green
   13/13 jobs: fmt, benchmark, desktop, media-ocr, and check/clippy/test on
   Ubuntu, Windows and macOS.
+
+## Wave 16 U3/U4/Belle closeout — 2026-12-21 (`engineering/wave12-integration`)
+
+- Merged `3700ba8` (`bfe83af`), `1f37c73` (`37b38f5`) and `fe2fd3c`
+  (`2726d81`): U3 `Unknown 59`–`Unknown 69` (11 writable text formats,
+  `unknown_subtitle_batch_u3.rs`, 2446 lines, 35 tests), U4 `Unknown 70`–
+  `Unknown 80` (11 writable text formats, `unknown_subtitle_batch_u4.rs`,
+  2804 lines, 11 tests) and Belle Nuit Subtitler (`.stp`, writable text,
+  `belle_nuit.rs`, 1257 lines, 20 tests). `lib.rs` conflicts were resolved
+  keeping U3, U4 then Belle at the registry tail after the M2/earlier entries.
+- `AUDIT/FORMAT_CAPABILITY_MATRIX.json` regenerated: **387 registrations (364
+  text, 23 binary), 346 writable, 41 read-only**, covering **387 distinct C#
+  identifiers of 429 (42 remain; 0 duplicate identifiers)**.
+  `capability_matrix.rs` anti-drift constants become 387/364/23/346/41;
+  `apps/desktop/src/app.rs` `DIALOG_SUBTITLE_EXTENSIONS` gains `stp`.
+- Closeout docs reconciled to 387/364/23/346/41 and 42 remain in `README.md`,
+  `CHANGELOG.md`, `docs/USER_GUIDE.md`, `AUDIT/CURRENT_STATE.md`,
+  `AUDIT/CURRENT_STATE_REPORT.md`, `AUDIT/CURRENT_ENGINEERING_BASELINE.md`,
+  `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/RELEASE_READINESS.md`,
+  `AUDIT/SUBTITLE_FORMATS_PROGRESS.md`, `AUDIT/UPDATED_ROADMAP.md`,
+  `AUDIT/FEATURE_PARITY.md`, `AUDIT/TECHNICAL_DEBT.md`,
+  `AUDIT/DEFECT_REGISTER.md` and `AUDIT/AGENT_TASK_REGISTRY.md`; historical
+  wave snapshots keep their own counts.
+- First closeout local full gate passed **2588 tests** (`0` failed, `0`
+  ignored, 65 result lines) but rustdoc exit 101 rejected a public doc link to
+  private `fix_invalid_italic_tags` in `belle_nuit.rs`; changed the link to
+  plain code (recorded in error memory) and fixed `belle_nuit.rs`. Full rerun
+  on the final tree (Linux aarch64, toolchain 1.100.0): `cargo fmt --all --
+  --check`, `cargo check --workspace --all-targets --locked`, `cargo clippy
+  --workspace --all-targets --locked -- -D warnings` and `RUSTDOCFLAGS="-D
+  warnings" cargo doc --workspace --no-deps --locked` exit 0; `cargo test
+  --workspace --locked` **2588 passed, 0 failed, 0 ignored over 65 result
+  lines** (desktop 268, subtitle-formats lib 1595, capability matrix 2,
+  fixtures parity 11, scc parity 28, `registry_round_trip` 4; logs
+  `/tmp/opencode/w16_closeout_{fmt,check,clippy,doc,test}.log`).
+- Hosted CI `50833445302` at the pre-merge base `0cb1763` is 13/13 green
+  after rerunning two macOS runner-acquisition failures; Security
+  `50833498488` at `0cb1763` is 5/5 green. Closeout committed on
+  `engineering/wave12-integration`; no merge to `main`, no tag.

@@ -16,13 +16,14 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 ## Rust implementation status
 
 One hundred fifty distinct of the 429 C# identifiers had a Rust
-implementation at Wave 13 (279 remained); **364 distinct identifiers now ship
-on `engineering/wave12-integration` after the Wave 16 reconciliation and M2
-(65 remain), and the 364 matrix rows carry 364 unique identifiers (no
-duplicates)**. The matrix below still describes the C# source; this table is
-the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative
-registration list (**364 registrations: 341 text, 23 binary; 323 writable, 41
-read-only**; Wave 16 E3b, U2, U6, U5, M2 plus `SamiYouTube`, with the `SAMI`,
+implementation at Wave 13 (279 remained); **387 distinct identifiers now ship
+on `engineering/wave12-integration` after the Wave 16 reconciliation, M2 and
+the U3/U4/Belle merges (42 remain), and the 387 matrix rows carry 387 unique
+identifiers (no duplicates)**. The matrix below still describes the C# source;
+this table is the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is
+the authoritative registration list (**387 registrations: 364 text, 23 binary;
+346 writable, 41 read-only**; Wave 16 E3b, U2, U6, U5, M2, U3, U4, Belle Nuit
+plus `SamiYouTube`, with the `SAMI`,
 `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers
 corrected to their C# names).
 
@@ -102,8 +103,11 @@ corrected to their C# names).
 | `Rtf1`, `Rtf2` | `rtf_legacy` | Done for the legacy RTF tokenizer and both `\pard` shapes (Rtf1 carries the reading-speed field); missing ends use the optimal-display helper | 10 unit |
 | `Grid608`, `InqScribe`, `NVivoTranscript`, `OtterAi`, `PE2`, `SmartTitler`, `Ted20`, `Titra`, `ZeroG` | `misc_formats_m2` | Done for the nine text shapes; `Ted20` is read-only because the C# `ToText` returns `"Not supported!"`. The module header records the C# divergences (ASCII-only scanners, no `AutoBreakLine`/`RemoveUnneededSpaces`, Grid 608 character counting, InqScribe per-load frame rate, NVivo hour-width quirk, OtterAi negative-time formatting, PE2 trailing cue, SmartTitler font scanner, Ted20 8 KiB chunked reader) | 22 unit |
 | `TSB4`, `WinCaps32` | `misc_formats_m2` | Done as binary readers; both read-only (C# `ToText` returns `"Not supported!"` / throws `NotImplementedException`); TSB4 maps code pages to `encoding_rs` labels and clamps frames | 22 unit |
+| `UnknownSubtitle59`–`UnknownSubtitle69` | `unknown_subtitle_batch_u3` | Done for the 11 text shapes (all writable); the module header records the C# divergences (no `AutoBreakLine` reflow for 59/65, 23.976 default frame clock, ASCII matchers, UTF-16 suffix length, clock clamping and the hand-written XML reader for 67) | 35 unit |
+| `UnknownSubtitle70`–`UnknownSubtitle80` | `unknown_subtitle_batch_u4` | Done for the 11 text shapes (all writable); the module header records the C# divergences (23.976 default frame arithmetic, stylized tag round-trip, derived end times, hand-written XML readers for 76/78, fixed-prefix alignment for 79 and `//` line breaks for 80) | 11 unit |
+| `BelleNuitSubtitler` | `belle_nuit` | Done for the `.stp` plist-style `titlelist`, `/tc` clocks, style-to-ASS alignment mapping and italic repair; the writer emits the static XML skeleton and the local scanner refuses DTD-defined entities, as the module header records | 20 unit |
 
-The remaining 65 identifiers have no Rust implementation. A family count and
+The remaining 42 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 

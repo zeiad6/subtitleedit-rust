@@ -133,6 +133,7 @@ const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "ssa",
     "sst",
     "stl",
+    "stp",
     "sub",
     "subtitle",
     "ted",

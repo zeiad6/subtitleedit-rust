@@ -1,16 +1,17 @@
 # Current Engineering Baseline — 2026-12-14
 
 > **Superseded for counts** by the Wave 16 snapshot in
-> `AUDIT/CURRENT_STATE.md` (2026-12-20/21, branch `engineering/wave12-integration`
-> after the Wave 16 reconciliation and the M2 batch): **364 registrations
-> (341 text, 23 binary), 323 writable, 41 read-only**, covering **364
-> distinct of 429 C# identifiers (65 remain; no duplicate matrix
-> identifiers)**, from
+> `AUDIT/CURRENT_STATE.md` (2026-12-21, branch `engineering/wave12-integration`
+> after the Wave 16 reconciliation, M2, U3, U4 and Belle Nuit merges):
+> **387 registrations (364 text, 23 binary), 346 writable, 41 read-only**,
+> covering **387 distinct of 429 C# identifiers (42 remain; no duplicate
+> matrix identifiers)**, from
 > `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Wave
 > 16 merges E3b (IaiSub, OpenDVT, Oresme Docx document), U2 (Unknown 48–58),
-> U6 (Unknown 93–99/101), U5 (Unknown 81/83–92) and M2 (Grid 608, InqScribe
+> U6 (Unknown 93–99/101), U5 (Unknown 81/83–92), M2 (Grid 608, InqScribe
 > 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED
-> Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), plus `SamiYouTube` and
+> Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), U3 (Unknown 59–69), U4
+> (Unknown 70–80) and Belle Nuit Subtitler (`.stp`), plus `SamiYouTube` and
 > the identifier corrections; Wave 14/15 code head
 > `afaf8fa` passed the local gate: **2394 tests** (strict
 > media-ocr-equivalent 2319; `subtitle-formats` 1442; desktop 268), and the

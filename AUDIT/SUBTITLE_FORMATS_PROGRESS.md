@@ -1,8 +1,9 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. 364 distinct of the 429 C# identifiers now ship (Wave 16 after the
-> reconciliation and the M2 batch; 364 registrations, 65 remain, no duplicate identifiers); when this page disagrees with
+> formats. 387 distinct of the 429 C# identifiers now ship (Wave 16 after the
+> reconciliation, M2 and the U3/U4/Belle batch; 387 registrations, 42 remain,
+> no duplicate identifiers); when this page disagrees with
 > `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below

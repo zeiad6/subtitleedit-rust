@@ -1,6 +1,6 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-## Wave 16 update — 2026-12-20 (`engineering/wave12-integration`)
+## Wave 16 update — 2026-12-20/21 (`engineering/wave12-integration`)
 
 The Wave 14/15 code head `afaf8fa` was pushed with the docs reconcile
 `e804fd0` (draft PR #43, no merge to `main`, no tag). Hosted runs at
@@ -78,12 +78,38 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   `Scenarist Closed Captions Drop Frame` → `Scenarist Closed Captions`) and
   35 `AUDIT/FEATURE_PARITY.md` names were reconciled with the C# `Name` /
   `NameOfFormat` values.
-- Registry now **364 registrations (341 text, 23 binary), 323 writable, 41
-  read-only**, covering **364 distinct C# identifiers of 429 (65 remain; no
+- **U3, U4 and Belle Nuit** (`3700ba8` merged `bfe83af`, `1f37c73` merged
+  `37b38f5`, `fe2fd3c` merged `2726d81`):
+  `crates/subtitle-formats/src/unknown_subtitle_batch_u3.rs` (35 tests) —
+  `Unknown 59`–`Unknown 69` (11 writable text formats);
+  `crates/subtitle-formats/src/unknown_subtitle_batch_u4.rs` (11 tests) —
+  `Unknown 70`–`Unknown 80` (11 writable text formats);
+  `crates/subtitle-formats/src/belle_nuit.rs` (20 tests) —
+  `BelleNuitSubtitler` (`Belle Nuit Subtitler`/`.stp`, writable text,
+  appended last). `lib.rs` keeps U3 then U4 then Belle at the registry tail
+  after the M2/earlier entries; `DIALOG_SUBTITLE_EXTENSIONS` gains `stp`.
+- Registry now **387 registrations (364 text, 23 binary), 346 writable, 41
+  read-only**, covering **387 distinct C# identifiers of 429 (42 remain; no
   duplicate matrix identifiers)**. `capability_matrix.rs`
-  (364/341/23/323/41) and the example resolver mirror the desktop rule;
-  `registry_round_trip.rs` (`IAI subtitle`) updated; `subtitle-formats` lib
-  1529 tests and matrix 2 pass.
+  (387/364/23/346/41) and the example resolver mirror the desktop rule;
+  `registry_round_trip.rs` unchanged; `subtitle-formats` lib and matrix tests
+  pass.
+- Local closeout gate on the U3/U4/Belle tree (Linux aarch64, toolchain
+  1.100.0): `cargo fmt --all -- --check`, `cargo check --workspace
+  --all-targets --locked`, `cargo clippy --workspace --all-targets --locked --
+  -D warnings` and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
+  --no-deps --locked` all exit 0; `cargo test --workspace --locked` **2588
+  passed, 0 failed, 0 ignored over 65 result lines** (desktop 268,
+  subtitle-formats lib 1595, capability matrix 2, fixtures parity 11, scc
+  parity 28, `registry_round_trip` 4; logs
+  `/tmp/opencode/w16_closeout_{fmt,check,clippy,doc,test}.log`). The first
+  full run passed the 2588 tests but rustdoc exited 101 on a private
+  intra-doc link in `belle_nuit.rs`; the link is now plain code and the full
+  gate was rerun clean.
+- Hosted CI run `50833445302` at the pre-merge base `0cb1763` is green 13/13
+  after rerunning the two macOS jobs that had failed runner acquisition (not
+  code); Security run `50833498488` at `0cb1763` is 5/5 green. The three
+  format merges and this closeout are pushed on top for fresh CI.
 - Local Wave 16 gate at `b42b2cd` (Linux aarch64, toolchain 1.100.0):
   `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
   --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`

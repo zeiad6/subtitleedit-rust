@@ -284,11 +284,11 @@ usage or planning error.
 
 | Registrations | Text | Binary | Writable | Read-only |
 |---|---|---|---|---|
-| **364** | **341** | **23** | **323** | **41** |
+| **387** | **364** | **23** | **346** | **41** |
 
 These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
-(`counts`: `total 364, text 341, binary 23, writable 323, read_only 41`),
-covering 364 distinct of the 429 C# identifiers (65 remain; every matrix row
+(`counts`: `total 387, text 364, binary 23, writable 346, read_only 41`),
+covering 387 distinct of the 429 C# identifiers (42 remain; every matrix row
 has a unique identifier). Wave 12 added 56 registrations in 21 modules, including
 DVD Studio Pro, Swift text, CapMaker/Captionate, Edius markers, Cheetah, NCI,
 F4, Rhozet Harmonic, EZTitles, D-Cinema, Cavena 890, LRC variants, SoftNi,
@@ -298,9 +298,11 @@ registrations in 21 modules (JSON family, heavy formats, XML metadata and
 image formats, `Unknown 1`–`36`, transcripts, line-oriented text formats and
 packs A/B/C/E2); pack D was rejected. Wave 16 added E3b (`IaiSub`, `OpenDVT`,
 `Oresme Docx document`), U2 (`Unknown 48`–`58`), U6 (`Unknown 93`–`99`/`101`),
-U5 (`Unknown 81`/`83`–`92`), `SamiYouTube`, and M2 (`Grid 608`, `InqScribe
+U5 (`Unknown 81`/`83`–`92`), `SamiYouTube`, M2 (`Grid 608`, `InqScribe
 1.1`, `nVivo transcript`, `Otter AI transcription`, `PE2`, `Smart Titler`,
-`TED Caption 2.0`, `TSB4`, `Titra`, `Wincaps W32` and `Zero G`). The full per-format list —
+`TED Caption 2.0`, `TSB4`, `Titra`, `Wincaps W32` and `Zero G`), U3
+(`Unknown 59`–`69`), U4 (`Unknown 70`–`80`) and Belle Nuit Subtitler
+(`.stp`). The full per-format list —
 extension, reader/writer status, priority — lives in that matrix and in
 `AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip
 tested: write then read must keep its cues; format-inherent exceptions are
@@ -315,7 +317,7 @@ named in `crates/testing/tests/registry_round_trip.rs`.
 | I want to convert a folder of files on the desktop | Use the desktop **Batch** screen (toolbar button or `Cmd/Ctrl+B`, or **View → Batch converter**): add files, set an output directory and optional target format, then run; the output directory, target and overwrite choice are saved in `preferences.json`. The CLI's `convert` command accepts several inputs and an output directory as well. |
 | Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists. Local translation does not execute yet. |
 | ASR / TTS / forced alignment / word timings | Blocked on licensed runtimes and models (roadmap Phase 5); the whisper.cpp and piper/espeak-ng adapters are tested with fake tools, and the real binaries are not exercised here. |
-| A `.stl`, `.dvbttx` or other binary file | Binary formats are read and written, but eight registrations are read-only by design — text: Adobe Premiere PrProj Xml, ELRStudio Closed Caption, Final Cut Pro Image and HBO GO; binary: `spt`, `sptx`, NCI Caption and EZTitles binary — because the C# writers refuse or omit the data. |
+| A `.stl`, `.dvbttx` or other read-only file | The matrix and `crates/testing/tests/registry_round_trip.rs` list all 41 registrations that are read-only by design — formats whose C# writer refuses or omits the data, or which are load-only (for example Adobe Premiere PrProj Xml, Final Cut Pro Image, ELRStudio Closed Caption, HBO GO, the JSON type-only loads, `spt`/`sptx`, NCI Caption, EZTitles binary, TED Caption 2.0, TSB4 and Wincaps W32). Those readers load the data; saving them is refused so a file that looks right and holds no cues cannot replace the source. |
 | Windows/macOS behaves differently | Both targets compile and test in CI, but no window is launched there; platform behaviour is unmeasured (roadmap P1.4). |
 | An installable, signed program | There are no platform installers, and tag-gated publication/signing has not run; release artifacts are portable archives only. |
 | Recent list or preferences look empty | A missing, corrupt or oversized sidecar is treated as empty/default on purpose. |

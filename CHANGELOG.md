@@ -5,10 +5,27 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
-### Wave 16 — format packs E3b, U2, U6, U5 and M2 — 2026-12-20/21
+### Wave 16 — format packs E3b, U2, U6, U5, M2, U3, U4 and Belle — 2026-12-20/21
 
 #### Added
 
+- `subtitle-formats`: `unknown_subtitle_batch_u3.rs` (35 tests, `3700ba8`,
+  merged `bfe83af`) ports `Unknown 59`–`Unknown 69` (11 text formats, all
+  writable, appended after M2), with the C# divergences recorded in the
+  module header (no `AutoBreakLine` reflow, 23.976 default frame clock,
+  ASCII matchers, UTF-16 code-unit suffix length, clock clamping and the
+  hand-written XML reader for Unknown 67).
+- `subtitle-formats`: `unknown_subtitle_batch_u4.rs` (11 tests, `1f37c73`,
+  merged `37b38f5`) ports `Unknown 70`–`Unknown 80` (11 text formats, all
+  writable, appended after U3), with the C# divergences recorded in the
+  module header (23.976 default frame arithmetic, tag round-trip, optimal
+  display end times, hand-written XML readers for 76/78, fixed-prefix
+  alignment for 79 and `//` line breaks for 80).
+- `subtitle-formats`: `belle_nuit.rs` (20 tests, `fe2fd3c`, merged `2726d81`)
+  ports `BelleNuitSubtitler` (`Belle Nuit Subtitler`/`.stp`, writable text,
+  appended last): plist-style `titlelist` cues, `/tc` timing lines, style to
+  ASS alignment blocks, XML entities and italic repair; the module header
+  records the writer skeleton and scanner limits.
 - `subtitle-formats`: `misc_formats_m2.rs` (22 tests, `4d6a29a`) ports 11
   handlers: text `Grid 608` (`.g608`), `InqScribe 1.1` (`.inqscr`),
   `nVivo transcript` (`.txt`), `Otter AI transcription` (`.txt`), `PE2`
@@ -38,12 +55,18 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   registered after `SamiModern` and `SamiAvDicPlayer`); base `Sami` rejects
   documents containing `</SYNC>` while the three subclass variants accept
   open and closed forms.
-- Capability matrix regenerated after M2: **364 registrations (341 text,
-  23 binary), 323 writable, 41 read-only**, covering **364 distinct C#
-  identifiers of 429 (65 remain; no duplicate matrix identifiers)**. The
-  read-only additions are `TED Caption 2.0`, `TSB4` and `Wincaps W32`
-  (`capability_matrix.rs` anti-drift constants updated to
-  364/341/23/323/41).
+- Capability matrix regenerated after U3/U4/Belle: **387 registrations
+  (364 text, 23 binary), 346 writable, 41 read-only**, covering **387
+  distinct C# identifiers of 429 (42 remain; no duplicate matrix
+  identifiers)**. The write additions are `Unknown 59`–`Unknown 80` (22 text
+  formats) and `Belle Nuit Subtitler` (`capability_matrix.rs` anti-drift
+  constants updated to 387/364/23/346/41; `DIALOG_SUBTITLE_EXTENSIONS` gains
+  `stp`).
+- Capability matrix regenerated after M2 (historical): **364 registrations
+  (341 text, 23 binary), 323 writable, 41 read-only**, covering **364
+  distinct C# identifiers of 429 (65 remain at that head; no duplicate
+  matrix identifiers)**. The read-only additions were `TED Caption 2.0`,
+  `TSB4` and `Wincaps W32` (constants were 364/341/23/323/41).
 - Capability matrix regenerated at `2755b17` (before M2): **353
   registrations (332 text, 21 binary), 315 writable, 38 read-only**,
   covering **353 distinct C# identifiers of 429 (76 remain; no duplicate
