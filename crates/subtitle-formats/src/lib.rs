@@ -62,6 +62,7 @@ pub mod misc_formats_m2;
 pub mod misc_legacy_formats;
 pub mod misc_p2_formats;
 pub mod mpl2;
+pub mod named_formats_w17_b;
 pub mod netflix_tt;
 pub mod oresme;
 pub mod pac;
@@ -562,6 +563,9 @@ pub mod formats {
         ESubXf, FlvCoreCuePoints, Gremots, NkhCuePoints, PodcastIndexer, TranscriptiveJson,
         TwentyThreeJsonEmbedWebSrt, VideoIndexerJson, VocapiaSplit, WistiaJson,
     };
+    /// Wave 17 named formats B — the real implementations live in
+    /// [`crate::named_formats_w17_b`].
+    pub use crate::named_formats_w17_b::{Dost, Drtic, Eeg708, Footage, Fte, GpacTtxt};
     /// Wave 15 pack C: Timeline ascii/footage and the EDL marker family -
     /// the real implementations live in [`crate::timeline_edl_formats`].
     /// `TimelineMvt` and `Ultech130` are binary and exposed via
@@ -1394,6 +1398,17 @@ impl FormatRegistry {
             // root must be `<xmldict>`; the extension is unique, so it sits
             // last and cannot steal another format's writer or detector.
             Box::new(formats::BelleNuitSubtitler),
+            // Wave 17 formats B: GpacTtxt, Dost, Drtic, Eeg708, Footage, Fte.
+            // Appended last so every earlier shared-extension writer and
+            // detector keeps its claim; the C# registry order is preserved
+            // inside the batch. Dost and Fte are read-only (C# ToText returns
+            // "Not implemented" and throws NotImplementedException).
+            Box::new(formats::GpacTtxt),
+            Box::new(formats::Dost),
+            Box::new(formats::Drtic),
+            Box::new(formats::Eeg708),
+            Box::new(formats::Footage),
+            Box::new(formats::Fte),
         ]
     }
 
@@ -1849,6 +1864,12 @@ mod tests {
                 FormatId::new("Unknown 79".to_string(), "txt".to_string()),
                 FormatId::new("Unknown 80".to_string(), "txt".to_string()),
                 FormatId::new("Belle Nuit Subtitler".to_string(), "stp".to_string()),
+                FormatId::new("GPAC TTXT".to_string(), "ttxt".to_string()),
+                FormatId::new("DOST".to_string(), "dost".to_string()),
+                FormatId::new("Drtic".to_string(), "dtc".to_string()),
+                FormatId::new("EEG 708".to_string(), "xml".to_string()),
+                FormatId::new("Footage".to_string(), "txt".to_string()),
+                FormatId::new("FTE".to_string(), "fte".to_string()),
             ],
         );
     }

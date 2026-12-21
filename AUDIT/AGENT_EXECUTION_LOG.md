@@ -814,3 +814,29 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   after rerunning two macOS runner-acquisition failures; Security
   `50833498488` at `0cb1763` is 5/5 green. Closeout committed on
   `engineering/wave12-integration`; no merge to `main`, no tag.
+
+## Wave 17 batch B — named formats GpacTtxt … Fte — 2026-12-21 (`engineering/wave12-integration`)
+
+- Agent D (`opencode/big-pickle`, session `ses_d666e89a8ffevbIeMDpDmczBTR`, after
+  an earlier `opencode/flint-v1.1-free` run exhausted its step budget on
+  research) produced `named_formats_w17_b.rs` (1444 lines, 11 tests) and the
+  visibility-only `microdvd.rs` helper changes; coordinator fixed the remaining
+  clippy lints, formatted, reverted the temporary `lib.rs` wiring, verified
+  clean tests/clippy and committed it as `ebf13a3` on `w17/formats-named-b`.
+- Coordinator cherry-picked `ebf13a3` onto `engineering/wave12-integration`
+  as `342832e` and registered the six formats at the registry tail in C# order:
+  `GpacTtxt` (`GPAC TTXT`/`.ttxt`), `Dost` (`DOST`/`.dost`, read-only),
+  `Drtic` (`Drtic`/`.dtc`), `Eeg708` (`EEG 708`/`.xml`), `Footage`
+  (`Footage`/`.txt`), `Fte` (`FTE`/`.fte`, read-only).
+- `AUDIT/FORMAT_CAPABILITY_MATRIX.json` regenerated: **393 registrations (370
+  text, 23 binary), 350 writable, 43 read-only**, covering **393 distinct C#
+  identifiers of 429 (36 remain; 0 duplicate identifiers)**.
+  `capability_matrix.rs` anti-drift constants become 393/370/23/350/43 and
+  `READ_ONLY` gains `DOST`, `FTE`; `crates/testing/tests/registry_round_trip.rs`
+  `READ_ONLY_TEXT_FORMATS` gains `DOST`, `FTE`; `DIALOG_SUBTITLE_EXTENSIONS`
+  gains `dost`, `dtc`, `fte` (`ttxt`, `txt`, `xml` were already present).
+- Local checks on the integration tree: `cargo test -p subtitle-formats --lib`
+  **1606 passed, 0 failed**; `cargo test -p subtitle-formats --test
+  capability_matrix` 2 passed; `cargo test -p testing --test
+  registry_round_trip` 4 passed; `cargo test -p subtitle-edit-desktop
+  the_dialogs_offer` passed.

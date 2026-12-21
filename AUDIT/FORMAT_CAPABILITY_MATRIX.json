@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 387,
-    "text": 364,
+    "total": 393,
+    "text": 370,
     "binary": 23,
-    "writable": 346,
-    "read_only": 41
+    "writable": 350,
+    "read_only": 43
   },
   "formats": [
     {
@@ -637,6 +637,19 @@
       "read_only": false
     },
     {
+      "name": "DOST",
+      "extensions": ["dost"],
+      "kind": "text",
+      "csharp_identifier": "DOST",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
+    },
+    {
       "name": "DV Subtitle",
       "extensions": ["dv"],
       "kind": "text",
@@ -793,6 +806,19 @@
       "read_only": false
     },
     {
+      "name": "Drtic",
+      "extensions": ["dtc"],
+      "kind": "text",
+      "csharp_identifier": "Drtic",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
       "name": "EBU STL",
       "extensions": ["stl"],
       "kind": "binary",
@@ -842,6 +868,19 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "DaVinci Resolve Marker EDL",
+      "read_only": false
+    },
+    {
+      "name": "EEG 708",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "EEG 708",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
       "read_only": false
     },
     {
@@ -1064,6 +1103,19 @@
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
       "read_only": false
+    },
+    {
+      "name": "FTE",
+      "extensions": ["fte"],
+      "kind": "text",
+      "csharp_identifier": "FTE",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
     },
     {
       "name": "Film Edit xml",
@@ -1375,6 +1427,32 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Footage",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Footage",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "GPAC TTXT",
+      "extensions": ["ttxt"],
+      "kind": "text",
+      "csharp_identifier": "GPAC TTXT",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "CCExtractor Timed Transcript",
       "read_only": false
     },
     {

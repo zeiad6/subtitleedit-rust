@@ -74,6 +74,8 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "Karaoke CDG Creator text",
     "Transcriptive Json",
     "TED Caption 2.0",
+    "DOST",
+    "FTE",
 ];
 
 /// Binary writers whose C# writer never writes record content.

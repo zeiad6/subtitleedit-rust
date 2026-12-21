@@ -34,8 +34,10 @@ const READ_ONLY: &[&str] = &[
     "CLQTT JSON",
     "CMAF Text",
     "Combined xml",
+    "DOST",
     "ELRStudio Closed Caption",
     "EZTitles binary",
+    "FTE",
     "Final Cut Pro Image",
     "HBO GO",
     "IAI subtitle",
@@ -699,11 +701,11 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 387;
-    const ASSERTED_TEXT: usize = 364;
+    const ASSERTED_TOTAL: usize = 393;
+    const ASSERTED_TEXT: usize = 370;
     const ASSERTED_BINARY: usize = 23;
-    const ASSERTED_WRITABLE: usize = 346;
-    const ASSERTED_READ_ONLY: usize = 41;
+    const ASSERTED_WRITABLE: usize = 350;
+    const ASSERTED_READ_ONLY: usize = 43;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),
         ("text", text, ASSERTED_TEXT),
