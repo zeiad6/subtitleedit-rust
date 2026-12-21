@@ -64,7 +64,7 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   `50705152796` at `b42b2cd` (13/13 jobs) is green, closing the red
   `media-ocr` and three `test` jobs of run `50677108233` at `45cfb12`.
 - Local Wave 16 reconciliation gate on `engineering/wave12-integration`
-  (working tree on `2abd22e`: `SamiYouTube`, matrix reconciliation, docs):
+  (committed as `2755b17`: `SamiYouTube`, matrix reconciliation, docs):
   `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
   --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`
   and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`

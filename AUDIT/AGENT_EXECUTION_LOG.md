@@ -679,3 +679,47 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `keep.tokens: 15000`, `buffer: "15%"` (backup
   `opencode.jsonc.bak.pre-compaction-align-20261221-005205`, JSONC validated,
   `opencode v2.5.1`).
+
+## Wave 16 reconciliation — 2026-12-21 (`2755b17`)
+
+- `SamiYouTube` added in `crates/subtitle-formats/src/sami.rs` (`SAMI YouTube`,
+  `.smi`) and registered after `SamiModern`/`SamiAvDicPlayer`. Base `Sami`
+  now rejects lines carrying the exact closed marker `</SYNC>`;
+  `Sami::detects_any_form` is shared by `SamiModern`, `SamiAvDicPlayer` and
+  `SamiYouTube` so all three accept open and closed forms. The base registry
+  position still wins for plain `.smi` files.
+- `capability_matrix.rs` example and `tests/capability_matrix.rs` resolve
+  `SAMI` → `SAMI`, `Netflix IMSC 1.1 Japanese` → itself, and
+  `Scenarist Closed Captions` → itself (previously three mismatched
+  identifiers produced duplicate matrix rows). `SAMI YouTube` added; the
+  example and test mirror the desktop extension rule.
+- `AUDIT/FEATURE_PARITY.md`: 35 names reconciled with the C# `Name` /
+  `NameOfFormat` values (`FinalCutProXml110`–`114`/`16`–`19` → their real
+  `Final Cut Pro Xml 1.x` names, `FinalCutProTestXml` → `Final Cut Pro Test
+  Xml`, etc.); the 8 rows still showing `<see Name property>` are helper
+  classes only (`AribB24Decoder`, `AribB24Tables`, `DCinemaEditRate`,
+  `FormatLanguage`, `SubtitleFormat`, `SubtitleFormatLimits`,
+  `TtmlHeadIndex`, `WebVttAutoCaptionsCleaner`), where the class name is
+  authoritative.
+- `AUDIT/FORMAT_CAPABILITY_MATRIX.json` regenerated: **353 registrations
+  (332 text, 21 binary), 315 writable, 38 read-only**, covering **353 distinct
+  C# identifiers of 429 (76 remain; 0 duplicate identifiers)**.
+  `FormatId` vector in `lib.rs` updated; `registry_round_trip` adds
+  `IAI subtitle` to the read-only binary list.
+- Present-tense counts updated to 353/332/21/315/38 and 353 distinct / 76
+  remain in `README.md`, `CHANGELOG.md`, `docs/USER_GUIDE.md`,
+  `AUDIT/FEATURE_PARITY.md`, `AUDIT/CURRENT_STATE.md`,
+  `AUDIT/CURRENT_STATE_REPORT.md`, `AUDIT/CURRENT_ENGINEERING_BASELINE.md`,
+  `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/RELEASE_READINESS.md`,
+  `AUDIT/SUBTITLE_FORMATS_PROGRESS.md`; historical wave snapshots that name
+  their own head keep their historical counts.
+- Local gate on the reconciliation tree (Linux aarch64, toolchain 1.100.0):
+  `cargo fmt --all -- --check` clean, `cargo check --workspace --all-targets
+  --locked` exit 0, `cargo clippy --workspace --all-targets --locked -- -D
+  warnings` exit 0, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
+  --no-deps --locked` exit 0, and `cargo test --workspace --locked` **2500
+  passed, 0 failed, 0 ignored over 65 result lines** (desktop 268,
+  subtitle-formats lib 1507, capability matrix 2, fixtures parity 11, scc
+  parity 28, `registry_round_trip` 4; log
+  `/tmp/opencode/w12_local_gate4_tests_full.log`). Committed as `2755b17`
+  on `engineering/wave12-integration`; no merge to `main`, no tag/release.
