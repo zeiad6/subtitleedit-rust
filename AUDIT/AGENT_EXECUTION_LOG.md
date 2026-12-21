@@ -914,3 +914,33 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `AUDIT/MASTER_COMPLETION_PLAN.md` and `AUDIT/AGENT_TASK_REGISTRY.md` for
   the 399/375/24/354/45 counts and 30 remaining identifiers; historical wave
   snapshots keep their own counts.
+
+## Wave 17 — Word document readers — 2026-12-21 (`engineering/wave12-integration`)
+
+- A delegated agent (`opencode/muse-ember-1.1-free`) ported C#
+  `WordDocumentReader.cs` (OLE2 compound file, FIB checks, CLX piece table,
+  Cp1252/UTF-16 pieces, `ToLines` table flattening) and `WordDocxReader.cs`
+  (ZIP central directory, stored/deflate entries, bounds-checked XML
+  tokenizer, paragraphs, tables, deletions and fields) into
+  `crates/subtitle-formats/src/word_document_reader.rs` (2246 lines, 19
+  tests) and committed it as `624b2d5` on `w17/word-reader`; the provider
+  later errored on a final tool-choice call, so the coordinator verified the
+  file against the C# sources, ran the module tests (19 passed), clippy
+  `-D warnings` and rustfmt, and reverted the temporary `lib.rs` edit before
+  the commit. The first attempt (a smaller NVIDIA model) had produced a
+  rejected stub and was discarded before launch.
+- Coordinator cherry-picked `624b2d5` onto `engineering/wave12-integration`
+  and declared `pub mod word_document_reader;` in
+  `crates/subtitle-formats/src/lib.rs`. The port adds `miniz_oxide 0.9.1`
+  (`adler2 2.0.1`) to `crates/subtitle-formats/Cargo.toml` and
+  `Cargo.lock` for raw-deflate ZIP entries; no new external dependencies
+  beyond that. No format registration or capability-matrix count changes —
+  the module is a helper for `UnknownSubtitle108`'s Word branch.
+- Local gate on the integration tree: `cargo fmt --all -- --check`,
+  `cargo check --workspace --all-targets --locked`, `cargo clippy
+  --workspace --all-targets --locked -- -D warnings`, `RUSTDOCFLAGS="-D
+  warnings" cargo doc --workspace --no-deps --locked` all exit 0; `cargo
+  test --workspace --locked` passes **2659 tests, 0 failed, 0 ignored over
+  65 result lines** (2640 from `3aa931f` plus the 19
+  `word_document_reader` tests). Docs updated in `AUDIT/CURRENT_STATE.md`,
+  this log and `AUDIT/AGENT_TASK_REGISTRY.md` (W17-04).

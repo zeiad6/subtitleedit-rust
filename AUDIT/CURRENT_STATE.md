@@ -30,6 +30,14 @@ Wave 17 format work is being merged on top of `3519c73`:
   `CaptionsInc` (`Caption Inc`/`.cin`, read-only path-reading text format;
   writer returns `SerializeFailed` as C# `ToText` returns `"Not supported!"`),
   appended at the registry tail in C# order.
+- **Word document readers** (`feat(formats): add Word .doc/.docx document
+  readers`): `crates/subtitle-formats/src/word_document_reader.rs` (2246
+  lines, 19 tests) ports `WordDocumentReader.cs` (OLE2 compound file,
+  FIB checks, CLX piece table, Cp1252/UTF-16 pieces, `ToLines` table
+  flattening) and `WordDocxReader.cs` (ZIP central directory plus stored and
+  deflate entries via `miniz_oxide 0.9.1`/`adler2 2.0.1`, bounds-checked XML
+  tokenizer, paragraphs, tables, deletions and fields). Helper module only —
+  no format registration; it unblocks `UnknownSubtitle108`'s Word branch.
 - Capability matrix regenerated: **399 registrations (375 text, 24 binary),
   354 writable, 45 read-only**, covering **399 distinct C# identifiers of
   429 (30 remain; no duplicate identifiers)**. `capability_matrix.rs`
@@ -41,12 +49,12 @@ Wave 17 format work is being merged on top of `3519c73`:
   `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
   --locked`, `cargo clippy --workspace --all-targets --locked -- -D
   warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-  --locked` all exit 0; `cargo test --workspace --locked` passes **2640
-  tests, 0 failed, 0 ignored** (2615 from `4a65c45` plus the 25
-  `named_formats_w17_a` tests).
+  --locked` all exit 0; `cargo test --workspace --locked` passes **2659
+  tests, 0 failed, 0 ignored** (2640 from `3aa931f` plus the 19
+  `word_document_reader` tests).
 - Pending Wave 17 agents: Unknown 37–47 (`unknown_subtitle_batch_u1.rs`),
-  Unknown 103–108 (`unknown_subtitle_batch_u7.rs`) and the Word document
-  readers (`word_document_reader.rs`).
+  Unknown 103–108 (`unknown_subtitle_batch_u7.rs`), ARIB B36/B24
+  (`arib_b36.rs`/`arib_b24.rs`) and Blu-ray TextST (`textst.rs`).
 
 ## Wave 16 update — 2026-12-20/21 (`engineering/wave12-integration`)
 

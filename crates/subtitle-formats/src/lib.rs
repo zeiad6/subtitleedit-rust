@@ -129,6 +129,7 @@ pub mod unknown_subtitle_batch_u6;
 pub mod unknown_subtitles_a;
 pub mod vtt;
 pub mod vtt_line_number;
+pub mod word_document_reader;
 pub mod xml_meta_formats;
 pub mod youtube_chapters;
 pub mod youtube_timed_text;
