@@ -31,11 +31,13 @@
 //!   hold, and not about the fidelity of what it writes. The cross-registry
 //!   round-trip test in `crates/testing` is what proves that cues survive.
 //! - `writer` — the registration a save by extension resolves to when it is a
-//!   different one from this row. The binary registries are asked first, then
-//!   the text registries in registration order, which is the desktop's
-//!   `writer_for_extension` rule; `null` when this row is that writer itself.
-//!   Several registrations share an extension, and a shared extension is only
-//!   reachable through the format's own name.
+//!   different one from this row, following the desktop's
+//!   `writer_for_extension` rule: `.stl` asks the binary registries first, the
+//!   `.ssa`/`.dfxp` aliases resolve to `.ass`/`.ttml`, and every other
+//!   extension asks the text registries first with a binary fallback. `null`
+//!   when this row is that writer itself. Several registrations share an
+//!   extension, and a shared extension is only reachable through the format's
+//!   own name.
 
 use subtitle_formats::{BinaryFormatRegistry, FormatRegistry, Paragraph, Subtitle, TimeCode};
 
@@ -228,24 +230,35 @@ fn binary_registrations(sample: &Subtitle) -> Vec<Registration> {
         .collect()
 }
 
-/// Name the registration each extension resolves to, in the order the desktop's
-/// `writer_for_extension` applies: the binary registries first, then the text
-/// registries in registration order.
+/// Name the registration each extension resolves to, mirroring the desktop's
+/// `Document::writer_for_extension`: `.stl` asks the binary registries first,
+/// `.ssa`/`.dfxp` resolve through the `.ass`/`.ttml` aliases, and every other
+/// extension asks the text registries first with a binary fallback.
 fn resolve_writers(registrations: &mut [Registration]) {
-    let owners: Vec<(String, String)> = registrations
-        .iter()
-        .map(|row| (row.extensions[0].to_ascii_lowercase(), row.name.clone()))
-        .collect();
-    for row in registrations.iter_mut() {
-        let extension = row.extensions[0].to_ascii_lowercase();
-        let owner = owners
-            .iter()
-            .find(|(candidate, _)| *candidate == extension)
-            .map(|(_, name)| name.clone());
+    for index in 0..registrations.len() {
+        let extension = registrations[index].extensions[0].to_ascii_lowercase();
+        let target = if extension == "ssa" {
+            "ass".to_string()
+        } else if extension == "dfxp" {
+            "ttml".to_string()
+        } else {
+            extension
+        };
+        let owner_in = |kind: &str| -> Option<String> {
+            registrations
+                .iter()
+                .find(|row| row.kind == kind && row.extensions[0].eq_ignore_ascii_case(&target))
+                .map(|row| row.name.clone())
+        };
+        let owner = if target == "stl" {
+            owner_in("binary").or_else(|| owner_in("text"))
+        } else {
+            owner_in("text").or_else(|| owner_in("binary"))
+        };
         if let Some(name) = owner
-            && name != row.name
+            && name != registrations[index].name
         {
-            row.writer = Some(name);
+            registrations[index].writer = Some(name);
         }
     }
 }

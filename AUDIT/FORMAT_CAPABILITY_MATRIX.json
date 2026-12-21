@@ -5,10 +5,10 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 333,
-    "text": 312,
+    "total": 352,
+    "text": 331,
     "binary": 21,
-    "writable": 295,
+    "writable": 314,
     "read_only": 38
   },
   "formats": [
@@ -347,7 +347,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "Cheetah Caption",
+      "writer": "Lambda Cap",
       "read_only": false
     },
     {
@@ -412,7 +412,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": null,
+      "writer": "Lambda Cap",
       "read_only": false
     },
     {
@@ -438,7 +438,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "Cheetah Caption",
+      "writer": "Lambda Cap",
       "read_only": false
     },
     {
@@ -620,7 +620,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "Netflix Timed Text",
+      "writer": "Timed Text 1.0",
       "read_only": false
     },
     {
@@ -750,7 +750,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -1426,7 +1426,7 @@
       "write": false,
       "writable": false,
       "round_trip": "crates/testing",
-      "writer": null,
+      "writer": "SubViewer 2.0",
       "read_only": true
     },
     {
@@ -1972,7 +1972,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "Cheetah Caption",
+      "writer": null,
       "read_only": false
     },
     {
@@ -2037,7 +2037,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "Timeline mvt",
+      "writer": null,
       "read_only": false
     },
     {
@@ -2076,7 +2076,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -2102,7 +2102,7 @@
       "write": false,
       "writable": false,
       "round_trip": "crates/testing",
-      "writer": "Cheetah Caption",
+      "writer": "Lambda Cap",
       "read_only": true
     },
     {
@@ -2141,7 +2141,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": null,
+      "writer": "Timed Text 1.0",
       "read_only": false
     },
     {
@@ -2622,7 +2622,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -2635,7 +2635,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -2674,7 +2674,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -2687,7 +2687,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -2700,7 +2700,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -2739,7 +2739,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -2804,7 +2804,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": null,
+      "writer": "Advanced SubStation Alpha",
       "read_only": false
     },
     {
@@ -2843,7 +2843,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -2856,7 +2856,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": null,
       "read_only": false
     },
     {
@@ -3103,7 +3103,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "Netflix Timed Text",
+      "writer": "Timed Text 1.0",
       "read_only": false
     },
     {
@@ -3155,7 +3155,7 @@
       "write": false,
       "writable": false,
       "round_trip": "crates/testing",
-      "writer": null,
+      "writer": "Magic Video Titler",
       "read_only": true
     },
     {
@@ -3419,6 +3419,19 @@
       "read_only": false
     },
     {
+      "name": "Unknown 101",
+      "extensions": ["rtf"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 101",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "F4 Rich Text Format",
+      "read_only": false
+    },
+    {
       "name": "Unknown 102",
       "extensions": ["txt"],
       "kind": "text",
@@ -3441,7 +3454,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -3636,7 +3649,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -3805,7 +3818,7 @@
       "write": true,
       "writable": true,
       "round_trip": "crates/testing",
-      "writer": "IAI subtitle",
+      "writer": "SubViewer 2.0",
       "read_only": false
     },
     {
@@ -4004,6 +4017,110 @@
       "read_only": false
     },
     {
+      "name": "Unknown 81",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 81",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 83",
+      "extensions": ["rtf"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 83",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "F4 Rich Text Format",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 84",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 84",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 85",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 85",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 86",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 86",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 87",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 87",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 88",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 88",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 89",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 89",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
       "name": "Unknown 9",
       "extensions": ["html"],
       "kind": "text",
@@ -4014,6 +4131,136 @@
       "writable": true,
       "round_trip": "crates/testing",
       "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Unknown 90",
+      "extensions": ["ctm"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 90",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": false
+    },
+    {
+      "name": "Unknown 91",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 91",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 92",
+      "extensions": ["xml"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 92",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "EBU-TT-D",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 93",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 93",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 94",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 94",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 95",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 95",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 96",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 96",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 97",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 97",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 98",
+      "extensions": ["rtf"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 98",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "F4 Rich Text Format",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 99",
+      "extensions": ["rtf"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 99",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "F4 Rich Text Format",
       "read_only": false
     },
     {

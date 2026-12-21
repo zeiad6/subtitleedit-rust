@@ -20,11 +20,41 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   `crates/subtitle-formats/src/unknown_subtitle_batch_u2.rs` (33 tests) —
   `Unknown 48`–`Unknown 58` (11 writable text formats; `.txt` for 48–54/56/57,
   `.rtf` for 55/58), appended at the registry tail in C# order.
-- Registry now **333 registrations (312 text, 21 binary), 295 writable, 38
-  read-only**, covering **331 distinct C# identifiers of 429 (98 remain)**.
-  `capability_matrix.rs` (333/312/21/295/38) and `registry_round_trip.rs`
-  (`IAI subtitle`) updated; `subtitle-formats` lib 1450 tests, matrix 2,
-  round-trip 4 pass.
+- **U6** (`fd9321d`, merged `aaca1eb`):
+  `crates/subtitle-formats/src/unknown_subtitle_batch_u6.rs` (32 tests) —
+  `Unknown 93`–`Unknown 99` and `Unknown 101` (8 writable text formats; `.rtf`
+  for 98/99/101), appended after U2.
+- **U5** (`0b2a107`, merged into `aaca1eb`):
+  `crates/subtitle-formats/src/unknown_subtitle_batch_u5.rs` (24 tests) —
+  `Unknown 81` and `Unknown 83`–`Unknown 92` (11 writable text formats:
+  `.txt` for 81/84–89, `.rtf` for 83, `.ctm` for 90, `.xml` for 91/92),
+  appended after U6. Coordinator repairs before merge:
+  Unknown 85 trims the time field before parsing and formats with `:02`;
+  Unknown 87 writes `{ms:03}0`; Unknown 89 slices time and actor from the
+  matched regex prefix; Unknown 92 unwraps CDATA; Unknown 83/85/86 test
+  expectations corrected to C# parity (8083/10417 ms, 391000 ms, 470000 ms).
+- **Desktop Save As** (`apps/desktop/src/document.rs`): `writer_for_extension`
+  resolves `.stl` binary-first, maps `.ssa`/`.dfxp` aliases, and otherwise
+  asks the text registry first with a binary fallback, matching the C# list
+  split; fixes `.sub` Save As resolving to read-only `IaiSub` instead of
+  `SubViewer 2.0`. `DIALOG_SUBTITLE_EXTENSIONS` gains `ctm` (Unknown 90).
+- Registry now **352 registrations (331 text, 21 binary), 314 writable, 38
+  read-only**, covering **350 distinct C# identifiers of 429 (79 remain)**.
+  `capability_matrix.rs` (352/331/21/314/38) and the example resolver mirror
+  the desktop rule; `registry_round_trip.rs` (`IAI subtitle`) updated;
+  `subtitle-formats` lib and integration tests pass, matrix 2 pass.
+- Local Wave 16 gate (Linux aarch64, toolchain 1.100.0): `cargo fmt --all --
+  --check`, `cargo check --workspace --all-targets --locked`, `cargo clippy
+  --workspace --all-targets --locked -- -D warnings` and `RUSTDOCFLAGS="-D
+  warnings" cargo doc --workspace --no-deps --locked` clean; `cargo test -p
+  subtitle-formats -p testing -p subtitle-edit-desktop` 1824 passed, 0 failed
+  (desktop 268, subtitle-formats lib 1506, matrix 2, streaming 11, scc 28,
+  document 5, `registry_round_trip` 4). Hosted re-run of the fixed merge is
+  pending push; the previous hosted run `50677108233` at `45cfb12` was red in
+  `media-ocr` and the three `test` jobs on the defects fixed here.
+- OpenCode global compaction aligned to `keep.tokens: 15000` / `buffer: "15%"`
+  (`/root/.config/opencode/opencode.jsonc`, backup
+  `opencode.jsonc.bak.pre-compaction-align-20261221-005205`).
 - Wave 16 format subagents ran on the verified-free OpenCode models
   `opencode/muse-ember-1.1-free` and `opencode/subq-savant-1.4-free`; the
   muse-ember dispatches failed with "Free usage limit reached" and are
@@ -1010,8 +1040,9 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    at `afaf8fa`, pushed with docs at `e804fd0` (draft PR #43; hosted CI
    `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`,
    Release `50671994762` 6/6). Wave 16 E3b adds IaiSub, OpenDVT and Oresme
-   Docx document at `2db9e12`, and U2 adds Unknown 48–58 at `702fb71`; the
-   format long tail is now 98 identifiers (D-016), and a fresh port of the
+   Docx document at `2db9e12`, U2 adds Unknown 48–58 at `702fb71`, U6 adds
+   Unknown 93–99/101 at `aaca1eb`, and U5 adds Unknown 81/83–92 (`0b2a107`);
+   the format long tail is now 79 identifiers (D-016), and a fresh port of the
    rejected pack D formats is still needed.
 5. Produce installers and signing when certificates and platform packaging
    toolchains are available.

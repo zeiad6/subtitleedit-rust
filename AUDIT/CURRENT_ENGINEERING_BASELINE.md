@@ -1,11 +1,12 @@
 # Current Engineering Baseline — 2026-12-14
 
 > **Superseded for counts** by the Wave 16 snapshot in
-> `AUDIT/CURRENT_STATE.md` (2026-12-20, branch `engineering/wave12-integration`
-> at `702fb71`): **333 registrations (312 text, 21 binary), 295 writable, 38
-> read-only**, covering **331 distinct of 429 C# identifiers (98 remain)**,
-> from `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Wave 16 merges E3b (IaiSub,
-> OpenDVT, Oresme Docx document) and U2 (Unknown 48–58); Wave 14/15 code head
+> `AUDIT/CURRENT_STATE.md` (2026-12-20/21, branch `engineering/wave12-integration`
+> after merging U5 `0b2a107` into `aaca1eb`): **352 registrations (331 text,
+> 21 binary), 314 writable, 38 read-only**, covering **350 distinct of 429 C#
+> identifiers (79 remain)**, from `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Wave
+> 16 merges E3b (IaiSub, OpenDVT, Oresme Docx document), U2 (Unknown 48–58),
+> U6 (Unknown 93–99/101) and U5 (Unknown 81/83–92); Wave 14/15 code head
 > `afaf8fa` passed the local gate: **2394 tests** (strict
 > media-ocr-equivalent 2319; `subtitle-formats` 1442; desktop 268), fmt/
 > clippy/rustdoc clean, `cargo audit` exit 0 with 2 allowed warnings, `cargo

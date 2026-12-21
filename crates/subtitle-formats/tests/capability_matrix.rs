@@ -453,24 +453,34 @@ fn expected_csharp_identifier(name: &str) -> String {
     }
 }
 
-/// Name the registration each extension resolves to, the rule the desktop's
-/// `Document::writer_for_extension` applies: the first registration in this
-/// order carrying the extension, case-insensitively.
+/// Name the registration each extension resolves to, mirroring the desktop's
+/// `Document::writer_for_extension`: `.stl` asks the binary registries first,
+/// `.ssa`/`.dfxp` resolve through the `.ass`/`.ttml` aliases, and every other
+/// extension asks the text registries first with a binary fallback.
 fn resolve_writers(rows: &mut [Expected]) {
-    let owners: Vec<(String, String)> = rows
-        .iter()
-        .map(|row| (row.extensions[0].to_ascii_lowercase(), row.name.clone()))
-        .collect();
-    for row in rows.iter_mut() {
-        let extension = row.extensions[0].to_ascii_lowercase();
-        let owner = owners
-            .iter()
-            .find(|(candidate, _)| *candidate == extension)
-            .map(|(_, name)| name.clone());
+    for index in 0..rows.len() {
+        let extension = rows[index].extensions[0].to_ascii_lowercase();
+        let target = if extension == "ssa" {
+            "ass".to_string()
+        } else if extension == "dfxp" {
+            "ttml".to_string()
+        } else {
+            extension
+        };
+        let owner_in = |kind: &str| -> Option<String> {
+            rows.iter()
+                .find(|row| row.kind == kind && row.extensions[0].eq_ignore_ascii_case(&target))
+                .map(|row| row.name.clone())
+        };
+        let owner = if target == "stl" {
+            owner_in("binary").or_else(|| owner_in("text"))
+        } else {
+            owner_in("text").or_else(|| owner_in("binary"))
+        };
         if let Some(name) = owner
-            && name != row.name
+            && name != rows[index].name
         {
-            row.writer = Some(name);
+            rows[index].writer = Some(name);
         }
     }
 }
@@ -685,10 +695,10 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 333;
-    const ASSERTED_TEXT: usize = 312;
+    const ASSERTED_TOTAL: usize = 352;
+    const ASSERTED_TEXT: usize = 331;
     const ASSERTED_BINARY: usize = 21;
-    const ASSERTED_WRITABLE: usize = 295;
+    const ASSERTED_WRITABLE: usize = 314;
     const ASSERTED_READ_ONLY: usize = 38;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),

@@ -829,7 +829,16 @@ impl Document {
     /// is the older name for the TTML document the same handler writes; the
     /// registry carries one handler per family, so both aliases resolve there.
     fn writer_for_extension(extension: &str) -> Result<DocumentWriter, DocumentError> {
-        if let Some(format) = Self::binary_writer(extension) {
+        // `.stl` resolves to the binary STL family (Avid STL is first in the
+        // binary registry). Other extensions shared with a text format — most
+        // visibly `.sub`, which IaiSub also claims — keep their first text
+        // writer, because C# lists the binary formats separately from the
+        // text formats the Save As extension lookup draws from.
+        const BINARY_FIRST: &[&str] = &["stl"];
+        let binary_first = BINARY_FIRST
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(extension));
+        if binary_first && let Some(format) = Self::binary_writer(extension) {
             return Ok(DocumentWriter::Binary(format));
         }
         let extension = if extension.eq_ignore_ascii_case("ssa") {
@@ -839,10 +848,14 @@ impl Document {
         } else {
             extension
         };
-        FormatRegistry::all()
+        if let Some(format) = FormatRegistry::all()
             .into_iter()
             .find(|format| format.extension().eq_ignore_ascii_case(extension))
-            .map(DocumentWriter::Text)
+        {
+            return Ok(DocumentWriter::Text(format));
+        }
+        Self::binary_writer(extension)
+            .map(DocumentWriter::Binary)
             .ok_or(DocumentError::NotDetected)
     }
 

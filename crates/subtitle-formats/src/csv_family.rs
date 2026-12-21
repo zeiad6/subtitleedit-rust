@@ -93,6 +93,10 @@ fn exact_frame_rate(frame_rate: f64) -> f64 {
 /// The C# `SubtitleFormat.MillisecondsToFramesMaxFrameRate` at the default
 /// rate: round away from zero to the exact NTSC clock, clamp a full frame count
 /// to `(int)(23.976 - 0.01)` = 23.
+pub(crate) fn milliseconds_to_frames(milliseconds: f64) -> i64 {
+    (milliseconds / (TimeCode::BASE_UNIT / exact_frame_rate(FRAME_RATE))).round() as i64
+}
+
 pub(crate) fn milliseconds_to_frames_max_frame_rate(milliseconds: f64) -> i64 {
     let frames = (milliseconds / (TimeCode::BASE_UNIT / exact_frame_rate(FRAME_RATE))).round();
     if frames >= FRAME_RATE {

@@ -87,6 +87,7 @@ const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "clqtt",
     "cmft",
     "crk",
+    "ctm",
     "csv",
     "dat",
     "dfxp",

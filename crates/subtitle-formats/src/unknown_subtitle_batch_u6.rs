@@ -1461,11 +1461,10 @@ mod tests {
             36_000_918.0
         );
         assert_eq!(reread.paragraphs[0].text, "Studio presents");
-        assert_eq!(
+        assert!(
             format
                 .load_subtitle(&mut Subtitle::empty(), &lines("garbage\nmore"), "a.txt")
-                .is_err(),
-            true
+                .is_err()
         );
     }
 

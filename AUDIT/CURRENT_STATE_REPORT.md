@@ -1,11 +1,12 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
 > **Superseded for counts** by the Wave 16 snapshot in
-> `AUDIT/CURRENT_STATE.md` (2026-12-20, branch `engineering/wave12-integration`
-> at `702fb71`): **333 registrations (312 text, 21 binary), 295 writable, 38
-> read-only**, covering **331 distinct of 429 C# identifiers (98 remain)**.
-> Wave 16 merges E3b (IaiSub, OpenDVT, Oresme Docx document) and U2
-> (Unknown 48–58); Wave 14/15 code head `afaf8fa` passed the local workspace
+> `AUDIT/CURRENT_STATE.md` (2026-12-20/21, branch `engineering/wave12-integration`
+> after merging U5 `0b2a107` into `aaca1eb`): **352 registrations (331 text,
+> 21 binary), 314 writable, 38 read-only**, covering **350 distinct of 429 C#
+> identifiers (79 remain)**. Wave 16 merges E3b (IaiSub, OpenDVT, Oresme Docx
+> document), U2 (Unknown 48–58), U6 (Unknown 93–99/101) and U5 (Unknown
+> 81/83–92); Wave 14/15 code head `afaf8fa` passed the local workspace
 > gate (**2394 tests**; strict media-ocr-equivalent 2319). Hosted runs at
 > `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz
 > `50671984727` and Release `50671994762` 6/6; the earlier `c3cc6a6` runs are

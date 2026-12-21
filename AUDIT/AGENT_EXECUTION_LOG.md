@@ -615,3 +615,59 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   (333/312/21/295/38). Verified: `subtitle-formats` lib 1450 passed,
   capability matrix 2 passed, `registry_round_trip` 4 passed.
 
+- **U6 merged** (`fd9321d` on `w16/formats-u6`, merged `aaca1eb`):
+  `unknown_subtitle_batch_u6.rs` (1843 lines, 32 tests) ports Unknown 93–99
+  and Unknown 101 (8 writable text formats; `.rtf` for 98/99/101), appended
+  after U2. Coordinator regenerated `AUDIT/FORMAT_CAPABILITY_MATRIX.json`:
+  **341 registrations (320 text, 21 binary), 303 writable, 38 read-only**,
+  339 distinct of 429 (90 remain). `capability_matrix.rs` constants
+  341/320/21/303/38. Verified: `subtitle-formats` lib 1482 passed,
+  capability matrix 2 passed, `registry_round_trip` 4 passed.
+
+### Wave 16 — U5 merge, hosted red recovery and desktop Save As (2026-12-20/21)
+
+- Hosted run `50677108233` at `45cfb12` was red in `media-ocr`
+  (`156374130224`) and the three `test` jobs (`156374130262`,
+  `156374130440`, `156374130468`); all other jobs green. The `media-ocr` log
+  showed desktop test `document::tests::save_as_reaches_the_new_formats_and_the_dfxp_alias`
+  failing because Save As `.sub` resolved to read-only binary `IaiSub`.
+- **U5 merged** (`0b2a107` on `w16/formats-u5`, merged into `aaca1eb`):
+  `unknown_subtitle_batch_u5.rs` (2798 lines, 24 tests) ports Unknown 81 and
+  Unknown 83–92 (11 writable text formats), appended after U6; `lib.rs`
+  conflict resolved keeping E3b/U2/U6/U5 appends. Coordinator repairs before
+  merge: Unknown 85 trims time fields and zero-pads with `:02`; Unknown 87
+  writes `{ms:03}0` and the ` – ` separator; Unknown 89 slices time/actor on
+  the matched regex prefix (`scan_89_prefix`); Unknown 92 unwraps CDATA;
+  Unknown 83/85/86 test expectations corrected to C# frame/clock values
+  (8083/10417 ms, 391000 ms, 470000 ms). Local `unknown_subtitle_batch_u5`
+  tests: 24 passed.
+- Coordinator fixes: desktop `writer_for_extension` now resolves `.stl`
+  binary-first, maps `.ssa`/`.dfxp` aliases, and otherwise asks the text
+  registry first with a binary fallback, so `.sub` Save As reaches
+  `SubViewer 2.0`; `DIALOG_SUBTITLE_EXTENSIONS` gains `ctm` (Unknown 90).
+  Capability matrix regenerated: **352 registrations (331 text, 21 binary),
+  314 writable, 38 read-only**, 350 distinct of 429 (79 remain); example and
+  test resolvers mirror the desktop rule; constants 352/331/21/314/38.
+  Unknown 87 writer's missing space before the en dash was fixed after
+  `registry_round_trip::every_text_writer_round_trips_its_own_output` failed
+  with cues lost; the test now reloads the written document. Lint gate
+  repairs: 20 clippy findings in U5, one in a U6 test, one collapsible-if in
+  desktop `writer_for_extension`, and a private intra-doc link to
+  `visible_text` in the U5 module docs were fixed.
+- Local gate (`/tmp/opencode/w12_local_gate3.log`, Linux aarch64, toolchain
+  1.100.0): `cargo fmt --all -- --check` clean; `cargo check --workspace
+  --all-targets --locked` exit 0; `cargo clippy --workspace --all-targets
+  --locked -- -D warnings` exit 0; `RUSTDOCFLAGS="-D warnings" cargo doc
+  --workspace --no-deps --locked` exit 0; `cargo test -p subtitle-formats
+  -p testing -p subtitle-edit-desktop` exit 0 — desktop 268, subtitle-formats
+  lib 1506, capability matrix 2, streaming 11, scc 28, document 5,
+  `registry_round_trip` 4, doc-tests 0 (1824 passed, 0 failed).
+  `cargo test -p subtitle-formats --lib unknown_subtitle_batch_u5` 24 passed.
+  New root causes recorded in `~/.local/share/opencode/errors.db`
+  (10 entries: desktop extension precedence, four U5 parity bugs, wrong U5
+  test expectations, `ctm` dialog, matrix resolver drift, Unknown 87
+  separator, lint/doc gate failures). Global
+  `/root/.config/opencode/opencode.jsonc` compaction aligned to
+  `keep.tokens: 15000`, `buffer: "15%"` (backup
+  `opencode.jsonc.bak.pre-compaction-align-20261221-005205`, JSONC validated,
+  `opencode v2.5.1`).

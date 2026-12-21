@@ -5,7 +5,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
-### Wave 16 — format packs E3b and U2 — 2026-12-20
+### Wave 16 — format packs E3b, U2, U6 and U5 — 2026-12-20/21
 
 #### Added
 
@@ -16,12 +16,31 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   merged `702fb71`) ports `Unknown 48`–`Unknown 58` (11 text formats, all
   writable; `.txt` for 48–54/56/57, `.rtf` for 55/58), appended at the
   registry tail in C# order.
-- Capability matrix regenerated: **333 registrations (312 text, 21 binary),
-  295 writable, 38 read-only**, covering **331 distinct C# identifiers of 429
-  (98 remain; the two pre-existing duplicates remain Netflix Timed Text and
+- `subtitle-formats`: `unknown_subtitle_batch_u6.rs` (32 tests, `fd9321d`,
+  merged `aaca1eb`) ports `Unknown 93`–`Unknown 99` and `Unknown 101` (8 text
+  formats, all writable; `.rtf` for 98/99/101), appended after U2.
+- `subtitle-formats`: `unknown_subtitle_batch_u5.rs` (24 tests, `0b2a107`,
+  merged into `aaca1eb`) ports `Unknown 81` and `Unknown 83`–`Unknown 92`
+  (11 text formats, all writable; `.txt` for 81/84–89, `.rtf` for 83, `.ctm`
+  for 90, `.xml` for 91/92), appended after U6.
+- Capability matrix regenerated: **352 registrations (331 text, 21 binary),
+  314 writable, 38 read-only**, covering **350 distinct C# identifiers of 429
+  (79 remain; the two pre-existing duplicates remain Netflix Timed Text and
   Scenarist Closed Captions Drop Frame)**. `capability_matrix.rs` anti-drift
-  constants updated (333/312/21/295/38); `registry_round_trip.rs` adds
-  `IAI subtitle` to the read-only binary list.
+  constants updated (352/331/21/314/38) and its resolver mirrors the desktop
+  `writer_for_extension` rule; `registry_round_trip.rs` adds `IAI subtitle`
+  to the read-only binary list.
+
+#### Fixed
+
+- Desktop Save As resolves `.stl` binary-first and every other saved
+  extension from the text registry first (with `.ssa`/`.dfxp` aliases), so a
+  `.sub` save reaches `SubViewer 2.0` instead of read-only `IaiSub`; the file
+  dialog filter gains `ctm` (Unknown 90).
+- U5 C# parity repairs: Unknown 85 trims time fields and zero-pads with `:02`,
+  Unknown 87 writes `{ms:03}0`, Unknown 89 splits time/actor on the matched
+  regex prefix, Unknown 92 unwraps CDATA, Unknown 83/85/86 tests corrected to
+  C# frame/clock values.
 
 #### Limits
 
