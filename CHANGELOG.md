@@ -23,11 +23,17 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   merged into `aaca1eb`) ports `Unknown 81` and `Unknown 83`–`Unknown 92`
   (11 text formats, all writable; `.txt` for 81/84–89, `.rtf` for 83, `.ctm`
   for 90, `.xml` for 91/92), appended after U6.
-- Capability matrix regenerated: **352 registrations (331 text, 21 binary),
-  314 writable, 38 read-only**, covering **350 distinct C# identifiers of 429
-  (79 remain; the two pre-existing duplicates remain Netflix Timed Text and
-  Scenarist Closed Captions Drop Frame)**. `capability_matrix.rs` anti-drift
-  constants updated (352/331/21/314/38) and its resolver mirrors the desktop
+- `subtitle-formats`: `sami.rs` adds `SamiYouTube` (`SAMI YouTube`/`.smi`,
+  registered after `SamiModern` and `SamiAvDicPlayer`); base `Sami` rejects
+  documents containing `</SYNC>` while the three subclass variants accept
+  open and closed forms.
+- Capability matrix regenerated: **353 registrations (332 text, 21 binary),
+  315 writable, 38 read-only**, covering **353 distinct C# identifiers of 429
+  (76 remain; no duplicate matrix identifiers)**. The `SAMI`,
+  `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers
+  were corrected and 35 `AUDIT/FEATURE_PARITY.md` names reconciled with the
+  C# `Name`/`NameOfFormat` values. `capability_matrix.rs` anti-drift constants
+  updated (353/332/21/315/38) and its resolver mirrors the desktop
   `writer_for_extension` rule; `registry_round_trip.rs` adds `IAI subtitle`
   to the read-only binary list.
 

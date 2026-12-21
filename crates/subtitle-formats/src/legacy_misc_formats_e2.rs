@@ -11,11 +11,11 @@
 //!
 //! # Registration
 //!
-//! `FinalDraftTemplate2`, `VideoCdDat`, `SamiModern` and `SamiAvDicPlayer` are
-//! registered in this build. `Idx` and `Smil30` are commented out of the active
-//! C# `AllSubtitleFormats` registry (`// new Idx()` and `// new Smil30()`), so
-//! they are implemented here with tests but deliberately left **unregistered**;
-//! the coordinator decides whether to flip them on.
+//! `VideoCdDat` (binary), `SamiModern` and `SamiAvDicPlayer` are registered in
+//! this build. `FinalDraftTemplate2`, `Idx` and `Smil30` are implemented here
+//! with tests but deliberately left **unregistered** to match the active C#
+//! `AllSubtitleFormats` registry: `FinalDraftTemplate2` is not referenced from
+//! that list, and `// new Idx()` and `// new Smil30()` are commented out.
 //!
 //! # Documented differences / limits
 //!
@@ -24,15 +24,15 @@
 //! - `FinalDraftTemplate2` is read/write. Its writer emits each paragraph's text
 //!   separated by a blank line (the C# `ToText` appends `Text` + blank line per
 //!   paragraph, then trims). The C# `AutoBreakLine` is approximated with a small
-//!   midpoint space split; HTML-tag/dialog balancing is not reproduced. This
-//!   format's class exists in C# but is not referenced from the active
-//!   `AllSubtitleFormats` registry; it is registered here because it is one of
-//!   the assigned classes and the batch note only flags `Idx`/`Smil30`.
+//!   midpoint space split; HTML-tag/dialog balancing is not reproduced. The
+//!   class exists in C# but is not referenced from the active
+//!   `AllSubtitleFormats` registry, so it is left unregistered here too; the
+//!   implementation and tests remain available.
 //! - `SamiModern` and `SamiAvDicPlayer` delegate reading/writing to
 //!   [`crate::sami::Sami`]; only the name, detection and (for AVDicPlayer) the
 //!   `<AVDicPlayer` → `<SYNC` rewrite are specific.
-//! - `Idx` and `Smil30` follow their C# references directly. `Idx` is not
-//!   registered because `// new Idx()` is commented out in C#.
+//! - `Idx` and `Smil30` follow their C# references directly. Both are commented
+//!   out of the active C# registry, so they stay unregistered here as well.
 
 use core::{Paragraph, Subtitle, TimeCode};
 
@@ -564,8 +564,11 @@ impl SubtitleFormat for SamiModern {
         "SAMI modern"
     }
 
-    fn is_mine(&self, lines: &[String], file_name: &str) -> bool {
-        crate::sami::Sami.is_mine(lines, file_name)
+    fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
+        // C# `SamiModern` derives from `Sami` and only overrides `Name`; the
+        // base closed-form rejection applies only when `Name == "SAMI"`, so
+        // this variant accepts both open and `</SYNC>`-closed forms.
+        crate::sami::Sami::detects_any_form(lines)
     }
 
     fn load_subtitle(
@@ -635,8 +638,8 @@ impl SubtitleFormat for SamiAvDicPlayer {
             return false;
         }
         // Without an AVDicPlayer tag the text is not rewritten, so it has to be
-        // SAMI as is: SamiModern (== Sami) claims it first.
-        if crate::sami::Sami.is_mine(lines, file_name) {
+        // SAMI as is: SamiModern (which accepts both forms) claims it first.
+        if crate::sami::Sami::detects_any_form(lines) {
             return false;
         }
         let sami_lines: Vec<String> = split_lines(&avdic_to_sami_text(lines));

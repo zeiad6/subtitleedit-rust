@@ -16,13 +16,15 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 ## Rust implementation status
 
 One hundred fifty distinct of the 429 C# identifiers had a Rust
-implementation at Wave 13 (279 remained); **350 distinct identifiers now ship
-after merging U5 `0b2a107` into `aaca1eb` (79 remain)**; two matrix identifiers are pre-existing
-duplicates. The matrix below still describes the C# source; this table is
+implementation at Wave 13 (279 remained); **353 distinct identifiers now ship
+on `engineering/wave12-integration` after the Wave 16 reconciliation (76
+remain), and the 353 matrix rows carry 353 unique identifiers (no
+duplicates)**. The matrix below still describes the C# source; this table is
 the Rust status, and `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative
-registration list (**352 registrations: 331 text, 21 binary; 314 writable, 38
-read-only** after merging U5 `0b2a107` into `aaca1eb`, including Wave 16 E3b,
-U2, U6 and U5).
+registration list (**353 registrations: 332 text, 21 binary; 315 writable, 38
+read-only**; Wave 16 E3b, U2, U6 and U5 plus `SamiYouTube`, with the `SAMI`,
+`Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions` identifiers
+corrected to their C# names).
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|
@@ -34,7 +36,7 @@ U2, U6 and U5).
 | `MPlayer2` | `mpl2` | Done | unit |
 | `TMPlayer` | `tmplayer` | Done | unit |
 | `Lrc` | `lrc` | Done | unit |
-| `Sami`, `SamiModern`, `SamiYouTube` | `sami` | Done for the shared on-disk family | unit |
+| `Sami`, `SamiModern`, `SamiAvDicPlayer`, `SamiYouTube` | `sami`, `legacy_misc_formats_e2` | Done for the shared on-disk family (`Sami` rejects `</SYNC>`; the three subclass variants accept open and closed forms) | unit |
 | `TimedText10` | `ttml` | Done for the practical TTML 1.0 subset | unit |
 | `EbuTtD` | `ebuttd` | Done for the EBU-TT-D distribution profile | unit + original test sample |
 | `RealTime` | `realtime` | Done | unit |
@@ -126,7 +128,7 @@ there is still no rule enable/disable list.
 
 **Kind** is derived from the overridable `IsTextBased` (defaults `true`): verified `IsTextBased => false` on `CanvassSstg1`, `EZTitlesBinary`, `Ebu`, `DvbTeletext`. All other handlers are treated as **Text** at API level (per-format image/text behaviour not re-verified per file — **UNVERIFIED** for individual rows beyond the four flagged). **Parse = Yes** for every concrete handler (abstract `LoadSubtitle`). **Write = No** only for `JsonTypeOnlyLoad1`–`6`, whose `ToText` returns `string.Empty` (load-only stubs); **Write = Yes** elsewhere. Two files present on disk are commented out of the active `AllSubtitleFormats` registry: `Idx` and `Smil30`.
 
-Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see Name property>` = the const/literal pattern was not matched by the extraction script (class name is the authoritative code identifier).
+Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see Name property>` = the const/literal pattern was not matched by the extraction script (class name is the authoritative code identifier). After the Wave 16 reconciliation the eight rows still carrying `<see Name property>` are all non-format helper classes (`AribB24Decoder`, `AribB24Tables`, `DCinemaEditRate`, `FormatLanguage`, `SubtitleFormat`, `SubtitleFormatLimits`, `TtmlHeadIndex`, `WebVttAutoCaptionsCleaner`); every registered format row now carries its C# `Name`/`NameOfFormat` value (35 names reconciled, including `SAMI YouTube`).
 
 | # | Class | File | Human name | Kind | Parse | Write | Priority | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -144,7 +146,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 12 | AQTitle | AQTitle.cs | AQTitle | Text | Yes | Yes | P2 | Rust: `misc_p2_formats` |
 | 13 | AribB24Decoder | AribB24Decoder.cs | <see Name property> | Text | Yes | Yes | P2 |  |
 | 14 | AribB24Tables | AribB24Tables.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 15 | AribB36 | AribB36.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 15 | AribB36 | AribB36.cs | ARIB | Text | Yes | Yes | P2 |  |
 | 16 | AudacityLabels | AudacityLabels.cs | Audacity labels | Text | Yes | Yes | P2 | Rust: `chapter_text_formats` |
 | 17 | AvidCaption | AvidCaption.cs | Avid Caption | Text | Yes | Yes | P1 |  |
 | 18 | AvidCaptionDropFrame | AvidCaptionDropFrame.cs | Avid Caption Drop Frame | Text | Yes | Yes | P1 |  |
@@ -186,12 +188,12 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 54 | DCinemaInterop | DCinemaInterop.cs | D-Cinema interop | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
 | 55 | DCinemaSmpte2007 | DCinemaSmpte2007.cs | D-Cinema SMPTE 2007 | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
 | 56 | DCinemaSmpte2010 | DCinemaSmpte2010.cs | D-Cinema SMPTE 2010 | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
-| 57 | DCinemaSmpte2014 | DCinemaSmpte2014.cs | DFXP Basic | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
-| 58 | DfxpBasic | DfxpBasic.cs | <see Name property> | Text | Yes | Yes | P2 | Rust: `dfxp_ismt` (DFXP Basic) |
+| 57 | DCinemaSmpte2014 | DCinemaSmpte2014.cs | D-Cinema SMPTE 2014 | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
+| 58 | DfxpBasic | DfxpBasic.cs | DFXP Basic | Text | Yes | Yes | P2 | Rust: `dfxp_ismt` (DFXP Basic) |
 | 59 | DigiBeta | DigiBeta.cs | DigiBeta | Text | Yes | Yes | P2 |  |
 | 60 | DlDd | DlDd.cs | dl dd span | Text | Yes | Yes | P2 |  |
-| 61 | Dost | Dost.cs | Drtic | Text | Yes | Yes | P2 |  |
-| 62 | Drtic | Drtic.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 61 | Dost | Dost.cs | DOST | Text | Yes | Yes | P2 |  |
+| 62 | Drtic | Drtic.cs | Drtic | Text | Yes | Yes | P2 |  |
 | 63 | DvbTeletext | DvbTeletext.cs | DVB Teletext | Image | Yes | Yes | P0 |  |
 | 64 | DvdStudioPro | DvdStudioPro.cs | DVD Studio Pro | Text | Yes | Yes | P2 | Rust: `dvd_studio_pro` |
 | 65 | DvdStudioProSpace | DvdStudioProSpace.cs | DVD Studio Pro with space | Text | Yes | Yes | P2 | Rust: `dvd_studio_pro` (same name as the graphic variant in C#) |
@@ -216,30 +218,30 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 84 | ELRStudioClosedCaption | ELRStudioClosedCaption.cs | ELRStudio Closed Caption | Text | Yes | Yes | P2 | Rust: `elr_studio` (read-only binary container; needs the real path) |
 | 85 | ESubXf | ESubXf.cs | ESUB-XF | Text | Yes | Yes | P2 |  |
 | 86 | EZTitlesBinary | EZTitlesBinary.cs | EZTitles binary | Image | Yes | Yes | P2 | Rust: `eztitles` (read-only binary `.ezt` in the binary registry) |
-| 87 | EZTSubtitlesProject | EZTSubtitlesProject.cs | F4 Rich Text Format | Text | Yes | Yes | P2 | Rust: `eztitles` (EZT XML) |
-| 88 | F4Rtf | F4Rtf.cs | <see Name property> | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
-| 89 | F4Text | F4Text.cs | F4 Xml | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
-| 90 | F4Xml | F4Xml.cs | <see Name property> | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
+| 87 | EZTSubtitlesProject | EZTSubtitlesProject.cs | EZT XML | Text | Yes | Yes | P2 | Rust: `eztitles` (EZT XML) |
+| 88 | F4Rtf | F4Rtf.cs | F4 Rich Text Format | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
+| 89 | F4Text | F4Text.cs | F4 Text | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
+| 90 | F4Xml | F4Xml.cs | F4 Xml | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
 | 91 | FabSubtitler | FabSubtitler.cs | FAB Subtitler | Text | Yes | Yes | P2 |  |
 | 92 | FfmpegMetadataChapters | FfmpegMetadataChapters.cs | FFmpeg metadata chapters | Text | Yes | Yes | P2 | Rust: `chapter_text_formats` |
 | 93 | FilmEditXml | FilmEditXml.cs | Film Edit xml | Text | Yes | Yes | P2 |  |
 | 94 | FinalCutProImage | FinalCutProImage.cs | Final Cut Pro Image | Image | Yes | Yes | P1 |  |
 | 95 | FinalCutProTest2Xml | FinalCutProTest2Xml.cs | Final Cut Pro Test2 Xml | Text | Yes | Yes | P1 |  |
-| 96 | FinalCutProTestXml | FinalCutProTestXml.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 96 | FinalCutProTestXml | FinalCutProTextXml.cs | Final Cut Pro Test Xml | Text | Yes | Yes | P1 |  |
 | 97 | FinalCutProXCM | FinalCutProXCM.cs | Final Cut Pro X Chapter Marker | Text | Yes | Yes | P1 |  |
-| 98 | FinalCutProXml110 | FinalCutProXml110.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 99 | FinalCutProXml111 | FinalCutProXml111.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 100 | FinalCutProXml112 | FinalCutProXml112.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 101 | FinalCutProXml113 | FinalCutProXml113.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 102 | FinalCutProXml114 | FinalCutProXml114.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 98 | FinalCutProXml110 | FinalCutProXml110.cs | Final Cut Pro Xml 1.10 | Text | Yes | Yes | P1 |  |
+| 99 | FinalCutProXml111 | FinalCutProXml111.cs | Final Cut Pro Xml 1.11 | Text | Yes | Yes | P1 |  |
+| 100 | FinalCutProXml112 | FinalCutProXml112.cs | Final Cut Pro Xml 1.12 | Text | Yes | Yes | P1 |  |
+| 101 | FinalCutProXml113 | FinalCutProXml113.cs | Final Cut Pro Xml 1.13 | Text | Yes | Yes | P1 |  |
+| 102 | FinalCutProXml114 | FinalCutProXml114.cs | Final Cut Pro Xml 1.14 | Text | Yes | Yes | P1 |  |
 | 103 | FinalCutProXml13 | FinalCutProXml13.cs | Final Cut Pro Xml 1.3 | Text | Yes | Yes | P1 |  |
 | 104 | FinalCutProXml14 | FinalCutProXml14.cs | Final Cut Pro Xml 1.4 | Text | Yes | Yes | P1 |  |
 | 105 | FinalCutProXml14Text | FinalCutProXml14Text.cs | Final Cut Pro Xml 1.4 Text | Text | Yes | Yes | P1 |  |
-| 106 | FinalCutProXml15 | FinalCutProXml15.cs | Final Cut Pro Xml  | Text | Yes | Yes | P1 |  |
-| 107 | FinalCutProXml16 | FinalCutProXml16.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 108 | FinalCutProXml17 | FinalCutProXml17.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 109 | FinalCutProXml18 | FinalCutProXml18.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 110 | FinalCutProXml19 | FinalCutProXml19.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 106 | FinalCutProXml15 | FinalCutProXml15.cs | Final Cut Pro Xml 1.5 | Text | Yes | Yes | P1 |  |
+| 107 | FinalCutProXml16 | FinalCutProXml16.cs | Final Cut Pro Xml 1.6 | Text | Yes | Yes | P1 |  |
+| 108 | FinalCutProXml17 | FinalCutProXml17.cs | Final Cut Pro Xml 1.7 | Text | Yes | Yes | P1 |  |
+| 109 | FinalCutProXml18 | FinalCutProXml18.cs | Final Cut Pro Xml 1.8 | Text | Yes | Yes | P1 |  |
+| 110 | FinalCutProXml19 | FinalCutProXml19.cs | Final Cut Pro Xml 1.9 | Text | Yes | Yes | P1 |  |
 | 111 | FinalCutProXmlCaptions | FinalCutProXmlCaptions.cs | Final Cut Pro Xml Captions | Text | Yes | Yes | P1 |  |
 | 112 | FinalCutProXml | FinalCutProXml.cs | Final Cut Pro Xml | Text | Yes | Yes | P1 |  |
 | 113 | FinalCutProXmlGap | FinalCutProXmlGap.cs | Final Cut Xml Gap | Text | Yes | Yes | P1 |  |
@@ -261,8 +263,8 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 129 | ImageLogicAutocaption | ImageLogicAutocaption.cs | Image Logic Autocaption | Text | Yes | Yes | P2 |  |
 | 130 | InqScribe | InqScribe.cs | InqScribe 1.1 | Text | Yes | Yes | P2 |  |
 | 131 | IsmtDfxp | IsmtDfxp.cs | HBO GO | Text | Yes | Yes | P2 | Rust: `dfxp_ismt` (read-only text reader for decoded ISMT TTML; no MP4/ISMT container parsing) |
-| 132 | IssXml | IssXml.cs | iTunes Timed Text | Text | Yes | Yes | P2 |  |
-| 133 | ItunesTimedText | ItunesTimedText.cs | <see Name property> | Text | Yes | Yes | P2 | Rust: `itunes_timed_text` (TTML subset and built-in iTunes header) |
+| 132 | IssXml | IssXml.cs | ATS ISS | Text | Yes | Yes | P2 |  |
+| 133 | ItunesTimedText | ItunesTimedText.cs | iTunes Timed Text | Text | Yes | Yes | P2 | Rust: `itunes_timed_text` (TTML subset and built-in iTunes header) |
 | 134 | JacoSub | JacoSub.cs | JACOsub | Text | Yes | Yes | P2 |  |
 | 135 | JsonAeneas | JsonAeneas.cs | JSON Aeneas | Text | Yes | Yes | P2 |  |
 | 136 | JsonArchtime | JsonArchtime.cs | JSON Archtime project | Text | Yes | Yes | P2 |  |
@@ -315,8 +317,8 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 183 | MsOfficeWorkbook | MsOfficeWorkbook.cs | MS Office Workbook | Text | Yes | Yes | P2 |  |
 | 184 | NciCaption | NciCaption.cs | NCI Caption | Text | Yes | Yes | P2 | Rust: `maccaption_nci` (read-only binary `.cap`) |
 | 185 | NciTimedRollUpCaptions | NciTimedRollUpCaptions.cs | NCI Timed Roll Up Captions | Text | Yes | Yes | P2 | Rust: `maccaption_nci` |
-| 186 | NetflixImsc11Japanese | NetflixImsc11Japanese.cs | Netflix Timed Text | Text | Yes | Yes | P1 |  |
-| 187 | NetflixTimedText | NetflixTimedText.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 186 | NetflixImsc11Japanese | NetflixImsc11Japanese.cs | Netflix IMSC 1.1 Japanese | Text | Yes | Yes | P1 |  |
+| 187 | NetflixTimedText | NetflixTimedText.cs | Netflix Timed Text | Text | Yes | Yes | P1 |  |
 | 188 | NinsightXml | NinsightXml.cs | Ninsight Xml | Text | Yes | Yes | P2 |  |
 | 189 | NkhCuePoints | NkhCuePoints.cs | NkhCuePoints | Text | Yes | Yes | P2 |  |
 | 190 | NVivoTranscript | NVivoTranscript.cs | nVivo transcript | Text | Yes | Yes | P2 |  |
@@ -326,8 +328,8 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 194 | OresmeDocXDocument | OresmeDocXDocument.cs | Oresme Docx document | Text | Yes | Yes | P2 |  |
 | 195 | OtterAi | OtterAi.cs | Otter AI transcription | Text | Yes | Yes | P2 |  |
 | 196 | Pac | Pac.cs | PAC (Screen Electronics) | Text | Yes | Yes | P0 |  |
-| 197 | PacUnicode | PacUnicode.cs | <see Name property> | Text | Yes | Yes | P0 |  |
-| 198 | PE2 | PE2.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 197 | PacUnicode | PacUnicode.cs | PAC Unicode (UniPac) | Text | Yes | Yes | P0 |  |
+| 198 | PE2 | PE2.cs | PE2 | Text | Yes | Yes | P2 |  |
 | 199 | PhoenixSubtitle | PhoenixSubtitle.cs | Phoenix Subtitle | Text | Yes | Yes | P2 |  |
 | 200 | PinnacleImpression | PinnacleImpression.cs | Pinnacle Impression | Text | Yes | Yes | P2 |  |
 | 201 | PlayCaptionsFreeEditor | PlayCaptionsFreeEditor.cs | Play Captions FreeEditor | Text | Yes | Yes | P2 |  |
@@ -343,21 +345,21 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 211 | RhozetHarmonicImage | RhozetHarmonicImage.cs | Rhozet Harmonic Image | Image | Yes | Yes | P2 | Rust: `rhozet_harmonic` (image path payload) |
 | 212 | Rtf1 | Rtf1.cs | RTF 1 | Text | Yes | Yes | P2 | Rust: `rtf_legacy` |
 | 213 | Rtf2 | Rtf2.cs | RTF 2 | Text | Yes | Yes | P2 | Rust: `rtf_legacy` |
-| 214 | RxMarker | RxMarker.cs | SAMI AVDicPlayer | Text | Yes | Yes | P2 |  |
-| 215 | SamiAvDicPlayer | SamiAvDicPlayer.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 216 | Sami | Sami.cs | SAMI YouTube | Text | Yes | Yes | P0 |  |
-| 217 | SamiModern | SamiModern.cs | <see Name property> | Text | Yes | Yes | P0 |  |
-| 218 | SamiYouTube | SamiYouTube.cs | <see Name property> | Text | Yes | Yes | P0 |  |
+| 214 | RxMarker | RxMarker.cs | RX marker | Text | Yes | Yes | P2 |  |
+| 215 | SamiAvDicPlayer | SamiAvDicPlayer.cs | SAMI AVDicPlayer | Text | Yes | Yes | P2 |  |
+| 216 | Sami | Sami.cs | SAMI | Text | Yes | Yes | P0 |  |
+| 217 | SamiModern | SamiModern.cs | SAMI modern | Text | Yes | Yes | P0 |  |
+| 218 | SamiYouTube | SamiYouTube.cs | SAMI YouTube | Text | Yes | Yes | P0 |  |
 | 219 | SatBoxPng | SatBoxPng.cs | SatBox png | Image | Yes | Yes | P2 |  |
-| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on and roll-up captions with C# styles/alignment and drop-frame (D-046) |
-| 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | <see Name property> | Text | Yes | Yes | P0 | Rust: `scc` (`ScenaristClosedCaptionsDropFrame`, 29.97 drop-frame clock) |
+| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions | Text | Yes | Yes | P0 | Rust: `scc`, pop-on and roll-up captions with C# styles/alignment and drop-frame (D-046) |
+| 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc` (`ScenaristClosedCaptionsDropFrame`, 29.97 drop-frame clock) |
 | 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 | Rust: `scenarist` |
 | 223 | SeImageHtmlIndex | SeImageHtmlIndex.cs | SE image HTML index | Image | Yes | Yes | P2 |  |
 | 224 | SmartTitler | SmartTitler.cs | Smart Titler | Text | Yes | Yes | P2 |  |
 | 225 | Smil30 | Smil30.cs | SMIL 3.0 | Text | Yes | Yes | P2 | (file present, commented out of active AllSubtitleFormats registry) |
-| 226 | SmilTimesheetData | SmilTimesheetData.cs | SMPTE-TT 2052 | Text | Yes | Yes | P2 |  |
-| 227 | SmpteTt2052 | SmpteTt2052.cs | <see Name property> | Text | Yes | Yes | P2 | Rust: `smpte_tt2052` (TTML subset; frame rate from the document or 30 fps default) |
-| 228 | SoftNiColonSub | SoftNiColonSub.cs | <see Name property> | Text | Yes | Yes | P2 | Rust: `softni` (SoftNi colon sub) |
+| 226 | SmilTimesheetData | SmilTimesheetData.cs | SMIL Timesheet | Text | Yes | Yes | P2 |  |
+| 227 | SmpteTt2052 | SmpteTt2052.cs | SMPTE-TT 2052 | Text | Yes | Yes | P2 | Rust: `smpte_tt2052` (TTML subset; frame rate from the document or 30 fps default) |
+| 228 | SoftNiColonSub | SoftNiColonSub.cs | SoftNi colon sub | Text | Yes | Yes | P2 | Rust: `softni` (SoftNi colon sub) |
 | 229 | SoftNiSub | SoftNiSub.cs | SoftNi sub | Text | Yes | Yes | P2 | Rust: `softni` (SoftNi sub) |
 | 230 | Son | Son.cs | SON | Text | Yes | Yes | P2 |  |
 | 231 | SonicDvdProducer | SonicDvdProducer.cs | Sonic DVD Producer | Image | Yes | Yes | P2 |  |
@@ -373,7 +375,7 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 241 | Spruce | Spruce.cs | Spruce Subtitle File | Text | Yes | Yes | P1 |  |
 | 242 | SpruceWithSpace | SpruceWithSpace.cs | Spruce Subtitle With Space | Text | Yes | Yes | P1 |  |
 | 243 | Spt | Spt.cs | spt | Text | Yes | Yes | P1 |  |
-| 244 | Sptx | Sptx.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 244 | Sptx | Sptx.cs | sptx | Text | Yes | Yes | P1 |  |
 | 245 | SpuImage | SpuImage.cs | SPU Image | Image | Yes | Yes | P2 |  |
 | 246 | StructuredTitles | StructuredTitles.cs | Structured titles | Text | Yes | Yes | P2 |  |
 | 247 | SubRip | SubRip.cs | SubRip | Text | Yes | Yes | P0 |  |
@@ -386,14 +388,14 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 254 | SubViewer20 | SubViewer20.cs | SubViewer 2.0 | Text | Yes | Yes | P0 |  |
 | 255 | SwiftInterchange2 | SwiftInterchange2.cs | Swift Interchange File V2 | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift Interchange File V2) |
 | 256 | SwiftText | SwiftText.cs | Swift text | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift text) |
-| 257 | SwiftTextLineNoAndDur | SwiftTextLineNoAndDur.cs | <see Name property> | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift text line# +dur; falls back to DURATION when TIMEOUT is a placeholder) |
+| 257 | SwiftTextLineNoAndDur | SwiftTextLineNoAndDur.cs | Swift text line# +dur | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift text line# +dur; falls back to DURATION when TIMEOUT is a placeholder) |
 | 258 | SwiftTextLineNumber | SwiftTextLineNumber.cs | Swift text line# | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift text line#) |
 | 259 | Ted20 | Ted20.cs | TED Caption 2.0 | Text | Yes | Yes | P2 |  |
 | 260 | TextST | TextST.cs | Blu-ray TextST | Text | Yes | Yes | P2 |  |
 | 261 | TimeCodesOnly2 | TimeCodesOnly2.cs | Time Codes Only 2 | Text | Yes | Yes | P2 |  |
 | 262 | TimedImagesXml | TimedImagesXml.cs | Timed Images XML | Image | Yes | Yes | P2 |  |
 | 263 | TimedText10 | TimedText10.cs | Timed Text 1.0 | Text | Yes | Yes | P0 |  |
-| 264 | TimedText200604CData | TimedText200604CData.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 264 | TimedText200604CData | TimedText200604CData.cs | Timed Text draft 2006-04 CDATA | Text | Yes | Yes | P2 |  |
 | 265 | TimedText200604 | TimedText200604.cs | Timed Text draft 2006-04 | Text | Yes | Yes | P0 | Rust: `timed_text_drafts` (2006-04) |
 | 266 | TimedText200604Ooyala | TimedText200604Ooyala.cs | Timed Text draft 2006-04 Ooyala | Text | Yes | Yes | P2 |  |
 | 267 | TimedTextBase64Image | TimedTextBase64Image.cs | Timed Text Base64 Image | Image | Yes | Yes | P2 |  |
@@ -402,14 +404,14 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 270 | TimedTextImsc11 | TimedTextImsc11.cs | Timed Text IMSC 1.1 | Text | Yes | Yes | P0 |  |
 | 271 | TimedTextImscRosetta | TimedTextImscRosetta.cs | Timed Text IMSC Rosetta | Text | Yes | Yes | P2 |  |
 | 272 | TimedTextNoNs | TimedTextNoNs.cs | Timed Text No Namespace | Text | Yes | Yes | P2 |  |
-| 273 | TimelineAscii | TimelineAscii.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 274 | TimelineFootageAscii | TimelineFootageAscii.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 275 | TimelineMvt | TimelineMvt.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 273 | TimelineAscii | TimelineAscii.cs | Timeline ascii | Text | Yes | Yes | P2 |  |
+| 274 | TimelineFootageAscii | TimelineFootageAscii.cs | Timeline footage ascii | Text | Yes | Yes | P2 |  |
+| 275 | TimelineMvt | TimelineMvt.cs | Timeline mvt | Text | Yes | Yes | P2 |  |
 | 276 | TimeXml2 | TimeXml2.cs | Xml 2 | Text | Yes | Yes | P2 |  |
 | 277 | TimeXml | TimeXml.cs | Xml | Text | Yes | Yes | P2 |  |
 | 278 | TitleExchangePro | TitleExchangePro.cs | TitleExchange Pro | Text | Yes | Yes | P2 |  |
-| 279 | Titra | Titra.cs | TMPGEnc AW5 | Text | Yes | Yes | P2 |  |
-| 280 | TmpegEncAW5 | TmpegEncAW5.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 279 | Titra | Titra.cs | Titra | Text | Yes | Yes | P2 |  |
+| 280 | TmpegEncAW5 | TmpegEncAW5.cs | TMPGEnc AW5 | Text | Yes | Yes | P2 |  |
 | 281 | TmpegEncText | TmpegEncText.cs | Tmpeg Encoder Text | Text | Yes | Yes | P2 |  |
 | 282 | TmpegEncXml | TmpegEncXml.cs | TMPGEnc VME | Text | Yes | Yes | P2 | Rust: `tmpegenc_xml` (TMPGEnc VME, `.xsubtitle`) |
 | 283 | TMPlayer | TMPlayer.cs | TMPlayer | Text | Yes | Yes | P2 |  |
@@ -450,8 +452,8 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 318 | UnknownSubtitle20 | UnknownSubtitle20.cs | Unknown 20 | Text | Yes | Yes | P2 |  |
 | 319 | UnknownSubtitle21 | UnknownSubtitle21.cs | Unknown 21 | Text | Yes | Yes | P2 |  |
 | 320 | UnknownSubtitle22 | UnknownSubtitle22.cs | Unknown 22 | Text | Yes | Yes | P2 |  |
-| 321 | UnknownSubtitle23 | UnknownSubtitle23.cs | Unknown 24 | Text | Yes | Yes | P2 |  |
-| 322 | UnknownSubtitle24 | UnknownSubtitle24.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 321 | UnknownSubtitle23 | UnknownSubtitle23.cs | Unknown 23 | Text | Yes | Yes | P2 |  |
+| 322 | UnknownSubtitle24 | UnknownSubtitle24.cs | Unknown 24 | Text | Yes | Yes | P2 |  |
 | 323 | UnknownSubtitle25 | UnknownSubtitle25.cs | Unknown 25 | Text | Yes | Yes | P2 |  |
 | 324 | UnknownSubtitle26 | UnknownSubtitle26.cs | Unknown 26 | Text | Yes | Yes | P2 |  |
 | 325 | UnknownSubtitle27 | UnknownSubtitle27.cs | Unknown 27 | Text | Yes | Yes | P2 |  |
@@ -464,10 +466,10 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 332 | UnknownSubtitle33 | UnknownSubtitle33.cs | Unknown 33 | Text | Yes | Yes | P2 |  |
 | 333 | UnknownSubtitle34 | UnknownSubtitle34.cs | Unknown 34 | Text | Yes | Yes | P2 |  |
 | 334 | UnknownSubtitle35 | UnknownSubtitle35.cs | Unknown 35 | Text | Yes | Yes | P2 |  |
-| 335 | UnknownSubtitle36 | UnknownSubtitle36.cs | Unknown 37 | Text | Yes | Yes | P2 |  |
-| 336 | UnknownSubtitle37 | UnknownSubtitle37.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 337 | UnknownSubtitle38 | UnknownSubtitle38.cs | Unknown 39 | Text | Yes | Yes | P2 |  |
-| 338 | UnknownSubtitle39 | UnknownSubtitle39.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 335 | UnknownSubtitle36 | UnknownSubtitle36.cs | Unknown 36 | Text | Yes | Yes | P2 |  |
+| 336 | UnknownSubtitle37 | UnknownSubtitle37.cs | Unknown 37 | Text | Yes | Yes | P2 |  |
+| 337 | UnknownSubtitle38 | UnknownSubtitle38.cs | Unknown 38 | Text | Yes | Yes | P2 |  |
+| 338 | UnknownSubtitle39 | UnknownSubtitle39.cs | Unknown 39 | Text | Yes | Yes | P2 |  |
 | 339 | UnknownSubtitle3 | UnknownSubtitle3.cs | Unknown 3 | Text | Yes | Yes | P2 |  |
 | 340 | UnknownSubtitle40 | UnknownSubtitle40.cs | Unknown 40 | Text | Yes | Yes | P2 |  |
 | 341 | UnknownSubtitle41 | UnknownSubtitle41.cs | Unknown 41 | Text | Yes | Yes | P2 |  |

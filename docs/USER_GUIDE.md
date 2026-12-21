@@ -284,20 +284,21 @@ usage or planning error.
 
 | Registrations | Text | Binary | Writable | Read-only |
 |---|---|---|---|---|
-| **319** | **299** | **20** | **282** | **37** |
+| **353** | **332** | **21** | **315** | **38** |
 
 These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
-(`counts`: `total 319, text 299, binary 20, writable 282, read_only 37`),
-covering 317 distinct of the 429 C# identifiers (112 remain; the two
-pre-existing duplicate identifiers are Netflix Timed Text and Scenarist Closed
-Captions Drop Frame). Wave 12 added 56 registrations in 21 modules, including
+(`counts`: `total 353, text 332, binary 21, writable 315, read_only 38`),
+covering 353 distinct of the 429 C# identifiers (76 remain; every matrix row
+has a unique identifier). Wave 12 added 56 registrations in 21 modules, including
 DVD Studio Pro, Swift text, CapMaker/Captionate, Edius markers, Cheetah, NCI,
 F4, Rhozet Harmonic, EZTitles, D-Cinema, Cavena 890, LRC variants, SoftNi,
 TMPGEnc VME, SMPTE-TT 2052 and legacy RTF. Wave 13 added AWS Transcribe
 (`.json`) and CCExtractor Timed Transcript (`.ttxt`). Wave 14/15 added 167
 registrations in 21 modules (JSON family, heavy formats, XML metadata and
 image formats, `Unknown 1`–`36`, transcripts, line-oriented text formats and
-packs A/B/C/E2); pack D was rejected. The full per-format list —
+packs A/B/C/E2); pack D was rejected. Wave 16 added E3b (`IaiSub`, `OpenDVT`,
+`Oresme Docx document`), U2 (`Unknown 48`–`58`), U6 (`Unknown 93`–`99`/`101`),
+U5 (`Unknown 81`/`83`–`92`) and `SamiYouTube`. The full per-format list —
 extension, reader/writer status, priority — lives in that matrix and in
 `AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip
 tested: write then read must keep its cues; format-inherent exceptions are

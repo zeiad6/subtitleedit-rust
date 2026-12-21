@@ -377,11 +377,12 @@ fn registrations() -> Vec<Expected> {
 /// it without importing the example.
 fn expected_csharp_identifier(name: &str) -> String {
     match name {
-        "SAMI" => "SAMI YouTube".to_string(),
+        "SAMI" => "SAMI".to_string(),
+        "SAMI YouTube" => "SAMI YouTube".to_string(),
         "EBU-TT-D" => "EBU-TT-D".to_string(),
         "EBU-TT" => "EBU-TT".to_string(),
         "Netflix Timed Text" => "Netflix Timed Text".to_string(),
-        "Netflix IMSC 1.1 Japanese" => "Netflix Timed Text".to_string(),
+        "Netflix IMSC 1.1 Japanese" => "Netflix IMSC 1.1 Japanese".to_string(),
         "Timed Text 1.0" => "Timed Text 1.0".to_string(),
         "Timed Text draft 2006-04" => "Timed Text draft 2006-04".to_string(),
         "Timed Text draft 2006-10" => "Timed Text draft 2006-10".to_string(),
@@ -410,7 +411,7 @@ fn expected_csharp_identifier(name: &str) -> String {
         "Final Cut Pro Image" => "Final Cut Pro Image".to_string(),
         "Matroska chapters" => "Matroska chapters".to_string(),
         "RealTime" => "RealTime".to_string(),
-        "Scenarist Closed Captions" => "Scenarist Closed Captions Drop Frame".to_string(),
+        "Scenarist Closed Captions" => "Scenarist Closed Captions".to_string(),
         "Scenarist Closed Captions Drop Frame" => {
             "Scenarist Closed Captions Drop Frame".to_string()
         }
@@ -695,10 +696,10 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 352;
-    const ASSERTED_TEXT: usize = 331;
+    const ASSERTED_TOTAL: usize = 353;
+    const ASSERTED_TEXT: usize = 332;
     const ASSERTED_BINARY: usize = 21;
-    const ASSERTED_WRITABLE: usize = 314;
+    const ASSERTED_WRITABLE: usize = 315;
     const ASSERTED_READ_ONLY: usize = 38;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),

@@ -324,8 +324,10 @@ pub mod formats {
     /// in [`crate::softni`].
     pub use crate::softni::{SoftNiSub, SoftNicolonSub};
 
-    /// SAMI — the real implementation lives in [`crate::sami`].
-    pub use crate::sami::Sami;
+    /// SAMI variants — the base reader/writer lives in [`crate::sami`];
+    /// `SamiModern` and `SamiAvDicPlayer` live in
+    /// [`crate::legacy_misc_formats_e2`].
+    pub use crate::sami::{Sami, SamiYouTube};
 
     /// Wave 15 pack E2 — the real implementations live in
     /// [`crate::legacy_misc_formats_e2`]. `SamiModern` and `SamiAvDicPlayer`
@@ -1222,9 +1224,12 @@ impl FormatRegistry {
             Box::new(formats::MacSub),
             Box::new(formats::KaraokeCdgCreatorText),
             // Wave 15 pack E2: the SAMI subclass variants are appended last so
-            // the base SAMI reader keeps its claim on `.smi`.
+            // the base SAMI reader keeps its claim on `.smi`; `SamiYouTube`
+            // follows `SamiModern` so the C# precedence is preserved for a
+            // closed-form `<SYNC>` document.
             Box::new(formats::SamiModern),
             Box::new(formats::SamiAvDicPlayer),
+            Box::new(formats::SamiYouTube),
             // Wave 15 formats B: the transcript text formats. Appended last
             // so existing shared-extension writers and detectors keep their
             // claims; each detector is gated on its own cue shape.
@@ -1660,6 +1665,7 @@ mod tests {
                 // Wave 15 pack E2
                 FormatId::new("SAMI modern".to_string(), "smi".to_string()),
                 FormatId::new("SAMI AVDicPlayer".to_string(), "smi".to_string()),
+                FormatId::new("SAMI YouTube".to_string(), "smi".to_string()),
                 // Wave 15 formats B
                 FormatId::new("YouTube Transcript".to_string(), "txt".to_string()),
                 FormatId::new("YouTube Transcript one line".to_string(), "txt".to_string()),

@@ -38,20 +38,40 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   asks the text registry first with a binary fallback, matching the C# list
   split; fixes `.sub` Save As resolving to read-only `IaiSub` instead of
   `SubViewer 2.0`. `DIALOG_SUBTITLE_EXTENSIONS` gains `ctm` (Unknown 90).
-- Registry now **352 registrations (331 text, 21 binary), 314 writable, 38
-  read-only**, covering **350 distinct C# identifiers of 429 (79 remain)**.
-  `capability_matrix.rs` (352/331/21/314/38) and the example resolver mirror
-  the desktop rule; `registry_round_trip.rs` (`IAI subtitle`) updated;
-  `subtitle-formats` lib and integration tests pass, matrix 2 pass.
-- Local Wave 16 gate (Linux aarch64, toolchain 1.100.0): `cargo fmt --all --
-  --check`, `cargo check --workspace --all-targets --locked`, `cargo clippy
-  --workspace --all-targets --locked -- -D warnings` and `RUSTDOCFLAGS="-D
-  warnings" cargo doc --workspace --no-deps --locked` clean; `cargo test -p
-  subtitle-formats -p testing -p subtitle-edit-desktop` 1824 passed, 0 failed
-  (desktop 268, subtitle-formats lib 1506, matrix 2, streaming 11, scc 28,
-  document 5, `registry_round_trip` 4). Hosted CI run `50705152796` at
-  `b42b2cd` (13/13 jobs) is green, closing the red `media-ocr` and three
-  `test` jobs of run `50677108233` at `45cfb12`.
+- **SamiYouTube and matrix reconciliation** (`sami.rs`,
+  `legacy_misc_formats_e2.rs`, `lib.rs`, `examples/capability_matrix.rs`,
+  `tests/capability_matrix.rs`): `SamiYouTube` (`SAMI YouTube`, `.smi`) is
+  registered after `SamiModern` and `SamiAvDicPlayer`; base `Sami` rejects
+  documents containing `</SYNC>` while the three subclass variants accept
+  open and closed forms. The matrix identifier collisions were corrected
+  (`SAMI` stays itself, `Netflix Timed Text` → `Netflix IMSC 1.1 Japanese`,
+  `Scenarist Closed Captions Drop Frame` → `Scenarist Closed Captions`) and
+  35 `AUDIT/FEATURE_PARITY.md` names were reconciled with the C# `Name` /
+  `NameOfFormat` values.
+- Registry now **353 registrations (332 text, 21 binary), 315 writable, 38
+  read-only**, covering **353 distinct C# identifiers of 429 (76 remain; no
+  duplicate matrix identifiers)**. `capability_matrix.rs`
+  (353/332/21/315/38) and the example resolver mirror the desktop rule;
+  `registry_round_trip.rs` (`IAI subtitle`) updated; `subtitle-formats` lib
+  1507 tests and matrix 2 pass.
+- Local Wave 16 gate at `b42b2cd` (Linux aarch64, toolchain 1.100.0):
+  `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
+  --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`
+  and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`
+  clean; `cargo test -p subtitle-formats -p testing -p subtitle-edit-desktop`
+  1824 passed, 0 failed (desktop 268, subtitle-formats lib 1506, matrix 2,
+  streaming 11, scc 28, document 5, `registry_round_trip` 4). Hosted CI run
+  `50705152796` at `b42b2cd` (13/13 jobs) is green, closing the red
+  `media-ocr` and three `test` jobs of run `50677108233` at `45cfb12`.
+- Local Wave 16 reconciliation gate on `engineering/wave12-integration`
+  (working tree on `2abd22e`: `SamiYouTube`, matrix reconciliation, docs):
+  `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
+  --locked`, `cargo clippy --workspace --all-targets --locked -- -D warnings`
+  and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`
+  clean; `cargo test --workspace --locked` **2500 passed, 0 failed, 0 ignored
+  over 65 result lines** (desktop 268, subtitle-formats lib 1507, capability
+  matrix 2, fixtures parity 11, scc parity 28, `registry_round_trip` 4; full
+  log `/tmp/opencode/w12_local_gate4_tests_full.log`).
 - OpenCode global compaction aligned to `keep.tokens: 15000` / `buffer: "15%"`
   (`/root/.config/opencode/opencode.jsonc`, backup
   `opencode.jsonc.bak.pre-compaction-align-20261221-005205`).

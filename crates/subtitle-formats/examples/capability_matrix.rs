@@ -110,11 +110,12 @@ fn sample() -> Subtitle {
 /// ported return the Rust name itself, flagging the gap explicitly.
 fn csharp_identifier(name: &str) -> String {
     match name {
-        "SAMI" => "SAMI YouTube".to_string(),
+        "SAMI" => "SAMI".to_string(),
+        "SAMI YouTube" => "SAMI YouTube".to_string(),
         "EBU-TT-D" => "EBU-TT-D".to_string(),
         "EBU-TT" => "EBU-TT".to_string(),
         "Netflix Timed Text" => "Netflix Timed Text".to_string(),
-        "Netflix IMSC 1.1 Japanese" => "Netflix Timed Text".to_string(),
+        "Netflix IMSC 1.1 Japanese" => "Netflix IMSC 1.1 Japanese".to_string(),
         "Timed Text 1.0" => "Timed Text 1.0".to_string(),
         "Timed Text draft 2006-04" => "Timed Text draft 2006-04".to_string(),
         "Timed Text draft 2006-10" => "Timed Text draft 2006-10".to_string(),
@@ -143,7 +144,7 @@ fn csharp_identifier(name: &str) -> String {
         "Final Cut Pro Image" => "Final Cut Pro Image".to_string(),
         "Matroska chapters" => "Matroska chapters".to_string(),
         "RealTime" => "RealTime".to_string(),
-        "Scenarist Closed Captions" => "Scenarist Closed Captions Drop Frame".to_string(),
+        "Scenarist Closed Captions" => "Scenarist Closed Captions".to_string(),
         "Scenarist Closed Captions Drop Frame" => {
             "Scenarist Closed Captions Drop Frame".to_string()
         }
