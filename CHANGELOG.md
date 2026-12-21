@@ -5,6 +5,28 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 17 — Blu-ray TextST reader — 2026-12-21
+
+#### Added
+
+- `subtitle-formats`: `textst.rs` (1574 lines, 27 tests, `7976d18`) ports
+  `TextST.cs`: palette and standard styles, region and user styles, the
+  `0x81` style segment and `0x82` presentation segment (style parser order
+  `id,Y,Cr,Cb,T`), MPEG-2 PES (`00 00 01 BF`) and M2TS `.m2ts` loaders with
+  a 50 MiB capped reader. `TextSt` (`Blu-ray TextST`/`.m2ts`) is registered
+  last after `CaptionsInc` and its writer is read-only in Rust
+  (`SerializeFailed`) because the C# `ToText` throws
+  `NotImplementedException`. `DIALOG_SUBTITLE_EXTENSIONS` gains `m2ts`.
+
+#### Changed
+
+- Capability matrix regenerated after Blu-ray TextST: **400 registrations
+  (376 text, 24 binary), 354 writable, 46 read-only**, covering **400 distinct
+  C# identifiers of 429 (29 remain; no duplicate matrix identifiers)**.
+  `capability_matrix.rs` anti-drift constants updated to 400/376/24/354/46;
+  `READ_ONLY` and `registry_round_trip.rs` `READ_ONLY_TEXT_FORMATS` gain
+  `Blu-ray TextST`.
+
 ### Wave 17 — named formats A — 2026-12-21
 
 #### Added

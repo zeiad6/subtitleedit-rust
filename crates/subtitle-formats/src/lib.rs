@@ -98,6 +98,7 @@ pub mod subviewer;
 pub mod subviewer1;
 pub mod swift_text;
 pub mod text;
+pub mod textst;
 pub mod time_codes_only2;
 pub mod timed_text_drafts;
 pub mod timeline_edl_formats;
@@ -575,6 +576,8 @@ pub mod formats {
     /// Wave 17 named formats B — the real implementations live in
     /// [`crate::named_formats_w17_b`].
     pub use crate::named_formats_w17_b::{Dost, Drtic, Eeg708, Footage, Fte, GpacTtxt};
+    /// Blu-ray TextST — the real implementation lives in [`crate::textst`].
+    pub use crate::textst::TextSt;
     /// Wave 15 pack C: Timeline ascii/footage and the EDL marker family -
     /// the real implementations live in [`crate::timeline_edl_formats`].
     /// `TimelineMvt` and `Ultech130` are binary and exposed via
@@ -1435,6 +1438,12 @@ impl FormatRegistry {
             Box::new(formats::Cappella),
             Box::new(formats::CaptionAssistant),
             Box::new(formats::CaptionsInc),
+            // Blu-ray TextST is a path-reading text format (the C# `TextST`
+            // extends the text base and loads `.m2ts`/`.textst` by file path).
+            // Appended last so no earlier writer or detector is affected; its
+            // writer returns SerializeFailed because the C# ToText throws
+            // NotImplementedException.
+            Box::new(formats::TextSt),
         ]
     }
 
@@ -1904,6 +1913,7 @@ mod tests {
                 FormatId::new("Cappella".to_string(), "detx".to_string()),
                 FormatId::new("Caption Assistant".to_string(), "cac".to_string()),
                 FormatId::new("Caption Inc".to_string(), "cin".to_string()),
+                FormatId::new("Blu-ray TextST".to_string(), "m2ts".to_string()),
             ],
         );
     }

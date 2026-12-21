@@ -38,23 +38,32 @@ Wave 17 format work is being merged on top of `3519c73`:
   deflate entries via `miniz_oxide 0.9.1`/`adler2 2.0.1`, bounds-checked XML
   tokenizer, paragraphs, tables, deletions and fields). Helper module only —
   no format registration; it unblocks `UnknownSubtitle108`'s Word branch.
-- Capability matrix regenerated: **399 registrations (375 text, 24 binary),
-  354 writable, 45 read-only**, covering **399 distinct C# identifiers of
-  429 (30 remain; no duplicate identifiers)**. `capability_matrix.rs`
-  constants 399/375/24/354/45; `READ_ONLY` gains `CANVASs SSTG1`, `Caption
-  Inc`, `DOST` and `FTE`; `registry_round_trip.rs` read-only lists updated;
+- **Blu-ray TextST** (`feat(formats): add Blu-ray TextST reader`):
+  `crates/subtitle-formats/src/textst.rs` (1574 lines, 27 tests) ports
+  `TextST.cs` — palette and standard styles, region and user styles, the
+  `0x81` style segment and `0x82` presentation segment, MPEG-2 PES
+  (`00 00 01 BF`) and M2TS `.m2ts` loaders, a 50 MiB capped reader, and a
+  read-only writer returning `SerializeFailed` as C# `ToText` throws
+  `NotImplementedException`. Registered last as `TextSt`
+  (`Blu-ray TextST`/`.m2ts`); `DIALOG_SUBTITLE_EXTENSIONS` gains `m2ts`.
+- Capability matrix regenerated: **400 registrations (376 text, 24 binary),
+  354 writable, 46 read-only**, covering **400 distinct C# identifiers of
+  429 (29 remain; no duplicate identifiers)**. `capability_matrix.rs`
+  constants 400/376/24/354/46; `READ_ONLY` gains `Blu-ray TextST`,
+  `CANVASs SSTG1`, `Caption Inc`, `DOST` and `FTE`;
+  `registry_round_trip.rs` read-only lists updated;
   `DIALOG_SUBTITLE_EXTENSIONS` gains `cac`, `cin`, `detx`, `dost`, `dtc`,
-  `fte` and `sdb`.
+  `fte`, `m2ts` and `sdb`.
 - Local gate on the integration worktree (code + wiring + matrix + docs):
   `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
   --locked`, `cargo clippy --workspace --all-targets --locked -- -D
   warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-  --locked` all exit 0; `cargo test --workspace --locked` passes **2659
-  tests, 0 failed, 0 ignored** (2640 from `3aa931f` plus the 19
-  `word_document_reader` tests).
+  --locked` all exit 0; `cargo test --workspace --locked` passes **2686
+  tests, 0 failed, 0 ignored** (2659 from `1113adf` plus the 27 `textst`
+  tests).
 - Pending Wave 17 agents: Unknown 37–47 (`unknown_subtitle_batch_u1.rs`),
-  Unknown 103–108 (`unknown_subtitle_batch_u7.rs`), ARIB B36/B24
-  (`arib_b36.rs`/`arib_b24.rs`) and Blu-ray TextST (`textst.rs`).
+  Unknown 103–108 (`unknown_subtitle_batch_u7.rs`) and ARIB B36/B24
+  (`arib_b36.rs`/`arib_b24.rs`).
 
 ## Wave 16 update — 2026-12-20/21 (`engineering/wave12-integration`)
 

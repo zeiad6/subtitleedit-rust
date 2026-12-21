@@ -1,9 +1,9 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. 399 distinct of the 429 C# identifiers now ship (Wave 17 after the
+> formats. 400 distinct of the 429 C# identifiers now ship (Wave 17 after the
 > Wave 16 reconciliation, M2, U3/U4/Belle batch, named formats A, named batch
-> B and CANVASs SSTG1; 399 registrations, 30 remain,
+> B, CANVASs SSTG1 and Blu-ray TextST; 400 registrations, 29 remain,
 > no duplicate identifiers); when this page disagrees with
 > `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
 

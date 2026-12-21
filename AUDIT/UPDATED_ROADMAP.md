@@ -83,11 +83,12 @@ and the sequencing list carry the updated state below.
 `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only
 `CaptionsInc`; `134685f`, cherry-picked as `7c07022`), named batch B
 (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte`; `342832e`,
-integrated as `99c9967`) and the read-only binary CANVASs SSTG1
+integrated as `99c9967`), the read-only binary CANVASs SSTG1
 (`CanvassSstg1`, `.sdb`; `jet_database.rs` and `canvass_sstg1.rs`, `ac20bfd`
-cherry-picked as `0aedd82`). Capability matrix after the integration: **399
-registrations (375 text, 24 binary; 354 writable, 45 read-only), 399 distinct
-identifiers of 429 (30 remain)**. No merge to `main`, no tag.
+cherry-picked as `0aedd82`) and the read-only Blu-ray TextST reader
+(`TextSt`, `.m2ts`; `textst.rs`, `7976d18`). Capability matrix after the
+integration: **400 registrations (376 text, 24 binary; 354 writable, 46
+read-only), 400 distinct identifiers of 429 (29 remain)**. No merge to `main`, no tag.
 
 **Wave 16 update (2026-12-20/21).** On top of `e804fd0`,
 `engineering/wave12-integration` merges E3b (`2db9e12`), U2 (`702fb71`), U6
@@ -129,7 +130,7 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.4 | Registry integration, ordering and shared-extension identity | **DONE** — `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011. D-026 is closed at `4af3089`: a committed JSON matrix is compared field by field with both registries, and the test refuses a stale row, count or order |
 | 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. DVB Teletext landed at `891d480` on the Wave 10 branch; PAC/UniPac landed in PR #23. The P0 aliases and the format long tail remain | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
 | 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
-| 1.7 | P2 long tail (30 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; Wave 14/15 add **167 registrations in 21 modules** at `afaf8fa` (JSON family, heavy, XML/image, unknown, transcript, line-oriented text, packs A/B/C/E2; pack D rejected); Wave 16 adds E3b, U2, U6, U5, `SamiYouTube`, M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), U3 (`Unknown 59`–`69`), U4 (`Unknown 70`–`80`) and Belle Nuit Subtitler (`.stp`); Wave 17 adds named formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only `CaptionsInc`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte`) and CANVASs SSTG1 (`.sdb`); 399 registrations (375 text, 24 binary; 354 writable, 45 read-only), 399 distinct identifiers of 429 are covered (30 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
+| 1.7 | P2 long tail (29 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; Wave 14/15 add **167 registrations in 21 modules** at `afaf8fa` (JSON family, heavy, XML/image, unknown, transcript, line-oriented text, packs A/B/C/E2; pack D rejected); Wave 16 adds E3b, U2, U6, U5, `SamiYouTube`, M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), U3 (`Unknown 59`–`69`), U4 (`Unknown 70`–`80`) and Belle Nuit Subtitler (`.stp`); Wave 17 adds named formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only `CaptionsInc`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte`), CANVASs SSTG1 (`.sdb`) and the read-only Blu-ray TextST reader (`.m2ts`); 400 registrations (376 text, 24 binary; 354 writable, 46 read-only), 400 distinct identifiers of 429 are covered (29 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -223,7 +224,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P3.1 | Format long tail beyond the P0/P1 rows | 30 identifiers remain after Wave 17 (399 registrations, 399 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.1 | Format long tail beyond the P0/P1 rows | 29 identifiers remain after Wave 17 (400 registrations, 400 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
 | P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
 | P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
 | P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |

@@ -944,3 +944,33 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   65 result lines** (2640 from `3aa931f` plus the 19
   `word_document_reader` tests). Docs updated in `AUDIT/CURRENT_STATE.md`,
   this log and `AUDIT/AGENT_TASK_REGISTRY.md` (W17-04).
+
+## Wave 17 — Blu-ray TextST reader — 2026-12-21 (`engineering/wave12-integration`)
+
+- A delegated agent (`opencode/muse-ember-1.1-free`) ported C# `TextST.cs`
+  into `crates/subtitle-formats/src/textst.rs` (1574 lines, 27 tests) on
+  branch `w17/formats-textst` as `7976d18`: palette and standard styles,
+  region and user styles, the `0x81` style segment and `0x82` presentation
+  segment (style parser order `id,Y,Cr,Cb,T`), MPEG-2 PES (`00 00 01 BF`)
+  and M2TS `.m2ts` loaders, and a 50 MiB capped reader. The writer is
+  read-only in Rust (`SerializeFailed`) because the C# `ToText` throws
+  `NotImplementedException`. The palette-update offset fix from C# is
+  documented in the module header; `is_mine` requires at least one cue.
+  Module tests passed (27 passed, 0 failed, 0 ignored, 1647 filtered out),
+  clippy `-D warnings` and rustfmt clean.
+- Coordinator cherry-picked `7976d18` onto `engineering/wave12-integration`
+  and wired the format: `pub mod textst;` in `crates/subtitle-formats/src/lib.rs`,
+  `pub use crate::textst::TextSt;` in `formats`, `Box::new(formats::TextSt)`
+  appended after `CaptionsInc` in `FormatRegistry::all()`, `"m2ts"` added
+  to `DIALOG_SUBTITLE_EXTENSIONS` in `apps/desktop/src/app.rs`, and
+  `"Blu-ray TextST"` added to `READ_ONLY_TEXT_FORMATS` in
+  `crates/testing/tests/registry_round_trip.rs`.
+- Capability matrix regenerated to **400 registrations (376 text, 24 binary),
+  354 writable, 46 read-only**, covering **400 distinct C# identifiers of
+  429 (29 remain; no duplicate identifiers)**; `capability_matrix.rs`
+  constants updated to 400/376/24/354/46 and `READ_ONLY` gains
+  `Blu-ray TextST`. Targeted checks: `textst::tests` 27 passed,
+  `capability_matrix` 2 passed, desktop dialog-extension test 1 passed,
+  `registry_round_trip` 4 passed. Docs updated in `AUDIT/CURRENT_STATE.md`,
+  this log, `AUDIT/AGENT_TASK_REGISTRY.md` (W17-05) and the Wave 17 count
+  summaries in README/CHANGELOG/USER_GUIDE/AUDIT.

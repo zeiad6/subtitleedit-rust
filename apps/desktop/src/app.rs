@@ -119,6 +119,7 @@ const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "json",
     "jss",
     "lrc",
+    "m2ts",
     "mcc",
     "mvt",
     "pac",

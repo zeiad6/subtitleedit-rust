@@ -25,11 +25,12 @@ rejected and not merged. Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062`
 formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`,
 `CaptionAssistant` and read-only `CaptionsInc`, `134685f` cherry-picked as
 `7c07022`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`,
-`Fte`, `342832e` integrated as `99c9967`) and the read-only binary CANVASs
+`Fte`, `342832e` integrated as `99c9967`), the read-only binary CANVASs
 SSTG1 (`jet_database.rs`, `canvass_sstg1.rs`, `ac20bfd` cherry-picked as
-`0aedd82`). The capability matrix measures **399 registrations (375 text, 24
-binary), 354 writable, 45 read-only**, covering **399 distinct C# identifiers
-of 429 (30 remain; no duplicate identifiers)**. No merge to `main`, no tag.
+`0aedd82`) and the read-only Blu-ray TextST reader (`textst.rs`, `7976d18`).
+The capability matrix measures **400 registrations (376 text, 24
+binary), 354 writable, 46 read-only**, covering **400 distinct C# identifiers
+of 429 (29 remain; no duplicate identifiers)**. No merge to `main`, no tag.
 
 **Wave 16 update (2026-12-20/21).** `engineering/wave12-integration` adds
 E3b (`2db9e12`), U2 (`702fb71`), U6 and U5 (`aaca1eb`), the SAMI YouTube and

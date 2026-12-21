@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 399,
-    "text": 375,
+    "total": 400,
+    "text": 376,
     "binary": 24,
     "writable": 354,
-    "read_only": 45
+    "read_only": 46
   },
   "formats": [
     {
@@ -323,6 +323,19 @@
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
+    },
+    {
+      "name": "Blu-ray TextST",
+      "extensions": ["m2ts"],
+      "kind": "text",
+      "csharp_identifier": "Blu-ray TextST",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
     },
     {
       "name": "CANVASs SSTG1",
