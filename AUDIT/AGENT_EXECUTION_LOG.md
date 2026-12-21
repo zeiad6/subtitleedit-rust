@@ -663,6 +663,14 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   lib 1506, capability matrix 2, streaming 11, scc 28, document 5,
   `registry_round_trip` 4, doc-tests 0 (1824 passed, 0 failed).
   `cargo test -p subtitle-formats --lib unknown_subtitle_batch_u5` 24 passed.
+- **Hosted gate at `b42b2cd`** (pushed fast-forward to
+  `origin/engineering/wave12-integration`, draft PR #43; no merge to `main`,
+  no tag, no release): CI run `50705152796` completed `success` with **13/13
+  jobs green** — `fmt`, `check`/`clippy`/`test` on Ubuntu, Windows and macOS,
+  `desktop`, `media-ocr` and `benchmark` (verified with
+  `gh run view 50705152796 --json`). This closes the red jobs of run
+  `50677108233` (`media-ocr` and the three `test` jobs). Security/Fuzz/Release
+  workflows did not run for this push (they list at `e804fd0`).
   New root causes recorded in `~/.local/share/opencode/errors.db`
   (10 entries: desktop extension precedence, four U5 parity bugs, wrong U5
   test expectations, `ctm` dialog, matrix resolver drift, Unknown 87

@@ -49,9 +49,9 @@ Wave 16 format work is being merged on top of `e804fd0` from worktrees
   warnings" cargo doc --workspace --no-deps --locked` clean; `cargo test -p
   subtitle-formats -p testing -p subtitle-edit-desktop` 1824 passed, 0 failed
   (desktop 268, subtitle-formats lib 1506, matrix 2, streaming 11, scc 28,
-  document 5, `registry_round_trip` 4). Hosted re-run of the fixed merge is
-  pending push; the previous hosted run `50677108233` at `45cfb12` was red in
-  `media-ocr` and the three `test` jobs on the defects fixed here.
+  document 5, `registry_round_trip` 4). Hosted CI run `50705152796` at
+  `b42b2cd` (13/13 jobs) is green, closing the red `media-ocr` and three
+  `test` jobs of run `50677108233` at `45cfb12`.
 - OpenCode global compaction aligned to `keep.tokens: 15000` / `buffer: "15%"`
   (`/root/.config/opencode/opencode.jsonc`, backup
   `opencode.jsonc.bak.pre-compaction-align-20261221-005205`).
