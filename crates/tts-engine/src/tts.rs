@@ -895,10 +895,19 @@ mod tests {
         let worker = cancel.clone();
         let started = Instant::now();
         let synthesize = std::thread::spawn(move || {
-            Synthesizer::new(&tool, SynthesiserKind::Piper).synthesize_file(
-                "hello",
-                &directory.join("out.wav"),
-                Some(&worker),
+            let output = directory.join("out.wav");
+            // The fake script was just published; a hosted overlay filesystem
+            // can still refuse the exec as text-busy for a moment, which is a
+            // spawn transient rather than the cancellation this test proves.
+            test_support::retry_while_text_busy(
+                || {
+                    Synthesizer::new(&tool, SynthesiserKind::Piper).synthesize_file(
+                        "hello",
+                        &output,
+                        Some(&worker),
+                    )
+                },
+                is_text_busy_spawn,
             )
         });
 
