@@ -57,6 +57,7 @@ mod markup;
 pub mod matroska_chapters;
 pub mod microdvd;
 pub mod midway_inscriber_cgx;
+pub mod misc_formats_m2;
 pub mod misc_legacy_formats;
 pub mod misc_p2_formats;
 pub mod mpl2;
@@ -487,6 +488,13 @@ pub mod formats {
     /// Line-oriented text formats ported from C# SubtitleFormats: the
     /// implementations live in their own modules under [`crate`].
     pub use crate::midway_inscriber_cgx::MidwayInscriberCGX;
+    /// Wave 16 formats M2: Grid 608, InqScribe 1.1, nVivo transcript, Otter AI
+    /// transcription, PE2, Smart Titler, TED Caption 2.0, Titra and Zero G.
+    /// The real implementations live in [`crate::misc_formats_m2`]; TSB4 and
+    /// Wincaps W32 are binary and are re-exported from [`binary_formats`].
+    pub use crate::misc_formats_m2::{
+        Grid608, InqScribe, NVivoTranscript, OtterAi, Pe2, SmartTitler, Ted20, Titra, ZeroG,
+    };
     /// Legacy text formats from C# SubtitleFormats: dl/dd span, DigiBeta.
     pub use crate::misc_legacy_formats::{DigiBeta, DlDd};
     /// AQTitle, BDN Xml, Bilibili json, Caraoke Xml — Wave 12 misc pack 2.
@@ -627,6 +635,9 @@ pub mod binary_formats {
     pub use crate::legacy_xml_json_formats::{Ayato, Chk};
     /// NCI Caption (.cap) — the real implementation lives in [`crate::maccaption_nci`].
     pub use crate::maccaption_nci::NciCaption;
+    /// TSB4 (`.sub`) and Wincaps W32 (`.w32`) — the real implementations live
+    /// in [`crate::misc_formats_m2`].
+    pub use crate::misc_formats_m2::{Tsb4, WinCaps32};
     /// CMAF Text (`.cmft`) — the real implementation lives in
     /// [`crate::misc_legacy_formats`].
     pub use crate::misc_legacy_formats::Cmaft;
@@ -711,6 +722,11 @@ impl BinaryFormatRegistry {
             // magic at byte 0, so it cannot collide with the records above;
             // appended last so no earlier binary claim or writer moves.
             Box::new(binary_formats::IaiSub),
+            // Wave 16 formats M2: TSB4 (`.sub`, `TSB4` magic) and Wincaps W32
+            // (`.w32`, `FCX` header) are content-detected binary containers.
+            // Appended last so the `.sub` writer stays IAI subtitle.
+            Box::new(binary_formats::Tsb4),
+            Box::new(binary_formats::WinCaps32),
         ]
     }
 
@@ -822,6 +838,12 @@ impl FormatRegistry {
             Box::new(formats::Scenarist),
             Box::new(formats::SubViewer2),
             Box::new(formats::SubViewer1),
+            // A Grid 608 caption is SubRip-shaped (numbered blocks with
+            // `hh:mm:ss,mmm --> hh:mm:ss,mmm` timing lines), so the SubRip
+            // reader above would claim it as 15 grid rows of text. Grid 608's
+            // detector is gated on a well-formed 96-column grid row, which
+            // plain SubRip never carries, so it is asked first.
+            Box::new(formats::Grid608),
             Box::new(formats::Srt),
             // SSA v4 registers before ASSA: ASSA's detector claims any `.ssa`
             // file, so an SSA reader placed after it would never be asked. This
@@ -882,6 +904,11 @@ impl FormatRegistry {
             )),
             Box::new(formats::MicroDvd),
             Box::new(formats::MPlayer2),
+            // PE2's `hh:mm:ss:ff text` lines also parse as a loose TMPlayer
+            // cue, so the `#PE2`-gated reader is asked before TMPlayer. It sits
+            // after Scenarist (the first `.txt` writer) so Save As to `.txt`
+            // still resolves to Scenarist.
+            Box::new(formats::Pe2),
             Box::new(formats::TmPlayer),
             // A Premiere marker list is a CSV whose first line is a fixed
             // header, so nothing else claims it; it sits with the other plain
@@ -1292,6 +1319,19 @@ impl FormatRegistry {
             Box::new(formats::UnknownSubtitle90),
             Box::new(formats::UnknownSubtitle91),
             Box::new(formats::UnknownSubtitle92),
+            // Wave 16 formats M2: InqScribe 1.1, nVivo transcript, Otter AI,
+            // Smart Titler, TED Caption 2.0, Titra and Zero G. Appended last
+            // so every earlier shared-extension (`.txt`/`.tek`/`.ted`/`.zeg`)
+            // writer and detector keeps its claim; Grid 608 and PE2 are
+            // inserted earlier because SubRip and TMPlayer would otherwise
+            // claim their files. TED Caption 2.0 reads the file itself.
+            Box::new(formats::InqScribe),
+            Box::new(formats::NVivoTranscript),
+            Box::new(formats::OtterAi),
+            Box::new(formats::SmartTitler),
+            Box::new(formats::Ted20),
+            Box::new(formats::Titra),
+            Box::new(formats::ZeroG),
         ]
     }
 
@@ -1380,6 +1420,7 @@ mod tests {
                 FormatId::new("Scenarist".to_string(), "txt".to_string()),
                 FormatId::new("SubViewer 2.0".to_string(), "sub".to_string()),
                 FormatId::new("SubViewer 1.0".to_string(), "sub".to_string()),
+                FormatId::new("Grid 608".to_string(), "g608".to_string()),
                 FormatId::new("SubRip".to_string(), "srt".to_string()),
                 FormatId::new("Sub Station Alpha".to_string(), "ssa".to_string()),
                 FormatId::new("Advanced SubStation Alpha".to_string(), "ass".to_string()),
@@ -1419,6 +1460,7 @@ mod tests {
                 FormatId::new("Adobe Encore NTSC".to_string(), "txt".to_string()),
                 FormatId::new("MicroDVD".to_string(), "sub".to_string()),
                 FormatId::new("MPlayer2".to_string(), "txt".to_string()),
+                FormatId::new("PE2".to_string(), "txt".to_string()),
                 FormatId::new("TMPlayer".to_string(), "txt".to_string()),
                 FormatId::new("Adobe Premiere Markers".to_string(), "csv".to_string()),
                 FormatId::new("SubUrbia".to_string(), "json".to_string()),
@@ -1711,6 +1753,14 @@ mod tests {
                 FormatId::new("Unknown 90".to_string(), "ctm".to_string()),
                 FormatId::new("Unknown 91".to_string(), "xml".to_string()),
                 FormatId::new("Unknown 92".to_string(), "xml".to_string()),
+                // Wave 16 formats M2
+                FormatId::new("InqScribe 1.1".to_string(), "inqscr".to_string()),
+                FormatId::new("nVivo transcript".to_string(), "txt".to_string()),
+                FormatId::new("Otter AI transcription".to_string(), "txt".to_string()),
+                FormatId::new("Smart Titler".to_string(), "tek".to_string()),
+                FormatId::new("TED Caption 2.0".to_string(), "ted".to_string()),
+                FormatId::new("Titra".to_string(), "txt".to_string()),
+                FormatId::new("Zero G".to_string(), "zeg".to_string()),
             ],
         );
     }
@@ -1742,6 +1792,8 @@ mod tests {
                 FormatId::new("Ayato".to_string(), "aya".to_string()),
                 FormatId::new("CHK".to_string(), "chk".to_string()),
                 FormatId::new("IAI subtitle".to_string(), "sub".to_string()),
+                FormatId::new("TSB4".to_string(), "sub".to_string()),
+                FormatId::new("Wincaps W32".to_string(), "w32".to_string()),
             ],
         );
 
