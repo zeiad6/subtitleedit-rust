@@ -31,14 +31,16 @@ What exists today:
   `50671994762` 6/6 green (the earlier `c3cc6a6` set was CI `50628542062`
   13/13; `6db464c` was CI `50511684488` 13/13, Security `50511692724` 5/5,
   Fuzz `50511699137` and Release `50511705361`). The gate record is `AUDIT/CURRENT_STATE.md`.
-- **Subtitle formats** — 411 registrations (387 text, 24 binary), 365
-  writable and 46 read-only, covering 411 distinct C# identifiers with no
-  duplicate matrix rows (18 remain; Wave 17 adds `ABC iView`, `Adobe After
+- **Subtitle formats** — 418 registrations (394 text, 24 binary), 371
+  writable and 47 read-only, covering 418 distinct C# identifiers with no
+  duplicate matrix rows (11 remain; Wave 17 adds `ABC iView`, `Adobe After
   Effects ft-MarkerExporter`, `Cappella`, `Caption Assistant` and the
   read-only `Caption Inc` at `7c07022`, `GPAC TTXT`, `DOST`, `Drtic`,
   `EEG 708`, `Footage` and `FTE` at `99c9967`, the read-only binary
   CANVASs SSTG1 (`.sdb`) at `0aedd82`, the read-only `Blu-ray TextST` reader
-  (`.m2ts`) at `7976d18`, `Unknown 37`–`Unknown 47` at `4b2b55c` and the Word `.doc`/`.docx` readers; Wave 16 adds `IaiSub`, `OpenDVT` and
+  (`.m2ts`) at `7976d18`, `Unknown 37`–`Unknown 47` at `4b2b55c`, the Word
+  `.doc`/`.docx` readers, the read-only ARIB B-36/B24 reader (`.1HD`) and
+  `Unknown 103`–`Unknown 108`; Wave 16 adds `IaiSub`, `OpenDVT` and
   `Oresme Docx document` at `2db9e12`, `Unknown 48`–`Unknown 58` at
   `702fb71`, `Unknown 93`–`Unknown 99`/`101` at `aaca1eb`, `Unknown 81`/`83`–`92`
   via `0b2a107` merged into `aaca1eb`, `SamiYouTube` with the `SAMI`,

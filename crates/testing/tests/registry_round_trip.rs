@@ -78,6 +78,7 @@ const READ_ONLY_TEXT_FORMATS: &[&str] = &[
     "FTE",
     "Caption Inc",
     "Blu-ray TextST",
+    "ARIB",
 ];
 
 /// Binary writers whose C# writer never writes record content.

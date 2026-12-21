@@ -72,6 +72,7 @@ const ARABIC_SAMPLE: &str = "مرحبا بالعالم — هذا نص تجرب�
 /// offered so a Save-As to them still resolves a writer.
 const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "890",
+    "1HD",
     "aqt",
     "asc",
     "atpj",

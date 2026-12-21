@@ -11,6 +11,8 @@
 pub use core::{Paragraph, Subtitle, TimeCode};
 
 pub mod adobe_encore;
+pub mod arib_b24;
+pub mod arib_b36;
 pub mod assa;
 pub mod avid_caption;
 pub mod avid_dvd;
@@ -128,6 +130,7 @@ pub mod unknown_subtitle_batch_u3;
 pub mod unknown_subtitle_batch_u4;
 pub mod unknown_subtitle_batch_u5;
 pub mod unknown_subtitle_batch_u6;
+pub mod unknown_subtitle_batch_u7;
 pub mod unknown_subtitles_a;
 pub mod vtt;
 pub mod vtt_line_number;
@@ -556,6 +559,9 @@ pub mod formats {
     // Wave 16 format pack E3b: OpenDVT and Oresme Docx document are text XML
     // formats; IaiSub is binary and is exported from `binary_formats` below.
     // C# refs in heavy_formats_e3b.rs.
+    /// ARIB B-36 (`.1HD`/`.2hd`/`.1sd`/`.2sd`) — read-only path-reading format
+    /// backed by the ARIB STD-B24 decoder in [`crate::arib_b24`].
+    pub use crate::arib_b36::AribB36;
     pub use crate::heavy_formats_e3b::{OpenDvt, OresmeDocXDocument};
     /// Wave 13b image formats — the real implementations live in
     /// [`crate::image_formats`].
@@ -636,6 +642,12 @@ pub mod formats {
     pub use crate::unknown_subtitle_batch_u6::{
         UnknownSubtitle93, UnknownSubtitle94, UnknownSubtitle95, UnknownSubtitle96,
         UnknownSubtitle97, UnknownSubtitle98, UnknownSubtitle99, UnknownSubtitle101,
+    };
+    /// Unknown 103 … Unknown 108 — the real implementations live in
+    /// [`crate::unknown_subtitle_batch_u7`].
+    pub use crate::unknown_subtitle_batch_u7::{
+        UnknownSubtitle103, UnknownSubtitle104, UnknownSubtitle105, UnknownSubtitle106,
+        UnknownSubtitle107, UnknownSubtitle108,
     };
     /// Unknown 1 … Unknown 36 — the real implementations live in
     /// [`crate::unknown_subtitles_a`].
@@ -1467,6 +1479,19 @@ impl FormatRegistry {
             Box::new(formats::UnknownSubtitle45),
             Box::new(formats::UnknownSubtitle46),
             Box::new(formats::UnknownSubtitle47),
+            // ARIB B-36 (`.1HD`/`.2hd`/`.1sd`/`.2sd`) — read-only path-reading
+            // format. Appended after Unknown 47; its C# ToText throws
+            // NotImplementedException.
+            Box::new(formats::AribB36),
+            // Wave 17 formats U7: Unknown 103 … Unknown 108. Appended last so
+            // every earlier shared-extension (.txt/.html) writer and detector
+            // keeps its claim; C# registry order is preserved inside the batch.
+            Box::new(formats::UnknownSubtitle103),
+            Box::new(formats::UnknownSubtitle104),
+            Box::new(formats::UnknownSubtitle105),
+            Box::new(formats::UnknownSubtitle106),
+            Box::new(formats::UnknownSubtitle107),
+            Box::new(formats::UnknownSubtitle108),
         ]
     }
 
@@ -1948,6 +1973,13 @@ mod tests {
                 FormatId::new("Unknown 45".to_string(), "rtf".to_string()),
                 FormatId::new("Unknown 46".to_string(), "pst".to_string()),
                 FormatId::new("Unknown 47".to_string(), "txt".to_string()),
+                FormatId::new("ARIB".to_string(), "1HD".to_string()),
+                FormatId::new("Unknown 103".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 104".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 105".to_string(), "html".to_string()),
+                FormatId::new("Unknown 106".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 107".to_string(), "txt".to_string()),
+                FormatId::new("Unknown 108".to_string(), "txt".to_string()),
             ],
         );
     }

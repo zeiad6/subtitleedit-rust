@@ -29,6 +29,7 @@ const SAMPLE: &[(&str, f64, f64)] = &[
 /// The writers this repository documents as refusing, which are the rows the
 /// committed matrix must carry as `read_only`.
 const READ_ONLY: &[&str] = &[
+    "ARIB",
     "Adobe Premiere PrProj Xml",
     "Blu-ray TextST",
     "CANVASs SSTG1",
@@ -704,11 +705,11 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 411;
-    const ASSERTED_TEXT: usize = 387;
+    const ASSERTED_TOTAL: usize = 418;
+    const ASSERTED_TEXT: usize = 394;
     const ASSERTED_BINARY: usize = 24;
-    const ASSERTED_WRITABLE: usize = 365;
-    const ASSERTED_READ_ONLY: usize = 46;
+    const ASSERTED_WRITABLE: usize = 371;
+    const ASSERTED_READ_ONLY: usize = 47;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),
         ("text", text, ASSERTED_TEXT),

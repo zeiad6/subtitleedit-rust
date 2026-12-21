@@ -6,8 +6,8 @@
 //! `.../AribB24Tables.cs`). Implements the 8-bit character coding from ARIB
 //! STD-B24 part 1 chapter 7: G0-G3 code set designation/invocation, C0/C1
 //! control sets and the character set conversion tables. See
-//! https://www.arib.or.jp/english/html/overview/doc/6-STD-B24v5_2-1p3-E1.pdf
-//! and the reference implementation https://github.com/xqq/libaribcaption.
+//! <https://www.arib.or.jp/english/html/overview/doc/6-STD-B24v5_2-1p3-E1.pdf>
+//! and the reference implementation <https://github.com/xqq/libaribcaption>.
 //!
 //! The ARIB B-36 file reader in [`crate::arib_b36`] decodes its caption text
 //! through [`arib_to_string`].

@@ -81,7 +81,7 @@
 //! - Unknown 106's C# `IsMine` excludes `TimeCodesOnly2` and
 //!   `UnknownSubtitle47`. `TimeCodesOnly2` exists in this crate and is
 //!   checked; `UnknownSubtitle47` is not present in this worktree, so that
-//!   exclusion is a documented no-op ([`is_unknown_subtitle47`] returns
+//!   exclusion is a documented no-op (`is_unknown_subtitle47` returns
 //!   false) until Unknown 47 lands.
 //! - Unknown 106's C# `LoadSubtitle` does not call `Paragraphs.Clear()` (its
 //!   callers pass a fresh subtitle); this port clears the subtitle first, as
@@ -1801,7 +1801,7 @@ mod tests {
         assert!(!UnknownSubtitle107.is_mine(&lines(no_markers), "a.txt"));
         let mut sub = Subtitle::empty();
         UnknownSubtitle107
-            .load_subtitle(&mut sub, &lines(&no_markers), "a.txt")
+            .load_subtitle(&mut sub, &lines(no_markers), "a.txt")
             .expect("the cues still load");
         assert_eq!(sub.paragraphs.len(), 2);
     }
@@ -1880,7 +1880,7 @@ mod tests {
         // check accepts it, the reader fails, and the load reports one error
         // and LoadFailed (the C# counts the error and returns empty).
         let mut bytes = b"PK\x03\x04".to_vec();
-        bytes.extend(std::iter::repeat(b'x').take(200));
+        bytes.extend(std::iter::repeat_n(b'x', 200));
         let temp = TempFile::new("u7-fake.docx", &bytes);
         assert!(is_word_document(&temp.name()));
         let mut sub = Subtitle::empty();

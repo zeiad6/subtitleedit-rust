@@ -55,23 +55,34 @@ Wave 17 format work is being merged on top of `3519c73`:
   tail in C# order after `TextSt`; `DIALOG_SUBTITLE_EXTENSIONS` gains `pst`.
   The shared RTF and line-joining helpers in `unknown_subtitles_a.rs` were
   widened to `pub(crate)`.
-- Capability matrix regenerated: **411 registrations (387 text, 24 binary),
-  365 writable, 46 read-only**, covering **411 distinct C# identifiers of
-  429 (18 remain; no duplicate identifiers)**. `capability_matrix.rs`
-  constants 411/387/24/365/46; `READ_ONLY` gains `Blu-ray TextST`,
-  `CANVASs SSTG1`, `Caption Inc`, `DOST` and `FTE`;
+- **ARIB B-36 + B24 decoder** (`feat(formats): add ARIB B36 reader with B24
+  decoder`): `crates/subtitle-formats/src/arib_b24.rs` ports
+  `AribB24Decoder.cs`/`AribB24Tables.cs`; `crates/subtitle-formats/src/arib_b36.rs`
+  ports `AribB36.cs` as a read-only path-reading `.1HD`/`.2hd`/`.1sd`/`.2sd`
+  format (C# `ToText` throws `NotImplementedException` → `SerializeFailed`).
+  Registered after `Unknown 47`; `DIALOG_SUBTITLE_EXTENSIONS` gains `1HD`.
+- **Unknown 103–108 (U7)** (`feat(formats): add Unknown 103-108 (U7)`):
+  `crates/subtitle-formats/src/unknown_subtitle_batch_u7.rs` (1902 lines, 28
+  tests) ports `UnknownSubtitle103.cs` … `UnknownSubtitle108.cs`. Registered at
+  the registry tail after ARIB B-36 in C# order inside the batch.
+- Capability matrix regenerated: **418 registrations (394 text, 24 binary),
+  371 writable, 47 read-only**, covering **418 distinct C# identifiers of
+  429 (11 remain; no duplicate identifiers)**. `capability_matrix.rs`
+  constants 418/394/24/371/47; `READ_ONLY` gains `ARIB` (plus the earlier
+  `Blu-ray TextST`, `CANVASs SSTG1`, `Caption Inc`, `DOST`, `FTE`);
   `registry_round_trip.rs` read-only lists updated;
-  `DIALOG_SUBTITLE_EXTENSIONS` gains `cac`, `cin`, `detx`, `dost`, `dtc`,
-  `fte`, `m2ts`, `pst` and `sdb`.
-- Local gate on the integration worktree (code + wiring + matrix + docs):
-  `cargo fmt --all -- --check`, `cargo check --workspace --all-targets
-  --locked`, `cargo clippy --workspace --all-targets --locked -- -D
-  warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-  --locked` all exit 0; `cargo test --workspace --locked` passes **2711
-  tests, 0 failed, 0 ignored** (2686 from `664478c` plus the 25
-  `unknown_subtitle_batch_u1` tests).
-- Pending Wave 17 agents: Unknown 103–108 (`unknown_subtitle_batch_u7.rs`)
-  and ARIB B36/B24 (`arib_b36.rs`/`arib_b24.rs`).
+  `DIALOG_SUBTITLE_EXTENSIONS` gains `1HD`, `cac`, `cin`, `detx`, `dost`,
+  `dtc`, `fte`, `m2ts`, `pst` and `sdb`.
+- Local gate on the integration worktree is being re-run for the ARIB+U7 wiring
+  (fmt/check/clippy/doc/test). Prior confirmed gate on `93b488e`: **2711 tests,
+  0 failed, 0 ignored**; ARIB+U7 adds 71 lib tests (28 U7 + 25 ARIB B36 + 18
+  ARIB B24) for an expected **2782+** workspace total (confirm by gate output).
+- Pending: no pending Wave 17 agent batches; remaining 11 C# identifiers are
+  the 8 helper/base identifiers (`AribB24Decoder`, `AribB24Tables`,
+  `DCinemaEditRate`, `FormatLanguage`, `SubtitleFormat`,
+  `SubtitleFormatLimits`, `TtmlHeadIndex`, `WebVttAutoCaptionsCleaner`) plus 3
+  implemented-but-intentionally-unregistered (`FinalDraftTemplate2`, `Idx`,
+  `Smil30`).
 
 ## Wave 16 update — 2026-12-20/21 (`engineering/wave12-integration`)
 

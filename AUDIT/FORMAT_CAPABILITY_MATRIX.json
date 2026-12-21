@@ -5,11 +5,11 @@
   },
   "probe": "each writer is asked to write a two-cue sample subtitle; writable means it answered Ok for that sample",
   "counts": {
-    "total": 411,
-    "text": 387,
+    "total": 418,
+    "text": 394,
     "binary": 24,
-    "writable": 365,
-    "read_only": 46
+    "writable": 371,
+    "read_only": 47
   },
   "formats": [
     {
@@ -37,6 +37,19 @@
       "round_trip": "crates/testing",
       "writer": null,
       "read_only": false
+    },
+    {
+      "name": "ARIB",
+      "extensions": ["1HD"],
+      "kind": "text",
+      "csharp_identifier": "ARIB",
+      "detection": "registry",
+      "read": true,
+      "write": false,
+      "writable": false,
+      "round_trip": "crates/testing",
+      "writer": null,
+      "read_only": true
     },
     {
       "name": "ATS ISS",
@@ -3735,6 +3748,84 @@
       "extensions": ["txt"],
       "kind": "text",
       "csharp_identifier": "Unknown 102",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 103",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 103",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 104",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 104",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 105",
+      "extensions": ["html"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 105",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Unknown 9",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 106",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 106",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 107",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 107",
+      "detection": "registry",
+      "read": true,
+      "write": true,
+      "writable": true,
+      "round_trip": "crates/testing",
+      "writer": "Scenarist",
+      "read_only": false
+    },
+    {
+      "name": "Unknown 108",
+      "extensions": ["txt"],
+      "kind": "text",
+      "csharp_identifier": "Unknown 108",
       "detection": "registry",
       "read": true,
       "write": true,

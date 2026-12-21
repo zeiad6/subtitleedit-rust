@@ -5,6 +5,38 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 17 — ARIB B-36 reader + B24 decoder — 2026-12-21
+
+#### Added
+
+- `subtitle-formats`: `arib_b24.rs` ports C# `AribB24Decoder.cs` /
+  `AribB24Tables.cs` (ARIB STD-B24 caption decoder, JIS/Latin/Alphanumeric/
+  Hiragana/Katakana/DRCS/Macro tables and `arib_to_string`).
+- `subtitle-formats`: `arib_b36.rs` ports `AribB36.cs`: read-only path-reading
+  `.1HD` (`.2hd`, `.1sd`, `.2sd` alternates) ARIB B-36 caption storage.
+  `is_mine`/`load_subtitle` read the file path (capped), detect
+  `DCAPTION`/`BCAPTION`/`MCAPTION`, parse page/caption blocks, decode ATag text
+  through the B24 decoder, and repair zero end times; `to_text` returns
+  `SerializeFailed` because C# `ToText` throws `NotImplementedException`.
+  Registered after `Unknown 47`; `DIALOG_SUBTITLE_EXTENSIONS` gains `1HD`.
+
+### Wave 17 — Unknown 103–108 (U7) — 2026-12-21
+
+#### Added
+
+- `subtitle-formats`: `unknown_subtitle_batch_u7.rs` (28 tests) ports
+  `UnknownSubtitle103.cs` … `UnknownSubtitle108.cs` (Unknown 103–108). All six
+  are registered at the registry tail after ARIB B-36 in C# order inside the
+  batch.
+
+#### Changed
+
+- Capability matrix regenerated after ARIB B-36 + Unknown 103–108: **418
+  registrations (394 text, 24 binary), 371 writable, 47 read-only**, covering
+  **418 distinct C# identifiers of 429 (11 remain; no duplicate matrix
+  identifiers)**. `capability_matrix.rs` anti-drift constants updated to
+  418/394/24/371/47.
+
 ### Wave 17 — Unknown 37–47 (U1) — 2026-12-21
 
 #### Added
