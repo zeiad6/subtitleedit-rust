@@ -9416,12 +9416,33 @@ mod tests {
     /// semantics are unchanged by the diagnosability fix.
     #[test]
     fn a_cancelled_blocking_task_keeps_the_generic_message() {
-        let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
-        let error = runtime.block_on(async {
-            let handle = tokio::task::spawn_blocking(|| {});
-            handle.abort();
-            handle.await.unwrap_err()
+        // A current-thread runtime with one blocking thread guarantees the
+        // second task is still queued when it is aborted; otherwise a fast
+        // machine can finish the empty task first and the join returns Ok
+        // instead of the cancellation this test pins (observed once on macOS
+        // CI).
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .expect("a tokio runtime");
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let blocker = runtime.spawn_blocking(move || {
+            let _ = started_tx.send(());
+            let _ = release_rx.recv();
         });
+        started_rx.recv().expect("the blocking thread starts");
+        let handle = runtime.spawn_blocking(|| {});
+        handle.abort();
+        // Release the blocker first: the single blocking thread only picks up
+        // (and drops) the cancelled task once it is free, which is what
+        // completes the join handle with the cancellation error.
+        let _ = release_tx.send(());
+        runtime.block_on(blocker).expect("the blocker finishes");
+        let error = runtime
+            .block_on(handle)
+            .expect_err("the aborted task is cancelled");
         let message = blocking_task_error("the extraction did not finish", error);
         assert!(
             message.contains("the extraction did not finish"),
