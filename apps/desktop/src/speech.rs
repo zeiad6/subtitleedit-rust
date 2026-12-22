@@ -223,8 +223,24 @@ pub fn validate_synthesis(text: &str, output: &Path) -> Result<(), String> {
 /// Arabic text is passed through unchanged. An existing output file is never
 /// overwritten.
 pub fn synthesize(text: &str, output: &Path, cancel: Option<&Cancel>) -> Result<(), String> {
+    synthesize_with(text, output, cancel, || {
+        Synthesizer::discover().map_err(|error| error.to_string())
+    })
+}
+
+/// [`synthesize`] with an injected discovery step, so the missing-backend
+/// path can be tested on a host that has `piper` or `espeak-ng` installed.
+fn synthesize_with<F>(
+    text: &str,
+    output: &Path,
+    cancel: Option<&Cancel>,
+    discover: F,
+) -> Result<(), String>
+where
+    F: FnOnce() -> Result<Synthesizer, String>,
+{
     validate_synthesis(text, output)?;
-    let synthesizer = Synthesizer::discover().map_err(|error| error.to_string())?;
+    let synthesizer = discover()?;
     synthesizer
         .synthesize_file(text.trim(), output, cancel)
         .map_err(|error| error.to_string())
@@ -368,7 +384,13 @@ mod tests {
     fn synthesis_reports_a_missing_backend() {
         let directory = tempfile::tempdir().expect("a temp directory");
         let output = directory.path().join("speech.wav");
-        let error = synthesize("hello", &output, None).expect_err("no backend");
+        let error = synthesize_with("hello", &output, None, || {
+            Err("neither piper nor espeak-ng was found; \
+                 install one or set SUBTITLE_RUST_PIPER / SUBTITLE_RUST_ESPEAK \
+                 to the executable"
+                .to_string())
+        })
+        .expect_err("no backend");
         assert!(
             error.contains("piper") || error.contains("espeak") || error.contains("synthesizer"),
             "unexpected error: {error}"

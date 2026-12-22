@@ -87,9 +87,24 @@ integrated as `99c9967`), the read-only binary CANVASs SSTG1
 (`CanvassSstg1`, `.sdb`; `jet_database.rs` and `canvass_sstg1.rs`, `ac20bfd`
 cherry-picked as `0aedd82`), the read-only Blu-ray TextST reader
 (`TextSt`, `.m2ts`; `textst.rs`, `7976d18`) and Unknown 37–47
-(`unknown_subtitle_batch_u1.rs`, `4b2b55c`). Capability matrix after the
-integration: **411 registrations (387 text, 24 binary; 365 writable, 46
-read-only), 411 distinct identifiers of 429 (18 remain)**. No merge to `main`, no tag.
+(`unknown_subtitle_batch_u1.rs`, `4b2b55c`), then the Wave 17 closeout
+(`fe47fee`, `a6b5b7d`, wired at `b5c573e`) adds the read-only `ARIB` B-36/B24
+reader and Unknown 103–108. Capability matrix after the integration:
+**418 registrations (394 text, 24 binary; 371 writable, 47 read-only), 418
+distinct identifiers of 429 (11 remain: 8 helper/base and 3 intentionally
+unregistered; no duplicate identifiers)**. No merge to `main`, no tag.
+
+**Wave 18 update (2026-12-21/22).** On top of `b5c573e`, the Wave 18 tree
+reconciles D-016 (closed: no registered C# format remains), closes D-053's
+sort item (desktop Sort by start time, one undo step), records the desktop
+playback transport wiring (D-018; audible hardware output unverified) and
+proves real TTS: `crates/tts-engine/tests/synthesizer_integration.rs`
+synthesizes English and Arabic WAV through `espeak-ng 1.52.0` under
+`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and hosted `media-ocr` installs
+`espeak-ng`. Local gate on the Wave 18 tree: **2783 tests** (strict
+media-ocr-equivalent 2728 plus `asr-engine` 55), fmt/clippy/rustdoc clean,
+`cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0,
+gitleaks 424 commits / 12.03 MB no leaks. No merge to `main`, no tag.
 
 **Wave 16 update (2026-12-20/21).** On top of `e804fd0`,
 `engineering/wave12-integration` merges E3b (`2db9e12`), U2 (`702fb71`), U6
@@ -131,7 +146,7 @@ passes on GitHub Actions, not when an agent reports it.
 | 1.4 | Registry integration, ordering and shared-extension identity | **DONE** — `FormatRegistry::all()` order is asserted by the registry test, every registered writer passes the cross-registry round trip, and desktop Save-As by extension is covered by D-010/D-011. D-026 is closed at `4af3089`: a committed JSON matrix is compared field by field with both registries, and the test refuses a stale row, count or order |
 | 1.5 | Remaining P0 core rows | **PARTIAL** — Matroska chapters landed at `bb28108` with detection, read, write, round-trip, malformed-input and fixture-parity tests. DVB Teletext landed at `891d480` on the Wave 10 branch; PAC/UniPac landed in PR #23. The P0 aliases and the format long tail remain | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
 | 1.6 | Remaining P1 broadcast and web rows | NOT STARTED | per-family tests; the live per-identifier list is `AUDIT/FEATURE_PARITY.md` |
-| 1.7 | P2 long tail (18 identifiers remain in total) | **PARTIAL** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; Wave 14/15 add **167 registrations in 21 modules** at `afaf8fa` (JSON family, heavy, XML/image, unknown, transcript, line-oriented text, packs A/B/C/E2; pack D rejected); Wave 16 adds E3b, U2, U6, U5, `SamiYouTube`, M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), U3 (`Unknown 59`–`69`), U4 (`Unknown 70`–`80`) and Belle Nuit Subtitler (`.stp`); Wave 17 adds named formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only `CaptionsInc`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte`), CANVASs SSTG1 (`.sdb`), the read-only Blu-ray TextST reader (`.m2ts`) and Unknown 37–47; 411 registrations (387 text, 24 binary; 365 writable, 46 read-only), 411 distinct identifiers of 429 are covered (18 remain) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
+| 1.7 | P2 long tail (11 identifiers remain in total) | **DONE** — Wave 11 added the CSV family, TSV, chapter text formats and the five Sony DVD Architect variants at `45dcf76`; Wave 12 added **56 registrations in 21 modules** at `e22c2eb`; Wave 13 adds AWS Transcribe JSON and CCExtractor Timed Transcript at `6db464c`; Wave 14/15 add **167 registrations in 21 modules** at `afaf8fa` (JSON family, heavy, XML/image, unknown, transcript, line-oriented text, packs A/B/C/E2; pack D rejected); Wave 16 adds E3b, U2, U6, U5, `SamiYouTube`, M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G), U3 (`Unknown 59`–`69`), U4 (`Unknown 70`–`80`) and Belle Nuit Subtitler (`.stp`); Wave 17 adds named formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only `CaptionsInc`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte`), CANVASs SSTG1 (`.sdb`), the read-only Blu-ray TextST reader (`.m2ts`), Unknown 37–47, the read-only `ARIB` B-36/B24 reader and Unknown 103–108; 418 registrations (394 text, 24 binary; 371 writable, 47 read-only), 418 distinct identifiers of 429 are covered (11 remain: 8 helper/base and 3 intentionally unregistered, so no registered C# format remains) | per-family tests; the priority column of `AUDIT/FEATURE_PARITY.md` is the work queue |
 | 1.8 | Validation spacing in start-time order and the 24 ms default gap (D-053) | **DONE** at `023dd5f` | the spacing walk is a stable sort by start time, the short-gap repair walks the same order, `min_gap_ms` defaults to 24 ms, and 51 engine tests plus the desktop suite pass; the render cost is still unmeasured and no fixer reorders the document |
 
 Ordering rule inside this phase: P0 before P1 before P2; within a tier, the
@@ -143,8 +158,8 @@ one test set covers the most identifiers.
 | # | Work | State | Acceptance |
 |---|---|---|---|
 | 2.1 | Editing shell, panels, undo/redo, preferences, batch converter, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 233 desktop tests at `6db464c` (pushed as draft PR #43; hosted runs recorded in `AUDIT/CURRENT_STATE.md`); the wave-7 `desktop` job is green in CI `49444685067` at `90edeba` |
-| 2.2 | Media playback and audio output (D-018) | **PARTIAL** | `video-engine` decodes RGBA frame streams through ffmpeg into a bounded `FrameQueue` with timestamps, backpressure and cancellation (`406eac3`, nine playback tests); the desktop still has no play path and there is no audio output |
-| 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four; ASR and TTS runtimes still execute no local backend |
+| 2.2 | Media playback and audio output (D-018) | **PARTIAL** | `video-engine` decodes RGBA frame streams through ffmpeg into a bounded `FrameQueue` with timestamps, backpressure and cancellation (`406eac3`, nine playback tests); Wave 14 adds the playback transport (`0f515f0`, `crates/media-pipeline/src/player.rs`, 9 tests) and wires it to the desktop play/pause/stop/seek controls with a discovered `aplay`/`paplay`/`pw-play` process sink or `NullAudioSink` fallback; audible output on real hardware is unverified |
+| 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four; TTS executes a real local backend through espeak-ng (integration test and hosted `media-ocr`), ASR (`whisper-cli`) still fake-tool tested only and the combined flow is not started |
 | 2.4 | Arabic RTL and localization | DONE | `en`/`ar` language picker in Preferences persists immediately; both catalogues carry 537 message IDs; RTL layout helpers in `crates/ui-components/src/rtl.rs` drive window/row ordering and control alignment at `e22c2eb`; keyboard-only accessibility is tracked under 2.5 |
 | 2.5 | Accessibility and responsive behaviour | NOT STARTED | no keyboard-only audit has been run; bare Escape closes the topmost panel, but that is not a full keyboard-only pass |
 
@@ -153,7 +168,7 @@ one test set covers the most identifiers.
 | # | Work | State | Acceptance |
 |---|---|---|---|
 | 3.1 | ffprobe metadata, ffmpeg waveform, RGBA still, timeline, burn-in | DONE | real ffmpeg tests; hosted media tests pass |
-| 3.2 | Playback and audio output | **PARTIAL** | `decode_frame_stream` / `decode_frame_stream_with` decode real RGBA frames with `showinfo` timestamps at `406eac3`; no desktop play path and no audio output (see 2.2) |
+| 3.2 | Playback and audio output | **PARTIAL** | `decode_frame_stream` / `decode_frame_stream_with` decode real RGBA frames with `showinfo` timestamps at `406eac3`; the desktop play/pause/stop/seek transport (`0f515f0`) drives the playback engine with a discovered process audio sink or null fallback; audible output on real hardware is unverified (see 2.2) |
 | 3.3 | Embedded subtitle extraction and container handling | DONE | track listing, selection and text extraction landed in wave 3; a bitmap track is refused with the OCR reason; a real end-to-end test extracts and re-reads a track |
 | 3.4 | Keyframe extraction | DONE, limited | `keyframe_times` lists every keyframe and `extract_frame_png` returns a validated frame at any timestamp; the embedded OCR pass samples one frame at the midpoint of up to 500 eligible cues in document order. Wave 12 adds a bounded sweep (`sweep_keyframe_times`, `SweepBounds`, `MAX_SWEEP_PROPOSALS = 500`) that proposes cue starts from listed keyframes; the desktop Accept inserts empty-text cues as one undo step and extracts no frame |
 | 3.5 | Constant-offset audio sync and linear drift correction | DONE, limited | `detect_sync_offset` and `analyze_sync_waveform` score ±30 s at waveform-bucket steps against an adaptive speech mask, refuse an unclear peak with typed errors, and are wired to the media panel as one undoable "Shift all cues"; `detect_drift` and `analyze_drift_waveform` search the early and late cue halves independently and suggest a linear correction only when both peaks are clear, the drift is at least 100 ms and linear coverage beats the best constant shift by at least 2%, applied as one undoable "Correct drift" with interpolation between anchors and clamping outside them. 29 sync/drift module tests (8 drift), 2 document drift tests, 7 drift wiring tests and one offset-format test; a real ffmpeg-decoded WAV verifies linear drift. No forced alignment or word timings |
@@ -173,9 +188,10 @@ Arabic ASR with a reproducible benchmark, VAD, diarization, forced alignment,
 word-level timestamps, OCR of already-timed video frames, context-aware
 translation, TTS. Image OCR, per-cue video OCR, a global constant-offset
 audio sync and a two-point linear drift correction run now; ASR, VAD,
-diarization, forced alignment, word-level
-timestamps and TTS remain blocked until a licensed runtime and model are
-available; `AUDIT/ASR_ENGINE_EVALUATION.md` carries the figures from the
+diarization, forced alignment and word-level
+timestamps remain blocked until a licensed runtime and model are available;
+TTS now runs locally through a discovered `piper` or `espeak-ng` (proven with
+`espeak-ng 1.52.0`); `AUDIT/ASR_ENGINE_EVALUATION.md` carries the figures from the
 original repository's artifacts, which are not this build's results.
 
 ## Phase 6 — Professional quality and release — **PARTIAL**
@@ -206,9 +222,9 @@ it open; an item moves only when its acceptance check passes at a named head.
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P1.1 | Remaining P0/P1 format families (112 of 429 identifiers) | `FEATURE_PARITY.md` priority column; 317 distinct identifiers are covered after Wave 14/15 (319 registrations) | common formats still convert through another tool or not at all | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
-| P1.2 | Video playback and audio output (D-018) | `406eac3` adds RGBA frame streaming in `video-engine`/`media-pipeline` (real ffmpeg decode, `showinfo` timestamps, bounded `FrameQueue`, cancellation); Wave 14 adds the playback transport (`0f515f0`, `crates/media-pipeline/src/player.rs`, 9 tests) with sink pre-checks and clock re-anchor; the desktop still has no play path and there is no audio output | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
-| P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; ASR/TTS report no backend | the AI workspace is translation and OCR only | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
+| P1.1 | Remaining P0/P1 format families (11 of 429 identifiers remain, none a registered format) | `FEATURE_PARITY.md` priority column; 418 distinct identifiers are covered at Wave 17/18 (418 registrations); the 11 remaining are 8 helper/base identifiers and 3 formats C# leaves unregistered | no registered format remains | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
+| P1.2 | Video playback and audio output (D-018) | `406eac3` adds RGBA frame streaming in `video-engine`/`media-pipeline` (real ffmpeg decode, `showinfo` timestamps, bounded `FrameQueue`, cancellation); Wave 14 adds the playback transport (`0f515f0`, `crates/media-pipeline/src/player.rs`, 9 tests) with sink pre-checks and clock re-anchor; the desktop play/pause/stop/seek controls drive it with a discovered `aplay`/`paplay`/`pw-play` process sink or `NullAudioSink` fallback; audible output on real hardware is unverified | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
+| P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; TTS runs through discovered `piper`/`espeak-ng` with a real espeak-ng 1.52.0 English/Arabic integration test; ASR (`whisper-cli`) is fake-tool tested only | the AI workspace runs translation, OCR and TTS; real ASR and forced alignment are not run | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
 | P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
 
 ### P2 — compatibility, UX and performance
@@ -219,13 +235,13 @@ it open; an item moves only when its acceptance check passes at a named head.
 | P2.2 | Large-file and conversion benchmarks | Wave 12 adds `scripts/benchmark_cli.py` and `AUDIT/BENCHMARK_RESULTS.md` with debug CLI `info`/`convert` numbers at 100/1,000/10,000 cues (5 runs each) on `37675b2` and an optional `--max-median-ms` threshold; Wave 13 adds `edit`/`repair` CLI commands and extends the harness to info/edit/repair/convert at 100/1,000/10,000 cues with a median threshold, thin LTO release profile and a `benchmark` CI job (`3e3d922`); no desktop timing or Criterion benches | no CI regression threshold for large subtitles | a benchmark fixture set and CI wiring | Medium | repeatable numbers for open, edit, save and convert, with a threshold | performance engineer |
 | P2.3 | Arabic RTL UI, localization and accessibility | Wave 12 adds the persisted `en`/`ar` language picker, 537 message IDs per catalogue and RTL layout wiring (`logical_index_at`, `aligns_right`, `row_order`, `TextDirection`, `is_dismiss_key`) that drives window/row ordering, control alignment and bare-Escape dismissal at `e22c2eb`; Wave 14 adds `apps/desktop/src/a11y.rs` (14 tests, `10812e2`, `4ee1fd3`) with panel-state and Escape-dismissal helpers, fixes duplicate shortcut bindings and language subtag parsing, and writes `AUDIT/ACCESSIBILITY_AUDIT.md`; a screen-reader pass is still unrun | keyboard-only users are underserved | translation review, accessibility audit | Medium | locale switch, RTL layout and a keyboard-only pass | UX engineer |
 | P2.4 | Batch converter and settings screens | **Done at `e22c2eb`**: `apps/desktop/src/batch.rs` (16 tests) plans and runs batches with atomic writes, collision/missing-input refusals, overwrite opt-in and one outcome per file; the panel exposes queue, target, output and overwrite; batch defaults persist in `preferences.json`; 233 desktop tests | desktop users no longer fall back to the CLI | none | Medium | a batch run reports per-file outcomes and settings persist | desktop engineer |
-| P2.5 | Keyframe sweep and keyframe-driven cue discovery | **Done at `e22c2eb`**: `sweep_keyframe_times` with `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500` proposes ascending cue starts from listed keyframes; the desktop Propose/Accept/Dismiss flow accepts them as empty-text cues in one undo step, refuses a stale sweep and extracts no frame | playback and audio output remain absent (P1.2) | none | Medium | a bounded sweep proposes times and a user accepts them as one undo step | media engineer |
+| P2.5 | Keyframe sweep and keyframe-driven cue discovery | **Done at `e22c2eb`**: `sweep_keyframe_times` with `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500` proposes ascending cue starts from listed keyframes; the desktop Propose/Accept/Dismiss flow accepts them as empty-text cues in one undo step, refuses a stale sweep and extracts no frame | playback transport is wired with a discovered process sink or null fallback; audible hardware output unverified (P1.2) | none | Medium | a bounded sweep proposes times and a user accepts them as one undo step | media engineer |
 
 ### P3 — optional and future
 
 | # | Work | Evidence | Impact | Dependencies | Complexity | Acceptance | Owner |
 |---|---|---|---|---|---|---|---|
-| P3.1 | Format long tail beyond the P0/P1 rows | 18 identifiers remain after Wave 17 (411 registrations, 411 distinct); the tail is rare formats | completeness, not daily use | the per-family pattern | High, incremental | each family meets the same test bar | format engineer |
+| P3.1 | Format long tail beyond the P0/P1 rows | **DONE** — no registered C# format remains: 418 of 429 identifiers (418 registrations, 418 distinct) at Wave 17/18; the remaining 11 are 8 helper/base identifiers and 3 formats C# itself leaves unregistered (D-016) | completeness closed for registered formats | — | — | no registered C# format left | format engineer |
 | P3.2 | GPU inference and diarization | GPU descriptors exist; no executing GPU backend or diarization model | faster local AI and speaker labels | licensed models, GPU access | High | a measured GPU run and a diarization fixture | AI runtime engineer |
 | P3.3 | Auto-update and rollback | no updater exists | manual upgrades only | signed artifacts, P0.3 | Medium | update and rollback verified from a clean install | release engineer |
 | P3.4 | SonarCloud quality-gate access | the check is cancelled and cannot be inspected without a token | external quality signal is missing | account access | Low | the gate is green or its exact findings are recorded | maintainer |

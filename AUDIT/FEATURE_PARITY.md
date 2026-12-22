@@ -16,20 +16,23 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 ## Rust implementation status
 
 One hundred fifty distinct of the 429 C# identifiers had a Rust
-implementation at Wave 13 (279 remained); **411 distinct identifiers now ship
+implementation at Wave 13 (279 remained); **418 distinct identifiers now ship
 on `engineering/wave12-integration` after the Wave 16 reconciliation, M2,
-U3/U4/Belle merges and the Wave 17 named formats A, named batch B,
-CANVASs SSTG1, Blu-ray TextST and Unknown 37–47 work (18 remain), and the
-411 matrix rows carry 411 unique identifiers (no duplicates)**. The matrix
+U3/U4/Belle merges, the Wave 17 named formats A, named batch B, CANVASs
+SSTG1, Blu-ray TextST, Unknown 37–47, ARIB B-36/B24 reader and Unknown
+103–108 (11 remain: 8 C# helper/base identifiers and 3 formats C# leaves
+unregistered), and the 418 matrix rows carry 418 unique identifiers (no
+duplicates)**. The matrix
 below still describes the C# source; this table is the Rust status, and
 `AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative registration list
-(**411 registrations: 387 text, 24 binary; 365 writable, 46 read-only**;
+(**418 registrations: 394 text, 24 binary; 371 writable, 47 read-only**;
 Wave 16 E3b, U2, U6, U5, M2, U3, U4, Belle Nuit plus `SamiYouTube`, with the
 `SAMI`, `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions`
 identifiers corrected to their C# names, and Wave 17 `AbcIViewer`,
 `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only
 `CaptionsInc`, `GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte`,
-`CanvassSstg1`, read-only `TextSt` and writable `Unknown 37`–`Unknown 47`).
+`CanvassSstg1`, read-only `TextSt`, writable `Unknown 37`–`Unknown 47`,
+read-only `ARIB` and writable `Unknown 103`–`Unknown 108`).
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|

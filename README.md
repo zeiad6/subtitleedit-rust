@@ -14,23 +14,24 @@ the format and editing behaviour it shows is still current.*
 ## Status: engineering in progress
 
 The workspace builds, its tests pass, and the desktop shell performs real
-editing. It is not a finished product: the format catalogue, local
-ASR/TTS/translation, media playback and installers are incomplete, and the
-pages under `AUDIT/` name every gap rather than rounding it up.
+editing. It is not a finished product: local ASR, forced alignment, local
+translation and installers are incomplete, audible playback is unverified on a
+host without an audio device, and the pages under `AUDIT/` name every gap
+rather than rounding it up.
 
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The Wave 14/15 integration branch passes
-  the local workspace gate at `afaf8fa`: **2394 tests** (strict
-  media-ocr-equivalent run: **2319**), fmt, workspace clippy and rustdoc
-  clean, `cargo audit` (2 allowed warnings) and `cargo deny` exit 0, and
-  gitleaks reports no leaks over 389 commits / 10.33 MB. The branch is
-  pushed as draft PR #43; no merge to `main` and no tag. Hosted at `e804fd0`: CI `50671632258` 13/13 green on Ubuntu, Windows and
-  macOS, Security `50671978368` 5/5, Fuzz `50671984727` and Release
-  `50671994762` 6/6 green (the earlier `c3cc6a6` set was CI `50628542062`
-  13/13; `6db464c` was CI `50511684488` 13/13, Security `50511692724` 5/5,
-  Fuzz `50511699137` and Release `50511705361`). The gate record is `AUDIT/CURRENT_STATE.md`.
+  edition 2024, toolchain 1.100.0. The Wave 18 integration worktree passes
+  the local workspace gate with **2783 tests** (0 failed, 0 ignored),
+  `cargo fmt --check`, `cargo check`, workspace clippy (`-D warnings`) and
+  rustdoc clean; in Wave 18 `cargo audit --file Cargo.lock` exited 0 with its
+  2 allowed warnings, `cargo deny check` reported advisories, bans, licenses
+  and sources all ok, and gitleaks found no leaks over 424 commits /
+  12.03 MB plus a full worktree directory scan. The branch is
+  pushed as draft PR #43; no merge to `main` and no tag. Hosted CI at the
+  Wave 17 head `b5c573e` is 13/13 green (run `50916316218`); Wave 17/18
+  hosted runs and the Wave 18 head are recorded in `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — 418 registrations (394 text, 24 binary), 371
   writable and 47 read-only, covering 418 distinct C# identifiers with no
   duplicate matrix rows (11 remain; Wave 17 adds `ABC iView`, `Adobe After
@@ -100,7 +101,9 @@ What exists today:
   Each is detection- and round-trip-tested, and a registry-wide test asserts
   that every registered writer keeps its cues across a write-and-read cycle
   (format-inherent limits are named in that test);
-  **35 of the 429 C# identifiers remain** (see `AUDIT/FEATURE_PARITY.md`).
+  **11 of the 429 C# identifiers remain** (8 C# helper/base identifiers and 3
+  implemented-but-intentionally-unregistered formats; see
+  `AUDIT/FEATURE_PARITY.md`).
 - **Batch CLI** — `subtitle-edit-cli` lists every text and binary reader,
   reports a file's detected format, cue count, time range and encoding, and
   converts one file or a batch through the same registry as the desktop.
@@ -166,8 +169,13 @@ What exists today:
   that is no longer open is refused. No frame is extracted during the sweep.
   `decode_frame_stream` / `decode_frame_stream_with` decode raw RGBA frames
   through the installed ffmpeg with `showinfo` timestamps into a bounded
-  `FrameQueue` with cancellation (`406eac3`); the desktop has no play path and
-  no real audio device output is wired yet (D-018).
+  `FrameQueue` with cancellation (`406eac3`). The playback transport
+  (`0f515f0`, `crates/media-pipeline/src/player.rs`) drives the desktop's
+  play/pause/stop and seek controls: it decodes audio into a bounded PCM
+  queue and streams it to the first installed player process (`aplay`,
+  `paplay` or `pw-play`), presents video frames to the panel, and falls back
+  to a null sink when no player is on `PATH`. Tests use a fake sink; nothing
+  audible is verified on a host without an audio device (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
   line-level regions. The desktop has an OCR panel: choose an image, set a
@@ -185,9 +193,11 @@ What exists today:
   Tesseract 5.5.4. Languages must already be installed; no model is downloaded
   and no image leaves the machine. Word-level forced alignment is still
   absent (keyframe-based cue discovery is the bounded proposal sweep in the
-  media panel, which extracts no frames); local whisper.cpp and
-  piper/espeak-ng adapters exist at engine level and pass fake-tool tests, but
-  the real binaries are not exercised here (D-017).
+  media panel, which extracts no frames); the local TTS adapter is verified
+  against espeak-ng 1.52.0 (valid RIFF/WAVE output for English and Arabic
+  input text, with Arabic passed through unchanged) by a real-binary test
+  that the hosted media-ocr job runs, while the whisper.cpp ASR adapter is
+  fake-tool tested only and no real whisper-cli runs here (D-017).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused
@@ -200,11 +210,13 @@ What exists today:
   never overwrites text the user edited while it ran; a new document or a
   Cancel discards the result. Only the name of the environment variable that
   holds the token is saved, and the value is read when a call is made. Local
-  ASR and TTS adapters invoke installed `whisper-cli`, `piper` or `espeak-ng`
-  at engine level (fake-tool tested; real binaries unverified here), local
-  translation does not execute yet, the token can come
-  from the OS keyring or a named environment variable (D-058 is fixed), and no
-  commercial endpoint is exercised by CI.
+  ASR adapters invoke an installed `whisper-cli` at engine level (fake-tool
+  tested; no real whisper-cli binary runs here); the TTS adapter runs a real
+  `espeak-ng` in the hosted media-ocr job (valid WAV output for English and
+  Arabic input text);
+  local translation does not execute yet, the token can come from the OS
+  keyring or a named environment variable (D-058 is fixed), and no commercial
+  endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable
   archives for Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 on
   GitHub-hosted runners, each with both binaries, plus 28 per-package
@@ -302,7 +314,7 @@ the application's privileges, so point them only at trusted tools.
 
 ## Verification
 
-`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 14/15 integration head `afaf8fa` passes the local gates with **2394 tests** (strict media-ocr-equivalent **2319**; `subtitle-formats` 1442) and 319 format registrations; the branch is pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13 green), and `afaf8fa` awaits push and hosted runs. Hosted runs at `6db464c` are recorded in `AUDIT/CURRENT_STATE.md` (CI `50511684488` 13/13; Security `50511692724` 5/5 green; Fuzz `50511699137`; Release `50511705361`). The hosted
+`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 14/15 integration head `afaf8fa` passed the local gates with **2394 tests** (strict media-ocr-equivalent **2319**; `subtitle-formats` 1442) and 319 format registrations; the branch is pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13 green), and `afaf8fa` was pushed with docs at `e804fd0`. The Wave 18 worktree passes the local gate with **2783 tests** (0 failed, 0 ignored; 66 result lines), with fmt, check, workspace clippy `-D warnings` and rustdoc all exit 0, 418 format registrations (D-016 closed), and audit/deny/gitleaks clean (424 commits / 12.03 MB, plus directory scan); the `media-ocr` job now proves a real espeak-ng TTS run. Hosted runs at `6db464c` are recorded in `AUDIT/CURRENT_STATE.md` (CI `50511684488` 13/13; Security `50511692724` 5/5 green; Fuzz `50511699137`; Release `50511705361`). The hosted
 runs attributed to heads in this section are recorded at the head that produced
 them, not at the head reading about them: the last full green set is at
 `78794eb` — CI

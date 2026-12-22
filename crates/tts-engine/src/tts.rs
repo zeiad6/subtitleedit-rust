@@ -955,6 +955,16 @@ mod tests {
                 return;
             }
         };
-        assert!(provider.is_available() || !provider.is_available());
+        let version = provider
+            .version()
+            .expect("the discovered real synthesizer answers --version");
+        assert!(
+            !version.trim().is_empty(),
+            "the discovered real synthesizer reported an empty version"
+        );
+        assert!(
+            provider.is_available(),
+            "a synthesizer that answered --version must report available"
+        );
     }
 }

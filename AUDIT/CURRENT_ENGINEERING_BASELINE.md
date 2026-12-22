@@ -1,18 +1,23 @@
 # Current Engineering Baseline — 2026-12-14
 
-> **Superseded for counts** by the Wave 17 snapshot in
-> `AUDIT/CURRENT_STATE.md` (2026-12-21, branch `engineering/wave12-integration`
-> after the Wave 16 merges and the Wave 17 named formats A, named batch B,
-> CANVASs SSTG1, Blu-ray TextST and the Unknown 37–47 batch):
-> **411 registrations (387 text, 24 binary), 365 writable, 46 read-only**,
-> covering **411 distinct of 429 C# identifiers (18 remain; no duplicate
-> matrix identifiers)**, from
+> **Superseded** by the Wave 18 snapshot in
+> `AUDIT/CURRENT_STATE.md` (2026-12-21/22, branch `engineering/wave12-integration`
+> after the Wave 16 merges, the Wave 17 named formats A, named batch B,
+> CANVASs SSTG1, Blu-ray TextST, Unknown 37–47, ARIB B-36/B24 and
+> Unknown 103–108, and the Wave 18 audit reconciliation); the tables below are
+> the 2026-12-14 baseline and are not rewritten:
+> **418 registrations (394 text, 24 binary), 371 writable, 47 read-only**,
+> covering **418 distinct of 429 C# identifiers (11 remain: 8 helper/base and
+> 3 implemented but intentionally unregistered; no duplicate matrix
+> identifiers)**, from
 > `AUDIT/FORMAT_CAPABILITY_MATRIX.json`. Wave 17 adds named formats A
 > (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`,
 > read-only `CaptionsInc` at `7c07022`), named batch B (`GpacTtxt`, `Dost`,
 > `Drtic`, `Eeg708`, `Footage`, `Fte` at `99c9967`), the read-only binary
 > CANVASs SSTG1 (`CanvassSstg1` at `0aedd82`), the read-only Blu-ray TextST
-> reader (`.m2ts`, `7976d18`) and Unknown 37–47 (`4b2b55c`). Wave
+> reader (`.m2ts`, `7976d18`), Unknown 37–47 (`4b2b55c`), the read-only
+> `ARIB` B-36 reader with its B24 decoder (`fe47fee`, wired at `b5c573e`) and
+> Unknown 103–108 (`a6b5b7d`, wired at `b5c573e`). Wave
 > 16 merges E3b (IaiSub, OpenDVT, Oresme Docx document), U2 (Unknown 48–58),
 > U6 (Unknown 93–99/101), U5 (Unknown 81/83–92), M2 (Grid 608, InqScribe
 > 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED
@@ -27,7 +32,11 @@
 > deny check` exit 0, gitleaks 389 commits / 10.33 MB no leaks. Hosted runs at
 > `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz
 > `50671984727` and Release `50671994762` 6/6; the earlier `c3cc6a6` runs are
-> CI `50628542062` 13/13. The Wave 13 snapshot below is the prior record.
+> CI `50628542062` 13/13. The Wave 18 tree on top of `b5c573e` passes the local
+> workspace gate: **2783 tests**, strict media-ocr-equivalent **2728** plus
+> `asr-engine` 55; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with 2
+> allowed warnings; `cargo deny check` exit 0; gitleaks 424 commits / 12.03 MB
+> no leaks. The Wave 13 snapshot below is the prior record.
 >
 > **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152
 > registrations (139 text, 13 binary), 144 writable, 8 read-only, covering 150

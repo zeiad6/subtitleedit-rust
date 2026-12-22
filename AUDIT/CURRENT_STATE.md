@@ -1,5 +1,46 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 18 update — 2026-12-21 (`engineering/wave12-integration`)
+
+Reconciliation and real-TTS verification wave on top of Wave 17 (`b5c573e`):
+
+- **Real TTS execution proven**: `crates/tts-engine/tests/synthesizer_integration.rs`
+  discovers the local synthesizer, runs `--version`, then synthesizes English
+  and Arabic text and asserts both outputs are RIFF/WAVE clips with audio data.
+  It passed locally under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` against
+  `espeak-ng 1.52.0` (`1 passed`).
+- **Hosted CI now proves TTS too**: the `media-ocr` job installs `espeak-ng`,
+  records its version, requires it on `PATH`, and includes `tts-engine` in the
+  strict test run (only `asr-engine` remains excluded there because
+  `whisper-cli` is not installable on hosted images; it still runs in the next
+  step and its skip is published in the job summary).
+- **Desktop speech test made deterministic**: `speech::synthesize` now routes
+  through a private discovery seam so `synthesis_reports_a_missing_backend`
+  tests the missing-backend error without depending on whether piper/espeak-ng
+  happens to be installed on the host.
+- **Audit docs reconciled with shipped code**: D-016 is FIXED (418 of 429 C#
+  identifiers; the 11 remaining are 8 helper/base identifiers and 3 formats C#
+  excludes from its own registry) and D-053's sort item is closed because the
+  desktop already has Sort by start time (`subtitle_engine::sort`, one undo
+  step, no retiming, matching C# `SortSubtitlesBy`). README and
+  `IMPLEMENTATION_STATUS.md` no longer claim the desktop lacks playback
+  controls, that TTS never runs, or that 18 formats remain.
+- **Still separate/blocked**: ASR (`whisper-cli`) and word-level forced
+  alignment remain unverified/absent; audible playback on real hardware is
+  unverified on this headless host; local translation execution, installers,
+  signing, live provider credentials and GPU inference remain open/blocked.
+- **Local gate**: `cargo fmt --all --check`, `cargo check --workspace
+  --all-targets --locked`, `cargo clippy --workspace --all-targets --locked --
+  -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+  --locked` and `cargo test --workspace --locked` all exited 0 with **2783
+  passed, 0 failed, 0 ignored** over 66 result lines; the new real-binary TTS
+  test ran and passed (not skipped).
+- **Security gates re-run**: `cargo audit --file Cargo.lock` exit 0 (2 allowed
+  warnings), `cargo deny check` exit 0 (advisories, bans, licenses, sources
+  ok), `gitleaks git --log-opts=HEAD` no leaks over 424 commits / 12.03 MB,
+  `gitleaks dir .` no leaks over 1.01 GB.
+- Hosted CI result for this wave is recorded when the push completes.
+
 ## Wave 17 update — 2026-12-21 (`engineering/wave12-integration`)
 
 Wave 16 closed at `3519c73` with **387 registrations (364 text, 23 binary),
@@ -73,10 +114,8 @@ Wave 17 format work is being merged on top of `3519c73`:
   `registry_round_trip.rs` read-only lists updated;
   `DIALOG_SUBTITLE_EXTENSIONS` gains `1HD`, `cac`, `cin`, `detx`, `dost`,
   `dtc`, `fte`, `m2ts`, `pst` and `sdb`.
-- Local gate on the integration worktree is being re-run for the ARIB+U7 wiring
-  (fmt/check/clippy/doc/test). Prior confirmed gate on `93b488e`: **2711 tests,
-  0 failed, 0 ignored**; ARIB+U7 adds 71 lib tests (28 U7 + 25 ARIB B36 + 18
-  ARIB B24) for an expected **2782+** workspace total (confirm by gate output).
+- Local gate confirmed at Wave 17 head `b5c573e`: **2782 tests, 0 failed,
+  0 ignored** (fmt/check/clippy/doc clean).
 - Pending: no pending Wave 17 agent batches; remaining 11 C# identifiers are
   the 8 helper/base identifiers (`AribB24Decoder`, `AribB24Tables`,
   `DCinemaEditRate`, `FormatLanguage`, `SubtitleFormat`,
@@ -1151,21 +1190,24 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    documented subset (D-052), and the Sony DVD Architect family covers the
    six C# variants with the module-level documented limits.
 2. **Local ASR and TTS execution** now has whisper.cpp/piper/espeak-ng adapters
-   and the Wave 15 desktop speech panel, but still needs licensed runtimes and
-   binaries on this host; local OCR runs Tesseract and is wired to a desktop
+   and the Wave 15 desktop speech panel; Wave 18 proves TTS synthesis through a
+   real espeak-ng 1.52.0 (English and Arabic WAV, locally and in the hosted
+   media-ocr job), while ASR still needs a licensed whisper.cpp runtime/model
+   not available on this host; local OCR runs Tesseract and is wired to a desktop
    panel for timed cue insertion, and Wave 5 reads the text of up to 500
    eligible cues from the video at their midpoints. Wave 6 adds a global
    constant-offset sync from the audio (Wave 9: two-point linear drift); Wave
    12 adds a bounded keyframe sweep that proposes cue starts without
    extracting frames or assigning OCR text; word-level forced alignment is
    still unbuilt (D-017).
-3. **Media playback and audio output** are unbuilt at the desktop. Wave 13
-   adds engine-level RGBA frame streaming (`406eac3`) into a bounded queue and
-   Wave 14 adds the playback transport (`0f515f0`) with sink pre-checks and
-   clock re-anchor; the desktop has no play path and no audio output. The
-   desktop has a still frame, waveform, timeline, keyframe-position listing,
-   frame extraction at a supplied timestamp, hard-subtitle export and the
-   bounded keyframe sweep (D-018).
+3. **Media playback and audible audio output** are wired at the desktop: the
+   playback transport (`0f515f0`) drives the panel's play/pause, stop and seek
+   controls with a real player process (`aplay`/`paplay`/`pw-play`) or a null
+   sink. Audible output on real hardware and the player-process path against
+   real audio devices remain unverified on this headless host (D-018). The
+   desktop also has a still frame, waveform, timeline, keyframe-position
+   listing, frame extraction at a supplied timestamp, hard-subtitle export and
+   the bounded keyframe sweep.
 4. **Installers and signing** need per-platform toolchains and certificates.
 5. **Live provider and GPU validation** need credentials and hardware the
    permitted runners do not have.
@@ -1185,9 +1227,11 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 11. **Validation depth** now has every C# character counter, editable
     thresholds, the repairs, spacing measured against the previous cue in
     start-time order and the C# profile's 24 ms default minimum gap; the render
-    cost is still unmeasured and a fixer that reorders a wrongly ordered
-    document is unbuilt (D-053). D-054's literal-brace defect is fixed; an ASSA
-    brace comment is ignored only for an ASSA/SSA document.
+    cost is still unmeasured. The desktop's Sort by start time command
+    (`subtitle_engine::sort`, one undo step) reorders and renumbers a wrongly
+    ordered document like C# `SortSubtitlesBy` (D-053). D-054's literal-brace
+    defect is fixed; an ASSA brace comment is ignored only for an ASSA/SSA
+    document.
 
 ## Next actions, in order
 

@@ -1,11 +1,13 @@
 # Subtitle Formats — Implementation Progress
 
 > **Historical wave record.** The sections below start with the first three
-> formats. 411 distinct of the 429 C# identifiers now ship (Wave 17 after the
-> Wave 16 reconciliation, M2, U3/U4/Belle batch, named formats A, named batch
-> B, CANVASs SSTG1, Blu-ray TextST and Unknown 37–47; 411 registrations,
-> 18 remain, no duplicate identifiers); when this page disagrees with
-> `IMPLEMENTATION_STATUS.md` or the tests, those are authoritative.
+> formats. 418 distinct of the 429 C# identifiers now ship (Wave 17/18 after
+> the Wave 16 reconciliation, M2, U3/U4/Belle batch, named formats A, named
+> batch B, CANVASs SSTG1, Blu-ray TextST, Unknown 37–47, the ARIB B-36/B24
+> reader and Unknown 103–108; 418 registrations, 11 remain — 8 C# helper/base
+> identifiers and 3 formats C# itself leaves unregistered — no duplicate
+> identifiers); when this page disagrees with `IMPLEMENTATION_STATUS.md` or
+> the tests, those are authoritative.
 
 Wave 2 of the migration (`AUDIT/MIGRATION_PLAN.md` phase 1). All claims below
 were verified by running the tests cited; nothing is claimed that did not pass.

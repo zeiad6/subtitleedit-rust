@@ -50,6 +50,20 @@ impl Voice {
 /// synthesizer is discovered from `SUBTITLE_RUST_PIPER` / `SUBTITLE_RUST_ESPEAK`
 /// or `PATH`; Arabic text is passed through unchanged.
 pub fn synthesize(text: &str, voice: &Voice, output_path: &Path) -> Result<(), tts_error::Error> {
+    synthesize_with(text, voice, output_path, Synthesizer::discover)
+}
+
+/// [`synthesize`] with an injected discovery step, so the missing-backend path
+/// stays testable on a host that has piper or espeak-ng installed.
+fn synthesize_with<F>(
+    text: &str,
+    voice: &Voice,
+    output_path: &Path,
+    discover: F,
+) -> Result<(), tts_error::Error>
+where
+    F: FnOnce() -> Result<Synthesizer, tts_error::Error>,
+{
     if text.trim().is_empty() {
         return Err(tts_error::Error::Synthesis(
             "there is no text to synthesize".to_string(),
@@ -64,7 +78,7 @@ pub fn synthesize(text: &str, voice: &Voice, output_path: &Path) -> Result<(), t
     }
 
     let _ = voice;
-    let synthesizer = Synthesizer::discover()?;
+    let synthesizer = discover()?;
     synthesizer.synthesize_file(text, output_path, None)
 }
 
@@ -75,6 +89,19 @@ pub fn synthesize_subtitle(
     voice: &Voice,
     output_path: &Path,
 ) -> Result<(), tts_error::Error> {
+    synthesize_subtitle_with(subtitle, voice, output_path, Synthesizer::discover)
+}
+
+/// [`synthesize_subtitle`] with an injected discovery step.
+fn synthesize_subtitle_with<F>(
+    subtitle: &Subtitle,
+    voice: &Voice,
+    output_path: &Path,
+    discover: F,
+) -> Result<(), tts_error::Error>
+where
+    F: FnOnce() -> Result<Synthesizer, tts_error::Error>,
+{
     let text = subtitle
         .paragraphs
         .iter()
@@ -82,7 +109,7 @@ pub fn synthesize_subtitle(
         .collect::<Vec<_>>()
         .join("\n\n");
 
-    synthesize(&text, voice, output_path)
+    synthesize_with(&text, voice, output_path, discover)
 }
 
 /// Error type for TTS engine operations.
@@ -137,10 +164,21 @@ mod tests {
         assert_eq!(voice.volume, 1.0);
     }
 
+    fn missing_engine() -> Result<Synthesizer, tts_error::Error> {
+        Err(tts_error::Error::EngineUnavailable(
+            "neither piper nor espeak-ng was found".to_string(),
+        ))
+    }
+
     #[test]
     fn synthesis_reports_a_missing_backend() {
-        let error =
-            synthesize("hello", &voice(), &output_dir().join("out.wav")).expect_err("no backend");
+        let error = synthesize_with(
+            "hello",
+            &voice(),
+            &output_dir().join("out.wav"),
+            missing_engine,
+        )
+        .expect_err("no backend");
         assert!(
             matches!(error, tts_error::Error::EngineUnavailable(_)),
             "unexpected error: {error:?}"
@@ -164,7 +202,7 @@ mod tests {
     #[test]
     fn a_subtitle_is_synthesized_as_one_file() {
         // The paragraphs are joined with a blank line; the write still fails
-        // because no engine is registered.
+        // because the injected discovery reports no engine.
         let mut subtitle = core::Subtitle::empty();
         subtitle.add_paragraph(core::Paragraph::new(
             1,
@@ -179,8 +217,13 @@ mod tests {
             core::TimeCode::new(0.0),
         ));
 
-        let error = synthesize_subtitle(&subtitle, &voice(), &output_dir().join("out.wav"))
-            .expect_err("no backend");
+        let error = synthesize_subtitle_with(
+            &subtitle,
+            &voice(),
+            &output_dir().join("out.wav"),
+            missing_engine,
+        )
+        .expect_err("no backend");
         assert!(
             matches!(error, tts_error::Error::EngineUnavailable(_)),
             "unexpected error: {error:?}"

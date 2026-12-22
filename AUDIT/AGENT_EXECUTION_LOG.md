@@ -998,3 +998,53 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `capability_matrix` 2 passed, `registry_round_trip` 4 passed. The delegated
   U7 and ARIB agents produced no implementation; coordinator proceeds on
   those directly after this closeout.
+
+
+## Wave 17 — ARIB B-36/B24 and Unknown 103–108 closeout — 2026-12-21 (`engineering/wave12-integration`)
+
+- Coordinator added the read-only `ARIB` B-36 reader with its B24 decoder in
+  `fe47fee` (`arib_b24.rs`, `arib_b36.rs`) and Unknown 103–108 (U7) in
+  `a6b5b7d` (`unknown_subtitle_batch_u7.rs`, 1902 lines, 28 tests), then wired
+  both in `b5c573e`: registry entries in C# order, `READ_ONLY` gain of
+  `ARIB`, `DIALOG_SUBTITLE_EXTENSIONS` gain of `1HD`, and the capability matrix
+  regenerated to **418 registrations (394 text, 24 binary), 371 writable, 47
+  read-only**, covering **418 distinct C# identifiers of 429 (11 remain: 8
+  C# helper/base identifiers and 3 implemented-but-intentionally-unregistered
+  formats; no duplicate identifiers)**. The local gate at `b5c573e` passed
+  with **2782 tests**, 0 failed, 0 ignored.
+
+## Wave 18 — audit reconciliation and real TTS verification — 2026-12-21/22 (`engineering/wave12-integration`)
+
+- Coordinator added `crates/tts-engine/tests/synthesizer_integration.rs`: it
+  discovers the local synthesizer (`piper` or `espeak-ng`), runs `--version`,
+  then synthesizes English and Arabic text and asserts both outputs are
+  RIFF/WAVE clips with audio data. It passed locally under
+  `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` against `espeak-ng 1.52.0`.
+- `.github/workflows/ci.yml` now installs `espeak-ng` in the `media-ocr` job,
+  records its version, requires it on `PATH`, and runs the strict suite with
+  only `asr-engine` excluded (`whisper-cli` is not installable on hosted
+  images); the next step runs `cargo test -p asr-engine --locked` and
+  publishes its skip count.
+- Missing-backend tests were made deterministic with private seams:
+  `tts_engine::synthesize_with` / `synthesize_subtitle_with`, desktop
+  `speech::synthesize_with`, and `asr_engine::transcribe_with`.
+- Audit reconciliation: D-016 is FIXED (418 of 429; no registered C# format
+  remains), D-053's sort item is closed (desktop Sort by start time via
+  `subtitle_engine::sort`, one undo step, no retiming), and D-018 records the
+  wired desktop play/pause/stop/seek transport over the `0f515f0` playback
+  engine with a discovered `aplay`/`paplay`/`pw-play` sink or `NullAudioSink`
+  fallback (audible output on real hardware unverified). `AUDIT/CURRENT_STATE.md`,
+  `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/DEFECT_REGISTER.md`,
+  `AUDIT/RELEASE_READINESS.md`, `AUDIT/TECHNICAL_DEBT.md`,
+  `AUDIT/UPDATED_ROADMAP.md`, `AUDIT/FEATURE_PARITY.md`,
+  `AUDIT/SUBTITLE_FORMATS_PROGRESS.md`, `AUDIT/CURRENT_ENGINEERING_BASELINE.md`,
+  `AUDIT/CURRENT_STATE_REPORT.md`, `AUDIT/MASTER_COMPLETION_PLAN.md`,
+  `docs/USER_GUIDE.md`, `README.md` and `CHANGELOG.md` were reconciled with
+  Wave 18 superseding notes.
+- Local gate on the Wave 18 tree on top of `b5c573e`: fmt, check, clippy
+  `-D warnings` and rustdoc `-D warnings` exit 0; `cargo test --workspace
+  --locked` **2783 passed, 0 failed, 0 ignored** over 66 result lines (strict
+  media-ocr-equivalent 2728 plus `asr-engine` 55); `cargo audit --file
+  Cargo.lock` exit 0 with 2 allowed warnings; `cargo deny check` exit 0;
+  `gitleaks git --log-opts=HEAD` no leaks over 424 commits / 12.03 MB;
+  `gitleaks dir .` no leaks over 1.01 GB.

@@ -214,14 +214,19 @@ jobs:
         with:
           toolchain: 1.100.0
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
-      - name: Install ffmpeg and Tesseract
+      - name: Install ffmpeg, Tesseract and espeak-ng
         run: |
           sudo apt-get update
           # The committed Arabic and mixed-script OCR fixtures require
           # ara.traineddata; strict mode turns its absence into a failure.
-          sudo apt-get install --no-install-recommends -y ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
+          # espeak-ng gives the TTS crate a real local synthesizer, so its
+          # synthesis test runs here instead of skipping.
+          sudo apt-get install --no-install-recommends -y ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara espeak-ng
       - name: Record the tool versions and prove each one answers
         run: |
+          for tool in ffmpeg ffprobe tesseract espeak-ng; do
+            command -v "$tool" >/dev/null || { echo "$tool is not installed"; exit 1; }
+          done
           {
             echo "### External tools this job proved"
             echo '```'
@@ -229,11 +234,9 @@ jobs:
             ffprobe -version | head -1
             tesseract --version | head -1
             tesseract --list-langs
+            espeak-ng --version | head -1
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          for tool in ffmpeg ffprobe tesseract; do
-            command -v "$tool" >/dev/null || { echo "$tool is not installed"; exit 1; }
-          done
           for language in eng ara; do
             tesseract --list-langs 2>/dev/null | grep -qx "$language" \
               || { echo "tesseract language $language is not installed"; exit 1; }
@@ -252,15 +255,17 @@ jobs:
         run: |
           set -o pipefail
           #
-          # `asr-engine` and `tts-engine` are excluded from this strict run on
-          # purpose. Their real-binary tests need `whisper-cli`, `piper` and
-          # `espeak-ng`, and no hosted runner image ships any of them, so the
-          # flag would turn an honest "cannot prove this here" into a permanent
-          # red job. They run ungated in the next step, which still prints the
-          # skip reason and records it in the job summary. Excluding a crate
-          # from the strict run does not exclude it from the suite: it still
-          # compiles, and its unit and fake-script tests still run.
-          cargo test --workspace --locked --exclude asr-engine --exclude tts-engine -- --nocapture 2>&1 | tee test-output.log
+          # `asr-engine` is excluded from this strict run on purpose. Its
+          # real-binary test needs `whisper-cli`, which no hosted runner image
+          # ships and apt cannot install, so the flag would turn an honest
+          # "cannot prove this here" into a permanent red job. It runs ungated
+          # in the next step, which still prints the skip reason and records
+          # it in the job summary. `tts-engine` stays in this strict run: the
+          # job above installs `espeak-ng`, so its real synthesizer test must
+          # run, and a skip is a failure here. Excluding a crate from the
+          # strict run does not exclude it from the suite: it still compiles,
+          # and its unit and fake-script tests still run.
+          cargo test --workspace --locked --exclude asr-engine -- --nocapture 2>&1 | tee test-output.log
           if grep -q "skipping the" test-output.log; then
             echo "### A required media or OCR integration test skipped" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
@@ -277,18 +282,18 @@ jobs:
       - name: Run the real-binary suites no hosted runner can guarantee
         run: |
           set -o pipefail
-          # whisper-cli, piper and espeak-ng are not in any GitHub-hosted image
-          # and are not installable from apt on ubuntu-latest. These two crates
-          # still run their full suites; only their real-executable tests skip,
-          # loudly, and the reasons are published here so the gap is visible
-          # rather than silently green.
-          cargo test -p asr-engine -p tts-engine --locked -- --nocapture 2>&1 | tee asr-tts-output.log
+          # whisper-cli is not in any GitHub-hosted image and is not installable
+          # from apt on ubuntu-latest. The crate still runs its full suite; only
+          # its real-executable test skips, loudly, and the reason is published
+          # here so the gap is visible rather than silently green. `tts-engine`
+          # already ran under strict mode above with the installed espeak-ng.
+          cargo test -p asr-engine --locked -- --nocapture 2>&1 | tee asr-tts-output.log
           {
             echo "### Real-binary tests no hosted runner can prove"
             echo '```'
             grep -E "skipping the|^test result:" asr-tts-output.log || echo "(no skip was printed)"
             echo '```'
-            echo "whisper-cli / piper / espeak-ng are absent from every hosted image;"
-            echo "the real-executable paths are covered by fake-script tests and by"
-            echo "a developer run with the tool installed, not by this job."
+            echo "whisper-cli is absent from every hosted image; the real-executable"
+            echo "ASR path is covered by fake-script tests and by a developer run"
+            echo "with the tool installed, not by this job. TTS ran with espeak-ng."
           } >> "$GITHUB_STEP_SUMMARY"

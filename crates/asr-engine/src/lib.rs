@@ -134,7 +134,21 @@ pub fn transcribe(
     model: &Path,
     language: &str,
 ) -> Result<Vec<WordSegment>, asr_error::Error> {
-    WhisperCli::discover()?
+    transcribe_with(audio_path, model, language, WhisperCli::discover)
+}
+
+/// [`transcribe`] with an injected discovery step, so the missing-backend path
+/// stays testable on a host that has `whisper-cli` installed.
+fn transcribe_with<F>(
+    audio_path: &Path,
+    model: &Path,
+    language: &str,
+    discover: F,
+) -> Result<Vec<WordSegment>, asr_error::Error>
+where
+    F: FnOnce() -> Result<WhisperCli, asr_error::Error>,
+{
+    discover()?
         .with_model(model)?
         .with_language(language)?
         .transcribe_file(audio_path, None, None, None)
@@ -191,7 +205,12 @@ mod tests {
         let directory = tempfile::tempdir().expect("a temp directory");
         let model = directory.path().join("model.bin");
         std::fs::write(&model, "a model").expect("the model stages");
-        let error = transcribe(Path::new("a.wav"), &model, "en").expect_err("no backend");
+        let error = transcribe_with(Path::new("a.wav"), &model, "en", || {
+            Err(asr_error::Error::EngineUnavailable(
+                "whisper-cli was not found on PATH".to_string(),
+            ))
+        })
+        .expect_err("no backend");
         assert!(
             matches!(error, asr_error::Error::EngineUnavailable(_)),
             "unexpected error: {error:?}"

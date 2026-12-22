@@ -5,6 +5,32 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 18 — real TTS verification and audit reconciliation — 2026-12-21
+
+#### Added
+
+- `tts-engine` integration test `tests/synthesizer_integration.rs`: discovers
+  the local synthesizer, synthesizes English and Arabic text and asserts both
+  outputs are RIFF/WAVE clips with audio data. Passed locally under
+  `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` against espeak-ng 1.52.0.
+- CI `media-ocr` job installs `espeak-ng`, records its version, requires it on
+  `PATH`, and includes `tts-engine` in the strict test run (only `asr-engine`
+  stays excluded there because `whisper-cli` is not installable from apt).
+
+#### Changed
+
+- `apps/desktop/src/speech.rs`: `synthesize` delegates to a private
+  `synthesize_with` discovery seam so the missing-backend test is deterministic
+  whether or not piper/espeak-ng is installed on the host.
+- `AUDIT/DEFECT_REGISTER.md`: D-016 FIXED (418 of 429 C# identifiers; the 11
+  remaining are 8 helper/base identifiers and 3 formats C# itself leaves out of
+  its registry), D-018 transcript updated with the wired playback transport,
+  D-053 sort item closed (desktop Sort by start time exists), D-017 updated
+  with the real TTS evidence.
+- `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/CURRENT_STATE.md` and `README.md`
+  reconciled with shipped code: TTS no longer "not started", playback no longer
+  described as absent, format counts at 418/394/24/371/47 (11 remain).
+
 ### Wave 17 — ARIB B-36 reader + B24 decoder — 2026-12-21
 
 #### Added

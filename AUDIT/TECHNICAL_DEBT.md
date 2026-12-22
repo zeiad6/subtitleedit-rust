@@ -7,6 +7,21 @@ this page. Every row names the defect number in
 `AUDIT/DEFECT_REGISTER.md` where one exists, the measured evidence, and the
 cost of leaving it. Debt is ranked by what it blocks, not by line count.
 
+**Wave 18 update (2026-12-21/22).** `engineering/wave12-integration` on top of
+`b5c573e` reconciles the audits and proves real TTS: the capability matrix
+measures **418 registrations (394 text, 24 binary), 371 writable, 47
+read-only**, covering **418 distinct C# identifiers of 429 (11 remain: 8
+helper/base and 3 intentionally unregistered; no duplicate identifiers)** and
+D-016 is closed. The local workspace gate on the Wave 18 tree passes with
+**2783 tests** (strict media-ocr-equivalent 2728 plus `asr-engine` 55), the new
+`tts-engine` integration test synthesizes English and Arabic WAV through
+`espeak-ng 1.52.0` under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and hosted
+`media-ocr` installs `espeak-ng`; fmt/clippy/rustdoc are clean, `cargo audit`
+exits 0 with 2 allowed warnings, `cargo deny check` exits 0, and gitleaks
+reports no leaks over 424 commits / 12.03 MB. ASR (`whisper-cli`), forced
+alignment, audible hardware output and transcription accuracy remain open. No
+merge to `main`, no tag.
+
 **Wave 14/15 update (2026-12-20).** `engineering/wave12-integration` at code
 head `afaf8fa` passes the local workspace gate: 319 registrations (299 text, 20
 binary), 282 writable, 37 read-only, covering 317 distinct C# identifiers of
@@ -28,10 +43,13 @@ formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`,
 `Fte`, `342832e` integrated as `99c9967`), the read-only binary CANVASs
 SSTG1 (`jet_database.rs`, `canvass_sstg1.rs`, `ac20bfd` cherry-picked as
 `0aedd82`), the read-only Blu-ray TextST reader (`textst.rs`, `7976d18`) and
-Unknown 37–47 (`unknown_subtitle_batch_u1.rs`, `4b2b55c`).
-The capability matrix measures **411 registrations (387 text, 24
-binary), 365 writable, 46 read-only**, covering **411 distinct C# identifiers
-of 429 (18 remain; no duplicate identifiers)**. No merge to `main`, no tag.
+Unknown 37–47 (`unknown_subtitle_batch_u1.rs`, `4b2b55c`). The Wave 17 closeout
+(`fe47fee`, `a6b5b7d`, wired at `b5c573e`) adds the read-only `ARIB` B-36 reader
+with its B24 decoder and Unknown 103–108. The capability matrix measures
+**418 registrations (394 text, 24 binary), 371 writable, 47 read-only**,
+covering **418 distinct C# identifiers of 429 (11 remain: 8 helper/base and 3
+intentionally unregistered; no duplicate identifiers)**. No merge to `main`,
+no tag.
 
 **Wave 16 update (2026-12-20/21).** `engineering/wave12-integration` adds
 E3b (`2db9e12`), U2 (`702fb71`), U6 and U5 (`aaca1eb`), the SAMI YouTube and
@@ -84,11 +102,11 @@ Severity: **BLOCKER** (stops a roadmap phase), **HIGH** (a documented feature
 that does not work), **MEDIUM** (a limit a user can hit), **LOW** (quality
 cost).
 
-## 1. Format coverage debt — 112 of 429 identifiers
+## 1. Format coverage debt — 11 of 429 identifiers (8 helper/base, 3 unregistered; no registered C# format remains)
 
 | Item | Severity | Measured state | Cost | Exit |
 |---|---|---|---|---|
-| Unported C# handlers | BLOCKER | 319 registrations cover 317 distinct C# identifiers; 112 of the 429 have no reader (Wave 14/15, `afaf8fa`; 282 writable, 37 read-only). Wave 14/15 add 167 registrations in 21 modules, playback transport, accessibility helpers, engine sort criteria, gated OCR/TTS invoker paths, the ASR workflow stage and the desktop speech panel; pack D was rejected. Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
+| Unported C# handlers | CLOSED for registered formats | 418 registrations cover 418 distinct C# identifiers; 11 of the 429 remain: 8 C# helper/base identifiers (`AribB24Decoder`, `AribB24Tables`, `DCinemaEditRate`, `FormatLanguage`, `SubtitleFormat`, `SubtitleFormatLimits`, `TtmlHeadIndex`, `WebVttAutoCaptionsCleaner`) and 3 implemented-but-intentionally-unregistered formats (`FinalDraftTemplate2`, `Idx`, `Smil30`), so no registered C# format remains (D-016; Wave 17/18, 371 writable, 47 read-only). Counts are generated from `AUDIT/FORMAT_CAPABILITY_MATRIX.json` (the anti-drift test `the_committed_matrix_matches_the_registries` fails if a published count drifts). The live per-identifier priority column is `AUDIT/FEATURE_PARITY.md` | Files the original opens are refused or forced to plain text | A reader with a detection and round-trip test per family |
 | One module per family, one identifier each | LOW | `timed_text_drafts.rs` covers 2, `adobe_encore.rs` covers 6 | None; it is the intended shape | — |
 
 The ported families and their documented limits are listed in
@@ -110,16 +128,16 @@ reproduce.
 
 | Item | Severity | Evidence | Cost | Exit |
 |---|---|---|---|---|
-| D-018 no playback engine | HIGH | waveform, still frame, timeline, bounded keyframe sweep, burn-in and RGBA frame streaming (`decode_frame_stream`, `406eac3`), but no desktop play path | a user cannot watch the video inside the editor | a playback path that never blocks the render thread |
-| D-018 no audio output | HIGH | `audio-engine` decodes peaks only | no listening to the source or to TTS | an output sink per platform |
-| D-017 no word-level alignment; ASR/TTS runtimes absent | LOW | cue-midpoint sampling reads up to 500 eligible cues in document order and replaces their text (`ocr_embedded_subtitles`, real burn/read-back test); constant-offset audio sync suggests one shift with coverage and a uniqueness margin and applies it in one undo step, and a two-point linear drift correction (`detect_drift` / `analyze_drift_waveform`) suggests an undoable per-cue interpolation only when both halves have a clear peak and beat the constant shift by 2% (`detect_sync_offset`, real WAV tests); Wave 12 at `e22c2eb` adds a bounded keyframe sweep (`sweep_keyframe_times`, `SweepBounds`, `MAX_SWEEP_PROPOSALS = 500`) whose desktop Accept inserts empty-text cue starts as one undo step and extracts no frame; the panel inserts image text at an entered start and never assigns times from a picture | word timings need a real aligner and the drift model is linear; ASR/TTS remain the larger part of D-017; the sweep proposes empty cues without OCR text; the sync and drift scores count cue time on any speech, so a short loud block that matches the cue spans can outscore the real dialogue and no guard can tell the content apart | add a licensed forced aligner and real ASR/TTS runtimes; optionally associate frame text with accepted sweep proposals |
+| D-018 desktop playback engine | PARTIAL | playback transport (`0f515f0`, `crates/media-pipeline/src/player.rs`) is wired to the desktop play/pause/stop/seek controls with a discovered `aplay`/`paplay`/`pw-play` process sink or `NullAudioSink` fallback; `the_playback_transport_feeds_decoded_audio_to_its_sink` and `the_playback_transport_presents_video_frames` cover the audio and video paths with a fake sink | audible output on real hardware is unverified here | verify audible playback on a machine with an audio device |
+| D-018 audio output | PARTIAL | `audio-engine` has `ProcessAudioSink` (`aplay`/`paplay`/`pw-play`) and a `NullAudioSink` fallback; the process path against real hardware is unverified | no listening verification on this headless host | hardware verification |
+| D-017 no word-level alignment; ASR/TTS runtimes absent | LOW | cue-midpoint sampling reads up to 500 eligible cues in document order and replaces their text (`ocr_embedded_subtitles`, real burn/read-back test); constant-offset audio sync suggests one shift with coverage and a uniqueness margin and applies it in one undo step, and a two-point linear drift correction (`detect_drift` / `analyze_drift_waveform`) suggests an undoable per-cue interpolation only when both halves have a clear peak and beat the constant shift by 2% (`detect_sync_offset`, real WAV tests); Wave 12 at `e22c2eb` adds a bounded keyframe sweep (`sweep_keyframe_times`, `SweepBounds`, `MAX_SWEEP_PROPOSALS = 500`) whose desktop Accept inserts empty-text cue starts as one undo step and extracts no frame; the panel inserts image text at an entered start and never assigns times from a picture | word timings need a real aligner and the drift model is linear; TTS runs through discovered `piper`/`espeak-ng` with a real espeak-ng 1.52.0 integration test, while ASR (`whisper-cli`) and forced alignment remain the larger part of D-017; the sweep proposes empty cues without OCR text; the sync and drift scores count cue time on any speech, so a short loud block that matches the cue spans can outscore the real dialogue and no guard can tell the content apart | add a licensed forced aligner and real ASR/TTS runtimes; optionally associate frame text with accepted sweep proposals |
 
 ## 4. AI runtime debt
 
 | Item | Severity | Evidence | Cost | Exit |
 |---|---|---|---|---|
 | No local ASR runtime adapter | BLOCKER for Phase 5 | profiles are configuration | Arabic ASR cannot run | a licensed runtime and model (W4) |
-| No local TTS runtime adapter | BLOCKER for Phase 5 | same | no speech synthesis | a licensed engine (W7) |
+| Local TTS runtime adapter | PARTIAL (espeak-ng proven; piper unverified) | `tts-engine` discovers `piper` or `espeak-ng`; `crates/tts-engine/tests/synthesizer_integration.rs` synthesizes English and Arabic WAV through espeak-ng 1.52.0 (passed locally under strict mode; hosted `media-ocr` installs espeak-ng); piper is not installed here | English and Arabic synthesis is proven with espeak-ng; piper voice selection and quality are unverified | verify piper and voice selection |
 | One translation provider | MEDIUM | the OpenAI-compatible adapter only | no Riva/Argos/local translation | a second adapter through the same gate |
 | No live-provider test | MEDIUM | loopback tests only | TLS and redirect behaviour on real endpoints untested | a protected hosted job with a throwaway key |
 

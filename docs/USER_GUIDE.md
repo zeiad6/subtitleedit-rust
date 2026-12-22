@@ -284,12 +284,13 @@ usage or planning error.
 
 | Registrations | Text | Binary | Writable | Read-only |
 |---|---|---|---|---|
-| **411** | **387** | **24** | **365** | **46** |
+| **418** | **394** | **24** | **371** | **47** |
 
 These are the exact counts in `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
-(`counts`: `total 411, text 387, binary 24, writable 365, read_only 46`),
-covering 411 distinct of the 429 C# identifiers (18 remain; every matrix row
-has a unique identifier). Wave 12 added 56 registrations in 21 modules, including
+(`counts`: `total 418, text 394, binary 24, writable 371, read_only 47`),
+covering 418 distinct of the 429 C# identifiers (11 remain: 8 C# helper/base
+identifiers and 3 formats C# itself leaves unregistered, so no registered C#
+format remains; every matrix row has a unique identifier). Wave 12 added 56 registrations in 21 modules, including
 DVD Studio Pro, Swift text, CapMaker/Captionate, Edius markers, Cheetah, NCI,
 F4, Rhozet Harmonic, EZTitles, D-Cinema, Cavena 890, LRC variants, SoftNi,
 TMPGEnc VME, SMPTE-TT 2052 and legacy RTF. Wave 13 added AWS Transcribe
@@ -306,8 +307,9 @@ U5 (`Unknown 81`/`83`–`92`), `SamiYouTube`, M2 (`Grid 608`, `InqScribe
 ft-MarkerExporter`, `Cappella`, `Caption Assistant` and the read-only
 `Caption Inc`), named batch B (`GPAC TTXT`, `DOST`, `Drtic`, `EEG 708`,
 `Footage` and `FTE`), the read-only binary CANVASs SSTG1 (`.sdb`), the
-read-only `Blu-ray TextST` reader (`.m2ts`) and Unknown 37–47 (11 writable
-text formats). The
+read-only `Blu-ray TextST` reader (`.m2ts`), Unknown 37–47 (11 writable
+text formats), the read-only `ARIB` B-36/B24 reader and Unknown 103–108
+(6 writable text formats). The
 full per-format list —
 extension, reader/writer status, priority — lives in that matrix and in
 `AUDIT/FEATURE_PARITY.md`, not here. Every registered writer is round-trip
@@ -319,11 +321,11 @@ named in `crates/testing/tests/registry_round_trip.rs`.
 | Symptom / question | What the docs say |
 |---|---|
 | The desktop will not start on Linux | Install the X11/Wayland development packages and fonts listed under Requirements; winit's X11 backend needs `libxkbcommon-x11` at run time, not just the `-dev` package. |
-| No sound, no play/pause, no scrubbing video | Expected. Media playback and audio output (D-018) are **not started**: the media panel has a still, waveform and timeline but no play path. |
+| No sound during playback | The desktop play/pause/stop/seek transport drives the media playback engine with a discovered `aplay`, `paplay` or `pw-play` process sink and falls back to a silent null sink when none is installed. Audible output on real hardware is not verified in CI (the hosted and development hosts are headless).
 | I want to convert a folder of files on the desktop | Use the desktop **Batch** screen (toolbar button or `Cmd/Ctrl+B`, or **View → Batch converter**): add files, set an output directory and optional target format, then run; the output directory, target and overwrite choice are saved in `preferences.json`. The CLI's `convert` command accepts several inputs and an output directory as well. |
 | Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists. Local translation does not execute yet. |
-| ASR / TTS / forced alignment / word timings | Blocked on licensed runtimes and models (roadmap Phase 5); the whisper.cpp and piper/espeak-ng adapters are tested with fake tools, and the real binaries are not exercised here. |
-| A `.stl`, `.dvbttx` or other read-only file | The matrix and `crates/testing/tests/registry_round_trip.rs` list all 41 registrations that are read-only by design — formats whose C# writer refuses or omits the data, or which are load-only (for example Adobe Premiere PrProj Xml, Final Cut Pro Image, ELRStudio Closed Caption, HBO GO, the JSON type-only loads, `spt`/`sptx`, NCI Caption, EZTitles binary, TED Caption 2.0, TSB4 and Wincaps W32). Those readers load the data; saving them is refused so a file that looks right and holds no cues cannot replace the source. |
+| ASR / TTS / forced alignment / word timings | TTS runs locally through a discovered `piper` or `espeak-ng`; the English and Arabic WAV test passes with `espeak-ng 1.52.0` locally and in hosted CI (`media-ocr` installs it), while `piper` is unverified. ASR (`whisper-cli`), forced alignment and word timing remain blocked on licensed runtimes and models (roadmap Phase 5) and are tested with fake tools only. |
+| A `.stl`, `.dvbttx` or other read-only file | The matrix and `crates/testing/tests/registry_round_trip.rs` list all 47 registrations that are read-only by design — formats whose C# writer refuses or omits the data, or which are load-only (for example Adobe Premiere PrProj Xml, Final Cut Pro Image, ELRStudio Closed Caption, HBO GO, the JSON type-only loads, `spt`/`sptx`, NCI Caption, EZTitles binary, TED Caption 2.0, TSB4 and Wincaps W32). Those readers load the data; saving them is refused so a file that looks right and holds no cues cannot replace the source. |
 | Windows/macOS behaves differently | Both targets compile and test in CI, but no window is launched there; platform behaviour is unmeasured (roadmap P1.4). |
 | An installable, signed program | There are no platform installers, and tag-gated publication/signing has not run; release artifacts are portable archives only. |
 | Recent list or preferences look empty | A missing, corrupt or oversized sidecar is treated as empty/default on purpose. |
