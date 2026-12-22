@@ -1048,3 +1048,29 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   Cargo.lock` exit 0 with 2 allowed warnings; `cargo deny check` exit 0;
   `gitleaks git --log-opts=HEAD` no leaks over 424 commits / 12.03 MB;
   `gitleaks dir .` no leaks over 1.01 GB.
+- Wave 18 was committed at `7aaaed2` and pushed to
+  `origin/engineering/wave12-integration`; hosted CI run `50935339004` at
+  `7aaaed2` finished 12/13, with only `test (macos-latest)` failing on
+  `app::tests::a_cancelled_blocking_task_keeps_the_generic_message` (`unwrap_err`
+  saw `Ok(())` because the empty closure finished before the abort landed).
+- `b740641` makes that test deterministic: current-thread runtime with
+  `max_blocking_threads(1)`, a channel-gated blocker, abort of the queued
+  task, and release of the blocker before awaiting the join handle (awaiting
+  while the sole blocking thread is held would deadlock). The error and the
+  verification method were recorded in the error-memory database
+  (category `tokio-testing`).
+- Hosted CI run `50952354809` at `b740641` completed **13/13 success**
+  (`fmt`, `check`/`clippy`/`test` on Ubuntu, Windows and macOS, `desktop`,
+  `benchmark`, `media-ocr`). The `media-ocr` job installed `espeak-ng`,
+  recorded its version and proved it answers, the strict suite reported 2728
+  passed, 0 failed, 0 ignored over 64 result lines (including
+  `real_synthesizer_writes_english_and_arabic_wav`), and
+  `cargo test -p asr-engine --locked` reported 55 passed. Security, Fuzz and
+  Release workflows did not run at `b740641`.
+- Local re-gate at `b740641`: fmt/check/clippy/rustdoc/test all exit 0;
+  `cargo test --workspace --locked` **2783 passed, 0 failed, 0 ignored** over
+  66 result lines; both the real TTS integration test and the deterministic
+  cancellation test pass. Docs (`AUDIT/CURRENT_STATE.md`,
+  `IMPLEMENTATION_STATUS.md`, `RELEASE_READINESS.md`,
+  `CURRENT_ENGINEERING_BASELINE.md`, `CURRENT_STATE_REPORT.md`, `README.md`,
+  `CHANGELOG.md`, registry and this log) now record the hosted result.

@@ -12,13 +12,17 @@ cost of leaving it. Debt is ranked by what it blocks, not by line count.
 measures **418 registrations (394 text, 24 binary), 371 writable, 47
 read-only**, covering **418 distinct C# identifiers of 429 (11 remain: 8
 helper/base and 3 intentionally unregistered; no duplicate identifiers)** and
-D-016 is closed. The local workspace gate on the Wave 18 tree passes with
+D-016 is closed. The local workspace gate at `b740641` passes with
 **2783 tests** (strict media-ocr-equivalent 2728 plus `asr-engine` 55), the new
 `tts-engine` integration test synthesizes English and Arabic WAV through
 `espeak-ng 1.52.0` under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and hosted
 `media-ocr` installs `espeak-ng`; fmt/clippy/rustdoc are clean, `cargo audit`
 exits 0 with 2 allowed warnings, `cargo deny check` exits 0, and gitleaks
-reports no leaks over 424 commits / 12.03 MB. ASR (`whisper-cli`), forced
+reports no leaks over 424 commits / 12.03 MB. Hosted CI `50952354809` at
+`b740641` is 13/13 green (`media-ocr` installed and version-proved `espeak-ng`,
+strict suite 2728 passed including the real TTS test, `asr-engine` 55 passed);
+the earlier run `50935339004` at `7aaaed2` failed only on a flaky macOS
+cancellation test fixed at `b740641`. ASR (`whisper-cli`), forced
 alignment, audible hardware output and transcription accuracy remain open. No
 merge to `main`, no tag.
 

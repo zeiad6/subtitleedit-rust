@@ -31,6 +31,20 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   reconciled with shipped code: TTS no longer "not started", playback no longer
   described as absent, format counts at 418/394/24/371/47 (11 remain).
 
+### Wave 18 follow-up — deterministic CI test and hosted green — 2026-12-22
+
+#### Changed
+
+- `apps/desktop/src/app.rs`: `a_cancelled_blocking_task_keeps_the_generic_message`
+  now uses a current-thread runtime with `max_blocking_threads(1)` and a
+  channel-gated blocker so the queued task is aborted before the join returns,
+  removing the macOS CI flake seen at `7aaaed2` (hosted run `50935339004`).
+- Hosted CI run `50952354809` at `b740641` is 13/13 green: `media-ocr`
+  installed and version-proved `espeak-ng`, the strict suite passed 2728 tests
+  (0 failed, 0 ignored, including the real English/Arabic TTS test), and
+  `asr-engine` passed 55 tests; the local gate at `b740641` is 2783 passed,
+  0 failed, 0 ignored with fmt/check/clippy/rustdoc clean.
+
 ### Wave 17 — ARIB B-36 reader + B24 decoder — 2026-12-21
 
 #### Added

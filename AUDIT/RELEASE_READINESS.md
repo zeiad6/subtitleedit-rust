@@ -21,7 +21,12 @@ failed, 0 ignored over 66 result lines** (strict media-ocr-equivalent 2728
 plus `asr-engine` 55); fmt, clippy `-D warnings` and rustdoc `-D warnings`
 clean; `cargo audit` exit 0 with 2 allowed warnings; `cargo deny check` exit
 0; gitleaks 424 commits / 12.03 MB no leaks. No merge to `main`, no tag.
-Hosted CI for the Wave 18 head is recorded in `AUDIT/CURRENT_STATE.md`.
+Hosted CI `50952354809` at `b740641` is **13/13 green**: the `media-ocr` job
+installed and version-proved `espeak-ng`, passed the strict suite with 2728
+tests (0 failed, 0 ignored, including the real English/Arabic TTS test), and
+`cargo test -p asr-engine --locked` passed 55 tests. Run `50935339004` at
+`7aaaed2` failed only `test (macos-latest)` on the flaky blocking-task
+cancellation test fixed deterministically in `b740641`.
 
 **Wave 17 update (2026-12-21).** `engineering/wave12-integration` adds named
 formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`,
@@ -123,9 +128,9 @@ was cancelled before steps while no runner was assigned).
 
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
-| Workspace builds | **READY** | fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` exit 0 on the Wave 18 tree on top of `b5c573e` (and on the Wave 14/15 integration branch at `afaf8fa`) | — |
-| Test suite green | **READY** locally | 2783 passed, 0 failed, 0 ignored over 66 result lines on the Wave 18 tree on top of `b5c573e` (strict media-ocr-equivalent 2728 plus `asr-engine` 55; the real espeak-ng TTS test passes); earlier 2394 passed at `afaf8fa` with strict media-ocr-equivalent 2319; the remote draft PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and hosted runs at `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 | — |
-| Cross-platform compile + test | **READY** at `e804fd0` | hosted CI `50671632258` at `e804fd0` passed check, test and clippy on Ubuntu, Windows and macOS (13/13 jobs); Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green at the same head; the earlier `f8e6237` run failed only the two model-manager TLS tests on macOS/Windows, fixed by `6db464c` | — |
+| Workspace builds | **READY** | fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` exit 0 at `b740641` (and on the Wave 14/15 integration branch at `afaf8fa`) | — |
+| Test suite green | **READY** locally | 2783 passed, 0 failed, 0 ignored over 66 result lines at `b740641` (strict media-ocr-equivalent 2728 plus `asr-engine` 55; the real espeak-ng TTS test passes); hosted CI `50952354809` at `b740641` is 13/13 green, with `media-ocr` passing the strict suite (2728 tests) and `asr-engine` 55; earlier 2394 passed at `afaf8fa` with strict media-ocr-equivalent 2319; the remote draft PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and hosted runs at `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 | — |
+| Cross-platform compile + test | **READY** at `b740641` | hosted CI `50952354809` at `b740641` passed check, test and clippy on Ubuntu, Windows and macOS (13/13 jobs), with `media-ocr` proving real espeak-ng TTS; earlier green set at `e804fd0`: CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6; the earlier `f8e6237` run failed only the two model-manager TLS tests on macOS/Windows, fixed by `6db464c` | — |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
 | Fuzz smoke | **READY** at `e804fd0` | hosted Fuzz `50671984727` green at `e804fd0` (Fuzz `50511699137` at `6db464c`) | — |
 | Dependency advisories | **PARTIAL** | `cargo audit` at `afaf8fa` exit 0, 2 allowed warnings (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253; D-055) | upstream fixes |
@@ -156,7 +161,7 @@ was cancelled before steps while no runner was assigned).
 | Translation and TTS | PARTIAL — gated translation adapter; TTS adapter synthesizes through a discovered `piper` or `espeak-ng`, proven with a real `espeak-ng 1.52.0` English/Arabic WAV integration test locally and in hosted CI; `piper` unverified |
 | Offline-by-default privacy enforcement | MET in code, unverified against live endpoints |
 | Secure model management | PARTIAL — OS-keyring credential source and durable store; no remote registry |
-| Automated testing and fuzzing | MET — 2783 local tests on the Wave 18 tree (strict media-ocr-equivalent 2728 plus `asr-engine` 55); earlier 2394 local tests at `afaf8fa`, hosted CI `50671632258` 13/13 at `e804fd0`, fuzz `50671984727` green |
+| Automated testing and fuzzing | MET — 2783 local tests at `b740641` (strict media-ocr-equivalent 2728 plus `asr-engine` 55); hosted CI `50952354809` 13/13 at `b740641`; earlier 2394 local tests at `afaf8fa`, hosted CI `50671632258` 13/13 at `e804fd0`, fuzz `50671984727` green at `e804fd0` |
 | CI/CD and release packaging | PARTIAL — dry-run archives at `e804fd0` (Release `50671994762`); tag-gated publication unverified |
 | User and developer documentation | MET for the in-tree docs — `docs/USER_GUIDE.md`, README, CHANGELOG and AUDIT/ reconcile at `afaf8fa` |
 | Verified licensing and dependency compliance | MET — cargo-deny, licence policy |

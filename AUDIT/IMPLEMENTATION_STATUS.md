@@ -75,15 +75,19 @@ is retained as history.
 > and 3 formats C# itself leaves unregistered; D-016 closed). Wave 17 added
 > ARIB B-36 with its B24 decoder and Unknown 103–108, passing the local gate at
 > `b5c573e` with 2782 tests; hosted CI `50916316218` is 13/13 green. Wave 18
-> passes the local gate with 2783 tests and re-runs `cargo audit --file
-> Cargo.lock` (exit 0, 2 allowed warnings), `cargo deny check` (advisories,
-> bans, licenses, sources ok) and gitleaks (no leaks over 424 commits /
-> 12.03 MB plus a worktree directory scan). Wave 18
+> passes the local gate at `b740641` with 2783 tests and re-runs `cargo audit
+> --file Cargo.lock` (exit 0, 2 allowed warnings), `cargo deny check`
+> (advisories, bans, licenses, sources ok) and gitleaks (no leaks over 424
+> commits / 12.03 MB plus a worktree directory scan). Wave 18
 > proves a real local TTS engine for the first time: a new `tts-engine`
 > integration test synthesizes English and Arabic WAV through espeak-ng 1.52.0,
 > passes locally under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and the hosted
 > `media-ocr` job now installs `espeak-ng` and runs `tts-engine` in its strict
-> suite. ASR (`whisper-cli`) and forced alignment remain unverified/absent.
+> suite. Hosted CI `50952354809` at `b740641` is 13/13 green (the strict
+> `media-ocr` suite reported 2728 passed, 0 failed, 0 ignored and
+> `asr-engine` 55 passed); the earlier run `50935339004` at `7aaaed2` failed
+> only on a flaky macOS blocking-task cancellation test fixed at `b740641`.
+> ASR (`whisper-cli`) and forced alignment remain unverified/absent.
 
 > **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
 > `e22c2eb` to code head `6db464c`: SCC roll-up caption loading and EBU STL

@@ -32,14 +32,30 @@ Reconciliation and real-TTS verification wave on top of Wave 17 (`b5c573e`):
 - **Local gate**: `cargo fmt --all --check`, `cargo check --workspace
   --all-targets --locked`, `cargo clippy --workspace --all-targets --locked --
   -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
-  --locked` and `cargo test --workspace --locked` all exited 0 with **2783
-  passed, 0 failed, 0 ignored** over 66 result lines; the new real-binary TTS
-  test ran and passed (not skipped).
+  --locked` and `cargo test --workspace --locked` exited 0 at `7aaaed2` and
+  again on the final head `b740641` with **2783 passed, 0 failed, 0 ignored**
+  over 66 result lines; the new real-binary TTS test ran and passed (not
+  skipped), and the deterministic cancellation test passed.
 - **Security gates re-run**: `cargo audit --file Cargo.lock` exit 0 (2 allowed
   warnings), `cargo deny check` exit 0 (advisories, bans, licenses, sources
   ok), `gitleaks git --log-opts=HEAD` no leaks over 424 commits / 12.03 MB,
   `gitleaks dir .` no leaks over 1.01 GB.
-- Hosted CI result for this wave is recorded when the push completes.
+- **Hosted CI**: Wave 18 was committed at `7aaaed2` and pushed. Hosted CI run
+  `50935339004` at that head finished 12/13: only `test (macos-latest)` failed,
+  on `app::tests::a_cancelled_blocking_task_keeps_the_generic_message`
+  (`unwrap_err` saw `Ok(())` because the empty `spawn_blocking` closure
+  finished before the abort took effect). The test was made deterministic at
+  `b740641` (current-thread runtime, `max_blocking_threads(1)`, a channel-gated
+  blocker, queued task aborted, blocker released before the join handle is
+  awaited) and pushed. Hosted CI run `50952354809` at `b740641` completed
+  **13/13 success** (`fmt`, `check`/`clippy`/`test` on Ubuntu, Windows and
+  macOS, `desktop`, `benchmark`, `media-ocr`). In `media-ocr`, `espeak-ng` was
+  installed, its version recorded and the tool proved to answer; the strict
+  suite reported **2728 passed, 0 failed, 0 ignored** over 64 result lines
+  including `real_synthesizer_writes_english_and_arabic_wav`; the next step
+  `cargo test -p asr-engine --locked` reported **55 passed**. Security, Fuzz
+  and Release workflows were not run at `b740641` (their last green set is at
+  the earlier heads recorded in `RELEASE_READINESS.md`).
 
 ## Wave 17 update — 2026-12-21 (`engineering/wave12-integration`)
 

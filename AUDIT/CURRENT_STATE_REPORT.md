@@ -30,11 +30,15 @@
 > tests**) with hosted CI `50709610755` 13/13. Hosted runs at
 > `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz
 > `50671984727` and Release `50671994762` 6/6; the earlier `c3cc6a6` runs are
-> CI `50628542062` 13/13. The Wave 18 tree on top of `b5c573e` passes the local
+> CI `50628542062` 13/13. The Wave 18 head `b740641` passes the local
 > workspace gate (**2783 tests**; strict media-ocr-equivalent 2728 plus
 > `asr-engine` 55) with fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2
 > allowed warnings, `cargo deny check` exit 0 and gitleaks 424 commits /
-> 12.03 MB no leaks. The Wave 13 snapshot below remains the prior record.
+> 12.03 MB no leaks; hosted CI `50952354809` at `b740641` is 13/13 green
+> (`media-ocr` installed and version-proved `espeak-ng`, strict suite 2728
+> passed, `asr-engine` 55 passed; the prior run `50935339004` at `7aaaed2`
+> failed only on a flaky macOS cancellation test fixed at `b740641`). The
+> Wave 13 snapshot below remains the prior record.
 >
 > **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152
 > registrations (139 text, 13 binary), 144 writable, 8 read-only, covering 150

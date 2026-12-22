@@ -94,17 +94,22 @@ reader and Unknown 103–108. Capability matrix after the integration:
 distinct identifiers of 429 (11 remain: 8 helper/base and 3 intentionally
 unregistered; no duplicate identifiers)**. No merge to `main`, no tag.
 
-**Wave 18 update (2026-12-21/22).** On top of `b5c573e`, the Wave 18 tree
-reconciles D-016 (closed: no registered C# format remains), closes D-053's
-sort item (desktop Sort by start time, one undo step), records the desktop
-playback transport wiring (D-018; audible hardware output unverified) and
-proves real TTS: `crates/tts-engine/tests/synthesizer_integration.rs`
-synthesizes English and Arabic WAV through `espeak-ng 1.52.0` under
+**Wave 18 update (2026-12-21/22).** On top of `b5c573e`, Wave 18 (`7aaaed2`,
+deterministic test fix `b740641`) reconciles D-016 (closed: no registered C#
+format remains), closes D-053's sort item (desktop Sort by start time, one
+undo step), records the desktop playback transport wiring (D-018; audible
+hardware output unverified) and proves real TTS:
+`crates/tts-engine/tests/synthesizer_integration.rs` synthesizes English and
+Arabic WAV through `espeak-ng 1.52.0` under
 `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and hosted `media-ocr` installs
-`espeak-ng`. Local gate on the Wave 18 tree: **2783 tests** (strict
+`espeak-ng`. Local gate at `b740641`: **2783 tests** (strict
 media-ocr-equivalent 2728 plus `asr-engine` 55), fmt/clippy/rustdoc clean,
 `cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0,
-gitleaks 424 commits / 12.03 MB no leaks. No merge to `main`, no tag.
+gitleaks 424 commits / 12.03 MB no leaks. Hosted CI `50952354809` at `b740641`
+is 13/13 green (`media-ocr` installed and version-proved `espeak-ng`, strict
+suite 2728 passed including the real TTS test, `asr-engine` 55 passed); the
+prior run `50935339004` at `7aaaed2` failed only on a flaky macOS cancellation
+test fixed at `b740641`. No merge to `main`, no tag.
 
 **Wave 16 update (2026-12-20/21).** On top of `e804fd0`,
 `engineering/wave12-integration` merges E3b (`2db9e12`), U2 (`702fb71`), U6

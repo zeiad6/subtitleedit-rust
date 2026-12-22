@@ -30,8 +30,12 @@ What exists today:
   and sources all ok, and gitleaks found no leaks over 424 commits /
   12.03 MB plus a full worktree directory scan. The branch is
   pushed as draft PR #43; no merge to `main` and no tag. Hosted CI at the
-  Wave 17 head `b5c573e` is 13/13 green (run `50916316218`); Wave 17/18
-  hosted runs and the Wave 18 head are recorded in `AUDIT/CURRENT_STATE.md`.
+  Wave 18 head `b740641` is 13/13 green (run `50952354809`): `media-ocr`
+  installed and version-proved `espeak-ng`, passed the strict suite with 2728
+  tests including the real English/Arabic TTS test, and `asr-engine` passed
+  55 tests. Run `50935339004` at `7aaaed2` failed only on a flaky macOS
+  cancellation test fixed in `b740641`; hosted runs are recorded in
+  `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — 418 registrations (394 text, 24 binary), 371
   writable and 47 read-only, covering 418 distinct C# identifiers with no
   duplicate matrix rows (11 remain; Wave 17 adds `ABC iView`, `Adobe After
@@ -314,7 +318,7 @@ the application's privileges, so point them only at trusted tools.
 
 ## Verification
 
-`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 14/15 integration head `afaf8fa` passed the local gates with **2394 tests** (strict media-ocr-equivalent **2319**; `subtitle-formats` 1442) and 319 format registrations; the branch is pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13 green), and `afaf8fa` was pushed with docs at `e804fd0`. The Wave 18 worktree passes the local gate with **2783 tests** (0 failed, 0 ignored; 66 result lines), with fmt, check, workspace clippy `-D warnings` and rustdoc all exit 0, 418 format registrations (D-016 closed), and audit/deny/gitleaks clean (424 commits / 12.03 MB, plus directory scan); the `media-ocr` job now proves a real espeak-ng TTS run. Hosted runs at `6db464c` are recorded in `AUDIT/CURRENT_STATE.md` (CI `50511684488` 13/13; Security `50511692724` 5/5 green; Fuzz `50511699137`; Release `50511705361`). The hosted
+`3812463` passed the seven required local gates with **756 tests**; the wave-4 integration head passed them with **857**. The Wave 14/15 integration head `afaf8fa` passed the local gates with **2394 tests** (strict media-ocr-equivalent **2319**; `subtitle-formats` 1442) and 319 format registrations; the branch is pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13 green), and `afaf8fa` was pushed with docs at `e804fd0`. The Wave 18 head `b740641` passes the local gate with **2783 tests** (0 failed, 0 ignored; 66 result lines), with fmt, check, workspace clippy `-D warnings` and rustdoc all exit 0, 418 format registrations (D-016 closed), and audit/deny/gitleaks clean (424 commits / 12.03 MB, plus directory scan); the `media-ocr` job installs and proves `espeak-ng` and runs the real TTS test. Hosted CI `50952354809` at `b740641` is 13/13 green (the strict `media-ocr` suite passed 2728 tests and `asr-engine` passed 55; the earlier run `50935339004` at `7aaaed2` failed only on a flaky macOS cancellation test fixed in `b740641`). Hosted runs at `6db464c` are recorded in `AUDIT/CURRENT_STATE.md` (CI `50511684488` 13/13; Security `50511692724` 5/5 green; Fuzz `50511699137`; Release `50511705361`). The hosted
 runs attributed to heads in this section are recorded at the head that produced
 them, not at the head reading about them: the last full green set is at
 `78794eb` — CI
