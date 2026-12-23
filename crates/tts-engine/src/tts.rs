@@ -594,6 +594,7 @@ fn truncate_chars(text: &str, limit: usize) -> String {
 mod tests {
     use super::*;
     use std::fs::File;
+    use std::sync::atomic::AtomicUsize;
 
     /// Read a file the way the workspace lint demands: bounded, never
     /// `fs::read`/`read_to_string`, which clippy.toml disallows for untrusted
@@ -619,13 +620,11 @@ mod tests {
         String::from_utf8(buffer).expect("utf-8 output")
     }
     fn tmp_dir() -> PathBuf {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
         std::env::temp_dir().join(format!(
             "subtitle-rust-tts-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            COUNTER.fetch_add(1, Ordering::Relaxed)
         ))
     }
 

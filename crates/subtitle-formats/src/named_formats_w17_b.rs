@@ -1248,14 +1248,15 @@ mod tests {
     use super::*;
     use crate::text::split_lines;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn tmp_path(name: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("se_w17b_{name}_{nanos}.fte"))
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "se_w17b_{name}_{}-{unique}.fte",
+            std::process::id()
+        ))
     }
 
     #[test]

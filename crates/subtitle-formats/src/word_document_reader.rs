@@ -1365,16 +1365,15 @@ fn get_paragraph_lines(paragraph: &XmlElement) -> Vec<String> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     // ----- temp files -------------------------------------------------------
 
     fn write_temp(extension: &str, bytes: &[u8]) -> (PathBuf, String) {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |duration| duration.as_nanos());
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "subtitleedit-word-{}-{nanos}.{extension}",
+            "subtitleedit-word-{}-{unique}.{extension}",
             std::process::id()
         ));
         std::fs::write(&path, bytes).expect("write temp fixture");
