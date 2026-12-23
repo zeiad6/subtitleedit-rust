@@ -89,6 +89,36 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   `asr-engine` step passed 58 (57 unit + 1 integration) while publishing the
   real-whisper skip. D-025 stays BLOCKED (no Arabic corpus or WER measured).
 
+### Wave 18 follow-up — parallel-test temp names and Windows CI — 2026-12-23
+
+#### Fixed
+
+- `crates/subtitle-formats/src/word_document_reader.rs`: test helper
+  `write_temp` named fixtures from `SystemTime` nanoseconds only; parallel
+  tests on Windows could share one path, so
+  `binary_doc_encrypted_or_bad_fib_returns_none` read the cp1252 text fixture
+  instead of `None` in hosted run `51430781003` at `10216d6`
+  (`test (windows-latest)` failed). `write_temp` now uses a process-wide
+  `AtomicUsize` counter; the same counter hardening was applied to
+  `tts-engine` `tmp_dir` and `named_formats_w17_b` `tmp_path`.
+
+#### Verified
+
+- Local gate at `d32898f`: fmt/check/clippy/rustdoc exit 0 and
+  `cargo test --workspace --locked` **2786 passed, 0 failed, 0 ignored over 67
+  result lines**; `cargo audit --file Cargo.lock` exit 0 with 2 allowed
+  warnings, `cargo deny check` exit 0, gitleaks no leaks over 430 commits /
+  12.17 MB and a 1.02 GB worktree scan.
+- Hosted CI run `51435388222` at `d32898f`: run concluded failure with
+  **11/13 jobs success and 2 cancelled, 0 failed**. `test (windows-latest)`
+  passed including the previously failing
+  `binary_doc_encrypted_or_bad_fib_returns_none`; `test (macos-latest)`
+  passed in attempt 2; `check (macos-latest)` and `clippy (macos-latest)`
+  were cancelled without a runner being acquired (macOS arm64 capacity
+  constraints) across attempts 1–3. `media-ocr` passed with the strict suite
+  and `asr-engine` 58 (57 unit + 1 integration) while publishing the
+  real-whisper skip.
+
 ### Wave 17 — ARIB B-36 reader + B24 decoder — 2026-12-21
 
 #### Added

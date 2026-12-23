@@ -1122,3 +1122,42 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `CURRENT_ENGINEERING_BASELINE.md`, `CURRENT_STATE_REPORT.md`,
   `UPDATED_ROADMAP.md`, `MASTER_COMPLETION_PLAN.md`, README, USER_GUIDE and
   CHANGELOG.
+
+## Wave 18 follow-up — Windows CI temp-name collision fix — 2026-12-23
+
+- Docs commit `10216d6` triggered hosted CI run `51430781003`; `test
+  (windows-latest)` failed `word_document_reader::tests::binary_doc_encrypted_or_bad_fib_returns_none`
+  at `word_document_reader.rs:1944` with the cp1252 text fixture instead of
+  `None` (`/tmp/opencode/w18f-ci-docs-win-test.log`). Root cause: `write_temp`
+  named fixtures from `SystemTime::now().as_nanos()` plus the process id only;
+  parallel tests on Windows can read the same clock value, so two tests shared
+  one path and the cp1252 text fixture overwrote the encrypted fixture.
+- `d32898f` ("test(ci): make temp fixture names unique across parallel tests")
+  replaces that naming with a function-local static `AtomicUsize` counter and
+  applies the same counter hardening to `tts-engine::tests::tmp_dir` and
+  `named_formats_w17_b::tests::tmp_path` (3 files, +14/-15).
+- Local gate at `d32898f`: fmt/check/clippy/rustdoc exit 0;
+  `cargo test --workspace --locked` **2786 passed, 0 failed, 0 ignored over 67
+  result lines** (`/tmp/opencode/w18g-gate.log`); `cargo audit --file
+  Cargo.lock` exit 0 (2 allowed warnings), `cargo deny check` exit 0, gitleaks
+  git 430 commits / 12.17 MB no leaks and `gitleaks dir .` 1.02 GB no leaks
+  (`/tmp/opencode/w18g-{audit,deny,gitleaks-git,gitleaks-dir}.log`).
+- Hosted CI run `51435388222` at `d32898f`: attempt 1 passed 10/13; `check`,
+  `clippy` and `test` on `macos-latest` were cancelled after ~15 min with
+  "The job was not acquired by Runner of type hosted even after multiple
+  attempts" (macOS arm64 capacity notice), while `test (windows-latest)`
+  passed including `binary_doc_encrypted_or_bad_fib_returns_none`
+  (`/tmp/opencode/w18g-win.log`) and `media-ocr` passed publishing the
+  real-whisper skip (`/tmp/opencode/w18g-media.log`). Attempt 2 passed `test
+  (macos-latest)` and attempts 2–3 again cancelled `check (macos-latest)` and
+  `clippy (macos-latest)` unacquired. Final state: **11/13 jobs success, 2
+  cancelled, 0 failed** (run concluded failure).
+- Error memory recorded: Windows test temp-name collision (`testing`,
+  `test-determinism`) and macOS runner non-acquisition (`deployment`,
+  `ci-infrastructure`) for runs `51425099897` and `51435388222`; DB total
+  398. Docs updated in
+  `CHANGELOG.md`, `README.md`, `AUDIT/CURRENT_STATE.md`,
+  `CURRENT_ENGINEERING_BASELINE.md`, `CURRENT_STATE_REPORT.md`,
+  `RELEASE_READINESS.md`, `IMPLEMENTATION_STATUS.md`, `TECHNICAL_DEBT.md`,
+  `UPDATED_ROADMAP.md`, `MASTER_COMPLETION_PLAN.md`,
+  `AGENT_TASK_REGISTRY.md` and this log.

@@ -1,5 +1,38 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 18 follow-up — Windows CI determinism fix (2026-12-23, `engineering/wave12-integration` @ `d32898f`)
+
+- **CI-exposed Windows flake fixed**: docs commit `10216d6` triggered hosted CI
+  run `51430781003`; `test (windows-latest)` failed
+  `word_document_reader::tests::binary_doc_encrypted_or_bad_fib_returns_none`
+  expecting `None` but reading the cp1252 text fixture because parallel tests
+  shared a temp path built from `SystemTime` nanoseconds alone. `d32898f`
+  replaces that naming with a process-wide `AtomicUsize` counter in
+  `word_document_reader::tests::write_temp` and applies the same hardening to
+  `tts-engine::tests::tmp_dir` and `named_formats_w17_b::tests::tmp_path`
+  (3 files, +14/-15). The Windows job at `d32898f` passed including that test
+  (`/tmp/opencode/w18g-win.log`).
+- **Local gate at `d32898f`**: fmt, check, clippy `-D warnings`, rustdoc
+  `-D warnings` and `cargo test --workspace --locked` exit 0:
+  **2786 passed, 0 failed, 0 ignored over 67 result lines**
+  (`/tmp/opencode/w18g-gate.log`). Security: `cargo audit --file Cargo.lock`
+  exit 0 with 2 allowed warnings; `cargo deny check` exit 0 (advisories, bans,
+  licenses, sources ok); gitleaks no leaks over 430 commits / 12.17 MB and a
+  1.02 GB worktree scan
+  (`/tmp/opencode/w18g-{audit,deny,gitleaks-git,gitleaks-dir}.log`).
+- **Hosted CI run `51435388222` at `d32898f`**: run concluded failure with
+  **11/13 jobs success and 2 cancelled, 0 failed**. Attempt 1 passed 10/13
+  including `test (windows-latest)`, `media-ocr` (strict suite plus
+  `asr-engine` 57 unit + 1 integration with the real-whisper skip published)
+  and the Ubuntu jobs, while `check`, `clippy` and `test` on `macos-latest`
+  were cancelled after ~15 min without a runner ("The job was not acquired by
+  Runner of type hosted even after multiple attempts"). Attempt 2 passed
+  `test (macos-latest)`, and attempts 2–3 cancelled `check (macos-latest)` and
+  `clippy (macos-latest)` for the same macOS arm64 capacity reason; no job
+  failed (`/tmp/opencode/w18g-media.log`).
+- **Previous follow-up at `32b75e7`** (below) remains the record for the real
+  whisper.cpp contract repair.
+
 ## Wave 18 follow-up — 2026-12-23 (`engineering/wave12-integration` @ `32b75e7`)
 
 Real whisper.cpp v1.9.6 verification and ASR contract repair on top of `06585d1`:

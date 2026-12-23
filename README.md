@@ -22,23 +22,30 @@ rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The Wave 18 follow-up head `32b75e7`
-  passes the local workspace gate with **2786 tests** (0 failed, 0 ignored;
-  67 result lines), `cargo fmt --check`, `cargo check`, workspace clippy
-  (`-D warnings`) and rustdoc clean; `cargo audit --file Cargo.lock` exited 0
-  with its 2 allowed warnings, `cargo deny check` reported advisories, bans,
-  licenses and sources all ok, and gitleaks found no leaks over 428 commits /
-  12.13 MB plus a 1.02 GB worktree directory scan. The branch is pushed as
-  draft PR #43; no merge to `main` and no tag. Hosted CI at `32b75e7` is
-  13/13 green (run `51425099897`; attempt 1's `clippy (macos-latest)` was
-  cancelled when no macOS runner was acquired and attempt 2 reran only that
-  job to success; `media-ocr` passed the strict suite with 2728 tests and
-  `asr-engine` passed 58, publishing the real-whisper skip); the Wave 18 head `b740641` run `50952354809` was 13/13 green
-  (`media-ocr` installed and version-proved `espeak-ng`, passed the strict
-  suite with 2728 tests including the real English/Arabic TTS test, and
-  `asr-engine` passed 55 tests). Run `50935339004` at `7aaaed2` failed only on
-  a flaky macOS cancellation test fixed in `b740641`; hosted runs are recorded
-  in `AUDIT/CURRENT_STATE.md`.
+  edition 2024, toolchain 1.100.0. The latest Wave 18 head `d32898f` passes
+  the local workspace gate with **2786 tests** (0 failed, 0 ignored; 67 result
+  lines), `cargo fmt --check`, `cargo check`, workspace clippy (`-D warnings`)
+  and rustdoc clean; `cargo audit --file Cargo.lock` exited 0 with its 2
+  allowed warnings, `cargo deny check` reported advisories, bans, licenses and
+  sources all ok, and gitleaks found no leaks over 430 commits / 12.17 MB plus
+  a 1.02 GB worktree directory scan. `d32898f` makes parallel-test temp names
+  unique after hosted run `51430781003` exposed a Windows collision (`test
+  (windows-latest)` passed at `d32898f`). The branch is pushed as draft PR
+  #43; no merge to `main` and no tag. Hosted CI run `51435388222` at
+  `d32898f` is **11/13 jobs green, 2 cancelled, 0 failed**: all Ubuntu and
+  Windows jobs plus `test (macos-latest)`, `fmt`, `desktop`, `benchmark` and
+  `media-ocr` passed, while `check (macos-latest)` and `clippy
+  (macos-latest)` were cancelled without a hosted macOS arm64 runner being
+  acquired across attempts 1–3. Earlier head `32b75e7` run `51425099897` was
+  13/13 green (attempt 1's `clippy (macos-latest)` was cancelled unacquired
+  and attempt 2 reran only that job; `media-ocr` passed the strict suite with
+  2728 tests and `asr-engine` passed 58, publishing the real-whisper skip);
+  the Wave 18 head `b740641` run `50952354809` was 13/13 green (`media-ocr`
+  installed and version-proved `espeak-ng`, passed the strict suite with 2728
+  tests including the real English/Arabic TTS test, and `asr-engine` passed
+  55 tests). Run `50935339004` at `7aaaed2` failed only on a flaky macOS
+  cancellation test fixed in `b740641`; hosted runs are recorded in
+  `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — 418 registrations (394 text, 24 binary), 371
   writable and 47 read-only, covering 418 distinct C# identifiers with no
   duplicate matrix rows (11 remain; Wave 17 adds `ABC iView`, `Adobe After

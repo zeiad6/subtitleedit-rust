@@ -116,7 +116,12 @@ ASR integration test over a committed speech clip: local gate **2786 passed,
 `asr-engine` 58), gitleaks 428 commits / 12.13 MB no leaks, hosted CI
 `51425099897` at `32b75e7`: 13/13 green in attempt 2 (attempt 1 cancelled
 `clippy (macos-latest)` without acquiring a macOS runner; only that job was
-rerun). D-025 stays BLOCKED (no Arabic WER).
+rerun). Later head `d32898f` fixes the Windows parallel-test temp-name
+collision exposed by run `51430781003` (AtomicUsize counters in the
+`word_document_reader`, `tts-engine` and `named_formats_w17_b` test helpers);
+local gate stays **2786 tests**, hosted CI `51435388222` is 11/13 success with
+2 `macos-latest` check/clippy jobs cancelled for runner non-acquisition
+(0 failed). D-025 stays BLOCKED (no Arabic WER).
 No merge to `main`, no tag.
 
 **Wave 16 update (2026-12-20/21).** On top of `e804fd0`,

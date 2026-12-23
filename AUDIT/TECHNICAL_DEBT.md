@@ -9,6 +9,17 @@ cost of leaving it. Debt is ranked by what it blocks, not by line count.
 
 **Wave 18 follow-up (2026-12-23).** On top of `b5c573e` and the Wave 18 reconciliation, `32b75e7` fixes a real-runtime drift hidden by fake scripts (D-104): `asr-engine::WhisperCli` now matches `whisper-cli` v1.9.6 (appends `.json` to the audio filename, passes `-sow` with `-ml 1`, parses `transcription[].{text, offsets:{from,to}}` in ms with `serde_json`) and a new env-gated integration test transcribes a committed espeak-ng clip through a locally built `whisper.cpp` v1.9.6 and passes with tiny/base models. The local gate at `32b75e7` is **2786 passed, 0 failed, 0 ignored over 67 result lines** (strict media-ocr-equivalent 2728 plus `asr-engine` 58 = 57 unit + 1 integration), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0, gitleaks 428 commits / 12.13 MB no leaks and a ~1.02 GB directory scan no leaks. Arabic ASR quality (D-025), forced alignment, audible hardware output and hosted real-ASR execution (`whisper-cli` is not installable on hosted images; the test skips loudly) remain open. No merge to `main`, no tag.
 
+**Windows CI temp-name fix (2026-12-23).** Hosted run `51430781003` at `10216d6`
+failed `test (windows-latest)` because
+`word_document_reader::tests::write_temp` named fixtures from `SystemTime`
+nanoseconds alone and parallel tests shared a path. `d32898f` uses a
+process-wide `AtomicUsize` counter there and in `tts-engine::tests::tmp_dir`
+and `named_formats_w17_b::tests::tmp_path`; local gate remains **2786 passed, 0
+failed, 0 ignored over 67 result lines** with audit/deny exit 0 and gitleaks no
+leaks over 430 commits / 12.17 MB and 1.02 GB; hosted CI `51435388222` is
+11/13 success with 2 `macos-latest` check/clippy jobs cancelled for runner
+non-acquisition (0 failed).
+
 **Wave 18 update (2026-12-21/22).** `engineering/wave12-integration` on top of
 `b5c573e` reconciles the audits and proves real TTS: the capability matrix
 measures **418 registrations (394 text, 24 binary), 371 writable, 47

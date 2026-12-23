@@ -20,7 +20,17 @@ over 67 result lines** (strict media-ocr-equivalent 2728 plus `asr-engine`
 worktree scan no leaks. Hosted CI `51425099897` at `32b75e7`: 13/13 green in attempt 2 (attempt 1
 cancelled `clippy (macos-latest)` when no macOS runner was acquired; only that
 job was rerun). D-025 (Arabic ASR quality/WER) remains BLOCKED and forced alignment absent.
-No merge to `main`, no tag.
+
+**Later head (2026-12-23).** `d32898f` fixes the Windows parallel-test
+temp-name collision exposed by run `51430781003` (`AtomicUsize` counters in
+`word_document_reader::tests::write_temp`, `tts-engine::tests::tmp_dir` and
+`named_formats_w17_b::tests::tmp_path`); local gate remains **2786 passed, 0
+failed, 0 ignored over 67 result lines**, audit/deny exit 0, gitleaks no leaks
+over 430 commits / 12.17 MB and 1.02 GB worktree. Hosted CI `51435388222` at
+`d32898f`: 11/13 jobs success, 2 cancelled, 0 failed (`test (windows-latest)`
+and `test (macos-latest)` passed; `check`/`clippy (macos-latest)` were not
+acquired by a hosted macOS arm64 runner across attempts 1–3). No merge to
+`main`, no tag.
 
 **Wave 18 update (2026-12-21/22).** `engineering/wave12-integration` on top of
 Wave 17 (`b5c573e`, read-only `ARIB` B-36/B24 reader and Unknown 103–108)

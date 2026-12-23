@@ -48,8 +48,13 @@
 > hosted CI `51425099897` at `32b75e7`: 13/13 green in attempt 2 (attempt 1
 > cancelled `clippy (macos-latest)` without acquiring a macOS runner; only that
 > job was rerun); `media-ocr` ran strict 2728 passed and `asr-engine` 58
-> passed with the real-whisper skip published. The Wave 13 snapshot below
-> is the prior record.
+> passed with the real-whisper skip published. The later head `d32898f` adds
+> the Windows parallel-test temp-name counter fix (3 test helpers) after run
+> `51430781003` exposed a collision; local gate remains **2786 tests** with
+> audit/deny exit 0 and gitleaks 430 commits / 12.17 MB + 1.02 GB dir no leaks;
+> hosted CI `51435388222` is 11/13 success with 2 `macos-latest`
+> check/clippy jobs cancelled for runner non-acquisition (0 failed). The Wave
+> 13 snapshot below is the prior record.
 >
 > **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152
 > registrations (139 text, 13 binary), 144 writable, 8 read-only, covering 150

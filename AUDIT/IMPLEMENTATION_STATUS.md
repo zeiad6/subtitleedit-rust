@@ -102,6 +102,14 @@ is retained as history.
 > (macos-latest)` without acquiring a macOS runner; only that job was rerun).
 > Arabic ASR quality (D-025) stays BLOCKED and forced
 > alignment is absent.
+>
+> **Later head (2026-12-23).** `d32898f` fixes the Windows parallel-test
+> temp-name collision exposed by hosted run `51430781003` (AtomicUsize
+> counters in `word_document_reader`, `tts-engine` and `named_formats_w17_b`
+> test helpers); local gate remains **2786 passed, 0 failed, 0 ignored over 67
+> result lines**, security gates unchanged, hosted CI `51435388222` is 11/13
+> success with 2 `macos-latest` check/clippy jobs cancelled for runner
+> non-acquisition (0 failed).
 
 > **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
 > `e22c2eb` to code head `6db464c`: SCC roll-up caption loading and EBU STL
