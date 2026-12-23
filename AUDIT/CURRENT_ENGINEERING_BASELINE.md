@@ -39,8 +39,17 @@
 > no leaks; hosted CI `50952354809` at `b740641` is 13/13 green (`media-ocr`
 > installed and version-proved `espeak-ng`, strict suite 2728 passed, `asr-engine`
 > 55 passed; the prior run `50935339004` at `7aaaed2` failed only on a flaky
-> macOS blocking-task cancellation test fixed at `b740641`). The Wave 13
-> snapshot below is the prior record.
+> macOS blocking-task cancellation test fixed at `b740641`). The Wave 18
+> follow-up head `32b75e7` passes the local workspace gate with **2786 tests**
+> (strict media-ocr-equivalent 2728 plus `asr-engine` 58), fixes the real
+> whisper.cpp v1.9.6 ASR contract (D-104) and adds an env-gated real ASR
+> integration test that passes locally with tiny/base models and skips loudly
+> in hosted CI; audit/deny exit 0, gitleaks 428 commits / 12.13 MB no leaks,
+> hosted CI `51425099897` at `32b75e7`: 13/13 green in attempt 2 (attempt 1
+> cancelled `clippy (macos-latest)` without acquiring a macOS runner; only that
+> job was rerun); `media-ocr` ran strict 2728 passed and `asr-engine` 58
+> passed with the real-whisper skip published. The Wave 13 snapshot below
+> is the prior record.
 >
 > **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152
 > registrations (139 text, 13 binary), 144 writable, 8 read-only, covering 150

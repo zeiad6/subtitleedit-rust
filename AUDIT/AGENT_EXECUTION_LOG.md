@@ -1074,3 +1074,51 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `IMPLEMENTATION_STATUS.md`, `RELEASE_READINESS.md`,
   `CURRENT_ENGINEERING_BASELINE.md`, `CURRENT_STATE_REPORT.md`, `README.md`,
   `CHANGELOG.md`, registry and this log) now record the hosted result.
+
+## Wave 18 follow-up — real whisper.cpp ASR contract repair — 2026-12-23 (`engineering/wave12-integration`)
+
+- Built upstream `whisper.cpp` v1.9.6 locally at
+  `/tmp/opencode/whisper/whisper.cpp-1.9.6/build/bin/whisper-cli` with
+  `ggml-tiny.bin` and `ggml-base.bin` models and generated
+  `crates/asr-engine/tests/fixtures/speech.wav` (125,646 bytes, SHA-256
+  `9beb9eff2916458ac8044fc52573902faead27f3e3e8c5a128ef68329f26e897`) with
+  espeak-ng.
+- The first real run failed: `WhisperCli` opened `speech.json` while real
+  `whisper-cli` writes `speech.wav.json`; it also omitted `-sow` (`-ml 1`
+  alone yields token segments) and the fake scripts encoded a simplified JSON
+  schema. Commit `32b75e7` fixes the sidecar path, adds `-sow`, parses
+  `transcription[].{text, offsets:{from,to}}` (f64 ms) with `serde_json`,
+  skips blank/offset-less entries, treats malformed JSON as empty, updates the
+  fake tests and adds
+  `fake_whisper_gets_word_split_flags_and_whisper_sidecar_name` (D-104 FIXED).
+- Added `crates/asr-engine/tests/real_whisper_integration.rs` gated on
+  discovered `whisper-cli` and `SUBTITLE_RUST_WHISPER_MODEL`; it asserts word
+  segments/timings, the words "speech"/"recognition", aligned cues and
+  sidecar cleanup. It passes against the built v1.9.6 binary with tiny
+  (6.91 s, `/tmp/opencode/w18-asr-green-tiny.log`) and base (3.01 s,
+  `/tmp/opencode/w18-asr-green-base.log`) models, skips loudly when the
+  binary/model is absent, and strict mode exits 101 with the missing-tool
+  message (`/tmp/opencode/w18-asr-strict-guard.log`).
+- Local gate at `32b75e7`: fmt/check/clippy/rustdoc exit 0;
+  `cargo test --workspace --locked` **2786 passed, 0 failed, 0 ignored over
+  67 result lines** (strict media-ocr-equivalent 2728 plus `asr-engine` 58 =
+  57 unit tests + 1 integration test); `cargo audit --file Cargo.lock` exit 0
+  with 2 allowed warnings; `cargo deny check` exit 0; gitleaks 428 commits /
+  12.13 MB no leaks and a ~1.02 GB worktree scan no leaks.
+- Hosted CI run `51425099897` at `32b75e7`: **completed success, 13/13 jobs
+  green** in attempt 2. Attempt 1 passed 12/13 but `clippy (macos-latest)` was
+  cancelled after ~15 min because no macOS runner was acquired (annotation:
+  "The job was not acquired by Runner of type hosted even after multiple
+  attempts"); `gh run rerun 51425099897 --failed` reran only that job and it
+  passed. `media-ocr` log: strict suite 2728 passed, 0 failed, 0 ignored over
+  64 result lines; the separate `asr-engine` step 58 passed (57 unit + 1
+  integration) and printed the published skip "skipping the real whisper.cpp
+  ASR test: whisper.cpp is unavailable: whisper-cli was not found on PATH
+  ..." (`/tmp/opencode/w18f-ci-media-ocr.log`).
+- D-104 recorded FIXED; D-094/D-017 updated with real whisper-cli evidence;
+  D-025 remains BLOCKED (no Arabic corpus/WER). Docs reconciled in
+  `AUDIT/DEFECT_REGISTER.md`, `TECHNICAL_DEBT.md`, `CURRENT_STATE.md`,
+  `IMPLEMENTATION_STATUS.md`, `RELEASE_READINESS.md`,
+  `CURRENT_ENGINEERING_BASELINE.md`, `CURRENT_STATE_REPORT.md`,
+  `UPDATED_ROADMAP.md`, `MASTER_COMPLETION_PLAN.md`, README, USER_GUIDE and
+  CHANGELOG.

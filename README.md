@@ -22,20 +22,23 @@ rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The Wave 18 integration worktree passes
-  the local workspace gate with **2783 tests** (0 failed, 0 ignored),
-  `cargo fmt --check`, `cargo check`, workspace clippy (`-D warnings`) and
-  rustdoc clean; in Wave 18 `cargo audit --file Cargo.lock` exited 0 with its
-  2 allowed warnings, `cargo deny check` reported advisories, bans, licenses
-  and sources all ok, and gitleaks found no leaks over 424 commits /
-  12.03 MB plus a full worktree directory scan. The branch is
-  pushed as draft PR #43; no merge to `main` and no tag. Hosted CI at the
-  Wave 18 head `b740641` is 13/13 green (run `50952354809`): `media-ocr`
-  installed and version-proved `espeak-ng`, passed the strict suite with 2728
-  tests including the real English/Arabic TTS test, and `asr-engine` passed
-  55 tests. Run `50935339004` at `7aaaed2` failed only on a flaky macOS
-  cancellation test fixed in `b740641`; hosted runs are recorded in
-  `AUDIT/CURRENT_STATE.md`.
+  edition 2024, toolchain 1.100.0. The Wave 18 follow-up head `32b75e7`
+  passes the local workspace gate with **2786 tests** (0 failed, 0 ignored;
+  67 result lines), `cargo fmt --check`, `cargo check`, workspace clippy
+  (`-D warnings`) and rustdoc clean; `cargo audit --file Cargo.lock` exited 0
+  with its 2 allowed warnings, `cargo deny check` reported advisories, bans,
+  licenses and sources all ok, and gitleaks found no leaks over 428 commits /
+  12.13 MB plus a 1.02 GB worktree directory scan. The branch is pushed as
+  draft PR #43; no merge to `main` and no tag. Hosted CI at `32b75e7` is
+  13/13 green (run `51425099897`; attempt 1's `clippy (macos-latest)` was
+  cancelled when no macOS runner was acquired and attempt 2 reran only that
+  job to success; `media-ocr` passed the strict suite with 2728 tests and
+  `asr-engine` passed 58, publishing the real-whisper skip); the Wave 18 head `b740641` run `50952354809` was 13/13 green
+  (`media-ocr` installed and version-proved `espeak-ng`, passed the strict
+  suite with 2728 tests including the real English/Arabic TTS test, and
+  `asr-engine` passed 55 tests). Run `50935339004` at `7aaaed2` failed only on
+  a flaky macOS cancellation test fixed in `b740641`; hosted runs are recorded
+  in `AUDIT/CURRENT_STATE.md`.
 - **Subtitle formats** — 418 registrations (394 text, 24 binary), 371
   writable and 47 read-only, covering 418 distinct C# identifiers with no
   duplicate matrix rows (11 remain; Wave 17 adds `ABC iView`, `Adobe After
@@ -200,8 +203,12 @@ What exists today:
   media panel, which extracts no frames); the local TTS adapter is verified
   against espeak-ng 1.52.0 (valid RIFF/WAVE output for English and Arabic
   input text, with Arabic passed through unchanged) by a real-binary test
-  that the hosted media-ocr job runs, while the whisper.cpp ASR adapter is
-  fake-tool tested only and no real whisper-cli runs here (D-017).
+  that the hosted media-ocr job runs. The whisper.cpp ASR adapter matches
+  real `whisper-cli` v1.9.6 (sidecar `<audio-filename>.json`, `-sow` with
+  `-ml 1`, and `transcription[]` offsets in milliseconds) and has an
+  env-gated integration test over a committed speech clip that passed locally
+  with tiny/base models; it skips loudly in hosted CI, which cannot install
+  `whisper-cli` (D-104 fixed; Arabic WER remains D-025).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused
@@ -214,8 +221,10 @@ What exists today:
   never overwrites text the user edited while it ran; a new document or a
   Cancel discards the result. Only the name of the environment variable that
   holds the token is saved, and the value is read when a call is made. Local
-  ASR adapters invoke an installed `whisper-cli` at engine level (fake-tool
-  tested; no real whisper-cli binary runs here); the TTS adapter runs a real
+  ASR adapters invoke an installed `whisper-cli` at engine level and parse
+  its real JSON sidecar (proven locally against `whisper.cpp` v1.9.6 with
+  tiny/base models; hosted CI skips the real-binary test loudly because
+  `whisper-cli` is not installable there); the TTS adapter runs a real
   `espeak-ng` in the hosted media-ocr job (valid WAV output for English and
   Arabic input text);
   local translation does not execute yet, the token can come from the OS

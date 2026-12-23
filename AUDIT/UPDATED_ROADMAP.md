@@ -109,7 +109,15 @@ gitleaks 424 commits / 12.03 MB no leaks. Hosted CI `50952354809` at `b740641`
 is 13/13 green (`media-ocr` installed and version-proved `espeak-ng`, strict
 suite 2728 passed including the real TTS test, `asr-engine` 55 passed); the
 prior run `50935339004` at `7aaaed2` failed only on a flaky macOS cancellation
-test fixed at `b740641`. No merge to `main`, no tag.
+test fixed at `b740641`. Wave 18 follow-up `32b75e7` repairs the `asr-engine`
+contract against real `whisper-cli` v1.9.6 (D-104) and adds an env-gated real
+ASR integration test over a committed speech clip: local gate **2786 passed,
+0 failed, 0 ignored over 67 result lines** (2728 strict-equivalent plus
+`asr-engine` 58), gitleaks 428 commits / 12.13 MB no leaks, hosted CI
+`51425099897` at `32b75e7`: 13/13 green in attempt 2 (attempt 1 cancelled
+`clippy (macos-latest)` without acquiring a macOS runner; only that job was
+rerun). D-025 stays BLOCKED (no Arabic WER).
+No merge to `main`, no tag.
 
 **Wave 16 update (2026-12-20/21).** On top of `e804fd0`,
 `engineering/wave12-integration` merges E3b (`2db9e12`), U2 (`702fb71`), U6
@@ -164,7 +172,7 @@ one test set covers the most identifiers.
 |---|---|---|---|
 | 2.1 | Editing shell, panels, undo/redo, preferences, batch converter, recovery, drag-and-drop, burn-in, OCR, translation and audio sync | DONE | 233 desktop tests at `6db464c` (pushed as draft PR #43; hosted runs recorded in `AUDIT/CURRENT_STATE.md`); the wave-7 `desktop` job is green in CI `49444685067` at `90edeba` |
 | 2.2 | Media playback and audio output (D-018) | **PARTIAL** | `video-engine` decodes RGBA frame streams through ffmpeg into a bounded `FrameQueue` with timestamps, backpressure and cancellation (`406eac3`, nine playback tests); Wave 14 adds the playback transport (`0f515f0`, `crates/media-pipeline/src/player.rs`, 9 tests) and wires it to the desktop play/pause/stop/seek controls with a discovered `aplay`/`paplay`/`pw-play` process sink or `NullAudioSink` fallback; audible output on real hardware is unverified |
-| 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four; TTS executes a real local backend through espeak-ng (integration test and hosted `media-ocr`), ASR (`whisper-cli`) still fake-tool tested only and the combined flow is not started |
+| 2.3 | Combined AI workspace (ASR, OCR, translation, TTS in one flow) | NOT STARTED | one panel drives all four; TTS executes a real local backend through espeak-ng (integration test and hosted `media-ocr`), the ASR adapter matches real `whisper.cpp` v1.9.6 and passes an env-gated real test locally with tiny/base models (hosted CI skips loudly), and the combined flow is not started |
 | 2.4 | Arabic RTL and localization | DONE | `en`/`ar` language picker in Preferences persists immediately; both catalogues carry 537 message IDs; RTL layout helpers in `crates/ui-components/src/rtl.rs` drive window/row ordering and control alignment at `e22c2eb`; keyboard-only accessibility is tracked under 2.5 |
 | 2.5 | Accessibility and responsive behaviour | NOT STARTED | no keyboard-only audit has been run; bare Escape closes the topmost panel, but that is not a full keyboard-only pass |
 
@@ -196,7 +204,10 @@ audio sync and a two-point linear drift correction run now; ASR, VAD,
 diarization, forced alignment and word-level
 timestamps remain blocked until a licensed runtime and model are available;
 TTS now runs locally through a discovered `piper` or `espeak-ng` (proven with
-`espeak-ng 1.52.0`); `AUDIT/ASR_ENGINE_EVALUATION.md` carries the figures from the
+`espeak-ng 1.52.0`), and the ASR adapter is proven locally against a built
+`whisper.cpp` v1.9.6 with an English speech fixture (Arabic WER still
+unmeasured; hosted CI skips the real ASR test loudly);
+`AUDIT/ASR_ENGINE_EVALUATION.md` carries the figures from the
 original repository's artifacts, which are not this build's results.
 
 ## Phase 6 — Professional quality and release — **PARTIAL**
@@ -229,7 +240,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 |---|---|---|---|---|---|---|---|
 | P1.1 | Remaining P0/P1 format families (11 of 429 identifiers remain, none a registered format) | `FEATURE_PARITY.md` priority column; 418 distinct identifiers are covered at Wave 17/18 (418 registrations); the 11 remaining are 8 helper/base identifiers and 3 formats C# leaves unregistered | no registered format remains | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
 | P1.2 | Video playback and audio output (D-018) | `406eac3` adds RGBA frame streaming in `video-engine`/`media-pipeline` (real ffmpeg decode, `showinfo` timestamps, bounded `FrameQueue`, cancellation); Wave 14 adds the playback transport (`0f515f0`, `crates/media-pipeline/src/player.rs`, 9 tests) with sink pre-checks and clock re-anchor; the desktop play/pause/stop/seek controls drive it with a discovered `aplay`/`paplay`/`pw-play` process sink or `NullAudioSink` fallback; audible output on real hardware is unverified | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
-| P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; TTS runs through discovered `piper`/`espeak-ng` with a real espeak-ng 1.52.0 English/Arabic integration test; ASR (`whisper-cli`) is fake-tool tested only | the AI workspace runs translation, OCR and TTS; real ASR and forced alignment are not run | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
+| P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; TTS runs through discovered `piper`/`espeak-ng` with a real espeak-ng 1.52.0 English/Arabic integration test; the ASR adapter matches real `whisper-cli` v1.9.6 and an env-gated integration test transcribes a committed speech clip locally with tiny/base models (hosted CI skips loudly because `whisper-cli` is not installable there; D-104 fixed at `32b75e7`) | the AI workspace runs translation, OCR and TTS; Arabic ASR quality and forced alignment are not verified | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
 | P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
 
 ### P2 — compatibility, UX and performance

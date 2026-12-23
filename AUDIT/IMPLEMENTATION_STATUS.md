@@ -88,6 +88,20 @@ is retained as history.
 > `asr-engine` 55 passed); the earlier run `50935339004` at `7aaaed2` failed
 > only on a flaky macOS blocking-task cancellation test fixed at `b740641`.
 > ASR (`whisper-cli`) and forced alignment remain unverified/absent.
+>
+> **Wave 18 follow-up (2026-12-23).** `engineering/wave12-integration` at
+> `32b75e7` fixes the `asr-engine` runtime contract against real
+> `whisper-cli` v1.9.6 (`<audio>.json` sidecar, `-sow` word splitting,
+> `transcription[]` offsets in ms — D-104) and adds an env-gated real
+> integration test over a committed speech fixture that passes locally with
+> tiny/base models. Local gate: fmt/check/clippy/rustdoc exit 0 and **2786
+> passed, 0 failed, 0 ignored over 67 result lines** (strict
+> media-ocr-equivalent 2728 plus `asr-engine` 58); audit/deny exit 0,
+> gitleaks 428 commits / 12.13 MB no leaks. Hosted CI `51425099897` at
+> `32b75e7`: 13/13 green in attempt 2 (attempt 1 cancelled `clippy
+> (macos-latest)` without acquiring a macOS runner; only that job was rerun).
+> Arabic ASR quality (D-025) stays BLOCKED and forced
+> alignment is absent.
 
 > **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
 > `e22c2eb` to code head `6db464c`: SCC roll-up caption loading and EBU STL
@@ -202,7 +216,7 @@ is retained as history.
 | Desktop translation | Done, limited | the AI panel translates the whole document or one selected cue through the invoker, one request per non-empty cue in document order; loopback runs under Local Only and a remote endpoint needs the consent checkbox. Capped at 200 cues of 20,000 characters; one failure applies nothing; a success is one undo step. Edits made during a run win, and a new document or Cancel invalidates the generation. The credential source is either a named environment variable or the OS keyring (D-058 fixed): only the reference is saved, and the value is read when a call is made. Six engine tests and the desktop panel tests run against the crate's loopback server |
 | Model lifecycle | Done, limited | durable versioned index, SHA-256 verify, atomic install, resume/pause/cancel, HTTP Range; restart and tamper tests. The downloader now flushes each chunk before counting it (D-031) |
 | Local OCR | Done, limited | `ocr-engine` executes the installed Tesseract CLI with a real 5.5.4 integration test. The desktop OCR panel runs it as a background task and inserts one timed cue per recognised line or replaces the selected cue. `media-pipeline::ocr_embedded_subtitles` samples the loaded video at the midpoint of up to 500 eligible cues in document order, recognises each frame and replaces that cue's text while preserving its timing; invalid or out-of-range cues are skipped. The panel exposes it as "Read cues from video", one undo step, bounded at 500 cues and 4,000 characters per cue. A real burn-and-read-back test covers two cues. Wave 6 adds a constant-offset audio sync in the media panel, and Wave 12 adds a bounded keyframe sweep in the media panel. TTS runs a real local espeak-ng (Wave 18), ASR still executes no real local runtime here, and there is no word-level forced alignment (D-017) |
-| Local inference (ASR/TTS) | Partial | **TTS runs locally**: `tts-engine` discovers `piper` or `espeak-ng`; Wave 18's real-binary test (`crates/tts-engine/tests/synthesizer_integration.rs`) synthesizes English and Arabic text through espeak-ng 1.52.0 and asserts RIFF/WAVE clips. It passed locally under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and the hosted `media-ocr` job installs `espeak-ng` and runs `tts-engine` in its strict suite. **ASR does not run a real runtime here**: `asr-engine::WhisperCli` and the desktop speech panel are fake-tool tested only because no `whisper-cli` binary or model is available. Forced alignment is absent. FAST/BALANCED/MAXIMUM remain configuration |
+| Local inference (ASR/TTS) | Partial | **TTS runs locally**: `tts-engine` discovers `piper` or `espeak-ng`; Wave 18's real-binary test (`crates/tts-engine/tests/synthesizer_integration.rs`) synthesizes English and Arabic text through espeak-ng 1.52.0 and asserts RIFF/WAVE clips. It passed locally under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and the hosted `media-ocr` job installs `espeak-ng` and runs `tts-engine` in its strict suite. **ASR runs a real local runtime in an env-gated test**: `asr-engine::WhisperCli` matches `whisper.cpp` v1.9.6 (sidecar `.json`, `-sow`, `transcription[]` offsets; D-104 fixed at `32b75e7`) and `crates/asr-engine/tests/real_whisper_integration.rs` transcribes a committed speech clip with tiny/base models; hosted CI cannot install `whisper-cli`, so its separate `asr-engine` step skips that test loudly while unit/fake tests run. Forced alignment is absent and Arabic quality is unmeasured (D-025 BLOCKED). FAST/BALANCED/MAXIMUM remain configuration |
 | Cloud inference against a real provider | **Not run** | loopback server only |
 | Arabic ASR quality | **Not run** | measured figures in `ASR_ENGINE_EVALUATION.md` are from the original repository's artifacts |
 | GPU inference | Blocked | no GPU on the permitted runners |

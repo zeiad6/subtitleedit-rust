@@ -45,6 +45,50 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   `asr-engine` passed 55 tests; the local gate at `b740641` is 2783 passed,
   0 failed, 0 ignored with fmt/check/clippy/rustdoc clean.
 
+### Wave 18 follow-up — real whisper.cpp ASR contract repair — 2026-12-23
+
+#### Fixed
+
+- `asr-engine::runtime::WhisperCli` disagreed with real `whisper-cli` v1.9.6:
+  the sidecar is `<audio-filename>.json` (for example `speech.wav.json`), not
+  `speech.json`; word splitting needs `-sow` alongside `-ml 1`; and the JSON
+  schema is `transcription[].{text, offsets:{from,to}}` in milliseconds. The
+  adapter now appends `.json` to the audio path, passes `-sow`, parses the
+  transcript with `serde_json` (`offsets.from`/`offsets.to` as `f64` ms),
+  skips blank or offset-less entries and treats malformed JSON or other
+  schemas as an empty transcript. Fake-script tests mirror the real contract
+  and `fake_whisper_gets_word_split_flags_and_whisper_sidecar_name` asserts the
+  flags and sidecar removal. D-104 records the defect FIXED.
+
+#### Added
+
+- `crates/asr-engine/tests/real_whisper_integration.rs` and the committed
+  espeak-ng-generated fixture `crates/asr-engine/tests/fixtures/speech.wav`
+  (125,646 bytes, SHA-256 `9beb9eff2916458ac8044fc52573902faead27f3e3e8c5a128ef68329f26e897`).
+  The test discovers `whisper-cli`, requires `SUBTITLE_RUST_WHISPER_MODEL`,
+  transcribes the clip, asserts word segments/timings and the words "speech"
+  and "recognition", aligns cues with `align_to_subtitle` and checks sidecar
+  removal. It passed locally against the built `whisper.cpp` v1.9.6 with
+  `ggml-tiny.bin` and `ggml-base.bin`; it skips loudly without the binary or
+  model (hosted CI cannot install `whisper-cli`) and strict mode
+  (`SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`) turns the missing prerequisite
+  into a failure.
+
+#### Changed
+
+- Local gate at `32b75e7`: fmt/check/clippy/rustdoc exit 0 and
+  `cargo test --workspace --locked` **2786 passed, 0 failed, 0 ignored** over
+  67 result lines (strict media-ocr-equivalent 2728 plus `asr-engine` 58 = 57
+  unit tests and 1 real-tool test that skips loudly without its environment);
+  `cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0,
+  gitleaks no leaks over 428 commits / 12.13 MB and a ~1.02 GB worktree scan.
+  Hosted CI run `51425099897` at `32b75e7` completed **13/13 jobs green** in
+  attempt 2 (attempt 1's `clippy (macos-latest)` was cancelled after ~15 min
+  without acquiring a macOS runner and only that job was rerun); `media-ocr`
+  passed the strict suite with 2728 tests over 64 result lines and the separate
+  `asr-engine` step passed 58 (57 unit + 1 integration) while publishing the
+  real-whisper skip. D-025 stays BLOCKED (no Arabic corpus or WER measured).
+
 ### Wave 17 — ARIB B-36 reader + B24 decoder — 2026-12-21
 
 #### Added

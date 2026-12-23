@@ -1,5 +1,55 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 18 follow-up — 2026-12-23 (`engineering/wave12-integration` @ `32b75e7`)
+
+Real whisper.cpp v1.9.6 verification and ASR contract repair on top of `06585d1`:
+
+- **Real-runtime contract defect found and fixed (D-104)**: building
+  `whisper.cpp` v1.9.6 at
+  `/tmp/opencode/whisper/whisper.cpp-1.9.6/build/bin/whisper-cli` and running
+  the adapter exposed that the fake-script tests encoded an obsolete contract.
+  The real CLI writes `<audio-filename>.json` (for example `speech.wav.json`,
+  not `speech.json`), needs `-sow` with `-ml 1` for word-level segments, and
+  emits `transcription[].{text, offsets:{from,to}}` in milliseconds. The red
+  run failed with `Transcription("failed to open transcript .../speech.json:
+  No such file or directory (os error 2)")` (`/tmp/opencode/w18-asr-red.log`).
+  `32b75e7` fixes the sidecar path, adds `-sow`, parses the JSON with
+  `serde_json` (skipping blank/offset-less entries, empty on malformed JSON)
+  and updates the fake scripts/tests.
+- **Real ASR test added**: `crates/asr-engine/tests/real_whisper_integration.rs`
+  discovers `whisper-cli`, requires `SUBTITLE_RUST_WHISPER_MODEL`, transcribes
+  the committed `crates/asr-engine/tests/fixtures/speech.wav` (125,646 bytes,
+  SHA-256 `9beb9eff2916458ac8044fc52573902faead27f3e3e8c5a128ef68329f26e897`,
+  generated with espeak-ng) and asserts word timings, transcript words
+  "speech"/"recognition", aligned cues and sidecar cleanup. It passed with
+  `ggml-tiny.bin` (6.91 s, `/tmp/opencode/w18-asr-green-tiny.log`) and
+  `ggml-base.bin` (3.01 s, `/tmp/opencode/w18-asr-green-base.log`).
+  `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` without the binary exits 101 with
+  the external-tool message (`/tmp/opencode/w18-asr-strict-guard.log`). Without
+  the binary/model the test skips loudly; hosted CI cannot install
+  `whisper-cli` and its separate `asr-engine` step publishes the skip.
+- **Parser/unit tests**: asr-engine lib tests 55 → 57 (two parser tests).
+- **Local gate at `32b75e7`**: fmt, check, clippy `-D warnings`, rustdoc
+  `-D warnings` and `cargo test --workspace --locked` all exit 0:
+  **2786 passed, 0 failed, 0 ignored over 67 result lines** (strict
+  media-ocr-equivalent 2728 plus `asr-engine` 58 = 57 unit + 1 integration).
+  Security re-run: `cargo audit --file Cargo.lock` exit 0 with 2 allowed
+  warnings; `cargo deny check` exit 0 (advisories, bans, licenses, sources
+  ok); `gitleaks git --log-opts=HEAD` no leaks over 428 commits / 12.13 MB;
+  `gitleaks dir .` no leaks over ~1.02 GB.
+- **Hosted CI**: run `51425099897` at `32b75e7` completed **success, 13/13
+  jobs green** in attempt 2. Attempt 1 passed 12/13; `clippy (macos-latest)`
+  was cancelled after ~15 min with no macOS runner acquired ("The job was not
+  acquired by Runner of type hosted even after multiple attempts"), and
+  `gh run rerun 51425099897 --failed` reran only that job. `media-ocr`: strict
+  suite **2728 passed, 0 failed, 0 ignored over 64 result lines**; separate
+  `asr-engine` step **58 passed** (57 unit + 1 integration) and published the
+  skip message for `real_whisper_integration` (`/tmp/opencode/w18f-ci-media-ocr.log`).
+- **Still open**: D-025 (Arabic ASR quality/WER) stays BLOCKED; word-level
+  forced alignment is absent; hosted CI has no `whisper-cli`, so real ASR is a
+  developer-machine proof only; audible hardware output and other blockers in
+  `AUDIT/RELEASE_READINESS.md` are unchanged.
+
 ## Wave 18 update — 2026-12-21 (`engineering/wave12-integration`)
 
 Reconciliation and real-TTS verification wave on top of Wave 17 (`b5c573e`):
