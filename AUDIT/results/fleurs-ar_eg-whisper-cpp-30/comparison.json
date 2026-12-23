@@ -1,0 +1,104 @@
+{
+  "base": {
+    "clips": 30,
+    "failed_clips": 0,
+    "audio_seconds": 341.5,
+    "wall_seconds": 259.726445685,
+    "rtf_process_per_clip": 0.7605459610102488,
+    "strict": {
+      "wer": {
+        "deletions": 5,
+        "distance": 318,
+        "insertions": 24,
+        "rate": 0.5389830508474577,
+        "reference_length": 590,
+        "substitutions": 289,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      },
+      "cer": {
+        "deletions": 194,
+        "distance": 526,
+        "insertions": 72,
+        "rate": 0.17212041884816753,
+        "reference_length": 3056,
+        "substitutions": 260,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      }
+    },
+    "normalized": {
+      "wer": {
+        "deletions": 3,
+        "distance": 262,
+        "insertions": 21,
+        "rate": 0.4433164128595601,
+        "reference_length": 591,
+        "substitutions": 238,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      },
+      "cer": {
+        "deletions": 100,
+        "distance": 403,
+        "insertions": 89,
+        "rate": 0.13716814159292035,
+        "reference_length": 2938,
+        "substitutions": 214,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      }
+    }
+  },
+  "tiny": {
+    "clips": 30,
+    "failed_clips": 0,
+    "audio_seconds": 341.5,
+    "wall_seconds": 298.056943429,
+    "rtf_process_per_clip": 0.8727875356632504,
+    "strict": {
+      "wer": {
+        "deletions": 14,
+        "distance": 380,
+        "insertions": 26,
+        "rate": 0.6440677966101694,
+        "reference_length": 590,
+        "substitutions": 340,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      },
+      "cer": {
+        "deletions": 249,
+        "distance": 713,
+        "insertions": 110,
+        "rate": 0.23331151832460734,
+        "reference_length": 3056,
+        "substitutions": 354,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      }
+    },
+    "normalized": {
+      "wer": {
+        "deletions": 13,
+        "distance": 337,
+        "insertions": 24,
+        "rate": 0.5702199661590525,
+        "reference_length": 591,
+        "substitutions": 300,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      },
+      "cer": {
+        "deletions": 157,
+        "distance": 576,
+        "insertions": 132,
+        "rate": 0.19605173587474473,
+        "reference_length": 2938,
+        "substitutions": 287,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      }
+    }
+  }
+}

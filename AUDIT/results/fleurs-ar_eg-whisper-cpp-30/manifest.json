@@ -1,0 +1,61 @@
+{
+  "created_at_utc": "2026-12-23T23:09:05.721984+00:00",
+  "dataset": {
+    "name": "google/fleurs",
+    "config": "ar_eg",
+    "split": "test",
+    "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "license": "cc-by-4.0",
+    "tsv_sha256": "af9b9aa3f99c39f90e7f8417f10f2f45a7f783441c6a27abfc2c1bededed4af1",
+    "audio_archive_sha256": "787dc348725c0924ff58c8e379d4ef41a7e488dc2ab2990a0eba4a063856edb1",
+    "audio_archive_size": 243532527,
+    "selection": "first 30 TSV rows, not a random sample; same subset as AUDIT/results/fleurs-ar_eg-crisp-0.8.56-30",
+    "clips": 30,
+    "audio_seconds": 341.5
+  },
+  "harness": {
+    "path": "crates/asr-engine/examples/evaluate_arabic.rs",
+    "sha256": "6509cbe73a1617bb0d28b8b4f84ba51172a0c0c56774d8b43aaa7f6e06875a8c",
+    "invocation": "cargo run -q -p asr-engine --example evaluate_arabic --locked -- --tsv <data/ar_eg/test.tsv> --audio-dir <data/ar_eg/audio/test> --model <ggml model> --binary <whisper-cli> --clips 30 --output <report.json>"
+  },
+  "engine": {
+    "runtime": "whisper.cpp CLI spawned by asr_engine::runtime::WhisperCli",
+    "version": "whisper.cpp version: 1.9.6-dev",
+    "source": "https://github.com/ggml-org/whisper.cpp",
+    "binary_sha256": "56f7039fd21e027d78768ee40f8bd02160d3e5e3e6b1f93f3a58350c8c364e1f",
+    "arguments": "-m <model> -f <audio> -sow -ml 1 --output-json -t 4 -l ar",
+    "process_per_clip": true
+  },
+  "host": {
+    "platform": "aarch64 Linux 6.17.0-PRoot-Distro (Termux/PRoot)",
+    "logical_cpus": 8,
+    "accelerator": "CPU only",
+    "whisper_threads": 4
+  },
+  "models": [
+    {
+      "id": "whisper-cpp-base",
+      "filename": "ggml-base.bin",
+      "size": 147951465,
+      "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+      "source": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+      "license": "MIT (OpenAI Whisper weights / whisper.cpp)"
+    },
+    {
+      "id": "whisper-cpp-tiny",
+      "filename": "ggml-tiny.bin",
+      "size": 77691713,
+      "sha256": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+      "source": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
+      "license": "MIT (OpenAI Whisper weights / whisper.cpp)"
+    }
+  ],
+  "scoring": {
+    "strict": "Unicode whitespace word split; CER drops whitespace only; punctuation and diacritics kept",
+    "normalized": "Strip tatweel and Arabic diacritics U+064B..U+065F/U+0670; alef variants -> alef; alef maqsura -> ya; ta marbuta -> ha; hamza carriers -> waw/ya; non-alphanumeric -> separator; CER drops separators",
+    "comparability_note": "Reference counts for the first 30 clips: strict 590 words / 3056 chars (identical to the CrispASR benchmark), normalized chars 2938 (identical), normalized words 591 vs 588 in the earlier scorer (different separator handling on 3 tokens)"
+  },
+  "verification": {
+    "python_recomputation": "Aggregate edit counts independently recomputed with a Python Levenshtein implementation over the stored reference/hypothesis texts; matched the Rust harness for both models"
+  }
+}
