@@ -648,4 +648,78 @@ mod tests {
             );
         });
     }
+
+    /// Exercises the production client against a real, publicly trusted HTTPS
+    /// publisher. Off by default so unit tests stay offline; set
+    /// `SUBTITLE_RUST_EXTERNAL_HTTPS_URL` to a byte-range-capable `https://`
+    /// fixture to run it (D-028).
+    #[test]
+    fn an_external_https_download_works_when_configured() {
+        let Ok(url) = std::env::var("SUBTITLE_RUST_EXTERNAL_HTTPS_URL") else {
+            eprintln!(
+                "skipping the external HTTPS model download test: set SUBTITLE_RUST_EXTERNAL_HTTPS_URL to a byte-range-capable https URL"
+            );
+            return;
+        };
+        assert!(
+            url.starts_with("https://"),
+            "the external fixture must use https"
+        );
+        block_on(async {
+            let source = Arc::new(HttpRangeSource::new(&url));
+            let total = source
+                .length()
+                .await
+                .expect("the publisher answers over TLS")
+                .expect("the publisher states a total length");
+            assert!(total > 0, "the external fixture is non-empty");
+
+            let dir = tempfile::tempdir().expect("a temp dir");
+            let partial = dir.path().join("external.partial");
+            let control = DownloadControl::new();
+            let mut downloader = Downloader::new(
+                Arc::clone(&source) as Arc<dyn ByteSource>,
+                control.clone(),
+                &partial,
+            );
+            let progress = downloader
+                .run()
+                .await
+                .expect("the external HTTPS download completes");
+            assert_eq!(progress.received_bytes, total);
+            assert_eq!(control.state(), crate::store::DownloadState::Finished);
+            let mut file = std::fs::File::open(&partial).expect("the downloaded file");
+            let mut written = Vec::new();
+            let mut chunk = vec![0u8; 64 * 1024];
+            loop {
+                let read = file.read(&mut chunk).expect("the capped read");
+                if read == 0 {
+                    break;
+                }
+                written.extend_from_slice(&chunk[..read]);
+            }
+            assert_eq!(written.len() as u64, total);
+
+            let half = total / 2;
+            let mut stream = source
+                .bytes_from(half)
+                .await
+                .expect("the external range request succeeds");
+            let mut tail = Vec::new();
+            loop {
+                let (next, chunk) = stream.next().await;
+                stream = next;
+                match chunk {
+                    Some(Ok(bytes)) => tail.extend_from_slice(&bytes),
+                    Some(Err(error)) => panic!("the external range stream failed: {error}"),
+                    None => break,
+                }
+            }
+            assert_eq!(
+                tail,
+                written[half as usize..],
+                "the resumed range matches the downloaded bytes"
+            );
+        });
+    }
 }
