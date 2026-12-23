@@ -38,6 +38,14 @@
   the same raw.githubusercontent.com README (1 passed, 6.02 s;
   `/tmp/opencode/w19-d028-external-https-final2.log`). Error memory row 402
   records the CI guard collision and prevention rule.
+- **Hosted run `51466631745` at `376580d` (code `67cb620`)**: **11/11 jobs
+  success, 0 failed, 0 cancelled** (23:46:36Z → 23:54:36Z), closing Wave 19.
+  `media-ocr` passed 23:46:43Z → 23:48:09Z and its log shows
+  `external HTTPS model download test not run: ...` with no `skipping the`
+  line; `macos` passed 23:51:41Z → 23:54:35Z (2m54s); all Ubuntu/Windows
+  `check`/`clippy`/`test`, `fmt`, `benchmark` and `desktop` passed. All 11
+  required contexts on PR #43 are green; the non-required external
+  `SonarCloud Code Analysis` check still fails (D-032 PARTIAL).
 - **D-028 FIXED (`5a1e738`)**: `crates/model-manager/src/http_source.rs` adds
   the opt-in test `an_external_https_download_works_when_configured`, gated
   on `SUBTITLE_RUST_EXTERNAL_HTTPS_URL`. It downloads a public HTTPS fixture
@@ -80,9 +88,10 @@
   `/tmp/opencode/w19-gate.log`; the count rose by one from 2786 for the new
   opt-in D-028 test in `model-manager`, 45 tests in that crate). The default
   run emits no `skipping the` line.
-- **Security**: gitleaks `git --log-opts=HEAD` 434 commits / 12.32 MB and
-  `gitleaks dir .` 1.02 GB, no leaks
-  (`/tmp/opencode/w19-gitleaks-{git,dir}.log`).
+- **Security**: gitleaks `git --log-opts=HEAD` 437 commits / 12.37 MB at
+  `376580d` and `gitleaks dir .` 1.02 GB at `22fb52f`, no leaks
+  (`/tmp/opencode/w19-gitleaks-{git,dir}.log`,
+  `/tmp/opencode/w19-gitleaks-git-final.log`).
 
 ## Wave 18 follow-up — Windows CI determinism fix (2026-12-23, `engineering/wave12-integration` @ `d32898f`)
 

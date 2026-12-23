@@ -16,7 +16,9 @@ failed. Hosted run `51462583003` at `1ba9a51` then proved the consolidated
 `skipping the` log guard caught the opt-in D-028 test's default message);
 `67cb620` changes that message to `external HTTPS model download test not
 run: ...`; offline `model-manager` tests 45 passed and the live proof re-passed
-in 6.02 s. `5a1e738` proves external HTTPS download and Range resume through
+in 6.02 s. Hosted run `51466631745` at `376580d` (code `67cb620`) then passed
+**11/11 jobs** (0 failed, 0 cancelled), including `macos` and `media-ocr`.
+`5a1e738` proves external HTTPS download and Range resume through
 an opt-in test against raw.githubusercontent.com (D-028 FIXED). `22fb52f` measures the Rust
 `WhisperCli` adapter on 30 FLEURS `ar_eg` clips with whisper.cpp 1.9.6-dev
 (D-025 FIXED): normalized WER 44.3316% (`ggml-base.bin`) and 57.0220%

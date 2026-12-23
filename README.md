@@ -35,7 +35,9 @@ What exists today:
   because its `skipping the` log guard caught the opt-in D-028 test's
   unconfigured message; `67cb620` rewrites that message to
   `external HTTPS model download test not run: ...` while keeping the default
-  suite offline. `5a1e738` adds an opt-in external HTTPS download +
+  suite offline. Hosted run `51466631745` at `376580d` (code `67cb620`) then
+  passed **11/11 jobs** (0 failed, 0 cancelled), including the consolidated
+  `macos` job and `media-ocr`. `5a1e738` adds an opt-in external HTTPS download +
   Range-resume test that passed against a public `raw.githubusercontent.com`
   README (D-028 FIXED; re-confirmed at `67cb620`, 1 passed in 6.02 s), and
   `22fb52f` measures the Rust `asr-engine` adapter on 30 FLEURS `ar_eg` clips

@@ -121,7 +121,10 @@ is retained as history.
 > `skipping the` log guard caught the opt-in D-028 test's unconfigured
 > message). `67cb620` rewrites that message to `external HTTPS model download
 > test not run: ...`; model-manager offline tests pass 45 and the live HTTPS
-> proof passes 1 test in 6.02 s. `5a1e738` adds an opt-in external HTTPS
+> proof passes 1 test in 6.02 s. Hosted run `51466631745` at `376580d`
+> (code `67cb620`) passed **11/11 jobs** (0 failed, 0 cancelled), including
+> `macos` (2m54s) and `media-ocr`; all required PR contexts are green
+> (external SonarCloud check remains D-032 PARTIAL). `5a1e738` adds an opt-in external HTTPS
 > download + Range-resume test that passed against a public GitHub raw URL
 > (D-028 FIXED). `22fb52f` measures the Rust `asr-engine` adapter on 30 pinned
 > FLEURS `ar_eg` clips with whisper.cpp `1.9.6-dev`: `ggml-base.bin`

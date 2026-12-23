@@ -2,7 +2,8 @@
 
 > **Superseded** by the Wave 19 head `67cb620` recorded at the top of
 > `AUDIT/CURRENT_STATE.md` (2026-12-23: macOS CI consolidation `e2e10c9`,
-> hosted `macos` job green in run `51462583003`, D-028 external HTTPS proof
+> hosted `macos` job green in run `51462583003`, final hosted run
+> `51466631745` 11/11 green, D-028 external HTTPS proof
 > `5a1e738` plus guard-safe message `67cb620`, D-025 Arabic ASR measurement
 > `22fb52f`, local gate 2787 tests, gitleaks 434 commits no leaks), and by the
 > Wave 18 snapshot in

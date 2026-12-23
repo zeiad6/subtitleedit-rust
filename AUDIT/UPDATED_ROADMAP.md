@@ -126,7 +126,9 @@ into one `macos` job (run `51455590624`: 10/11 success, `macos` cancelled
 unacquired, 0 failed; run `51462583003` at `1ba9a51`: 10/11 success with
 `macos` green, only `media-ocr` failed on its `skipping the` guard catching
 the opt-in D-028 test message, fixed in `67cb620` with message `external
-HTTPS model download test not run: ...`); `5a1e738` proves external HTTPS
+HTTPS model download test not run: ...`; run `51466631745` at `376580d`
+(code `67cb620`): **11/11 success, 0 failed/cancelled**, including `macos`
+and `media-ocr`); `5a1e738` proves external HTTPS
 download/Range resume via an opt-in test (D-028 FIXED); `22fb52f` measures the Rust ASR adapter on
 30 FLEURS `ar_eg` clips with whisper.cpp 1.9.6-dev (D-025 FIXED: normalized
 WER 44.3316% base / 57.0220% tiny, strict 53.8983% / 64.4068%, 30/30 clips

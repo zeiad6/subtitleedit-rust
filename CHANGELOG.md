@@ -32,7 +32,9 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - `.github/workflows/ci.yml` consolidation verified by hosted run
   `51462583003` at `1ba9a51`: the single `macos` job passed; 10/11 jobs
   succeeded and `media-ocr` failed only on its `skipping the` log guard
-  catching the opt-in D-028 test message.
+  catching the opt-in D-028 test message. Final hosted run `51466631745` at
+  `376580d` (code `67cb620`) passed **11/11 jobs** (0 failed, 0 cancelled),
+  including `macos` and `media-ocr`; all required PR contexts are green.
 - `AUDIT/DEFECT_REGISTER.md`: D-025 and D-028 marked FIXED with the evidence
   above; D-094 remains PARTIAL for a bundled runtime/model and forced
   alignment.

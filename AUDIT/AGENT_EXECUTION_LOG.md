@@ -1186,6 +1186,16 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   run: ...`; default `cargo test -p model-manager --locked` passes 45 tests
   (0.21 s) with no `skipping the` line, and the live HTTPS proof re-passes (1
   passed, 6.02 s). Error memory row 402 records the root cause and prevention.
+- **Hosted run `51466631745` at `376580d` (code `67cb620`)**: **11/11 jobs
+  success, 0 failed, 0 cancelled** (23:46:36Z → 23:54:36Z), closing Wave 19.
+  `media-ocr` passed 23:46:43Z → 23:48:09Z with the log line `external HTTPS
+  model download test not run: ...` and no `skipping the` line; `macos`
+  passed 23:51:41Z → 23:54:35Z (2m54s); all Ubuntu/Windows check/clippy/test,
+  `fmt`, `benchmark` and `desktop` passed. All 11 required contexts on PR #43
+  are green; non-required external `SonarCloud Code Analysis` still fails
+  (D-032 PARTIAL). Evidence:
+  `/tmp/opencode/w19-run-51466631745-final.json`,
+  `/tmp/opencode/w19-run-51466631745.log`.
 - **D-028 live proof (`5a1e738`)**: `crates/model-manager/src/http_source.rs`
   adds the opt-in test `an_external_https_download_works_when_configured`
   (`SUBTITLE_RUST_EXTERNAL_HTTPS_URL`), which downloads a public HTTPS fixture
@@ -1220,7 +1230,9 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   (`/tmp/opencode/w19-gate-67cb620.log`; identical count at `22fb52f` in
   `/tmp/opencode/w19-gate.log`); no `skipping the` line in the default run.
   Gitleaks at `22fb52f`: git 434 commits / 12.32 MB and `gitleaks dir .`
-  1.02 GB, no leaks (`/tmp/opencode/w19-gitleaks-{git,dir}.log`).
+  1.02 GB, no leaks (`/tmp/opencode/w19-gitleaks-{git,dir}.log`); re-scan at
+  `376580d`: git 437 commits / 12.37 MB, no leaks
+  (`/tmp/opencode/w19-gitleaks-git-final.log`).
 - Docs updated: `README.md`, `CHANGELOG.md`, `docs/USER_GUIDE.md`,
   `AUDIT/DEFECT_REGISTER.md`, `AUDIT/ASR_BENCHMARKS.md`,
   `AUDIT/ASR_ENGINE_EVALUATION.md`, `AUDIT/CURRENT_STATE.md`,
