@@ -1,6 +1,6 @@
 # Current State — ZeidexSoft Subtitle Edit
 
-## Wave 19 — macOS CI consolidation, D-028 HTTPS proof and D-025 Arabic ASR measurement (2026-12-23, `engineering/wave12-integration` @ `22fb52f`)
+## Wave 19 — macOS CI consolidation, D-028 HTTPS proof and D-025 Arabic ASR measurement (2026-12-23, `engineering/wave12-integration` @ `67cb620`)
 
 - **macOS CI consolidation (`e2e10c9`)**: the three per-command macOS matrix
   legs (`check`, `clippy`, `test` on `macos-latest`) were replaced by one
@@ -18,8 +18,26 @@
   and `macos` cancelled unacquired after ~15 minutes
   (22:40:59Z → 22:56:00Z); run concluded failure. Ubuntu and Windows
   `clippy`/`check`/`test`, `fmt`, `benchmark`, `desktop` and `media-ocr`
-  passed. macOS green is still unproven; error memory records the
-  non-acquisition.
+  passed. Error memory records the non-acquisition.
+- **Hosted run `51462583003` at `1ba9a51`**: 10/11 jobs success, 1 failed
+  (`media-ocr`), 0 cancelled/queued. `macos` started at 23:31:55Z after a
+  ~10-minute queue and completed **success** at 23:36:55Z, proving the
+  consolidated macOS job runs `clippy`, `check` and the workspace tests green.
+  Ubuntu/Windows `clippy`/`check`/`test`, `fmt`, `benchmark` and `desktop` also
+  passed. `media-ocr` ran the full suite successfully but its post-test log
+  guard (`grep -q "skipping the"`) caught the new opt-in D-028 test's default
+  message, `skipping the external HTTPS model download test: ...`, and exited
+  1 ("a required integration test must run, not skip"). The 10 other jobs and
+  every test passed; no required media/OCR test skipped.
+- **Guard-safe D-028 message (`67cb620`)**: rewrote that default message to
+  `external HTTPS model download test not run: ...` so `skipping the` stays
+  reserved for tests the `media-ocr` guard must fail on. After the change,
+  `cargo test -p model-manager --locked` passed 45 tests (0 failed, 0.21 s;
+  `/tmp/opencode/w19-model-manager-after-msg.log`), the default log contains
+  no `skipping the` line, and the opt-in HTTPS/Range proof re-passed against
+  the same raw.githubusercontent.com README (1 passed, 6.02 s;
+  `/tmp/opencode/w19-d028-external-https-final2.log`). Error memory row 402
+  records the CI guard collision and prevention rule.
 - **D-028 FIXED (`5a1e738`)**: `crates/model-manager/src/http_source.rs` adds
   the opt-in test `an_external_https_download_works_when_configured`, gated
   on `SUBTITLE_RUST_EXTERNAL_HTTPS_URL`. It downloads a public HTTPS fixture
@@ -28,10 +46,12 @@
   `https://raw.githubusercontent.com/zeiad6/subtitleedit-rust/25bb289649a886d532ac719a8618467f35d51dc5/README.md`
   (26,666 bytes, public TLS): 1 passed, 0 failed in 0.90 s
   (`/tmp/opencode/w19-d028-external-https.log`); re-confirmed at `22fb52f`
-  (1 passed, 5.86 s, `/tmp/opencode/w19-d028-external-https-final.log`).
-  Offline `cargo test -p model-manager --locked` 45 passed
-  (`/tmp/opencode/w19-model-manager-gate.log`). The test stays opt-in so the
-  default suite remains offline.
+  (1 passed, 5.86 s, `/tmp/opencode/w19-d028-external-https-final.log`) and
+  at `67cb620` with the guard-safe message (1 passed, 6.02 s,
+  `/tmp/opencode/w19-d028-external-https-final2.log`). Offline `cargo test -p
+  model-manager --locked` 45 passed (`/tmp/opencode/w19-model-manager-gate.log`,
+  recomputed at `67cb620` in `/tmp/opencode/w19-model-manager-after-msg.log`).
+  The test stays opt-in so the default suite remains offline.
 - **D-025 FIXED (`22fb52f`)**: `crates/asr-engine/examples/evaluate_arabic.rs`
   drives `asr_engine::runtime::WhisperCli` over the first 30 rows of the
   pinned FLEURS `ar_eg` test split (revision
@@ -53,11 +73,13 @@
   only (one dialect, 30 of 428 clips, no VAD/prompt/tuning), not quality
   parity. Hosted CI cannot install `whisper-cli`; this is local
   developer-machine evidence.
-- **Local gate at `22fb52f`**: fmt, check, clippy `-D warnings`, rustdoc
+- **Local gate at `67cb620`**: fmt, check, clippy `-D warnings`, rustdoc
   `-D warnings` and `cargo test --workspace --locked` exit 0;
   **2787 passed, 0 failed, 0 ignored over 67 result lines**
-  (`/tmp/opencode/w19-gate.log`; the count rose by one for the new opt-in
-  D-028 test in `model-manager`, 45 tests in that crate).
+  (`/tmp/opencode/w19-gate-67cb620.log`; the identical count at `22fb52f` is
+  `/tmp/opencode/w19-gate.log`; the count rose by one from 2786 for the new
+  opt-in D-028 test in `model-manager`, 45 tests in that crate). The default
+  run emits no `skipping the` line.
 - **Security**: gitleaks `git --log-opts=HEAD` 434 commits / 12.32 MB and
   `gitleaks dir .` 1.02 GB, no leaks
   (`/tmp/opencode/w19-gitleaks-{git,dir}.log`).

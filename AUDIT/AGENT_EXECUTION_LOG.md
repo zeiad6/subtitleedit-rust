@@ -1162,7 +1162,7 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `UPDATED_ROADMAP.md`, `MASTER_COMPLETION_PLAN.md`,
   `AGENT_TASK_REGISTRY.md` and this log.
 
-## Wave 19 — 2026-12-23 (`engineering/wave12-integration` @ `22fb52f`)
+## Wave 19 — 2026-12-23 (`engineering/wave12-integration` @ `67cb620`)
 
 - **CI macOS consolidation (`e2e10c9`)**: `.github/workflows/ci.yml` replaces
   the three `macos-latest` matrix legs with one `macos` job running clippy
@@ -1173,8 +1173,19 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   per-command macOS contexts; app_id 15368); pre-change payload at
   `/tmp/opencode/w19-protection-before.json`. Hosted run `51455590624` at
   `e2e10c9`: **10/11 jobs success, 0 failed, `macos` cancelled unacquired**
-  after ~15 minutes (22:40:59Z → 22:56:00Z); macOS green remains unproven and
-  the error was recorded in error memory (`deployment`, `ci-infrastructure`).
+  after ~15 minutes (22:40:59Z → 22:56:00Z); the error was recorded in error
+  memory (`deployment`, `ci-infrastructure`).
+- **Hosted run `51462583003` at `1ba9a51`**: **10/11 jobs success, 1 failed
+  (`media-ocr`), 0 cancelled**. `macos` started 23:31:55Z after a ~10-minute
+  queue and completed **success** at 23:36:55Z, proving the consolidated
+  macOS job (`clippy -D warnings`, check, workspace tests). All suites in
+  `media-ocr` passed, but its post-test `grep -q "skipping the"` guard caught
+  the opt-in D-028 test's default message (`skipping the external HTTPS model
+  download test: ...`) and exited 1; no required media/OCR test skipped.
+  `67cb620` changes the message to `external HTTPS model download test not
+  run: ...`; default `cargo test -p model-manager --locked` passes 45 tests
+  (0.21 s) with no `skipping the` line, and the live HTTPS proof re-passes (1
+  passed, 6.02 s). Error memory row 402 records the root cause and prevention.
 - **D-028 live proof (`5a1e738`)**: `crates/model-manager/src/http_source.rs`
   adds the opt-in test `an_external_https_download_works_when_configured`
   (`SUBTITLE_RUST_EXTERNAL_HTTPS_URL`), which downloads a public HTTPS fixture
@@ -1182,9 +1193,12 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   against a raw.githubusercontent.com README (26,666 bytes): 1 passed, 0
   failed in 0.90 s (`/tmp/opencode/w19-d028-external-https.log`); re-confirmed
   at `22fb52f` (1 passed, 5.86 s,
-  `/tmp/opencode/w19-d028-external-https-final.log`); offline
-  `cargo test -p model-manager --locked` 45 passed
-  (`/tmp/opencode/w19-model-manager-gate.log`). D-028 marked FIXED.
+  `/tmp/opencode/w19-d028-external-https-final.log`) and again at `67cb620`
+  after the guard-safe message change (1 passed, 6.02 s,
+  `/tmp/opencode/w19-d028-external-https-final2.log`); offline `cargo test -p
+  model-manager --locked` 45 passed (`/tmp/opencode/w19-model-manager-gate.log`,
+  re-run at `67cb620` in `/tmp/opencode/w19-model-manager-after-msg.log`).
+  D-028 marked FIXED.
 - **D-025 Arabic ASR measurement (`22fb52f`)**: added
   `crates/asr-engine/examples/evaluate_arabic.rs` and committed results in
   `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`. Pinned FLEURS `ar_eg` test
@@ -1200,12 +1214,13 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   (2,938), normalized words 591 vs 588 (separator rule difference). Both
   models trail the CrispASR baselines; only two smallest whisper models on one
   dialect/30 clips measured. D-025 marked FIXED; D-094 stays PARTIAL.
-- **Local gate at `22fb52f`**: fmt, check, clippy `-D warnings`, rustdoc
+- **Local gate at `67cb620`**: fmt, check, clippy `-D warnings`, rustdoc
   `-D warnings` and `cargo test --workspace --locked` exit 0;
   **2787 passed, 0 failed, 0 ignored over 67 result lines**
-  (`/tmp/opencode/w19-gate.log`). Gitleaks git 434 commits / 12.32 MB and
-  `gitleaks dir .` 1.02 GB, no leaks
-  (`/tmp/opencode/w19-gitleaks-{git,dir}.log`).
+  (`/tmp/opencode/w19-gate-67cb620.log`; identical count at `22fb52f` in
+  `/tmp/opencode/w19-gate.log`); no `skipping the` line in the default run.
+  Gitleaks at `22fb52f`: git 434 commits / 12.32 MB and `gitleaks dir .`
+  1.02 GB, no leaks (`/tmp/opencode/w19-gitleaks-{git,dir}.log`).
 - Docs updated: `README.md`, `CHANGELOG.md`, `docs/USER_GUIDE.md`,
   `AUDIT/DEFECT_REGISTER.md`, `AUDIT/ASR_BENCHMARKS.md`,
   `AUDIT/ASR_ENGINE_EVALUATION.md`, `AUDIT/CURRENT_STATE.md`,

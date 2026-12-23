@@ -29,9 +29,22 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   (`clippy`, `check`, `test`) consolidated into one `macos` job running the
   same commands, reducing macOS runner demand to one job per run;
   `main` branch-protection contexts updated to `macos`.
+- `.github/workflows/ci.yml` consolidation verified by hosted run
+  `51462583003` at `1ba9a51`: the single `macos` job passed; 10/11 jobs
+  succeeded and `media-ocr` failed only on its `skipping the` log guard
+  catching the opt-in D-028 test message.
 - `AUDIT/DEFECT_REGISTER.md`: D-025 and D-028 marked FIXED with the evidence
   above; D-094 remains PARTIAL for a bundled runtime/model and forced
   alignment.
+
+#### Fixed
+
+- `model-manager` opt-in HTTPS test default message (`67cb620`) changed from
+  `skipping the external HTTPS model download test: ...` to `external HTTPS
+  model download test not run: ...`, so the `media-ocr` strict-run guard no
+  longer treats it as a skipped required test. Offline `model-manager` tests
+  pass 45; the live HTTPS/Range proof re-passes against raw.githubusercontent.com
+  (1 passed, 6.02 s).
 
 ### Wave 18 — real TTS verification and audit reconciliation — 2026-12-21
 

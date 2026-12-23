@@ -37,10 +37,17 @@ legs into one `macos` job (8 job definitions / 11 job instances) after
 repeated unacquired macOS arm64 runner cancellations; `main` protection
 required contexts were updated from 12 to 10. Hosted run `51455590624` at
 `e2e10c9` ended **10/11 jobs success, 0 failed, `macos` cancelled
-unacquired** after ~15 minutes, so macOS green remains unproven at this head.
-`5a1e738` adds an opt-in external HTTPS download + Range-resume test that
-passed against a public `raw.githubusercontent.com` README (26,666 bytes;
-1 passed in 0.90 s), closing D-028 while keeping the default suite offline.
+unacquired** after ~15 minutes. Hosted run `51462583003` at `1ba9a51` then
+proved the consolidated `macos` job **green** (started 23:31:55Z, passed
+23:36:55Z): 10/11 jobs success, with only `media-ocr` failing because its
+`skipping the` log guard caught the opt-in D-028 test's unconfigured message;
+all tests passed and no required media/OCR test skipped. `67cb620` rewrites
+that message to `external HTTPS model download test not run: ...`; offline
+`model-manager` tests pass 45 and the live HTTPS proof re-passed in 6.02 s,
+while the default suite stays offline. `5a1e738` adds an opt-in external
+HTTPS download + Range-resume test that passed against a public
+`raw.githubusercontent.com` README (26,666 bytes; 1 passed in 0.90 s), closing
+D-028 while keeping the default suite offline.
 `22fb52f` measures the Rust `asr-engine` adapter on the first 30 pinned FLEURS
 `ar_eg` clips (341.5 s, one dialect) through locally built whisper.cpp
 `1.9.6-dev`: `ggml-base.bin` normalized WER 44.3316% / strict 53.8983% /
@@ -48,9 +55,12 @@ normalized CER 13.7168%, `ggml-tiny.bin` 57.0220% / 64.4068% / 19.6052%;
 30/30 clips each, independently recomputed in Python; D-025 FIXED. Both models
 trail the earlier CrispASR baselines on the same clips, larger models/other
 dialects are unmeasured, hosted CI cannot install `whisper-cli`, and forced
-alignment plus a bundled runtime/model remain absent. Local gate at `22fb52f`:
+alignment plus a bundled runtime/model remain absent. Local gate at `67cb620`:
 **2787 passed, 0 failed, 0 ignored over 67 result lines**, fmt/check/clippy/
-rustdoc clean, gitleaks no leaks over 434 commits / 12.32 MB and 1.02 GB.
+rustdoc clean, gitleaks no leaks over 434 commits / 12.32 MB and 1.02 GB; the
+guard-message fix `67cb620` also repeats `cargo test -p model-manager --locked`
+(45 passed) and the live HTTPS proof (1 passed, 6.02 s). No merge to `main`,
+no tag.
 
 **Wave 18 update (2026-12-21/22).** `engineering/wave12-integration` on top of
 Wave 17 (`b5c573e`, read-only `ARIB` B-36/B24 reader and Unknown 103–108)
@@ -174,8 +184,8 @@ was cancelled before steps while no runner was assigned).
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
 | Workspace builds | **READY** | fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` exit 0 at `32b75e7` (and earlier at `b740641` and on the Wave 14/15 integration branch at `afaf8fa`) | — |
-| Test suite green | **READY** locally | Wave 19 head `22fb52f`: **2787 passed, 0 failed, 0 ignored over 67 result lines** (the new opt-in D-028 test adds one to `model-manager`); earlier 2786 passed, 0 failed, 0 ignored over 67 result lines at `32b75e7` (strict media-ocr-equivalent 2728 plus `asr-engine` 58 = 57 unit + 1 integration; the real whisper.cpp v1.9.6 test passes locally with tiny/base models and skips loudly without its environment); hosted CI `51425099897` at `32b75e7` is 13/13 green in attempt 2 (attempt 1 cancelled the unacquired `clippy (macos-latest)` job; only that job was rerun), with `media-ocr` passing the strict suite (2728 tests over 64 result lines) and `asr-engine` 58 (57 unit + 1 integration) while publishing the real-whisper skip; earlier 2783 passed at `b740641` with hosted CI `50952354809` 13/13, and 2394 passed at `afaf8fa` with strict media-ocr-equivalent 2319; the remote draft PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and hosted runs at `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 | — |
-| Cross-platform compile + test | **READY** at `32b75e7` | hosted CI `51425099897` at `32b75e7` passed 13/13 jobs (check, test and clippy on Ubuntu, Windows and macOS; attempt 2 reran only the cancelled unacquired `clippy (macos-latest)`), with `media-ocr` proving real espeak-ng TTS; earlier `50952354809` at `b740641` passed check, test and clippy on Ubuntu, Windows and macOS (13/13 jobs), with `media-ocr` proving real espeak-ng TTS; earlier green set at `e804fd0`: CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6; the earlier `f8e6237` run failed only the two model-manager TLS tests on macOS/Windows, fixed by `6db464c` | — |
+| Test suite green | **READY** locally | Wave 19 head `67cb620`: **2787 passed, 0 failed, 0 ignored over 67 result lines** (the new opt-in D-028 test adds one to `model-manager`; the gate at `22fb52f` had the identical 2787 count over 67 lines); earlier 2786 passed, 0 failed, 0 ignored over 67 result lines at `32b75e7` (strict media-ocr-equivalent 2728 plus `asr-engine` 58 = 57 unit + 1 integration; the real whisper.cpp v1.9.6 test passes locally with tiny/base models and skips loudly without its environment); hosted CI `51425099897` at `32b75e7` is 13/13 green in attempt 2 (attempt 1 cancelled the unacquired `clippy (macos-latest)` job; only that job was rerun), with `media-ocr` passing the strict suite (2728 tests over 64 result lines) and `asr-engine` 58 (57 unit + 1 integration) while publishing the real-whisper skip; earlier 2783 passed at `b740641` with hosted CI `50952354809` 13/13, and 2394 passed at `afaf8fa` with strict media-ocr-equivalent 2319; the remote draft PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and hosted runs at `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 | — |
+| Cross-platform compile + test | **READY** at `1ba9a51` | hosted CI `51462583003` at `1ba9a51` passed the consolidated `macos` job (clippy `-D warnings`, check, workspace tests) plus Ubuntu/Windows clippy/check/test (10/11 jobs success; `media-ocr` failed only on its log guard catching the opt-in D-028 message, fixed in `67cb620`); earlier `51425099897` at `32b75e7` passed 13/13 jobs; earlier `50952354809` at `b740641` passed 13/13; earlier green set at `e804fd0`: CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6; the earlier `f8e6237` run failed only the two model-manager TLS tests on macOS/Windows, fixed by `6db464c` | — |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
 | Fuzz smoke | **READY** at `e804fd0` | hosted Fuzz `50671984727` green at `e804fd0` (Fuzz `50511699137` at `6db464c`) | — |
 | Dependency advisories | **PARTIAL** | `cargo audit` at `afaf8fa` exit 0, 2 allowed warnings (`ttf-parser` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253; D-055) | upstream fixes |

@@ -11,9 +11,13 @@ cost of leaving it. Debt is ranked by what it blocks, not by line count.
 one `macos` job (8 job definitions / 11 job instances; required contexts
 updated) after repeated unacquired-runner cancellations; hosted run
 `51455590624` passed 10/11 jobs with `macos` cancelled unacquired and 0
-failed, so macOS remains unproven at that head. `5a1e738` proves external
-HTTPS download and Range resume through an opt-in test against
-raw.githubusercontent.com (D-028 FIXED). `22fb52f` measures the Rust
+failed. Hosted run `51462583003` at `1ba9a51` then proved the consolidated
+`macos` job green (10/11 jobs success; only `media-ocr` failed because its
+`skipping the` log guard caught the opt-in D-028 test's default message);
+`67cb620` changes that message to `external HTTPS model download test not
+run: ...`; offline `model-manager` tests 45 passed and the live proof re-passed
+in 6.02 s. `5a1e738` proves external HTTPS download and Range resume through
+an opt-in test against raw.githubusercontent.com (D-028 FIXED). `22fb52f` measures the Rust
 `WhisperCli` adapter on 30 FLEURS `ar_eg` clips with whisper.cpp 1.9.6-dev
 (D-025 FIXED): normalized WER 44.3316% (`ggml-base.bin`) and 57.0220%
 (`ggml-tiny.bin`), strict WER 53.8983% / 64.4068%, 30/30 clips each, verified

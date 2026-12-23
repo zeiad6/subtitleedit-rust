@@ -22,7 +22,7 @@ rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The latest Wave 19 head `22fb52f` passes
+  edition 2024, toolchain 1.100.0. The latest Wave 19 head `67cb620` passes
   the local workspace gate with **2787 tests** (0 failed, 0 ignored; 67 result
   lines), `cargo fmt --check`, `cargo check`, workspace clippy (`-D warnings`)
   and rustdoc clean; gitleaks found no leaks over 434 commits / 12.32 MB and a
@@ -30,13 +30,18 @@ What exists today:
   into one `macos` job (8 job definitions / 11 job instances; required
   contexts on `main` updated from 12 to 10); hosted run `51455590624` at
   `e2e10c9` ended 10/11 jobs success with `macos` cancelled unacquired and 0
-  failed, so macOS green is still unproven. `5a1e738` adds an opt-in external
-  HTTPS download + Range-resume test that passed against a public
-  `raw.githubusercontent.com` README (D-028 FIXED), and `22fb52f` measures the
-  Rust `asr-engine` adapter on 30 FLEURS `ar_eg` clips with whisper.cpp
-  `1.9.6-dev` (`ggml-base.bin` normalized WER 44.3316% / strict 53.8983%;
-  `ggml-tiny.bin` 57.0220% / 64.4068%; D-025 FIXED; evidence under
-  `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`). The preceding Wave 18 head
+  failed. Hosted run `51462583003` at `1ba9a51` then proved the consolidated
+  `macos` job green and passed 10/11 jobs, with only `media-ocr` failing
+  because its `skipping the` log guard caught the opt-in D-028 test's
+  unconfigured message; `67cb620` rewrites that message to
+  `external HTTPS model download test not run: ...` while keeping the default
+  suite offline. `5a1e738` adds an opt-in external HTTPS download +
+  Range-resume test that passed against a public `raw.githubusercontent.com`
+  README (D-028 FIXED; re-confirmed at `67cb620`, 1 passed in 6.02 s), and
+  `22fb52f` measures the Rust `asr-engine` adapter on 30 FLEURS `ar_eg` clips
+  with whisper.cpp `1.9.6-dev` (`ggml-base.bin` normalized WER 44.3316% /
+  strict 53.8983%; `ggml-tiny.bin` 57.0220% / 64.4068%; D-025 FIXED; evidence
+  under `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`). The preceding Wave 18 head
   `d32898f` passes the local workspace gate with **2786 tests** (0 failed, 0
   ignored; 67 result lines), `cargo fmt --check`, `cargo check`, workspace
   clippy (`-D warnings`) and rustdoc clean; `cargo audit --file Cargo.lock`

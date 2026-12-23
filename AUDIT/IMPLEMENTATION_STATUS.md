@@ -115,14 +115,19 @@ is retained as history.
 > **Wave 19 head (2026-12-23).** `e2e10c9` consolidates the three macOS matrix
 > legs into one `macos` job (8 job definitions / 11 job instances; required
 > contexts on `main` updated from 12 to 10); hosted run `51455590624` at
-> `e2e10c9` is 10/11 jobs success with `macos` cancelled unacquired and 0
-> failed. `5a1e738` adds an opt-in external HTTPS download + Range-resume test
-> that passed against a public GitHub raw URL (D-028 FIXED).
-> `22fb52f` measures the Rust `asr-engine` adapter on 30 pinned FLEURS
-> `ar_eg` clips with whisper.cpp `1.9.6-dev`: `ggml-base.bin` normalized WER
-> 44.3316% / strict 53.8983%, `ggml-tiny.bin` 57.0220% / 64.4068% (30/30
-> clips each; D-025 FIXED; evidence in
-> `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`). Local gate at `22fb52f`:
+> `e2e10c9` was 10/11 jobs success with `macos` cancelled unacquired and 0
+> failed. Hosted run `51462583003` at `1ba9a51` proved the consolidated
+> `macos` job green (10/11 jobs success; only `media-ocr` failed because its
+> `skipping the` log guard caught the opt-in D-028 test's unconfigured
+> message). `67cb620` rewrites that message to `external HTTPS model download
+> test not run: ...`; model-manager offline tests pass 45 and the live HTTPS
+> proof passes 1 test in 6.02 s. `5a1e738` adds an opt-in external HTTPS
+> download + Range-resume test that passed against a public GitHub raw URL
+> (D-028 FIXED). `22fb52f` measures the Rust `asr-engine` adapter on 30 pinned
+> FLEURS `ar_eg` clips with whisper.cpp `1.9.6-dev`: `ggml-base.bin`
+> normalized WER 44.3316% / strict 53.8983%, `ggml-tiny.bin` 57.0220% /
+> 64.4068% (30/30 clips each; D-025 FIXED; evidence in
+> `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`). Local gate at `67cb620`:
 > **2787 passed, 0 failed, 0 ignored over 67 result lines**, fmt/check/clippy/
 > rustdoc clean; gitleaks no leaks over 434 commits / 12.32 MB and 1.02 GB
 > worktree. Larger whisper models, other dialects, forced alignment, a

@@ -121,10 +121,13 @@ collision exposed by run `51430781003` (AtomicUsize counters in the
 `word_document_reader`, `tts-engine` and `named_formats_w17_b` test helpers);
 local gate stays **2786 tests**, hosted CI `51435388222` is 11/13 success with
 2 `macos-latest` check/clippy jobs cancelled for runner non-acquisition
-(0 failed). Wave 19 head `22fb52f`: `e2e10c9` consolidates the macOS legs
+(0 failed). Wave 19 head `67cb620`: `e2e10c9` consolidates the macOS legs
 into one `macos` job (run `51455590624`: 10/11 success, `macos` cancelled
-unacquired, 0 failed); `5a1e738` proves external HTTPS download/Range resume
-via an opt-in test (D-028 FIXED); `22fb52f` measures the Rust ASR adapter on
+unacquired, 0 failed; run `51462583003` at `1ba9a51`: 10/11 success with
+`macos` green, only `media-ocr` failed on its `skipping the` guard catching
+the opt-in D-028 test message, fixed in `67cb620` with message `external
+HTTPS model download test not run: ...`); `5a1e738` proves external HTTPS
+download/Range resume via an opt-in test (D-028 FIXED); `22fb52f` measures the Rust ASR adapter on
 30 FLEURS `ar_eg` clips with whisper.cpp 1.9.6-dev (D-025 FIXED: normalized
 WER 44.3316% base / 57.0220% tiny, strict 53.8983% / 64.4068%, 30/30 clips
 each, independent Python recomputation matched; local gate 2787 tests,
