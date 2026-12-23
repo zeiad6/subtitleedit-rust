@@ -11,10 +11,12 @@
 //! - `-f <audio>` selects the audio file to transcribe.
 //! - `-l <language>` sets the recognition language; `ar` is first-class Arabic
 //!   support and is passed through unchanged (Arabic text is never normalized).
-//! - `-ml 1` limits each segment to one token so the decoder emits word-level
-//!   timestamps, which are what [`WordSegment`] carries.
-//! - `--output-json` writes a JSON transcript beside the audio file; this
-//!   adapter reads that file and deletes it afterwards.
+//! - `-ml 1 -sow` splits each segment on a word boundary, so the JSON
+//!   `transcription` entries carry word-level timestamps, which is what
+//!   [`WordSegment`] represents.
+//! - `--output-json` writes `<audio path>.json` beside the audio file; this
+//!   adapter reads the `transcription` entries' `text` and `offsets` (in
+//!   milliseconds) and deletes that sidecar afterwards.
 //! - `-t <threads>` caps the CPU threads so one run cannot starve the machine.
 //!
 //! # Limits
@@ -66,9 +68,11 @@ const MAX_STDERR_CHARS: usize = 2_000;
 const MAX_LANGUAGE_CHARS: usize = 64;
 /// How often the parent checks whether the child has exited.
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
-/// whisper.cpp flag that emits word-level timestamps.
+/// whisper.cpp flags that wrap the transcription into word-level segments.
 const WORD_TIMESTAMPS_FLAG: &str = "-ml";
 const WORD_TIMESTAMPS_VALUE: &str = "1";
+/// whisper.cpp flag that splits wrapped segments on word boundaries.
+const SPLIT_ON_WORD_FLAG: &str = "-sow";
 /// whisper.cpp flag that selects JSON output.
 const OUTPUT_JSON_FLAG: &str = "--output-json";
 /// Maximum CPU threads whisper.cpp may request.
@@ -209,9 +213,12 @@ impl WhisperCli {
             None => None,
         };
 
-        // whisper.cpp writes the JSON transcript beside the audio file, so we
-        // ask for a deterministic sidecar name and delete it after parsing.
-        let transcript_path = audio_path.with_extension("json");
+        // whisper.cpp appends `.json` to the input file's path (for example
+        // `speech.wav` becomes `speech.wav.json`), so ask for the same
+        // deterministic sidecar name and delete it after parsing.
+        let mut transcript_name = audio_path.as_os_str().to_os_string();
+        transcript_name.push(".json");
+        let transcript_path = PathBuf::from(transcript_name);
         let _ = fs::remove_file(&transcript_path);
 
         let mut args = vec![
@@ -219,6 +226,7 @@ impl WhisperCli {
             model.to_string_lossy().to_string(),
             "-f".to_string(),
             audio_path.to_string_lossy().to_string(),
+            SPLIT_ON_WORD_FLAG.to_string(),
             WORD_TIMESTAMPS_FLAG.to_string(),
             WORD_TIMESTAMPS_VALUE.to_string(),
             OUTPUT_JSON_FLAG.to_string(),
@@ -663,123 +671,57 @@ fn truncate_chars(text: &str, limit: usize) -> String {
     truncated
 }
 
-/// whisper.cpp parses its own JSON transcript, so this adapter does not need
-/// a full JSON dependency: the fields it consumes are `start`, `end` and
-/// `word` inside each segment's `words` array.
+/// Parse the JSON transcript whisper.cpp writes for `--output-json`.
+///
+/// Only the top-level `transcription` array is read: each entry contributes
+/// its trimmed `text` and the millisecond values in `offsets.from` and
+/// `offsets.to`. Entries with blank text or without both offsets are skipped.
+/// Malformed JSON yields an empty transcript rather than failing the run; a
+/// caller that needs strictness checks the segment count.
 ///
 /// # JSON shape
 /// ```json
-/// { "segments": [
-///   { "words": [
-///     { "word": "And", "start": 0.0, "end": 0.320 },
-///     { "word": "so", "start": 0.320, "end": 0.370 }
-///   ] }
+/// { "transcription": [
+///   { "timestamps": { "from": "00:00:00,000", "to": "00:00:00,320" },
+///     "offsets": { "from": 0, "to": 320 },
+///     "text": " And" }
 /// ]}
 /// ```
 fn parse_transcript(bytes: &[u8]) -> Result<Vec<WordSegment>, Error> {
-    let text = String::from_utf8_lossy(bytes);
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return Ok(Vec::new());
+    };
+    let Some(entries) = value
+        .get("transcription")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return Ok(Vec::new());
+    };
+
     let mut segments = Vec::new();
-    let mut depth = 0u32;
-    let mut in_word = false;
-    let mut word = String::new();
-    let mut start_ms: Option<f64> = None;
-    let mut end_ms: Option<f64> = None;
-
-    // A small character-by-character scanner over the JSON. whisper.cpp emits
-    // one object per word, so we collect `word`, `start` and `end` for each
-    // word object and flush a segment when the object closes. Malformed or
-    // truncated JSON yields whatever complete words were seen before the break
-    // rather than failing the whole run; a caller that needs strictness checks
-    // the segment count.
-    let mut chars = text.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '{' => {
-                depth += 1;
-                if depth == 3 {
-                    in_word = true;
-                    word.clear();
-                    start_ms = None;
-                    end_ms = None;
-                }
-            }
-            '}' => {
-                if depth == 3 && in_word {
-                    if let (Some(start), Some(end)) = (start_ms, end_ms)
-                        && !word.trim().is_empty()
-                    {
-                        segments.push(WordSegment {
-                            start_ms: start,
-                            end_ms: end,
-                            word: word.trim().to_string(),
-                        });
-                    }
-                    in_word = false;
-                }
-                depth = depth.saturating_sub(1);
-            }
-            '"' if in_word => {
-                // Read the key name with peek loops: `Iterator::take_while`
-                // consumes and drops the element that fails the predicate, so a
-                // take_while over the value would swallow the `}` that closes
-                // the word object and the segment would never flush.
-                let mut key = String::new();
-                while let Some(&c) = chars.peek() {
-                    if c == '"' {
-                        break;
-                    }
-                    key.push(c);
-                    let _ = chars.next();
-                }
-                let _ = chars.next(); // the key's closing quote
-                for c in chars.by_ref() {
-                    if c == ':' {
-                        break;
-                    }
-                }
-                while let Some(&c) = chars.peek() {
-                    if c.is_whitespace() {
-                        let _ = chars.next();
-                    } else {
-                        break;
-                    }
-                }
-                // A quoted string value (e.g. "word") versus a bare number
-                // (e.g. start/end timestamps).
-                let value: String = if chars.peek() == Some(&'"') {
-                    let _ = chars.next(); // the value's opening quote
-                    let mut value = String::new();
-                    while let Some(&c) = chars.peek() {
-                        if c == '"' {
-                            break;
-                        }
-                        value.push(c);
-                        let _ = chars.next();
-                    }
-                    let _ = chars.next(); // the value's closing quote
-                    value
-                } else {
-                    let mut value = String::new();
-                    while let Some(&c) = chars.peek() {
-                        if c == ',' || c == '}' || c.is_whitespace() {
-                            break;
-                        }
-                        value.push(c);
-                        let _ = chars.next();
-                    }
-                    value
-                };
-                match key.as_str() {
-                    "word" => word = value,
-                    "start" => start_ms = value.parse().ok(),
-                    "end" => end_ms = value.parse().ok(),
-                    _ => {}
-                }
-            }
-            _ => {}
+    for entry in entries {
+        let Some(word) = entry.get("text").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let word = word.trim();
+        if word.is_empty() {
+            continue;
         }
+        let Some(offsets) = entry.get("offsets") else {
+            continue;
+        };
+        let (Some(start_ms), Some(end_ms)) = (
+            offsets.get("from").and_then(serde_json::Value::as_f64),
+            offsets.get("to").and_then(serde_json::Value::as_f64),
+        ) else {
+            continue;
+        };
+        segments.push(WordSegment {
+            start_ms,
+            end_ms,
+            word: word.to_string(),
+        });
     }
-
     Ok(segments)
 }
 
@@ -903,46 +845,94 @@ mod tests {
     #[test]
     fn parse_transcript_returns_word_segments() {
         let json = r#"
-        { "segments": [
-          { "words": [
-            { "word": "And", "start": 0.0, "end": 0.320 },
-            { "word": "so", "start": 0.320, "end": 0.370 },
-            { "word": "my", "start": 0.370, "end": 0.850 }
-          ] }
+        { "transcription": [
+          { "timestamps": { "from": "00:00:00,000", "to": "00:00:00,320" },
+            "offsets": { "from": 0, "to": 320 }, "text": " And" },
+          { "timestamps": { "from": "00:00:00,320", "to": "00:00:00,370" },
+            "offsets": { "from": 320, "to": 370 }, "text": " so" },
+          { "timestamps": { "from": "00:00:00,370", "to": "00:00:00,850" },
+            "offsets": { "from": 370, "to": 850 }, "text": " my" }
         ]}"#;
         let segments = parse_transcript(json.as_bytes()).expect("parses");
         assert_eq!(segments.len(), 3);
         assert_eq!(segments[0].word, "And");
         assert!((segments[0].start_ms - 0.0).abs() < 0.001);
-        assert!((segments[0].end_ms - 0.320).abs() < 0.001);
+        assert!((segments[0].end_ms - 320.0).abs() < 0.001);
         assert_eq!(segments[2].word, "my");
+        assert!((segments[2].end_ms - 850.0).abs() < 0.001);
     }
 
     #[test]
-    fn parse_transcript_skips_words_without_times() {
-        let json = r#"{ "segments": [ { "words": [ { "word": "hello" } ] } ]}"#;
+    fn parse_transcript_skips_blank_and_untimed_entries() {
+        let json = r#"{ "transcription": [
+          { "text": "", "offsets": { "from": 0, "to": 60 } },
+          { "text": "   ", "offsets": { "from": 60, "to": 120 } },
+          { "text": "hello" },
+          { "text": "world", "offsets": { "from": 120 } },
+          { "text": " kept ", "offsets": { "from": 120, "to": 500 } }
+        ] }"#;
         let segments = parse_transcript(json.as_bytes()).expect("parses");
-        assert!(segments.is_empty());
+        assert_eq!(
+            segments,
+            vec![WordSegment {
+                start_ms: 120.0,
+                end_ms: 500.0,
+                word: "kept".to_string(),
+            }]
+        );
     }
 
     #[test]
-    fn parse_transcript_preserves_arabic() {
-        let json = r#"{ "segments": [ { "words": [
-          { "word": "مرحبا", "start": 0.0, "end": 1.0 },
-          { "word": "العالم", "start": 1.0, "end": 2.0 }
-        ] } ]}"#;
+    fn parse_transcript_preserves_arabic_and_json_escapes() {
+        let json = r#"{ "transcription": [
+          { "offsets": { "from": 0, "to": 1000 }, "text": " مرحبا" },
+          { "offsets": { "from": 1000, "to": 2000 }, "text": " العالم" },
+          { "offsets": { "from": 2000, "to": 2500 }, "text": " \"quoted\"" }
+        ] }"#;
         let segments = parse_transcript(json.as_bytes()).expect("parses");
         assert_eq!(segments[0].word, "مرحبا");
         assert_eq!(segments[1].word, "العالم");
-        assert!((segments[1].start_ms - 1.0).abs() < 0.001);
+        assert!((segments[1].start_ms - 1000.0).abs() < 0.001);
+        assert_eq!(segments[2].word, "\"quoted\"");
     }
 
     #[test]
-    fn parse_transcript_tolerates_garbage() {
+    fn parse_transcript_reads_whisper_cpp_output_with_tokens() {
+        let json = r#"{
+          "systeminfo": "WHISPER : COREML = 1 | CPU : NEON = 1",
+          "model": { "type": "tiny", "multilingual": true },
+          "transcription": [
+            { "timestamps": { "from": "00:00:00,000", "to": "00:00:00,060" },
+              "offsets": { "from": 0, "to": 60 }, "text": "" },
+            { "timestamps": { "from": "00:00:00,060", "to": "00:00:00,240" },
+              "offsets": { "from": 60, "to": 240 }, "text": " The",
+              "tokens": [ { "text": " The", "offsets": { "from": 60, "to": 240 }, "id": 440 } ] }
+          ]
+        }"#;
+        let segments = parse_transcript(json.as_bytes()).expect("parses");
+        assert_eq!(
+            segments,
+            vec![WordSegment {
+                start_ms: 60.0,
+                end_ms: 240.0,
+                word: "The".to_string(),
+            }]
+        );
+    }
+
+    #[test]
+    fn parse_transcript_tolerates_garbage_and_other_schemas() {
         let segments = parse_transcript(b"not json at all").expect("does not fail on garbage");
         assert!(segments.is_empty());
-        let segments = parse_transcript(b"{ { { }").expect("truncated json yields what it saw");
+        let segments = parse_transcript(b"{ { { }").expect("truncated json does not fail");
         assert!(segments.is_empty());
+        let old =
+            br#"{ "segments": [ { "words": [ { "word": "not", "start": 0.0, "end": 1.0 } ] } ]}"#;
+        assert!(
+            parse_transcript(old)
+                .expect("other schema is ignored")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -1001,12 +991,12 @@ mod tests {
     }
 
     /// A fake `whisper-cli` that writes a deterministic JSON transcript beside
-    /// the audio file named by `-f` (stripping its extension, matching
-    /// `with_extension("json")`) and exits successfully.
+    /// the audio file named by `-f` (appending `.json` to that path, matching
+    /// whisper.cpp) and exits successfully.
     #[cfg(unix)]
     fn fake_whisper_script(transcript: &str) -> String {
         format!(
-            "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    -f) shift; out=\"${{1%.*}}.json\"; printf '%s\\n' '{}' > \"$out\";;\n  esac\n  shift\ndone\nexit 0\n",
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    -f) shift; out=\"$1.json\"; printf '%s\\n' '{}' > \"$out\";;\n  esac\n  shift\ndone\nexit 0\n",
             transcript
         )
     }
@@ -1058,7 +1048,7 @@ mod tests {
         write_fake_whisper(
             &tool,
             &fake_whisper_script(
-                r#"{"segments":[{"words":[{"word":"hello","start":0.0,"end":1.0},{"word":"world","start":1.0,"end":2.0}]}]}"#,
+                r#"{"transcription":[{"offsets":{"from":0,"to":1000},"text":" hello"},{"offsets":{"from":1000,"to":2000},"text":" world"}]}"#,
             ),
         );
 
@@ -1067,6 +1057,40 @@ mod tests {
         assert_eq!(segments.len(), 2);
         assert_eq!(segments[0].word, "hello");
         assert_eq!(segments[1].word, "world");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fake_whisper_gets_word_split_flags_and_whisper_sidecar_name() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let tool = directory.path().join("whisper-cli");
+        let model = directory.path().join("model.bin");
+        fs::write(&model, "a model").expect("the model stages");
+        let audio = directory.path().join("speech.wav");
+        fs::write(&audio, "audio").expect("the audio stages");
+        let args_log = directory.path().join("args.log");
+        let transcript = r#"{"transcription":[{"offsets":{"from":0,"to":500},"text":" ok"}]}"#;
+        let script = format!(
+            "#!/bin/sh\nout=\"\"\nwhile [ $# -gt 0 ]; do\n  printf '%s\\n' \"$1\" >> \"{}\"\n  if [ \"$1\" = \"-f\" ]; then shift; out=\"$1.json\"; fi\n  shift\ndone\nprintf '%s\\n' '{}' > \"$out\"\n",
+            args_log.display(),
+            transcript,
+        );
+        write_fake_whisper(&tool, &script);
+
+        let segments = transcribe_retrying(&tool, &model, &audio, "en")
+            .expect("the fake whisper-cli transcribes");
+        assert_eq!(segments.len(), 1);
+        assert_eq!(segments[0].word, "ok");
+        let args = read_capped(fs::File::open(&args_log).expect("open args log"), 64 * 1024)
+            .expect("the args log reads");
+        let args = String::from_utf8_lossy(&args.data);
+        let args: Vec<&str> = args.lines().collect();
+        for expected in ["-sow", "-ml", "1", "--output-json", "-t", "4", "-l", "en"] {
+            assert!(args.contains(&expected), "missing {expected} in {args:?}");
+        }
+        let mut sidecar = audio.as_os_str().to_os_string();
+        sidecar.push(".json");
+        assert!(!PathBuf::from(sidecar).exists());
     }
 
     #[cfg(unix)]
@@ -1081,7 +1105,7 @@ mod tests {
         write_fake_whisper(
             &tool,
             &fake_whisper_script(
-                r#"{"segments":[{"words":[{"word":"مرحبا","start":0.0,"end":1.0},{"word":"العالم","start":1.0,"end":2.0}]}]}"#,
+                r#"{"transcription":[{"offsets":{"from":0,"to":1000},"text":" مرحبا"},{"offsets":{"from":1000,"to":2000},"text":" العالم"}]}"#,
             ),
         );
 
@@ -1139,7 +1163,7 @@ mod tests {
         write_fake_whisper(
             &tool,
             &fake_whisper_script(
-                r#"{"segments":[{"words":[{"word":"hello","start":0.0,"end":1.0},{"word":"world","start":1.0,"end":2.0}]}]}"#,
+                r#"{"transcription":[{"offsets":{"from":0,"to":1000},"text":" hello"},{"offsets":{"from":1000,"to":2000},"text":" world"}]}"#,
             ),
         );
 
@@ -1149,7 +1173,7 @@ mod tests {
         assert_eq!(subtitle.len(), 1);
         assert_eq!(subtitle.paragraphs[0].text, "hello world");
         assert!((subtitle.paragraphs[0].start_time.total_milliseconds - 0.0).abs() < 0.001);
-        assert!((subtitle.paragraphs[0].end_time.total_milliseconds - 2.0).abs() < 0.001);
+        assert!((subtitle.paragraphs[0].end_time.total_milliseconds - 2000.0).abs() < 0.001);
     }
 
     #[cfg(unix)]
