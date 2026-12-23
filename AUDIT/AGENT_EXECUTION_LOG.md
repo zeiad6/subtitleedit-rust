@@ -1116,7 +1116,7 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   ASR test: whisper.cpp is unavailable: whisper-cli was not found on PATH
   ..." (`/tmp/opencode/w18f-ci-media-ocr.log`).
 - D-104 recorded FIXED; D-094/D-017 updated with real whisper-cli evidence;
-  D-025 remains BLOCKED (no Arabic corpus/WER). Docs reconciled in
+  D-025 remained BLOCKED at that head (closed by Wave 19 `22fb52f`). Docs reconciled in
   `AUDIT/DEFECT_REGISTER.md`, `TECHNICAL_DEBT.md`, `CURRENT_STATE.md`,
   `IMPLEMENTATION_STATUS.md`, `RELEASE_READINESS.md`,
   `CURRENT_ENGINEERING_BASELINE.md`, `CURRENT_STATE_REPORT.md`,
@@ -1161,3 +1161,53 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `RELEASE_READINESS.md`, `IMPLEMENTATION_STATUS.md`, `TECHNICAL_DEBT.md`,
   `UPDATED_ROADMAP.md`, `MASTER_COMPLETION_PLAN.md`,
   `AGENT_TASK_REGISTRY.md` and this log.
+
+## Wave 19 — 2026-12-23 (`engineering/wave12-integration` @ `22fb52f`)
+
+- **CI macOS consolidation (`e2e10c9`)**: `.github/workflows/ci.yml` replaces
+  the three `macos-latest` matrix legs with one `macos` job running clippy
+  `-D warnings`, check and the workspace test suite, cutting macOS runner
+  demand from three jobs to one after unacquired-runner cancellations
+  (`actions/runner-images#15291`, `actions/runner#4833`). Required contexts on
+  `main` protection were updated from 12 to 10 (`macos` replaces the three
+  per-command macOS contexts; app_id 15368); pre-change payload at
+  `/tmp/opencode/w19-protection-before.json`. Hosted run `51455590624` at
+  `e2e10c9`: **10/11 jobs success, 0 failed, `macos` cancelled unacquired**
+  after ~15 minutes (22:40:59Z → 22:56:00Z); macOS green remains unproven and
+  the error was recorded in error memory (`deployment`, `ci-infrastructure`).
+- **D-028 live proof (`5a1e738`)**: `crates/model-manager/src/http_source.rs`
+  adds the opt-in test `an_external_https_download_works_when_configured`
+  (`SUBTITLE_RUST_EXTERNAL_HTTPS_URL`), which downloads a public HTTPS fixture
+  via `HttpRangeSource`/`Downloader` and resumes from the midpoint. Passed
+  against a raw.githubusercontent.com README (26,666 bytes): 1 passed, 0
+  failed in 0.90 s (`/tmp/opencode/w19-d028-external-https.log`); re-confirmed
+  at `22fb52f` (1 passed, 5.86 s,
+  `/tmp/opencode/w19-d028-external-https-final.log`); offline
+  `cargo test -p model-manager --locked` 45 passed
+  (`/tmp/opencode/w19-model-manager-gate.log`). D-028 marked FIXED.
+- **D-025 Arabic ASR measurement (`22fb52f`)**: added
+  `crates/asr-engine/examples/evaluate_arabic.rs` and committed results in
+  `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`. Pinned FLEURS `ar_eg` test
+  split (revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, CC-BY-4.0),
+  first 30 clips (341.5 s), adapted through `WhisperCli` to locally built
+  whisper.cpp `1.9.6-dev` `whisper-cli` (`-l ar -sow -ml 1 -t 4`):
+  `ggml-base.bin` strict WER 53.8983% / normalized WER 44.3316% / strict CER
+  17.2120% / normalized CER 13.7168% (259.73 s); `ggml-tiny.bin` 64.4068% /
+  57.0220% / 23.3312% / 19.6052% (298.06 s); 30/30 clips and 0 empty
+  hypotheses per model. An independent Python Levenshtein recomputation
+  matched every Rust aggregate edit count; strict denominators match the
+  CrispASR benchmark (590 words / 3,056 chars) and normalized chars match
+  (2,938), normalized words 591 vs 588 (separator rule difference). Both
+  models trail the CrispASR baselines; only two smallest whisper models on one
+  dialect/30 clips measured. D-025 marked FIXED; D-094 stays PARTIAL.
+- **Local gate at `22fb52f`**: fmt, check, clippy `-D warnings`, rustdoc
+  `-D warnings` and `cargo test --workspace --locked` exit 0;
+  **2787 passed, 0 failed, 0 ignored over 67 result lines**
+  (`/tmp/opencode/w19-gate.log`). Gitleaks git 434 commits / 12.32 MB and
+  `gitleaks dir .` 1.02 GB, no leaks
+  (`/tmp/opencode/w19-gitleaks-{git,dir}.log`).
+- Docs updated: `README.md`, `CHANGELOG.md`, `docs/USER_GUIDE.md`,
+  `AUDIT/DEFECT_REGISTER.md`, `AUDIT/ASR_BENCHMARKS.md`,
+  `AUDIT/ASR_ENGINE_EVALUATION.md`, `AUDIT/CURRENT_STATE.md`,
+  `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/RELEASE_READINESS.md`,
+  `AUDIT/TECHNICAL_DEBT.md`, `AUDIT/MASTER_COMPLETION_PLAN.md` and this log.

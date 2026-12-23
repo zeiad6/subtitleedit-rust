@@ -7,6 +7,21 @@ this page. Every row names the defect number in
 `AUDIT/DEFECT_REGISTER.md` where one exists, the measured evidence, and the
 cost of leaving it. Debt is ranked by what it blocks, not by line count.
 
+**Wave 19 (2026-12-23).** `e2e10c9` consolidates the three macOS CI legs into
+one `macos` job (8 job definitions / 11 job instances; required contexts
+updated) after repeated unacquired-runner cancellations; hosted run
+`51455590624` passed 10/11 jobs with `macos` cancelled unacquired and 0
+failed, so macOS remains unproven at that head. `5a1e738` proves external
+HTTPS download and Range resume through an opt-in test against
+raw.githubusercontent.com (D-028 FIXED). `22fb52f` measures the Rust
+`WhisperCli` adapter on 30 FLEURS `ar_eg` clips with whisper.cpp 1.9.6-dev
+(D-025 FIXED): normalized WER 44.3316% (`ggml-base.bin`) and 57.0220%
+(`ggml-tiny.bin`), strict WER 53.8983% / 64.4068%, 30/30 clips each, verified
+by an independent Python recomputation. Both models trail the CrispASR
+baselines (14.1156% / 19.8980% normalized WER) on the same clips; larger
+models, other dialects and the remaining clips are unmeasured, and no runtime
+or model ships with the app.
+
 **Wave 18 follow-up (2026-12-23).** On top of `b5c573e` and the Wave 18 reconciliation, `32b75e7` fixes a real-runtime drift hidden by fake scripts (D-104): `asr-engine::WhisperCli` now matches `whisper-cli` v1.9.6 (appends `.json` to the audio filename, passes `-sow` with `-ml 1`, parses `transcription[].{text, offsets:{from,to}}` in ms with `serde_json`) and a new env-gated integration test transcribes a committed espeak-ng clip through a locally built `whisper.cpp` v1.9.6 and passes with tiny/base models. The local gate at `32b75e7` is **2786 passed, 0 failed, 0 ignored over 67 result lines** (strict media-ocr-equivalent 2728 plus `asr-engine` 58 = 57 unit + 1 integration), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0, gitleaks 428 commits / 12.13 MB no leaks and a ~1.02 GB directory scan no leaks. Arabic ASR quality (D-025), forced alignment, audible hardware output and hosted real-ASR execution (`whisper-cli` is not installable on hosted images; the test skips loudly) remain open. No merge to `main`, no tag.
 
 **Windows CI temp-name fix (2026-12-23).** Hosted run `51430781003` at `10216d6`

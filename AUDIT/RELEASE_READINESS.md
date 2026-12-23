@@ -19,7 +19,7 @@ over 67 result lines** (strict media-ocr-equivalent 2728 plus `asr-engine`
 `cargo deny check` exit 0; gitleaks 428 commits / 12.13 MB and a ~1.02 GB
 worktree scan no leaks. Hosted CI `51425099897` at `32b75e7`: 13/13 green in attempt 2 (attempt 1
 cancelled `clippy (macos-latest)` when no macOS runner was acquired; only that
-job was rerun). D-025 (Arabic ASR quality/WER) remains BLOCKED and forced alignment absent.
+job was rerun). D-025 (Arabic ASR quality/WER) was BLOCKED at that head and was closed by Wave 19 `22fb52f`; forced alignment absent.
 
 **Later head (2026-12-23).** `d32898f` fixes the Windows parallel-test
 temp-name collision exposed by run `51430781003` (`AtomicUsize` counters in
@@ -31,6 +31,26 @@ over 430 commits / 12.17 MB and 1.02 GB worktree. Hosted CI `51435388222` at
 and `test (macos-latest)` passed; `check`/`clippy (macos-latest)` were not
 acquired by a hosted macOS arm64 runner across attempts 1–3). No merge to
 `main`, no tag.
+
+**Wave 19 (2026-12-23).** `e2e10c9` consolidates the three macOS CI matrix
+legs into one `macos` job (8 job definitions / 11 job instances) after
+repeated unacquired macOS arm64 runner cancellations; `main` protection
+required contexts were updated from 12 to 10. Hosted run `51455590624` at
+`e2e10c9` ended **10/11 jobs success, 0 failed, `macos` cancelled
+unacquired** after ~15 minutes, so macOS green remains unproven at this head.
+`5a1e738` adds an opt-in external HTTPS download + Range-resume test that
+passed against a public `raw.githubusercontent.com` README (26,666 bytes;
+1 passed in 0.90 s), closing D-028 while keeping the default suite offline.
+`22fb52f` measures the Rust `asr-engine` adapter on the first 30 pinned FLEURS
+`ar_eg` clips (341.5 s, one dialect) through locally built whisper.cpp
+`1.9.6-dev`: `ggml-base.bin` normalized WER 44.3316% / strict 53.8983% /
+normalized CER 13.7168%, `ggml-tiny.bin` 57.0220% / 64.4068% / 19.6052%;
+30/30 clips each, independently recomputed in Python; D-025 FIXED. Both models
+trail the earlier CrispASR baselines on the same clips, larger models/other
+dialects are unmeasured, hosted CI cannot install `whisper-cli`, and forced
+alignment plus a bundled runtime/model remain absent. Local gate at `22fb52f`:
+**2787 passed, 0 failed, 0 ignored over 67 result lines**, fmt/check/clippy/
+rustdoc clean, gitleaks no leaks over 434 commits / 12.32 MB and 1.02 GB.
 
 **Wave 18 update (2026-12-21/22).** `engineering/wave12-integration` on top of
 Wave 17 (`b5c573e`, read-only `ARIB` B-36/B24 reader and Unknown 103–108)
@@ -154,7 +174,7 @@ was cancelled before steps while no runner was assigned).
 | Row | Status | Evidence at this head | What closes it |
 |---|---|---|---|
 | Workspace builds | **READY** | fmt, workspace clippy `-D warnings` and rustdoc `-D warnings` exit 0 at `32b75e7` (and earlier at `b740641` and on the Wave 14/15 integration branch at `afaf8fa`) | — |
-| Test suite green | **READY** locally | 2786 passed, 0 failed, 0 ignored over 67 result lines at `32b75e7` (strict media-ocr-equivalent 2728 plus `asr-engine` 58 = 57 unit + 1 integration; the real whisper.cpp v1.9.6 test passes locally with tiny/base models and skips loudly without its environment); hosted CI `51425099897` at `32b75e7` is 13/13 green in attempt 2 (attempt 1 cancelled the unacquired `clippy (macos-latest)` job; only that job was rerun), with `media-ocr` passing the strict suite (2728 tests over 64 result lines) and `asr-engine` 58 (57 unit + 1 integration) while publishing the real-whisper skip; earlier 2783 passed at `b740641` with hosted CI `50952354809` 13/13, and 2394 passed at `afaf8fa` with strict media-ocr-equivalent 2319; the remote draft PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and hosted runs at `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 | — |
+| Test suite green | **READY** locally | Wave 19 head `22fb52f`: **2787 passed, 0 failed, 0 ignored over 67 result lines** (the new opt-in D-028 test adds one to `model-manager`); earlier 2786 passed, 0 failed, 0 ignored over 67 result lines at `32b75e7` (strict media-ocr-equivalent 2728 plus `asr-engine` 58 = 57 unit + 1 integration; the real whisper.cpp v1.9.6 test passes locally with tiny/base models and skips loudly without its environment); hosted CI `51425099897` at `32b75e7` is 13/13 green in attempt 2 (attempt 1 cancelled the unacquired `clippy (macos-latest)` job; only that job was rerun), with `media-ocr` passing the strict suite (2728 tests over 64 result lines) and `asr-engine` 58 (57 unit + 1 integration) while publishing the real-whisper skip; earlier 2783 passed at `b740641` with hosted CI `50952354809` 13/13, and 2394 passed at `afaf8fa` with strict media-ocr-equivalent 2319; the remote draft PR #43 head `c3cc6a6` passes CI `50628542062` 13/13, and hosted runs at `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 | — |
 | Cross-platform compile + test | **READY** at `32b75e7` | hosted CI `51425099897` at `32b75e7` passed 13/13 jobs (check, test and clippy on Ubuntu, Windows and macOS; attempt 2 reran only the cancelled unacquired `clippy (macos-latest)`), with `media-ocr` proving real espeak-ng TTS; earlier `50952354809` at `b740641` passed check, test and clippy on Ubuntu, Windows and macOS (13/13 jobs), with `media-ocr` proving real espeak-ng TTS; earlier green set at `e804fd0`: CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6; the earlier `f8e6237` run failed only the two model-manager TLS tests on macOS/Windows, fixed by `6db464c` | — |
 | Cross-platform desktop runtime | **NOT VERIFIED** | only Linux launches the shell | a platform smoke test |
 | Fuzz smoke | **READY** at `e804fd0` | hosted Fuzz `50671984727` green at `e804fd0` (Fuzz `50511699137` at `6db464c`) | — |
@@ -167,7 +187,7 @@ was cancelled before steps while no runner was assigned).
 | **Code signing** | **NOT READY** | no certificate, no signed artifact | certificates and a signing step |
 | **Update path** | **NOT READY** | no updater, no channel, no rollback | a designed update mechanism |
 | User documentation | **READY** in-tree | `docs/USER_GUIDE.md` documents the desktop workflow, side panels, preferences, localization/RTL, shortcuts, CLI and formats; README, CHANGELOG and AUDIT/ reconcile at `6db464c` | — |
-| Feature completeness | **PARTIAL** | 418 distinct of 429 C# identifiers (11 remain: 8 helper/base identifiers and 3 formats C# itself leaves unregistered, so no registered C# format remains; no duplicate matrix identifiers); 418 registrations (394 text, 24 binary), 371 writable, 47 read-only, including the read-only `ARIB` B-36/B24 reader and Unknown 103–108 (`fe47fee`, `a6b5b7d`, wired at `b5c573e`), Wave 17 named formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only `CaptionsInc` at `7c07022`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte` at `99c9967`), the read-only binary CANVASs SSTG1 (CanvassSstg1 at `0aedd82`), the read-only Blu-ray TextST reader (`.m2ts` at `7976d18`) and Unknown 37–47 (`unknown_subtitle_batch_u1.rs` at `4b2b55c`), Wave 16 E3b (IaiSub, OpenDVT, Oresme Docx document at `2db9e12`), U2 (Unknown 48–58 at `702fb71`), U6 (Unknown 93–99/101 at `aaca1eb`), U5 (Unknown 81/83–92, `0b2a107` merged into `aaca1eb`), the Wave 16 reconciliation (`SamiYouTube`, plus the `SAMI`/`Netflix IMSC 1.1 Japanese`/`Scenarist Closed Captions` identifier corrections), M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G at `4d6a29a`), U3 (Unknown 59–69 at `bfe83af`), U4 (Unknown 70–80 at `37b38f5`) and Belle Nuit Subtitler (`.stp` at `2726d81`), with Wave 14/15's 167 new registrations, playback transport (`0f515f0`), accessibility helpers (`10812e2`/`4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS invoker paths (`fb3e58f`), ASR workflow stage (`50e8c6d`) and desktop speech panel (`b616a86`) merged at `afaf8fa`; local workspace gates green at `afaf8fa`, `aee9465` (2500 tests; hosted CI `50709610755` 13/13) and the M2 tree (2522 tests; hosted CI `50722051548` at `5a98c00` 13/13), with hosted runs at `e804fd0` CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6; real TTS runs locally through espeak-ng 1.52.0 in the integration test and in hosted CI, the ASR adapter matches real `whisper-cli` v1.9.6 and passes an env-gated local test with tiny/base models (hosted CI skips it loudly), while word-level forced alignment, Arabic ASR quality and audible output on hardware are not exercised; the desktop play/pause/stop/seek transport drives the `0f515f0` playback engine with a discovered `aplay`/`paplay`/`pw-play` sink or a null fallback (D-018) | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
+| Feature completeness | **PARTIAL** | 418 distinct of 429 C# identifiers (11 remain: 8 helper/base identifiers and 3 formats C# itself leaves unregistered, so no registered C# format remains; no duplicate matrix identifiers); 418 registrations (394 text, 24 binary), 371 writable, 47 read-only, including the read-only `ARIB` B-36/B24 reader and Unknown 103–108 (`fe47fee`, `a6b5b7d`, wired at `b5c573e`), Wave 17 named formats A (`AbcIViewer`, `AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only `CaptionsInc` at `7c07022`), named batch B (`GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte` at `99c9967`), the read-only binary CANVASs SSTG1 (CanvassSstg1 at `0aedd82`), the read-only Blu-ray TextST reader (`.m2ts` at `7976d18`) and Unknown 37–47 (`unknown_subtitle_batch_u1.rs` at `4b2b55c`), Wave 16 E3b (IaiSub, OpenDVT, Oresme Docx document at `2db9e12`), U2 (Unknown 48–58 at `702fb71`), U6 (Unknown 93–99/101 at `aaca1eb`), U5 (Unknown 81/83–92, `0b2a107` merged into `aaca1eb`), the Wave 16 reconciliation (`SamiYouTube`, plus the `SAMI`/`Netflix IMSC 1.1 Japanese`/`Scenarist Closed Captions` identifier corrections), M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32 and Zero G at `4d6a29a`), U3 (Unknown 59–69 at `bfe83af`), U4 (Unknown 70–80 at `37b38f5`) and Belle Nuit Subtitler (`.stp` at `2726d81`), with Wave 14/15's 167 new registrations, playback transport (`0f515f0`), accessibility helpers (`10812e2`/`4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS invoker paths (`fb3e58f`), ASR workflow stage (`50e8c6d`) and desktop speech panel (`b616a86`) merged at `afaf8fa`; local workspace gates green at `afaf8fa`, `aee9465` (2500 tests; hosted CI `50709610755` 13/13) and the M2 tree (2522 tests; hosted CI `50722051548` at `5a98c00` 13/13), with hosted runs at `e804fd0` CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6; real TTS runs locally through espeak-ng 1.52.0 in the integration test and in hosted CI, the ASR adapter matches real `whisper-cli` v1.9.6 and passes an env-gated local test with tiny/base models (hosted CI skips it loudly), while word-level forced alignment and audible output on hardware are not exercised (Arabic ASR quality is measured on 30 FLEURS clips with whisper.cpp base/tiny at Wave 19, D-025 FIXED); the desktop play/pause/stop/seek transport drives the `0f515f0` playback engine with a discovered `aplay`/`paplay`/`pw-play` sink or a null fallback (D-018) | roadmap in `AUDIT/UPDATED_ROADMAP.md` |
 
 ## Definition of done
 
@@ -179,9 +199,9 @@ was cancelled before steps while no runner was assigned).
 | Broad and verified subtitle-format compatibility | PARTIAL — 418/429 distinct identifiers (418 registrations, 418 unique); the 11 remaining are 8 C# helper/base identifiers and 3 formats C# itself leaves unregistered, so no registered C# format remains (D-016) |
 | Cross-platform application builds | MET for archives; hosted CI `50511684488` green on Ubuntu, Windows and macOS at `6db464c`, CI `50671632258` 13/13 at `e804fd0`, and Release `50671994762` at `e804fd0` built all four dry-run archives |
 | Audio and video processing | PARTIAL — analysis, constant-offset sync, two-point linear drift correction, burn-in, RGBA frame streaming through ffmpeg into a bounded queue (`406eac3`); playback transport (`0f515f0`) decodes audio and video frames and is wired to desktop play/pause/stop/seek with a discovered `aplay`/`paplay`/`pw-play` sink or null fallback; audible output on real hardware unverified (D-018 residual) |
-| Functional local AI inference | PARTIAL — OCR runs Tesseract; TTS runs through a discovered `piper` or `espeak-ng` and the real espeak-ng 1.52.0 English/Arabic test passes locally and in hosted CI; ASR matches real `whisper-cli` v1.9.6 and passes an env-gated local integration test with tiny/base models (hosted CI skips loudly; D-104 fixed at `32b75e7`) and forced alignment is absent |
+| Functional local AI inference | PARTIAL — OCR runs Tesseract; TTS runs through a discovered `piper` or `espeak-ng` and the real espeak-ng 1.52.0 English/Arabic test passes locally and in hosted CI; ASR matches real `whisper-cli` v1.9.6, passes an env-gated local integration test with tiny/base models (hosted CI skips loudly; D-104 fixed at `32b75e7`) and is measured on 30 FLEURS `ar_eg` clips with whisper.cpp base/tiny (D-025 FIXED at `22fb52f`: normalized WER 44.3316% / 57.0220%); forced alignment and a bundled runtime/model are absent |
 | Optional cloud AI integrations | NOT MET — one adapter, loopback-tested |
-| Arabic-first speech recognition evaluation | NOT MET — no model/runtime installed; no WER measured |
+| Arabic-first speech recognition evaluation | PARTIAL — 30 of 428 FLEURS `ar_eg` clips measured through the Rust adapter with whisper.cpp `ggml-base.bin` (normalized WER 44.3316%, strict 53.8983%) and `ggml-tiny.bin` (57.0220% / 64.4068%), independently recomputed (`22fb52f`); both trail the CrispASR baselines (14.1156% / 19.8980%), only one dialect and the two smallest whisper models were measured, and no runtime/model ships with the app |
 | OCR and forced alignment | PARTIAL — OCR on images and video midpoints; constant-offset sync and linear two-point drift correction; no forced alignment or word timing |
 | Translation and TTS | PARTIAL — gated translation adapter; TTS adapter synthesizes through a discovered `piper` or `espeak-ng`, proven with a real `espeak-ng 1.52.0` English/Arabic WAV integration test locally and in hosted CI; `piper` unverified |
 | Offline-by-default privacy enforcement | MET in code, unverified against live endpoints |
@@ -196,7 +216,7 @@ was cancelled before steps while no runner was assigned).
 1. Tag-gated publication has never run.
 2. No installer and no signing.
 3. 11 C# identifiers are outside the registry: 8 helper/base identifiers and 3 formats C# itself leaves unregistered (418 of 429 covered, 418 registrations); no registered C# format remains.
-4. Real ASR passes only in an env-gated local test against built `whisper-cli` v1.9.6 (hosted CI cannot install it and publishes the skip); Arabic ASR quality (D-025), word-level forced alignment and audible playback on real hardware remain unverified; TTS is proven with espeak-ng and playback transport is wired to a process sink or null fallback.
+4. Real ASR passes only in an env-gated local test against built `whisper-cli` v1.9.6 (hosted CI cannot install it and publishes the skip); Arabic quality is measured on 30 FLEURS `ar_eg` clips with the two smallest whisper models (normalized WER 44.3316% base / 57.0220% tiny, trailing CrispASR baselines), while larger models, other dialects, forced alignment, a bundled runtime/model and audible playback on real hardware remain unverified; TTS is proven with espeak-ng and playback transport is wired to a process sink or null fallback.
 5. Cross-platform desktop runtime unmeasured (hosted CI `50511684488` 13/13 and docs-only CI `50513637815` at `5de3c5b` are green for compile/test; the recorded `6db464c` runs remain the code-head evidence).
 6. No independent review of the whole codebase; the wave-8 security review
    covers the merged slice (`crates/security/WAVE8_SECURITY_REVIEW.md`).
@@ -205,9 +225,9 @@ was cancelled before steps while no runner was assigned).
 
 1. Push this branch, run hosted CI/security/fuzz at the pushed head, fix any
    platform failure, then continue format parity.
-2. Exercise whisper-cli (and piper) on a machine that has them, record
-   a reproducible Arabic WER before claiming speech recognition, and add
-   word-level forced alignment.
+2. Measure larger whisper models and other Arabic dialects (Wave 19 records
+   base/tiny on 30 FLEURS `ar_eg` clips at D-025 FIXED), exercise piper,
+   and add word-level forced alignment.
 3. Verify audible playback output on real hardware (the desktop transport and
    the discovered `aplay`/`paplay`/`pw-play` sink path are wired).
 4. Run the tagged dry run, add installers and signing, then the user guide.

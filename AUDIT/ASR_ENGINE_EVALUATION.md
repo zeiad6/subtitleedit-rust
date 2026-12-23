@@ -8,6 +8,7 @@ Agent 04 — Advanced Local ASR Evaluation. Desk-research task: no model weights
 - Language focus: Arabic — Modern Standard Arabic (MSA) + Gulf, Yemeni, Egyptian, Levantine, Maghrebi dialects; Arabic-English code-switching; noisy recordings; multi-speaker; word-level timestamps; VAD; diarization; punctuation; subtitle segmentation.
 - The app's existing engine set (from `src/src/ui/Assets/SpeechToText/*.txt` and `WhisperChoice.cs`): OpenAI Whisper API, whisper.cpp (CPU/cuBLAS/Vulkan), WhisperX, Const-me, CTranslate2/faster-whisper, stable-ts, Purfview Faster-Whisper-XXL, Qwen3 ASR CPP, and 23 Crisp ASR variants (Parakeet, Canary, Cohere, Qwen3, GigaAM, GLM, FireRed, Fun-ASR Nano/MLT Nano, Granite, Index-Echo, Jais, Omni, Kyutai, MADLAD, Mega, MOSS Diarize, SenseVoice, ARK, Voxtral), plus OpenAI-compatible, OpenRouter, Alibaba DashScope Qwen3-ASR, Google Cloud STT.
 - Evaluation baseline (measured, this repo): `AUDIT/ASR_BENCHMARKS.md` — 30 FLEURS `ar_eg` clips, CrispASR v0.8.56 CPU: Rumble-2-Flash Q8_0 normalized WER 14.12% / normalized CER 4.70%; Qwen3-ASR 0.6B Q4_K normalized WER 19.90% / normalized CER 7.35%.
+- Rust-adapter measurement (2026-12-23, `22fb52f`): the same 30 FLEURS `ar_eg` clips through `asr_engine::runtime::WhisperCli` and whisper.cpp `1.9.6-dev` on CPU — `ggml-base.bin` normalized WER 44.33% / normalized CER 13.72%; `ggml-tiny.bin` normalized WER 57.02% / normalized CER 19.61%; details and limits in `AUDIT/ASR_BENCHMARKS.md` and `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`.
 
 ## 1. Engine inventory
 

@@ -121,8 +121,17 @@ collision exposed by run `51430781003` (AtomicUsize counters in the
 `word_document_reader`, `tts-engine` and `named_formats_w17_b` test helpers);
 local gate stays **2786 tests**, hosted CI `51435388222` is 11/13 success with
 2 `macos-latest` check/clippy jobs cancelled for runner non-acquisition
-(0 failed). D-025 stays BLOCKED (no Arabic WER).
-No merge to `main`, no tag.
+(0 failed). Wave 19 head `22fb52f`: `e2e10c9` consolidates the macOS legs
+into one `macos` job (run `51455590624`: 10/11 success, `macos` cancelled
+unacquired, 0 failed); `5a1e738` proves external HTTPS download/Range resume
+via an opt-in test (D-028 FIXED); `22fb52f` measures the Rust ASR adapter on
+30 FLEURS `ar_eg` clips with whisper.cpp 1.9.6-dev (D-025 FIXED: normalized
+WER 44.3316% base / 57.0220% tiny, strict 53.8983% / 64.4068%, 30/30 clips
+each, independent Python recomputation matched; local gate 2787 tests,
+fmt/clippy/rustdoc clean; results in `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`).
+Both whisper models trail the CrispASR baselines (14.1156% / 19.8980%); only
+two models, one dialect and 30 of 428 clips measured; forced alignment and a
+bundled runtime/model remain open. No merge to `main`, no tag.
 
 **Wave 16 update (2026-12-20/21).** On top of `e804fd0`,
 `engineering/wave12-integration` merges E3b (`2db9e12`), U2 (`702fb71`), U6
@@ -210,10 +219,12 @@ diarization, forced alignment and word-level
 timestamps remain blocked until a licensed runtime and model are available;
 TTS now runs locally through a discovered `piper` or `espeak-ng` (proven with
 `espeak-ng 1.52.0`), and the ASR adapter is proven locally against a built
-`whisper.cpp` v1.9.6 with an English speech fixture (Arabic WER still
-unmeasured; hosted CI skips the real ASR test loudly);
-`AUDIT/ASR_ENGINE_EVALUATION.md` carries the figures from the
-original repository's artifacts, which are not this build's results.
+`whisper.cpp` v1.9.6 with an English speech fixture (hosted CI skips the real
+ASR test loudly); Wave 19 `22fb52f` adds a measured Arabic result on 30 FLEURS
+`ar_eg` clips through the Rust adapter with whisper.cpp base/tiny
+(`AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`; D-025 FIXED), while the
+original repository's artifacts remain separate figures in
+`AUDIT/ASR_ENGINE_EVALUATION.md`.
 
 ## Phase 6 — Professional quality and release — **PARTIAL**
 
@@ -245,7 +256,7 @@ it open; an item moves only when its acceptance check passes at a named head.
 |---|---|---|---|---|---|---|---|
 | P1.1 | Remaining P0/P1 format families (11 of 429 identifiers remain, none a registered format) | `FEATURE_PARITY.md` priority column; 418 distinct identifiers are covered at Wave 17/18 (418 registrations); the 11 remaining are 8 helper/base identifiers and 3 formats C# leaves unregistered | no registered format remains | per-family fixtures and tests | High, incremental | each claimed family has detection, read, write and round-trip tests | format engineer |
 | P1.2 | Video playback and audio output (D-018) | `406eac3` adds RGBA frame streaming in `video-engine`/`media-pipeline` (real ffmpeg decode, `showinfo` timestamps, bounded `FrameQueue`, cancellation); Wave 14 adds the playback transport (`0f515f0`, `crates/media-pipeline/src/player.rs`, 9 tests) with sink pre-checks and clock re-anchor; the desktop play/pause/stop/seek controls drive it with a discovered `aplay`/`paplay`/`pw-play` process sink or `NullAudioSink` fallback; audible output on real hardware is unverified | the editor cannot review timing against the picture | a decoder/render design that does not block the UI | High | play, pause, seek and audio output work without freezing the render thread | desktop engineer |
-| P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; TTS runs through discovered `piper`/`espeak-ng` with a real espeak-ng 1.52.0 English/Arabic integration test; the ASR adapter matches real `whisper-cli` v1.9.6 and an env-gated integration test transcribes a committed speech clip locally with tiny/base models (hosted CI skips loudly because `whisper-cli` is not installable there; D-104 fixed at `32b75e7`) | the AI workspace runs translation, OCR and TTS; Arabic ASR quality and forced alignment are not verified | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
+| P1.3 | Real ASR, TTS and forced alignment | `align_to_audio` returns an honest `Decode` refusal; TTS runs through discovered `piper`/`espeak-ng` with a real espeak-ng 1.52.0 English/Arabic integration test; the ASR adapter matches real `whisper-cli` v1.9.6, an env-gated integration test transcribes a committed speech clip locally with tiny/base models (hosted CI skips loudly; D-104 fixed at `32b75e7`), and Wave 19 `22fb52f` measures 30 FLEURS `ar_eg` clips with whisper.cpp base/tiny (normalized WER 44.3316% / 57.0220%, D-025 FIXED; larger models, other dialects and the remaining clips unmeasured) | forced alignment, larger-model/dialect quality and a bundled runtime/model are not verified | licensed runtimes, model provenance, hardware | High | a real backend transcribes/synthesises/aligns a known fixture and the result is reproducible | AI runtime engineer |
 | P1.4 | Windows and macOS desktop runtime verification | both targets compile and test in CI; no window is launched there | platform behaviour is unmeasured | hosted runners with a display or a documented headless smoke path | Medium | startup and open/save verified on each platform, recorded with the run | QA engineer |
 
 ### P2 — compatibility, UX and performance

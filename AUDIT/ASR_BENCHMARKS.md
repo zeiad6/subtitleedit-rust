@@ -1,5 +1,40 @@
 # ASR Benchmarks and Evaluation Status
 
+## Measured result: Rust `asr-engine` adapter with whisper.cpp on 30 FLEURS `ar_eg` clips
+
+A local, controlled run of the application's own `asr_engine::runtime::WhisperCli`
+adapter against a real `whisper-cli` (whisper.cpp `1.9.6-dev`) on the first 30
+rows of the same pinned FLEURS `ar_eg` test split (341.5 s of audio,
+revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, CC-BY-4.0):
+
+- Commit `22fb52f` adds the reproducible harness
+  `crates/asr-engine/examples/evaluate_arabic.rs` and the evidence under
+  `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/` (manifest with input/model/binary
+  hashes, per-clip references and hypotheses, `comparison.json`, README).
+- Host: aarch64 Linux 6.17.0-PRoot-Distro (Termux/PRoot), 8 logical CPUs,
+  CPU-only, `-t 4`, one fresh `whisper-cli` process per clip (model loaded per
+  clip); 30/30 transcriptions succeeded for each model, 0 empty hypotheses.
+- An independent Python Levenshtein recomputation from the stored texts matched
+  every Rust aggregate edit count and rate.
+
+| Model | Strict WER | Normalized WER | Strict CER | Normalized CER | Wall time | Process-per-clip RTF |
+|---|---:|---:|---:|---:|---:|---:|
+| `ggml-base.bin` | 53.8983% | 44.3316% | 17.2120% | 13.7168% | 259.73 s | 0.76055 |
+| `ggml-tiny.bin` | 64.4068% | 57.0220% | 23.3312% | 19.6052% | 298.06 s | 0.87279 |
+
+These numbers are higher than the CrispASR run above on the same 30 clips
+(Rumble-2-Flash normalized WER 14.1156%, Qwen3-ASR 19.8980%). Strict reference
+counts match exactly (590 words, 3,056 characters); normalized character counts
+match (2,938) while the normalized word denominators differ slightly (591 here
+vs 588 in the earlier scorer, a 3-token separator-handling difference). This is
+a measurement of the two smallest whisper models through the Rust adapter, not
+a claim that whisper is the best Arabic engine. Limits: 30 of 428 clips, one
+dialect (Egyptian Arabic), one local run, whisper.cpp default decoding with
+`-l ar -sow -ml 1` and no VAD/prompt/tuning; the single wall-time ordering
+(`tiny` slower than `base`) is host/thermal noise, not a throughput ranking.
+D-025 is closed as a measurement gap by `22fb52f`; larger whisper models and
+other dialects remain unmeasured.
+
 ## Measured result: 30 FLEURS `ar_eg` clips, two CPU models
 
 A real, controlled inference run completed successfully for both models on the same 30 clips and Ubuntu 24.04 x64 runner:

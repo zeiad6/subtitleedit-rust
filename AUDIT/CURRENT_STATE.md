@@ -1,5 +1,67 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 19 — macOS CI consolidation, D-028 HTTPS proof and D-025 Arabic ASR measurement (2026-12-23, `engineering/wave12-integration` @ `22fb52f`)
+
+- **macOS CI consolidation (`e2e10c9`)**: the three per-command macOS matrix
+  legs (`check`, `clippy`, `test` on `macos-latest`) were replaced by one
+  `macos` job (60-minute timeout) running `cargo clippy --workspace
+  --all-targets --locked -- -D warnings`, `cargo check --workspace
+  --all-targets --locked` and `cargo test --workspace --locked
+  --no-fail-fast` — the same commands, with macOS runner demand cut from
+  three jobs to one after GitHub repeatedly cancelled unacquired macOS arm64
+  jobs (`actions/runner-images#15291`, `actions/runner#4833`). The workflow
+  now has 8 job definitions / 11 job instances. `main` branch-protection
+  required contexts were updated from 12 to 10: the three per-command macOS
+  contexts became `macos` (app_id 15368); the pre-change payload is at
+  `/tmp/opencode/w19-protection-before.json`.
+- **Hosted run `51455590624` at `e2e10c9`**: 10/11 jobs success, 0 failed,
+  and `macos` cancelled unacquired after ~15 minutes
+  (22:40:59Z → 22:56:00Z); run concluded failure. Ubuntu and Windows
+  `clippy`/`check`/`test`, `fmt`, `benchmark`, `desktop` and `media-ocr`
+  passed. macOS green is still unproven; error memory records the
+  non-acquisition.
+- **D-028 FIXED (`5a1e738`)**: `crates/model-manager/src/http_source.rs` adds
+  the opt-in test `an_external_https_download_works_when_configured`, gated
+  on `SUBTITLE_RUST_EXTERNAL_HTTPS_URL`. It downloads a public HTTPS fixture
+  through `HttpRangeSource`/`Downloader` (finish state, full length), resumes
+  from the midpoint and asserts the tail bytes match. Passed against
+  `https://raw.githubusercontent.com/zeiad6/subtitleedit-rust/25bb289649a886d532ac719a8618467f35d51dc5/README.md`
+  (26,666 bytes, public TLS): 1 passed, 0 failed in 0.90 s
+  (`/tmp/opencode/w19-d028-external-https.log`); re-confirmed at `22fb52f`
+  (1 passed, 5.86 s, `/tmp/opencode/w19-d028-external-https-final.log`).
+  Offline `cargo test -p model-manager --locked` 45 passed
+  (`/tmp/opencode/w19-model-manager-gate.log`). The test stays opt-in so the
+  default suite remains offline.
+- **D-025 FIXED (`22fb52f`)**: `crates/asr-engine/examples/evaluate_arabic.rs`
+  drives `asr_engine::runtime::WhisperCli` over the first 30 rows of the
+  pinned FLEURS `ar_eg` test split (revision
+  `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, CC-BY-4.0, 341.5 s of audio,
+  same subset as the earlier CrispASR run) and writes per-clip references,
+  hypotheses and edit counts to
+  `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`. Against a locally built
+  whisper.cpp `1.9.6-dev` `whisper-cli` (`-l ar -sow -ml 1 -t 4`, one
+  process per clip, CPU-only aarch64 Linux/PRoot host, 4 threads):
+  `ggml-base.bin` — strict WER 53.8983%, normalized WER 44.3316%, strict CER
+  17.2120%, normalized CER 13.7168%, 30/30 clips, 0 empty hypotheses,
+  259.73 s; `ggml-tiny.bin` — 64.4068% / 57.0220% / 23.3312% / 19.6052%,
+  30/30 clips, 298.06 s. An independent Python Levenshtein recomputation
+  matched every Rust aggregate edit count. Strict reference denominators
+  match the CrispASR benchmark (590 words / 3,056 chars); normalized
+  characters match (2,938); normalized words are 591 vs 588 (3-token
+  separator-rule difference). Both models trail the earlier CrispASR
+  baselines on these clips; this measures the two smallest whisper models
+  only (one dialect, 30 of 428 clips, no VAD/prompt/tuning), not quality
+  parity. Hosted CI cannot install `whisper-cli`; this is local
+  developer-machine evidence.
+- **Local gate at `22fb52f`**: fmt, check, clippy `-D warnings`, rustdoc
+  `-D warnings` and `cargo test --workspace --locked` exit 0;
+  **2787 passed, 0 failed, 0 ignored over 67 result lines**
+  (`/tmp/opencode/w19-gate.log`; the count rose by one for the new opt-in
+  D-028 test in `model-manager`, 45 tests in that crate).
+- **Security**: gitleaks `git --log-opts=HEAD` 434 commits / 12.32 MB and
+  `gitleaks dir .` 1.02 GB, no leaks
+  (`/tmp/opencode/w19-gitleaks-{git,dir}.log`).
+
 ## Wave 18 follow-up — Windows CI determinism fix (2026-12-23, `engineering/wave12-integration` @ `d32898f`)
 
 - **CI-exposed Windows flake fixed**: docs commit `10216d6` triggered hosted CI
@@ -78,9 +140,10 @@ Real whisper.cpp v1.9.6 verification and ASR contract repair on top of `06585d1`
   suite **2728 passed, 0 failed, 0 ignored over 64 result lines**; separate
   `asr-engine` step **58 passed** (57 unit + 1 integration) and published the
   skip message for `real_whisper_integration` (`/tmp/opencode/w18f-ci-media-ocr.log`).
-- **Still open**: D-025 (Arabic ASR quality/WER) stays BLOCKED; word-level
-  forced alignment is absent; hosted CI has no `whisper-cli`, so real ASR is a
-  developer-machine proof only; audible hardware output and other blockers in
+- **Still open**: D-025 (Arabic ASR quality/WER) was closed by Wave 19
+  `22fb52f` (30 FLEURS clips, base/tiny); word-level forced alignment is
+  absent; hosted CI has no `whisper-cli`, so real ASR is a developer-machine
+  proof only; audible hardware output and other blockers in
   `AUDIT/RELEASE_READINESS.md` are unchanged.
 
 ## Wave 18 update — 2026-12-21 (`engineering/wave12-integration`)

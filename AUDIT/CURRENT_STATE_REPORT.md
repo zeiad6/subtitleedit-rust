@@ -1,6 +1,10 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-> **Superseded** by the Wave 18 snapshot in
+> **Superseded** by the Wave 19 head `22fb52f` recorded at the top of
+> `AUDIT/CURRENT_STATE.md` (2026-12-23: macOS CI consolidation `e2e10c9`,
+> D-028 external HTTPS proof `5a1e738`, D-025 Arabic ASR measurement
+> `22fb52f`, local gate 2787 tests, gitleaks 434 commits no leaks), and by the
+> Wave 18 snapshot in
 > `AUDIT/CURRENT_STATE.md` (2026-12-21/22, branch `engineering/wave12-integration`
 > after the Wave 16 merges, the Wave 17 named formats A, named batch B,
 > CANVASs SSTG1, Blu-ray TextST, Unknown 37–47, ARIB B-36/B24 and

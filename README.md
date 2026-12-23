@@ -22,13 +22,27 @@ rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The latest Wave 18 head `d32898f` passes
-  the local workspace gate with **2786 tests** (0 failed, 0 ignored; 67 result
+  edition 2024, toolchain 1.100.0. The latest Wave 19 head `22fb52f` passes
+  the local workspace gate with **2787 tests** (0 failed, 0 ignored; 67 result
   lines), `cargo fmt --check`, `cargo check`, workspace clippy (`-D warnings`)
-  and rustdoc clean; `cargo audit --file Cargo.lock` exited 0 with its 2
-  allowed warnings, `cargo deny check` reported advisories, bans, licenses and
-  sources all ok, and gitleaks found no leaks over 430 commits / 12.17 MB plus
-  a 1.02 GB worktree directory scan. `d32898f` makes parallel-test temp names
+  and rustdoc clean; gitleaks found no leaks over 434 commits / 12.32 MB and a
+  1.02 GB worktree scan. `e2e10c9` consolidates the three macOS matrix legs
+  into one `macos` job (8 job definitions / 11 job instances; required
+  contexts on `main` updated from 12 to 10); hosted run `51455590624` at
+  `e2e10c9` ended 10/11 jobs success with `macos` cancelled unacquired and 0
+  failed, so macOS green is still unproven. `5a1e738` adds an opt-in external
+  HTTPS download + Range-resume test that passed against a public
+  `raw.githubusercontent.com` README (D-028 FIXED), and `22fb52f` measures the
+  Rust `asr-engine` adapter on 30 FLEURS `ar_eg` clips with whisper.cpp
+  `1.9.6-dev` (`ggml-base.bin` normalized WER 44.3316% / strict 53.8983%;
+  `ggml-tiny.bin` 57.0220% / 64.4068%; D-025 FIXED; evidence under
+  `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`). The preceding Wave 18 head
+  `d32898f` passes the local workspace gate with **2786 tests** (0 failed, 0
+  ignored; 67 result lines), `cargo fmt --check`, `cargo check`, workspace
+  clippy (`-D warnings`) and rustdoc clean; `cargo audit --file Cargo.lock`
+  exited 0 with its 2 allowed warnings, `cargo deny check` reported advisories,
+  bans, licenses and sources all ok, and gitleaks found no leaks over 430
+  commits / 12.17 MB plus a 1.02 GB worktree directory scan. `d32898f` makes parallel-test temp names
   unique after hosted run `51430781003` exposed a Windows collision (`test
   (windows-latest)` passed at `d32898f`). The branch is pushed as draft PR
   #43; no merge to `main` and no tag. Hosted CI run `51435388222` at
@@ -215,7 +229,11 @@ What exists today:
   `-ml 1`, and `transcription[]` offsets in milliseconds) and has an
   env-gated integration test over a committed speech clip that passed locally
   with tiny/base models; it skips loudly in hosted CI, which cannot install
-  `whisper-cli` (D-104 fixed; Arabic WER remains D-025).
+  `whisper-cli` (D-104 fixed). Arabic quality is measured on 30 FLEURS
+  `ar_eg` clips with whisper.cpp `ggml-base.bin` (normalized WER 44.33%,
+  strict 53.90%) and `ggml-tiny.bin` (normalized WER 57.02%, strict 64.41%)
+  under `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/` (D-025 FIXED; larger
+  models, other dialects and the remaining clips are unmeasured).
 - **AI plumbing and translation panel** — the eight provider traits, privacy
   gate and gated invoker, provider router, durable model store, bounded
   downloader, and one real OpenAI-compatible adapter with TLS, refused

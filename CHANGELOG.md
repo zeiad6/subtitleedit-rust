@@ -5,6 +5,34 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 19 — macOS CI consolidation, D-028 HTTPS proof, D-025 Arabic ASR measurement — 2026-12-23
+
+#### Added
+
+- `crates/asr-engine/examples/evaluate_arabic.rs`: reproducible Arabic
+  WER/CER harness that drives `asr_engine::runtime::WhisperCli` over a FLEURS
+  TSV/audio directory with strict and normalised scoring.
+- `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`: manifest (dataset, harness,
+  engine, model and binary hashes), comparison table and per-clip reports for
+  whisper.cpp `ggml-base.bin` (normalized WER 44.3316%, strict 53.8983%) and
+  `ggml-tiny.bin` (normalized WER 57.0220%, strict 64.4068%) over the first
+  30 FLEURS `ar_eg` test clips; independently recomputed with Python.
+- `model-manager` opt-in test
+  `an_external_https_download_works_when_configured` (`5a1e738`): with
+  `SUBTITLE_RUST_EXTERNAL_HTTPS_URL` set, downloads a public HTTPS fixture
+  through `HttpRangeSource`/`Downloader` and resumes from the midpoint. Passed
+  against a raw.githubusercontent.com README (26,666 bytes) in 0.90 s.
+
+#### Changed
+
+- `.github/workflows/ci.yml` (`e2e10c9`): three `macos-latest` matrix legs
+  (`clippy`, `check`, `test`) consolidated into one `macos` job running the
+  same commands, reducing macOS runner demand to one job per run;
+  `main` branch-protection contexts updated to `macos`.
+- `AUDIT/DEFECT_REGISTER.md`: D-025 and D-028 marked FIXED with the evidence
+  above; D-094 remains PARTIAL for a bundled runtime/model and forced
+  alignment.
+
 ### Wave 18 — real TTS verification and audit reconciliation — 2026-12-21
 
 #### Added
@@ -87,7 +115,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   without acquiring a macOS runner and only that job was rerun); `media-ocr`
   passed the strict suite with 2728 tests over 64 result lines and the separate
   `asr-engine` step passed 58 (57 unit + 1 integration) while publishing the
-  real-whisper skip. D-025 stays BLOCKED (no Arabic corpus or WER measured).
+  real-whisper skip. D-025 stayed BLOCKED at that head (closed by Wave 19 `22fb52f`).
 
 ### Wave 18 follow-up — parallel-test temp names and Windows CI — 2026-12-23
 

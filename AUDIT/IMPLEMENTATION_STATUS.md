@@ -100,7 +100,8 @@ is retained as history.
 > gitleaks 428 commits / 12.13 MB no leaks. Hosted CI `51425099897` at
 > `32b75e7`: 13/13 green in attempt 2 (attempt 1 cancelled `clippy
 > (macos-latest)` without acquiring a macOS runner; only that job was rerun).
-> Arabic ASR quality (D-025) stays BLOCKED and forced
+> Arabic ASR quality (D-025) was BLOCKED at that head (closed by Wave 19
+> `22fb52f`) and forced
 > alignment is absent.
 >
 > **Later head (2026-12-23).** `d32898f` fixes the Windows parallel-test
@@ -110,6 +111,22 @@ is retained as history.
 > result lines**, security gates unchanged, hosted CI `51435388222` is 11/13
 > success with 2 `macos-latest` check/clippy jobs cancelled for runner
 > non-acquisition (0 failed).
+
+> **Wave 19 head (2026-12-23).** `e2e10c9` consolidates the three macOS matrix
+> legs into one `macos` job (8 job definitions / 11 job instances; required
+> contexts on `main` updated from 12 to 10); hosted run `51455590624` at
+> `e2e10c9` is 10/11 jobs success with `macos` cancelled unacquired and 0
+> failed. `5a1e738` adds an opt-in external HTTPS download + Range-resume test
+> that passed against a public GitHub raw URL (D-028 FIXED).
+> `22fb52f` measures the Rust `asr-engine` adapter on 30 pinned FLEURS
+> `ar_eg` clips with whisper.cpp `1.9.6-dev`: `ggml-base.bin` normalized WER
+> 44.3316% / strict 53.8983%, `ggml-tiny.bin` 57.0220% / 64.4068% (30/30
+> clips each; D-025 FIXED; evidence in
+> `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`). Local gate at `22fb52f`:
+> **2787 passed, 0 failed, 0 ignored over 67 result lines**, fmt/check/clippy/
+> rustdoc clean; gitleaks no leaks over 434 commits / 12.32 MB and 1.02 GB
+> worktree. Larger whisper models, other dialects, forced alignment, a
+> bundled runtime/model and audible playback remain open.
 
 > **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
 > `e22c2eb` to code head `6db464c`: SCC roll-up caption loading and EBU STL
@@ -224,9 +241,9 @@ is retained as history.
 | Desktop translation | Done, limited | the AI panel translates the whole document or one selected cue through the invoker, one request per non-empty cue in document order; loopback runs under Local Only and a remote endpoint needs the consent checkbox. Capped at 200 cues of 20,000 characters; one failure applies nothing; a success is one undo step. Edits made during a run win, and a new document or Cancel invalidates the generation. The credential source is either a named environment variable or the OS keyring (D-058 fixed): only the reference is saved, and the value is read when a call is made. Six engine tests and the desktop panel tests run against the crate's loopback server |
 | Model lifecycle | Done, limited | durable versioned index, SHA-256 verify, atomic install, resume/pause/cancel, HTTP Range; restart and tamper tests. The downloader now flushes each chunk before counting it (D-031) |
 | Local OCR | Done, limited | `ocr-engine` executes the installed Tesseract CLI with a real 5.5.4 integration test. The desktop OCR panel runs it as a background task and inserts one timed cue per recognised line or replaces the selected cue. `media-pipeline::ocr_embedded_subtitles` samples the loaded video at the midpoint of up to 500 eligible cues in document order, recognises each frame and replaces that cue's text while preserving its timing; invalid or out-of-range cues are skipped. The panel exposes it as "Read cues from video", one undo step, bounded at 500 cues and 4,000 characters per cue. A real burn-and-read-back test covers two cues. Wave 6 adds a constant-offset audio sync in the media panel, and Wave 12 adds a bounded keyframe sweep in the media panel. TTS runs a real local espeak-ng (Wave 18), ASR still executes no real local runtime here, and there is no word-level forced alignment (D-017) |
-| Local inference (ASR/TTS) | Partial | **TTS runs locally**: `tts-engine` discovers `piper` or `espeak-ng`; Wave 18's real-binary test (`crates/tts-engine/tests/synthesizer_integration.rs`) synthesizes English and Arabic text through espeak-ng 1.52.0 and asserts RIFF/WAVE clips. It passed locally under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and the hosted `media-ocr` job installs `espeak-ng` and runs `tts-engine` in its strict suite. **ASR runs a real local runtime in an env-gated test**: `asr-engine::WhisperCli` matches `whisper.cpp` v1.9.6 (sidecar `.json`, `-sow`, `transcription[]` offsets; D-104 fixed at `32b75e7`) and `crates/asr-engine/tests/real_whisper_integration.rs` transcribes a committed speech clip with tiny/base models; hosted CI cannot install `whisper-cli`, so its separate `asr-engine` step skips that test loudly while unit/fake tests run. Forced alignment is absent and Arabic quality is unmeasured (D-025 BLOCKED). FAST/BALANCED/MAXIMUM remain configuration |
+| Local inference (ASR/TTS) | Partial | **TTS runs locally**: `tts-engine` discovers `piper` or `espeak-ng`; Wave 18's real-binary test (`crates/tts-engine/tests/synthesizer_integration.rs`) synthesizes English and Arabic text through espeak-ng 1.52.0 and asserts RIFF/WAVE clips. It passed locally under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, and the hosted `media-ocr` job installs `espeak-ng` and runs `tts-engine` in its strict suite. **ASR runs a real local runtime in an env-gated test**: `asr-engine::WhisperCli` matches `whisper.cpp` v1.9.6 (sidecar `.json`, `-sow`, `transcription[]` offsets; D-104 fixed at `32b75e7`) and `crates/asr-engine/tests/real_whisper_integration.rs` transcribes a committed speech clip with tiny/base models; hosted CI cannot install `whisper-cli`, so its separate `asr-engine` step skips that test loudly while unit/fake tests run. Forced alignment is absent; Arabic quality is measured on 30 FLEURS `ar_eg` clips with whisper.cpp base/tiny at Wave 19 `22fb52f` (normalized WER 44.3316% / 57.0220%, D-025 FIXED). FAST/BALANCED/MAXIMUM remain configuration |
 | Cloud inference against a real provider | **Not run** | loopback server only |
-| Arabic ASR quality | **Not run** | measured figures in `ASR_ENGINE_EVALUATION.md` are from the original repository's artifacts |
+| Arabic ASR quality | Done, limited | Wave 19 `22fb52f` measures the Rust `WhisperCli` adapter on 30 FLEURS `ar_eg` clips (341.5 s) with whisper.cpp `1.9.6-dev`: `ggml-base.bin` normalized WER 44.3316% / strict 53.8983% / normalized CER 13.7168%; `ggml-tiny.bin` normalized WER 57.0220% / strict 64.4068% / normalized CER 19.6052%; 30/30 clips each, independently recomputed in Python (`AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`). Two smallest whisper models only, one dialect, 30 of 428 clips; both trail the CrispASR baselines (14.1156% / 19.8980% normalized WER). Hosted CI cannot install `whisper-cli` |
 | GPU inference | Blocked | no GPU on the permitted runners |
 
 ## Desktop
@@ -265,7 +282,7 @@ is retained as history.
 | Secret scanning | Done for this tree | hosted gitleaks green on `6ad321a`, `4b18d7e`, and the gitleaks jobs of `49136663258`, `49128049884`, `49078119911`, `49076326194` and `49074299908`. Local `gitleaks git --log-opts=HEAD` reports 0 findings in 198 commits at `3878499` and 199 commits at `ca72dcc`; a tracked-tree export scan also reports 0 findings. A scan of every local ref reports 21 matches only in `upstream/*` refs; a working-directory scan reports 15 only in the ignored `src/` C# checkout (D-015) |
 | Upstream credential | Blocked | the upstream owner must rotate/revoke the published key; this repository cannot remove it from upstream history |
 | Input policy | Done | `clippy.toml` disallows unbounded `fs::read`/`read_to_string`; the store and desktop read capped |
-| Transport policy | Done for tested paths | TLS, no redirects, size caps, typed errors; external endpoints not tested |
+| Transport policy | Done for tested paths | TLS, no redirects, size caps, typed errors; external HTTPS download and Range resume proven against a public `raw.githubusercontent.com` fixture through the opt-in test at `5a1e738` (D-028), default suite stays offline |
 | Release signing | **Not started** | no signed installers or update channel |
 | External quality check | Failed / unverified | SonarCloud's check is `cancelled` with "last analysis has failed"; its issues API shows 0 open issues on PR #4. No token is available to inspect the quality gate. It is not one of the required gates and is not reported as green |
 
