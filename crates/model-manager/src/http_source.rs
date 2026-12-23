@@ -657,7 +657,7 @@ mod tests {
     fn an_external_https_download_works_when_configured() {
         let Ok(url) = std::env::var("SUBTITLE_RUST_EXTERNAL_HTTPS_URL") else {
             eprintln!(
-                "skipping the external HTTPS model download test: set SUBTITLE_RUST_EXTERNAL_HTTPS_URL to a byte-range-capable https URL"
+                "external HTTPS model download test not run: set SUBTITLE_RUST_EXTERNAL_HTTPS_URL to a byte-range-capable https URL"
             );
             return;
         };
