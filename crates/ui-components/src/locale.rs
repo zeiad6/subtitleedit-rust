@@ -3180,6 +3180,165 @@ impl Localization {
             LocalizedMessage::Simple("Speech".to_string()),
         );
 
+        // Combined AI workspace panel
+        cat.insert(
+            MessageId::new("workspace.title"),
+            LocalizedMessage::Simple("AI workspace".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.hint"),
+            LocalizedMessage::Simple(
+                "Run a source stage, then optionally translate and synthesize speech. Stage settings live in the Speech, OCR and AI panels.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("workspace.source"),
+            LocalizedMessage::Simple("Source".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.source.document"),
+            LocalizedMessage::Simple("Document".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.source.speech"),
+            LocalizedMessage::Simple("Speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.source.ocr"),
+            LocalizedMessage::Simple("OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.not_set"),
+            LocalizedMessage::Simple("not set".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.document_count"),
+            LocalizedMessage::Simple("{count} cue(s) in the document".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.speech_source"),
+            LocalizedMessage::Simple("Audio: {file}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.ocr_source"),
+            LocalizedMessage::Simple("Image: {file}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.open_speech_settings"),
+            LocalizedMessage::Simple("Speech settings".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.open_ocr_settings"),
+            LocalizedMessage::Simple("OCR settings".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.open_ai_settings"),
+            LocalizedMessage::Simple("AI settings".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.translate"),
+            LocalizedMessage::Simple("Translate with the AI provider".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.translate_summary"),
+            LocalizedMessage::Simple("Endpoint: {endpoint}; model: {model}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.tts"),
+            LocalizedMessage::Simple("Synthesize speech to a WAV file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.tts_summary"),
+            LocalizedMessage::Simple("Output: {output}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.run"),
+            LocalizedMessage::Simple("Run".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.cancel"),
+            LocalizedMessage::Simple("Cancel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.running"),
+            LocalizedMessage::Simple("Running: {stage}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.remaining"),
+            LocalizedMessage::Simple("{count} stage(s) remaining".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.done"),
+            LocalizedMessage::Simple("Workspace run finished".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.cancelled"),
+            LocalizedMessage::Simple("Workspace run cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.failed"),
+            LocalizedMessage::Simple("Workspace run failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.failed_generic"),
+            LocalizedMessage::Simple("the stage could not start".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.already_running"),
+            LocalizedMessage::Simple("a workspace run is already in progress".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage_busy"),
+            LocalizedMessage::Simple(
+                "that stage is already running; wait for it or cancel it first".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("workspace.text_too_long"),
+            LocalizedMessage::Simple(
+                "the document text is {chars} characters, over the {limit}-character synthesis limit"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("workspace.nothing_to_do"),
+            LocalizedMessage::Simple(
+                "choose a source stage or enable translation or speech synthesis".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage.asr"),
+            LocalizedMessage::Simple("Transcribe speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage.ocr"),
+            LocalizedMessage::Simple("Recognize text".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage.translate"),
+            LocalizedMessage::Simple("Translate".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage.tts"),
+            LocalizedMessage::Simple("Synthesize speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.workspace_panel"),
+            LocalizedMessage::Simple("AI workspace".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_workspace"),
+            LocalizedMessage::Simple("Hide AI workspace".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.workspace"),
+            LocalizedMessage::Simple("Workspace".to_string()),
+        );
+
         cat
     }
 
@@ -5865,6 +6024,162 @@ impl Localization {
         cat.insert(
             MessageId::new("toolbar.speech"),
             LocalizedMessage::Simple("الكلام".to_string()),
+        );
+
+        // لوحة مساحة العمل الموحّدة
+        cat.insert(
+            MessageId::new("workspace.title"),
+            LocalizedMessage::Simple("مساحة العمل بالذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.hint"),
+            LocalizedMessage::Simple(
+                "شغّل مرحلة المصدر ثم اختر الترجمة وتوليد الصوت. إعدادات المراحل في لوحات الكلام وOCR والذكاء الاصطناعي.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("workspace.source"),
+            LocalizedMessage::Simple("المصدر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.source.document"),
+            LocalizedMessage::Simple("المستند".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.source.speech"),
+            LocalizedMessage::Simple("الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.source.ocr"),
+            LocalizedMessage::Simple("OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.not_set"),
+            LocalizedMessage::Simple("غير محدد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.document_count"),
+            LocalizedMessage::Simple("{count} كيو في المستند".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.speech_source"),
+            LocalizedMessage::Simple("الصوت: {file}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.ocr_source"),
+            LocalizedMessage::Simple("الصورة: {file}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.open_speech_settings"),
+            LocalizedMessage::Simple("إعدادات الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.open_ocr_settings"),
+            LocalizedMessage::Simple("إعدادات OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.open_ai_settings"),
+            LocalizedMessage::Simple("إعدادات الذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.translate"),
+            LocalizedMessage::Simple("ترجم عبر مزوّد الذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.translate_summary"),
+            LocalizedMessage::Simple("الطرف: {endpoint}؛ النموذج: {model}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.tts"),
+            LocalizedMessage::Simple("ولّد الكلام إلى ملف WAV".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.tts_summary"),
+            LocalizedMessage::Simple("المخرجات: {output}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.run"),
+            LocalizedMessage::Simple("تشغيل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.cancel"),
+            LocalizedMessage::Simple("إلغاء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.running"),
+            LocalizedMessage::Simple("قيد التشغيل: {stage}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.remaining"),
+            LocalizedMessage::Simple("باقي {count} مرحلة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.done"),
+            LocalizedMessage::Simple("اكتمل تشغيل مساحة العمل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.cancelled"),
+            LocalizedMessage::Simple("أُلغي تشغيل مساحة العمل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.failed"),
+            LocalizedMessage::Simple("فشل تشغيل مساحة العمل: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.failed_generic"),
+            LocalizedMessage::Simple("تعذّر بدء المرحلة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.already_running"),
+            LocalizedMessage::Simple("هناك تشغيل لمساحة العمل قيد التنفيذ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage_busy"),
+            LocalizedMessage::Simple(
+                "تلك المرحلة قيد التشغيل بالفعل؛ انتظرها أو ألغِها أولاً".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("workspace.text_too_long"),
+            LocalizedMessage::Simple(
+                "نص المستند {chars} حرفاً، يتجاوز حد التوليد {limit} حرفاً".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("workspace.nothing_to_do"),
+            LocalizedMessage::Simple("اختر مرحلة مصدر أو فعّل الترجمة أو توليد الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage.asr"),
+            LocalizedMessage::Simple("نسخ الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage.ocr"),
+            LocalizedMessage::Simple("التعرّف على النص".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage.translate"),
+            LocalizedMessage::Simple("الترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("workspace.stage.tts"),
+            LocalizedMessage::Simple("توليد الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.workspace_panel"),
+            LocalizedMessage::Simple("مساحة العمل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("view.hide_workspace"),
+            LocalizedMessage::Simple("إخفاء مساحة العمل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("toolbar.workspace"),
+            LocalizedMessage::Simple("مساحة العمل".to_string()),
         );
 
         cat

@@ -22,6 +22,7 @@ mod recent;
 mod recovery;
 mod speech;
 mod translate;
+mod workspace;
 
 use app::DesktopApp;
 

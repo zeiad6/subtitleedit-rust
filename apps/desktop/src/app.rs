@@ -13,7 +13,8 @@
 use core::Cancel;
 
 // Import accessibility helpers for keyboard navigation
-use crate::a11y::{PanelStates, WhichPanel, dismissal_target};
+use crate::a11y::{self, FocusTarget, PanelStates, WhichPanel, dismissal_target};
+use crate::workspace;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -454,6 +455,20 @@ pub struct DesktopApp {
     ai_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// How many cues the last successful run changed.
     ai_applied: usize,
+    /// Whether the combined AI workspace panel occupies the right side.
+    show_workspace: bool,
+    /// Where a workspace run gets its cues from.
+    workspace_source: workspace::Source,
+    /// Whether a workspace run translates after its source stage.
+    workspace_translate: bool,
+    /// Whether a workspace run synthesizes speech after translation.
+    workspace_tts: bool,
+    /// The stage sequence in flight, if any.
+    workspace_run: Option<workspace::Sequence>,
+    /// Why the last workspace run could not start or finish, or empty.
+    workspace_error: String,
+    /// The input that last received explicit keyboard focus.
+    focused_target: Option<FocusTarget>,
 }
 
 /// What the user did.
@@ -621,6 +636,24 @@ pub enum Message {
     PreferenceLanguageChanged(Language),
     /// Show or hide the batch converter panel.
     ToggleBatch,
+    /// Show or hide the combined AI workspace panel.
+    ToggleWorkspace,
+    /// Choose where a workspace run starts from.
+    WorkspaceSource(workspace::Source),
+    /// Toggle translation in the workspace plan.
+    WorkspaceTranslateToggled,
+    /// Toggle speech synthesis in the workspace plan.
+    WorkspaceTtsToggled,
+    /// Run the workspace plan stage by stage.
+    RunWorkspace,
+    /// Abandon the workspace run in flight.
+    CancelWorkspace,
+    /// Move keyboard focus to the next input in the explicit ring.
+    FocusNext,
+    /// Move keyboard focus to the previous input in the explicit ring.
+    FocusPrevious,
+    /// Move keyboard focus straight to the cue editor.
+    SkipToEditor,
     /// Dismiss the topmost open panel or overlay (the Escape alias).
     DismissPanel,
     /// Add input files to the batch queue through the native dialog.
@@ -919,6 +952,13 @@ impl DesktopApp {
             ai_generation: 0,
             ai_cancel: None,
             ai_applied: 0,
+            show_workspace: false,
+            workspace_source: workspace::Source::Document,
+            workspace_translate: false,
+            workspace_tts: false,
+            workspace_run: None,
+            workspace_error: String::new(),
+            focused_target: None,
         }
     }
 
@@ -990,6 +1030,64 @@ impl DesktopApp {
     /// Resolve a catalogue message and fill its `{placeholders}`.
     fn tf(&self, id: &'static str, params: &[(&str, &str)]) -> String {
         self.localization.t_with(&MessageId::new(id), params)
+    }
+
+    /// Which side panel or strip is open, in priority order for dismissal.
+    fn panel_states(&self) -> PanelStates {
+        PanelStates {
+            preferences: self.show_preferences,
+            batch: self.show_batch,
+            workspace: self.show_workspace,
+            issues: self.show_issues,
+            ai: self.show_ai,
+            speech: self.show_speech,
+            ocr: self.show_ocr,
+            media: self.show_media,
+        }
+    }
+
+    /// Record the next focus target and move Iced's widget focus to it.
+    fn focus_target(&mut self, target: FocusTarget) -> Task<Message> {
+        self.focused_target = Some(target);
+        iced::widget::operation::focus(target.id())
+    }
+
+    /// Move focus into a newly opened panel's first input, if it has one.
+    fn focus_panel_entry(&mut self, panel: WhichPanel) -> Task<Message> {
+        match a11y::panel_entry_target(panel) {
+            Some(target) => self.focus_target(target),
+            None => Task::none(),
+        }
+    }
+
+    /// Move focus out of a panel's owned inputs when it closes.
+    ///
+    /// Iced 0.14 buttons have no focus state, so focus cannot return to the
+    /// toolbar button that opened the panel; it goes to the cue editor
+    /// instead. A focused field that is still visible keeps focus.
+    fn focus_after_close(&mut self, panel: WhichPanel) -> Task<Message> {
+        let base = a11y::focus_ring(WhichPanel::None);
+        let mut owned = a11y::focus_ring(panel);
+        owned.retain(|target| !base.contains(target));
+        let inside = self
+            .focused_target
+            .is_some_and(|target| owned.contains(&target));
+        if inside {
+            self.focus_target(FocusTarget::Editor)
+        } else {
+            Task::none()
+        }
+    }
+
+    /// Move along the explicit focus ring for Tab (`backwards` false) or
+    /// Shift-Tab. The ring follows RTL reading order in Arabic.
+    fn move_focus(&mut self, backwards: bool) -> Task<Message> {
+        let open = dismissal_target(self.panel_states());
+        let ring = a11y::ordered_focus_ring(a11y::focus_ring(open), self.direction().is_rtl());
+        match a11y::adjacent_target(&ring, self.focused_target, backwards) {
+            Some(target) => self.focus_target(target),
+            None => Task::none(),
+        }
     }
 
     /// Resolve the credential lifecycle statuses to the UI language.
@@ -1552,13 +1650,17 @@ impl DesktopApp {
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.show_batch = false;
-                } else if let Some(player) = self.playback.as_ref() {
-                    // A hidden panel has no visible transport: stop the sound
-                    // rather than leaving it playing out of sight.
-                    player.pause();
-                    self.playback_state = player.state();
+                    self.show_workspace = false;
+                    Task::none()
+                } else {
+                    if let Some(player) = self.playback.as_ref() {
+                        // A hidden panel has no visible transport: stop the sound
+                        // rather than leaving it playing out of sight.
+                        player.pause();
+                        self.playback_state = player.state();
+                    }
+                    self.focus_after_close(WhichPanel::Media)
                 }
-                Task::none()
             }
             Message::ToggleOcr => {
                 self.show_ocr = !self.show_ocr;
@@ -1568,8 +1670,11 @@ impl DesktopApp {
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.show_batch = false;
+                    self.show_workspace = false;
+                    self.focus_panel_entry(WhichPanel::Ocr)
+                } else {
+                    self.focus_after_close(WhichPanel::Ocr)
                 }
-                Task::none()
             }
             Message::TogglePreferences => {
                 self.show_preferences = !self.show_preferences;
@@ -1579,12 +1684,15 @@ impl DesktopApp {
                     self.show_speech = false;
                     self.show_ai = false;
                     self.show_batch = false;
+                    self.show_workspace = false;
                     self.shortcut_edits = self.preferences.shortcuts.clone();
                     self.preferences_autosave = self.preferences.autosave_secs.to_string();
                     self.reload_validation_fields();
                     self.preferences_error.clear();
+                    self.focus_panel_entry(WhichPanel::Preferences)
+                } else {
+                    self.focus_after_close(WhichPanel::Preferences)
                 }
-                Task::none()
             }
             Message::ToggleAi => {
                 self.show_ai = !self.show_ai;
@@ -1594,8 +1702,11 @@ impl DesktopApp {
                     self.show_speech = false;
                     self.show_preferences = false;
                     self.show_batch = false;
+                    self.show_workspace = false;
+                    self.focus_panel_entry(WhichPanel::Ai)
+                } else {
+                    self.focus_after_close(WhichPanel::Ai)
                 }
-                Task::none()
             }
             Message::AiEndpointChanged(value) => {
                 self.ai_endpoint = value;
@@ -1671,10 +1782,7 @@ impl DesktopApp {
                     Task::none()
                 }
             },
-            Message::AiFinished(generation, result) => {
-                self.ai_finished(generation, result);
-                Task::none()
-            }
+            Message::AiFinished(generation, result) => self.ai_finished(generation, result),
             Message::CancelTranslation => {
                 if self.ai_busy {
                     self.ai_generation = self.ai_generation.wrapping_add(1);
@@ -1685,6 +1793,11 @@ impl DesktopApp {
                         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
                     self.status = self.t("ai.cancelled");
+                    if self.workspace_active_stage() == Some(workspace::Stage::Translate) {
+                        self.workspace_run = None;
+                        self.workspace_error.clear();
+                        self.status = self.t("workspace.cancelled");
+                    }
                 }
                 Task::none()
             }
@@ -1754,23 +1867,57 @@ impl DesktopApp {
                     self.show_speech = false;
                     self.show_preferences = false;
                     self.show_ai = false;
+                    self.show_workspace = false;
                     self.batch_error.clear();
+                    self.focus_panel_entry(WhichPanel::Batch)
+                } else {
+                    self.focus_after_close(WhichPanel::Batch)
                 }
+            }
+            Message::ToggleWorkspace => {
+                self.show_workspace = !self.show_workspace;
+                if self.show_workspace {
+                    self.show_media = false;
+                    self.show_ocr = false;
+                    self.show_speech = false;
+                    self.show_preferences = false;
+                    self.show_ai = false;
+                    self.show_batch = false;
+                    self.workspace_error.clear();
+                    Task::none()
+                } else {
+                    self.focus_after_close(WhichPanel::Workspace)
+                }
+            }
+            Message::WorkspaceSource(source) => {
+                self.workspace_source = source;
+                self.workspace_error.clear();
                 Task::none()
             }
+            Message::WorkspaceTranslateToggled => {
+                self.workspace_translate = !self.workspace_translate;
+                self.workspace_error.clear();
+                Task::none()
+            }
+            Message::WorkspaceTtsToggled => {
+                self.workspace_tts = !self.workspace_tts;
+                self.workspace_error.clear();
+                Task::none()
+            }
+            Message::RunWorkspace => self.run_workspace(),
+            Message::CancelWorkspace => {
+                self.cancel_workspace();
+                Task::none()
+            }
+            Message::FocusNext => self.move_focus(false),
+            Message::FocusPrevious => self.move_focus(true),
+            Message::SkipToEditor => self.focus_target(FocusTarget::Editor),
             Message::DismissPanel => {
-                let panels = PanelStates {
-                    preferences: self.show_preferences,
-                    batch: self.show_batch,
-                    issues: self.show_issues,
-                    ai: self.show_ai,
-                    speech: self.show_speech,
-                    ocr: self.show_ocr,
-                    media: self.show_media,
-                };
-                match dismissal_target(panels) {
+                let target = dismissal_target(self.panel_states());
+                match target {
                     WhichPanel::Preferences => self.show_preferences = false,
                     WhichPanel::Batch => self.show_batch = false,
+                    WhichPanel::Workspace => self.show_workspace = false,
                     WhichPanel::Issues => self.show_issues = false,
                     WhichPanel::Ai => self.show_ai = false,
                     WhichPanel::Speech => self.show_speech = false,
@@ -1778,7 +1925,7 @@ impl DesktopApp {
                     WhichPanel::Media => self.show_media = false,
                     WhichPanel::None => {}
                 }
-                Task::none()
+                self.focus_after_close(target)
             }
             Message::BatchAddFiles => {
                 self.batch_add_files();
@@ -1856,8 +2003,11 @@ impl DesktopApp {
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.show_batch = false;
+                    self.show_workspace = false;
+                    self.focus_panel_entry(WhichPanel::Speech)
+                } else {
+                    self.focus_after_close(WhichPanel::Speech)
                 }
-                Task::none()
             }
             Message::OpenSpeechAudio => self.open_speech_audio(),
             Message::AsrModelChanged(value) => {
@@ -2912,12 +3062,17 @@ impl DesktopApp {
     }
 
     /// Apply a finished translation as one undo step, ignoring a stale run.
-    fn ai_finished(&mut self, generation: u64, result: Result<TranslationReport, String>) {
+    fn ai_finished(
+        &mut self,
+        generation: u64,
+        result: Result<TranslationReport, String>,
+    ) -> Task<Message> {
         if generation != self.ai_generation {
-            return;
+            return Task::none();
         }
         self.ai_busy = false;
         self.ai_cancel = None;
+        let in_workspace = self.workspace_active_stage() == Some(workspace::Stage::Translate);
         let sources = std::mem::take(&mut self.ai_sources);
         match result {
             Ok(mut report) => {
@@ -2965,12 +3120,20 @@ impl DesktopApp {
                         &[("changed", &changed.to_string()), ("model", &report.model)],
                     )
                 };
+                if in_workspace {
+                    return self.advance_workspace();
+                }
             }
             Err(error) => {
                 self.ai_error = self.localize_translate_error(&error);
                 self.status = self.tf("translation.failed", &[("error", &self.ai_error.clone())]);
+                if in_workspace {
+                    let error = self.ai_error.clone();
+                    self.fail_workspace(error);
+                }
             }
         }
+        Task::none()
     }
 
     /// Write the disclosure acknowledgement, or its withdrawal, now.
@@ -3238,6 +3401,8 @@ impl DesktopApp {
         self.show_speech = false;
         self.show_preferences = false;
         self.show_ai = false;
+        self.show_batch = false;
+        self.show_workspace = false;
         self.status = self.tf(
             "media.analysing_path",
             &[("path", &path.display().to_string())],
@@ -3670,6 +3835,8 @@ impl DesktopApp {
         self.show_speech = false;
         self.show_preferences = false;
         self.show_ai = false;
+        self.show_batch = false;
+        self.show_workspace = false;
         self.status = self.tf("ocr.image_loaded", &[("path", &path.display().to_string())]);
         self.ocr_image = Some(path);
     }
@@ -3733,6 +3900,7 @@ impl DesktopApp {
             return Task::none();
         }
         self.ocr_busy = false;
+        let in_workspace = self.workspace_active_stage() == Some(workspace::Stage::Recognize);
         match result {
             Ok(asset) => {
                 let name = asset.display_name();
@@ -3754,11 +3922,18 @@ impl DesktopApp {
                 } else {
                     self.tf("ocr.result", &[("name", &name), ("summary", &summary)])
                 };
+                if in_workspace {
+                    return self.apply_ocr_workspace_cues();
+                }
             }
             Err(error) => {
                 self.ocr = None;
                 self.ocr_error = self.localize_ocr_error(&error);
                 self.status = self.tf("ocr.error", &[("error", &self.ocr_error.clone())]);
+                if in_workspace {
+                    let error = self.ocr_error.clone();
+                    self.fail_workspace(error);
+                }
             }
         }
         Task::none()
@@ -3878,6 +4053,7 @@ impl DesktopApp {
         self.show_preferences = false;
         self.show_ai = false;
         self.show_batch = false;
+        self.show_workspace = false;
         self.status = self.tf(
             "speech.audio_loaded",
             &[("path", &path.display().to_string())],
@@ -3950,6 +4126,7 @@ impl DesktopApp {
         }
         self.asr_busy = false;
         self.asr_cancel = None;
+        let in_workspace = self.workspace_active_stage() == Some(workspace::Stage::Transcribe);
         match result {
             Ok(transcription) => {
                 let name = transcription.display_name();
@@ -3965,11 +4142,18 @@ impl DesktopApp {
                 } else {
                     self.tf("speech.result", &[("name", &name), ("summary", &summary)])
                 };
+                if in_workspace {
+                    return self.apply_asr_workspace_cues();
+                }
             }
             Err(error) => {
                 self.asr = None;
                 self.asr_error = error.clone();
                 self.status = self.tf("speech.error", &[("error", &error)]);
+                if in_workspace {
+                    let error = self.asr_error.clone();
+                    self.fail_workspace(error);
+                }
             }
         }
         Task::none()
@@ -3986,6 +4170,11 @@ impl DesktopApp {
             cancel.cancel();
         }
         self.status = self.t("speech.cancelled");
+        if self.workspace_active_stage() == Some(workspace::Stage::Transcribe) {
+            self.workspace_run = None;
+            self.workspace_error.clear();
+            self.status = self.t("workspace.cancelled");
+        }
     }
 
     /// Insert the transcribed cues after the selected row, as one undo step.
@@ -4145,17 +4334,25 @@ impl DesktopApp {
         }
         self.tts_busy = false;
         self.tts_cancel = None;
+        let in_workspace = self.workspace_active_stage() == Some(workspace::Stage::Synthesize);
         match result {
             Ok(()) => {
                 let path = self.tts_output.trim().to_string();
                 self.tts_written = Some(PathBuf::from(&path));
                 self.tts_error.clear();
                 self.status = self.tf("speech.tts.done", &[("path", &path)]);
+                if in_workspace {
+                    return self.advance_workspace();
+                }
             }
             Err(error) => {
                 self.tts_written = None;
                 self.tts_error = error.clone();
                 self.status = self.tf("speech.tts.error", &[("error", &error)]);
+                if in_workspace {
+                    let error = self.tts_error.clone();
+                    self.fail_workspace(error);
+                }
             }
         }
         Task::none()
@@ -4172,6 +4369,232 @@ impl DesktopApp {
             cancel.cancel();
         }
         self.status = self.t("speech.tts.cancelled");
+        if self.workspace_active_stage() == Some(workspace::Stage::Synthesize) {
+            self.workspace_run = None;
+            self.workspace_error.clear();
+            self.status = self.t("workspace.cancelled");
+        }
+    }
+
+    /// The stage the workspace sequence is currently waiting on, if any.
+    fn workspace_active_stage(&self) -> Option<workspace::Stage> {
+        self.workspace_run
+            .as_ref()
+            .and_then(workspace::Sequence::current)
+    }
+
+    /// Validate the workspace plan and start its first stage.
+    ///
+    /// A run replaces the document from its source stage (speech or OCR),
+    /// then translates and synthesizes in the order the plan lists. Standalone
+    /// stage buttons keep their own single-stage behaviour.
+    fn run_workspace(&mut self) -> Task<Message> {
+        if self.workspace_run.is_some() {
+            self.status = self.t("workspace.already_running");
+            return Task::none();
+        }
+        let plan = workspace::Plan {
+            source: self.workspace_source,
+            translate: self.workspace_translate,
+            tts: self.workspace_tts,
+        };
+        let sequence = match workspace::Sequence::new(plan) {
+            Ok(sequence) => sequence,
+            Err(error) => {
+                let message = self.t(error.message_key());
+                self.workspace_error = message.clone();
+                self.status = message;
+                return Task::none();
+            }
+        };
+        self.workspace_error.clear();
+        self.workspace_run = Some(sequence);
+        self.start_workspace_stage()
+    }
+
+    /// Start the current stage of the active workspace sequence.
+    fn start_workspace_stage(&mut self) -> Task<Message> {
+        let Some(stage) = self.workspace_active_stage() else {
+            self.workspace_run = None;
+            self.workspace_error.clear();
+            self.status = self.t("workspace.done");
+            return Task::none();
+        };
+        let busy = match stage {
+            workspace::Stage::Transcribe => self.asr_busy,
+            workspace::Stage::Recognize => self.ocr_busy,
+            workspace::Stage::Translate => self.ai_busy,
+            workspace::Stage::Synthesize => self.tts_busy,
+        };
+        if busy {
+            // Never adopt a standalone run that was already in flight: its
+            // inputs and completion belong to that run, not this sequence.
+            let error = self.t("workspace.stage_busy");
+            self.fail_workspace(error);
+            return Task::none();
+        }
+        let task = match stage {
+            workspace::Stage::Transcribe => self.run_asr(),
+            workspace::Stage::Recognize => self.run_ocr(),
+            workspace::Stage::Translate => self.start_translation(None),
+            workspace::Stage::Synthesize => {
+                self.tts_text = workspace::synthesis_text(self.document.subtitle());
+                match workspace::check_synthesis_text(&self.tts_text) {
+                    Ok(()) => {}
+                    Err(workspace::SynthesisTextError::Empty) => {
+                        let error = self.t("speech.tts.needs_text");
+                        self.fail_workspace(error);
+                        return Task::none();
+                    }
+                    Err(workspace::SynthesisTextError::TooLong { chars, limit }) => {
+                        let error = self.tf(
+                            "workspace.text_too_long",
+                            &[("chars", &chars.to_string()), ("limit", &limit.to_string())],
+                        );
+                        self.fail_workspace(error);
+                        return Task::none();
+                    }
+                }
+                self.run_tts()
+            }
+        };
+        let started = match stage {
+            workspace::Stage::Transcribe => self.asr_busy,
+            workspace::Stage::Recognize => self.ocr_busy,
+            workspace::Stage::Translate => self.ai_busy,
+            workspace::Stage::Synthesize => self.tts_busy,
+        };
+        if !started {
+            let error = match stage {
+                workspace::Stage::Transcribe => self.asr_error.clone(),
+                workspace::Stage::Recognize => self.ocr_error.clone(),
+                workspace::Stage::Translate => self.ai_error.clone(),
+                workspace::Stage::Synthesize => self.tts_error.clone(),
+            };
+            let error = if error.is_empty() {
+                self.t("workspace.failed_generic")
+            } else {
+                error
+            };
+            self.fail_workspace(error);
+            return Task::none();
+        }
+        let stage_label = self.t(stage.label_key());
+        self.status = self.tf("workspace.running", &[("stage", &stage_label)]);
+        task
+    }
+
+    /// Move past the stage that just succeeded and start the next one.
+    fn advance_workspace(&mut self) -> Task<Message> {
+        let Some(sequence) = self.workspace_run.as_mut() else {
+            return Task::none();
+        };
+        let next = sequence.advance();
+        if next.is_none() {
+            self.workspace_run = None;
+            self.workspace_error.clear();
+            self.status = self.t("workspace.done");
+            return Task::none();
+        }
+        self.start_workspace_stage()
+    }
+
+    /// End the workspace run with a visible error.
+    fn fail_workspace(&mut self, error: String) {
+        self.workspace_run = None;
+        self.workspace_error = error.clone();
+        self.status = self.tf("workspace.failed", &[("error", &error)]);
+    }
+
+    /// Apply a finished workspace transcription to the document.
+    fn apply_asr_workspace_cues(&mut self) -> Task<Message> {
+        let cues = self
+            .asr
+            .as_ref()
+            .map(speech::Transcription::cues)
+            .unwrap_or_default();
+        if cues.is_empty() {
+            let error = self.t("speech.no_text_to_insert");
+            self.fail_workspace(error);
+            return Task::none();
+        }
+        self.document
+            .replace_subtitle(workspace::subtitle_from_cues(&cues));
+        self.selected = None;
+        self.refresh_editor();
+        self.advance_workspace()
+    }
+
+    /// Apply finished workspace OCR text to the document using the cue timing
+    /// fields the OCR panel shares.
+    fn apply_ocr_workspace_cues(&mut self) -> Task<Message> {
+        let Some(start) = parse_time_code(&self.ocr_start) else {
+            let error = self.t("ocr.invalid_start");
+            self.fail_workspace(error);
+            return Task::none();
+        };
+        let duration = match self.ocr_cue_ms.trim().parse::<f64>() {
+            Ok(duration) if duration.is_finite() && duration > 0.0 => duration,
+            _ => {
+                let error = self.t("ocr.invalid_duration");
+                self.fail_workspace(error);
+                return Task::none();
+            }
+        };
+        let cues = self
+            .ocr
+            .as_ref()
+            .map(|asset| ocr::cue_plan(asset, start, duration))
+            .unwrap_or_default();
+        if cues.is_empty() {
+            let error = self.t("ocr.no_text_to_insert");
+            self.fail_workspace(error);
+            return Task::none();
+        }
+        let entries: Vec<(String, f64, f64)> = cues
+            .iter()
+            .map(|cue| (cue.text.clone(), cue.start_ms, cue.end_ms))
+            .collect();
+        self.document
+            .replace_subtitle(workspace::subtitle_from_cues(&entries));
+        self.selected = None;
+        self.refresh_editor();
+        self.advance_workspace()
+    }
+
+    /// Stop the workspace run and whichever stage it is waiting on.
+    fn cancel_workspace(&mut self) {
+        let Some(stage) = self.workspace_active_stage() else {
+            return;
+        };
+        match stage {
+            workspace::Stage::Transcribe => self.cancel_asr(),
+            workspace::Stage::Recognize => {
+                if self.ocr_busy {
+                    self.ocr_generation = self.ocr_generation.wrapping_add(1);
+                    self.ocr_busy = false;
+                    if let Some(cancel) = self.ocr_cancel.take() {
+                        cancel.cancel();
+                    }
+                }
+            }
+            workspace::Stage::Translate => {
+                if self.ai_busy {
+                    self.ai_generation = self.ai_generation.wrapping_add(1);
+                    self.ai_busy = false;
+                    self.ai_selection = None;
+                    self.ai_sources.clear();
+                    if let Some(cancel) = self.ai_cancel.take() {
+                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    self.status = self.t("ai.cancelled");
+                }
+            }
+            workspace::Stage::Synthesize => self.cancel_tts(),
+        }
+        self.workspace_run = None;
+        self.workspace_error.clear();
+        self.status = self.t("workspace.cancelled");
     }
 
     /// Read the loaded video at every cue's midpoint and replace the cue texts.
@@ -4813,6 +5236,26 @@ impl DesktopApp {
                         .and_then(message_for_action),
                     _ => None,
                 }),
+            // Iced 0.14 does not traverse text inputs with Tab on its own and
+            // has no button focus. The explicit ring in `a11y` gives keyboard
+            // users Tab / Shift-Tab over the visible inputs, plus F6 to jump
+            // straight to the cue editor.
+            iced::keyboard::listen().filter_map(|event| match event {
+                iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
+                    if let Some(backwards) = a11y::tab_direction(&key, modifiers) {
+                        Some(if backwards {
+                            Message::FocusPrevious
+                        } else {
+                            Message::FocusNext
+                        })
+                    } else if a11y::is_editor_skip_shortcut(&key, modifiers) {
+                        Some(Message::SkipToEditor)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            }),
             iced::window::events().filter_map(|(_window, event)| match event {
                 iced::window::Event::FileDropped(path) => Some(Message::FileDropped(path)),
                 _ => None,
@@ -4847,6 +5290,11 @@ impl DesktopApp {
                 .into()
         } else if self.show_batch {
             row![editor_area, self.batch_panel()]
+                .spacing(6)
+                .height(Length::Fill)
+                .into()
+        } else if self.show_workspace {
+            row![editor_area, self.workspace_panel()]
                 .spacing(6)
                 .height(Length::Fill)
                 .into()
@@ -4907,9 +5355,11 @@ impl DesktopApp {
         container(
             row![
                 text_input(&find_placeholder, &self.search)
+                    .id(FocusTarget::Search.id())
                     .on_input(Message::SearchChanged)
                     .width(Length::Fixed(240.0)),
                 text_input(&replace_placeholder, &self.replacement)
+                    .id(FocusTarget::Replacement.id())
                     .on_input(Message::ReplacementChanged)
                     .width(Length::Fixed(240.0)),
                 button(text(self.t("search.find_next"))).on_press(Message::FindNext),
@@ -4976,6 +5426,11 @@ impl DesktopApp {
         } else {
             "view.batch"
         };
+        let workspace_id = if self.show_workspace {
+            "view.hide_workspace"
+        } else {
+            "view.workspace_panel"
+        };
         let ai_id = if self.show_ai {
             "view.hide_ai"
         } else {
@@ -4992,6 +5447,7 @@ impl DesktopApp {
             button(text(self.t(ocr_id))).on_press(Message::ToggleOcr),
             button(text(self.t(preferences_id))).on_press(Message::TogglePreferences),
             button(text(self.t(batch_id))).on_press(Message::ToggleBatch),
+            button(text(self.t(workspace_id))).on_press(Message::ToggleWorkspace),
             button(text(self.t(ai_id))).on_press(Message::ToggleAi),
             button(text(self.t(speech_id))).on_press(Message::ToggleSpeech),
         ]
@@ -5030,6 +5486,7 @@ impl DesktopApp {
                 button(text(checks)).on_press(Message::ToggleIssues),
                 button(text(self.t("toolbar.ocr"))).on_press(Message::ToggleOcr),
                 button(text(self.t("toolbar.ai"))).on_press(Message::ToggleAi),
+                button(text(self.t("toolbar.workspace"))).on_press(Message::ToggleWorkspace),
                 button(text(self.t("toolbar.speech"))).on_press(Message::ToggleSpeech),
                 button(text(self.t("toolbar.preferences"))).on_press(Message::TogglePreferences),
                 button(text(self.t("toolbar.batch"))).on_press(Message::ToggleBatch),
@@ -5219,6 +5676,7 @@ impl DesktopApp {
         };
         let editor_placeholder = self.t("editor.text_placeholder");
         let editor = text_input(&editor_placeholder, &self.editing)
+            .id(FocusTarget::Editor.id())
             .on_input(Message::Edit)
             .size(15)
             .padding(8);
@@ -5227,10 +5685,12 @@ impl DesktopApp {
         let timing = row![
             text(self.t("editor.start")).size(12),
             text_input(&time_placeholder, &self.timing_start)
+                .id(FocusTarget::TimingStart.id())
                 .on_input(Message::TimingStartChanged)
                 .width(Length::Fixed(150.0)),
             text(self.t("editor.end")).size(12),
             text_input(&time_placeholder, &self.timing_end)
+                .id(FocusTarget::TimingEnd.id())
                 .on_input(Message::TimingEndChanged)
                 .width(Length::Fixed(150.0)),
             button(text(self.t("editor.apply_timing"))).on_press(Message::ApplyTiming),
@@ -5288,6 +5748,7 @@ impl DesktopApp {
                     .size(12)
                     .width(Length::Fixed(110.0)),
                 text_input(&self.t("ai.endpoint_placeholder"), &self.ai_endpoint)
+                    .id(FocusTarget::AiEndpoint.id())
                     .on_input(Message::AiEndpointChanged)
                     .width(Length::Fill),
             ]
@@ -5300,6 +5761,7 @@ impl DesktopApp {
                     .size(12)
                     .width(Length::Fixed(110.0)),
                 text_input(&self.t("ai.model_placeholder"), &self.ai_model)
+                    .id(FocusTarget::AiModel.id())
                     .on_input(Message::AiModelChanged)
                     .width(Length::Fill),
             ]
@@ -5312,6 +5774,7 @@ impl DesktopApp {
                     .size(12)
                     .width(Length::Fixed(110.0)),
                 text_input("SUBTITLE_RUST_AI_API_KEY", &self.ai_credential_env)
+                    .id(FocusTarget::AiCredential.id())
                     .on_input(Message::AiCredentialChanged)
                     .width(Length::Fill),
             ]
@@ -5324,10 +5787,12 @@ impl DesktopApp {
                     .size(12)
                     .width(Length::Fixed(110.0)),
                 text_input("auto", &self.ai_source)
+                    .id(FocusTarget::AiSource.id())
                     .on_input(Message::AiSourceChanged)
                     .width(Length::Fixed(80.0)),
                 text(self.t("ai.language_arrow")).size(12),
                 text_input("ar", &self.ai_target)
+                    .id(FocusTarget::AiTarget.id())
                     .on_input(Message::AiTargetChanged)
                     .width(Length::Fixed(80.0)),
             ]
@@ -5393,6 +5858,7 @@ impl DesktopApp {
                         .size(12)
                         .width(Length::Fixed(110.0)),
                     text_input(&self.t("ai.token_placeholder"), &self.ai_token)
+                        .id(FocusTarget::AiToken.id())
                         .secure(true)
                         .on_input(Message::AiTokenChanged)
                         .width(Length::Fill),
@@ -5524,6 +5990,7 @@ impl DesktopApp {
                     &self.t("prefs.autosave_placeholder"),
                     &self.preferences_autosave,
                 )
+                .id(FocusTarget::PreferencesAutosave.id())
                 .on_input(Message::PreferenceAutosaveChanged)
                 .width(Length::Fixed(80.0))
                 .into(),
@@ -5549,6 +6016,7 @@ impl DesktopApp {
             row![
                 text(self.t("prefs.cps")).size(11),
                 text_input(&self.t("prefs.cps_placeholder"), &self.validation_cps)
+                    .id(FocusTarget::ValidationCps.id())
                     .on_input(Message::ValidationCpsChanged)
                     .width(Length::Fixed(55.0)),
                 text(self.t("prefs.line")).size(11),
@@ -5556,10 +6024,12 @@ impl DesktopApp {
                     &self.t("prefs.line_placeholder"),
                     &self.validation_line_length
                 )
+                .id(FocusTarget::ValidationLineLength.id())
                 .on_input(Message::ValidationLineLengthChanged)
                 .width(Length::Fixed(55.0)),
                 text(self.t("prefs.lines")).size(11),
                 text_input(&self.t("prefs.lines_placeholder"), &self.validation_lines)
+                    .id(FocusTarget::ValidationLines.id())
                     .on_input(Message::ValidationLinesChanged)
                     .width(Length::Fixed(45.0)),
             ]
@@ -5573,6 +6043,7 @@ impl DesktopApp {
                     &self.t("prefs.min_ms_placeholder"),
                     &self.validation_min_duration
                 )
+                .id(FocusTarget::ValidationMinDuration.id())
                 .on_input(Message::ValidationMinDurationChanged)
                 .width(Length::Fixed(70.0)),
                 text(self.t("prefs.max_ms")).size(11),
@@ -5580,10 +6051,12 @@ impl DesktopApp {
                     &self.t("prefs.max_ms_placeholder"),
                     &self.validation_max_duration
                 )
+                .id(FocusTarget::ValidationMaxDuration.id())
                 .on_input(Message::ValidationMaxDurationChanged)
                 .width(Length::Fixed(70.0)),
                 text(self.t("prefs.gap")).size(11),
                 text_input(&self.t("prefs.gap_placeholder"), &self.validation_gap)
+                    .id(FocusTarget::ValidationGap.id())
                     .on_input(Message::ValidationGapChanged)
                     .width(Length::Fixed(60.0)),
             ]
@@ -5592,7 +6065,7 @@ impl DesktopApp {
         );
         body = body.push(text(self.t("prefs.validation_note")).size(10));
         body = body.push(text(self.t("prefs.shortcuts")).size(13));
-        for &(action, label) in preferences::ACTIONS {
+        for (index, &(action, label)) in preferences::ACTIONS.iter().enumerate() {
             let value = self
                 .shortcut_edits
                 .get(action)
@@ -5608,6 +6081,7 @@ impl DesktopApp {
                         .align_x(label_alignment)
                         .into(),
                     text_input(&self.t("prefs.shortcut_placeholder"), value)
+                        .id(FocusTarget::Shortcut(index).id())
                         .on_input(move |value| {
                             Message::PreferenceShortcutChanged(message_action.clone(), value)
                         })
@@ -5704,11 +6178,13 @@ impl DesktopApp {
         ));
         body = body.push(
             text_input(&self.t("batch.output_placeholder"), &self.batch_output_dir)
+                .id(FocusTarget::BatchOutputDir.id())
                 .on_input(Message::BatchOutputDirChanged),
         );
         body = body.push(text(self.t("batch.target")).size(12));
         body = body.push(
             text_input(&self.t("batch.target_placeholder"), &self.batch_target)
+                .id(FocusTarget::BatchTarget.id())
                 .on_input(Message::BatchTargetChanged),
         );
         body = body.push(text(self.t("batch.target_note")).size(10));
@@ -5760,6 +6236,178 @@ impl DesktopApp {
             .into()
     }
 
+    /// The combined AI workspace panel: pick the source stage and whether
+    /// translation and speech synthesis follow it, then run the sequence.
+    fn workspace_panel(&self) -> Element<'_, Message> {
+        let header = row![
+            text(self.t("workspace.title")).size(14),
+            space::horizontal(),
+            button(text(self.t("workspace.close"))).on_press(Message::ToggleWorkspace),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        let mut body = column![header].spacing(6);
+        body = body.push(text(self.t("workspace.hint")).size(11));
+        body = body.push(text(self.t("workspace.source")).size(12));
+        let mut sources = row![].spacing(6);
+        for source in [
+            workspace::Source::Document,
+            workspace::Source::Speech,
+            workspace::Source::Ocr,
+        ] {
+            let selected = self.workspace_source == source;
+            let label = if selected {
+                format!("• {}", self.t(source.label_key()))
+            } else {
+                self.t(source.label_key())
+            };
+            sources = sources.push(button(text(label)).on_press(Message::WorkspaceSource(source)));
+        }
+        body = body.push(sources);
+
+        let not_set = self.t("workspace.not_set");
+        let running = self.workspace_run.is_some();
+        match self.workspace_source {
+            workspace::Source::Document => {
+                body = body.push(
+                    text(self.tf(
+                        "workspace.document_count",
+                        &[("count", &self.document.paragraph_count().to_string())],
+                    ))
+                    .size(11),
+                );
+            }
+            workspace::Source::Speech => {
+                let audio_label = self
+                    .asr_audio
+                    .as_ref()
+                    .map(|path| {
+                        path.file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_else(|| path.display().to_string())
+                    })
+                    .unwrap_or_else(|| self.t("speech.audio_none"));
+                body = body.push(
+                    text(self.tf("workspace.speech_source", &[("file", &audio_label)])).size(11),
+                );
+                body = body.push(
+                    row![
+                        button(text(self.t("speech.open_audio")))
+                            .on_press_maybe((!running).then_some(Message::OpenSpeechAudio)),
+                        button(text(self.t("workspace.open_speech_settings")))
+                            .on_press(Message::ToggleSpeech),
+                    ]
+                    .spacing(6),
+                );
+            }
+            workspace::Source::Ocr => {
+                let image_label = self
+                    .ocr_image
+                    .as_ref()
+                    .map(|path| {
+                        path.file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_else(|| path.display().to_string())
+                    })
+                    .unwrap_or_else(|| self.t("ocr.no_image"));
+                body = body.push(
+                    text(self.tf("workspace.ocr_source", &[("file", &image_label)])).size(11),
+                );
+                body = body.push(
+                    row![
+                        button(text(self.t("ocr.open_image")))
+                            .on_press_maybe((!running).then_some(Message::OpenOcrImage)),
+                        button(text(self.t("workspace.open_ocr_settings")))
+                            .on_press(Message::ToggleOcr),
+                    ]
+                    .spacing(6),
+                );
+            }
+        }
+
+        body = body.push(
+            checkbox(self.workspace_translate)
+                .label(self.t("workspace.translate"))
+                .on_toggle(|_| Message::WorkspaceTranslateToggled)
+                .size(14)
+                .text_size(11),
+        );
+        if self.workspace_translate {
+            let endpoint = if self.ai_endpoint.trim().is_empty() {
+                not_set.clone()
+            } else {
+                self.ai_endpoint.trim().to_string()
+            };
+            let model = if self.ai_model.trim().is_empty() {
+                not_set.clone()
+            } else {
+                self.ai_model.trim().to_string()
+            };
+            body = body.push(
+                text(self.tf(
+                    "workspace.translate_summary",
+                    &[("endpoint", &endpoint), ("model", &model)],
+                ))
+                .size(11),
+            );
+            body = body.push(
+                button(text(self.t("workspace.open_ai_settings"))).on_press(Message::ToggleAi),
+            );
+        }
+
+        body = body.push(
+            checkbox(self.workspace_tts)
+                .label(self.t("workspace.tts"))
+                .on_toggle(|_| Message::WorkspaceTtsToggled)
+                .size(14)
+                .text_size(11),
+        );
+        if self.workspace_tts {
+            let output = if self.tts_output.trim().is_empty() {
+                not_set
+            } else {
+                self.tts_output.trim().to_string()
+            };
+            body =
+                body.push(text(self.tf("workspace.tts_summary", &[("output", &output)])).size(11));
+            body = body.push(
+                button(text(self.t("workspace.open_speech_settings")))
+                    .on_press(Message::ToggleSpeech),
+            );
+        }
+
+        if let Some(stage) = self.workspace_active_stage() {
+            let label = self.t(stage.label_key());
+            body = body.push(text(self.tf("workspace.running", &[("stage", &label)])).size(12));
+            if let Some(sequence) = self.workspace_run.as_ref() {
+                let remaining = sequence.remaining().len();
+                body = body.push(
+                    text(self.tf("workspace.remaining", &[("count", &remaining.to_string())]))
+                        .size(11),
+                );
+            }
+        } else if !self.workspace_error.is_empty() {
+            body = body.push(text(&self.workspace_error).size(12));
+        }
+
+        body = body.push(
+            row![
+                button(text(self.t("workspace.run")))
+                    .on_press_maybe((!running).then_some(Message::RunWorkspace)),
+                button(text(self.t("workspace.cancel")))
+                    .on_press_maybe(running.then_some(Message::CancelWorkspace)),
+            ]
+            .spacing(6),
+        );
+
+        container(scrollable(body))
+            .width(Length::Fixed(420.0))
+            .height(Length::Fill)
+            .padding(8)
+            .style(container::rounded_box)
+            .into()
+    }
+
     /// The right-hand OCR panel: choose an image, run local Tesseract, review
     /// the text, then insert timed cues or replace the selected cue.
     /// The speech panel: whisper.cpp transcription and local TTS.
@@ -5792,6 +6440,7 @@ impl DesktopApp {
             row![
                 text(self.t("speech.model")).size(11),
                 text_input(&self.t("speech.model_placeholder"), &self.asr_model)
+                    .id(FocusTarget::AsrModel.id())
                     .on_input(Message::AsrModelChanged)
                     .width(Length::Fill),
             ]
@@ -5802,10 +6451,12 @@ impl DesktopApp {
             row![
                 text(self.t("speech.language")).size(11),
                 text_input(&self.t("speech.language_placeholder"), &self.asr_language)
+                    .id(FocusTarget::AsrLanguage.id())
                     .on_input(Message::AsrLanguageChanged)
                     .width(Length::Fixed(70.0)),
                 text(self.t("speech.gap")).size(11),
                 text_input(&self.t("speech.gap_placeholder"), &self.asr_gap_ms)
+                    .id(FocusTarget::AsrGap.id())
                     .on_input(Message::AsrGapChanged)
                     .width(Length::Fixed(70.0)),
             ]
@@ -5874,6 +6525,7 @@ impl DesktopApp {
         body = body.push(
             row![
                 text_input(&self.t("speech.tts.text_placeholder"), &self.tts_text)
+                    .id(FocusTarget::TtsText.id())
                     .on_input(Message::TtsTextChanged)
                     .width(Length::Fill),
                 button(text(self.t("speech.tts.from_selected")))
@@ -5886,6 +6538,7 @@ impl DesktopApp {
             row![
                 text(self.t("speech.tts.output")).size(11),
                 text_input(&self.t("speech.tts.output_placeholder"), &self.tts_output)
+                    .id(FocusTarget::TtsOutput.id())
                     .on_input(Message::TtsOutputChanged)
                     .width(Length::Fill),
                 button(text(self.t("speech.tts.choose_output"))).on_press(Message::ChooseTtsOutput),
@@ -5950,6 +6603,7 @@ impl DesktopApp {
             row![
                 text(self.t("ocr.language")).size(11),
                 text_input(&self.t("ocr.language_placeholder"), &self.ocr_language)
+                    .id(FocusTarget::OcrLanguage.id())
                     .on_input(Message::OcrLanguageChanged)
                     .width(Length::Fixed(110.0)),
                 button(text(self.t("ocr.recognise"))).on_press(Message::RunOcr),
@@ -5981,10 +6635,12 @@ impl DesktopApp {
                 row![
                     text(self.t("ocr.start")).size(11),
                     text_input(&self.t("ocr.start_placeholder"), &self.ocr_start)
+                        .id(FocusTarget::OcrStart.id())
                         .on_input(Message::OcrStartChanged)
                         .width(Length::Fixed(130.0)),
                     text(self.t("ocr.cue_ms")).size(11),
                     text_input(&self.t("ocr.cue_ms_placeholder"), &self.ocr_cue_ms)
+                        .id(FocusTarget::OcrDuration.id())
                         .on_input(Message::OcrCueDurationChanged)
                         .width(Length::Fixed(70.0)),
                 ]
@@ -6922,6 +7578,7 @@ mod tests {
             dismissal_target(PanelStates {
                 preferences: true,
                 batch: true,
+                workspace: true,
                 ai: true,
                 speech: true,
                 ocr: true,
@@ -8277,7 +8934,7 @@ mod tests {
             model: "test-model".to_string(),
             calls: 2,
         };
-        app.ai_finished(4, Ok(report));
+        let _ = app.ai_finished(4, Ok(report));
         assert!(!app.ai_busy);
         assert_eq!(app.document.paragraph(0).expect("row 0").text, "مرحبا");
         assert_eq!(app.document.paragraph(1).expect("row 1").text, "وداعا");
@@ -8291,7 +8948,7 @@ mod tests {
 
         app.ai_busy = true;
         app.ai_generation = 8;
-        app.ai_finished(
+        let _ = app.ai_finished(
             7,
             Ok(TranslationReport {
                 translations: vec![(0, "stale".to_string())],
@@ -8320,7 +8977,7 @@ mod tests {
         app.ai_busy = true;
         app.ai_selection = Some(1);
         app.ai_sources = vec![(1, "second".to_string())];
-        app.ai_finished(
+        let _ = app.ai_finished(
             2,
             Ok(TranslationReport {
                 translations: vec![(0, "الثاني".to_string())],
@@ -8346,7 +9003,7 @@ mod tests {
         app.ai_selection = None;
         app.ai_sources = vec![(0, "hello".to_string()), (1, "goodbye".to_string())];
         app.document.set_paragraph_text(1, "my own edit");
-        app.ai_finished(
+        let _ = app.ai_finished(
             5,
             Ok(TranslationReport {
                 translations: vec![(0, "مرحبا".to_string()), (1, "وداعا".to_string())],
@@ -8378,7 +9035,7 @@ mod tests {
         assert!(app.ai_sources.is_empty());
         assert_ne!(app.ai_generation, 11);
 
-        app.ai_finished(
+        let _ = app.ai_finished(
             11,
             Ok(TranslationReport {
                 translations: vec![(0, "stale".to_string())],
@@ -8403,7 +9060,7 @@ mod tests {
         assert!(app.ai_sources.is_empty());
         assert!(app.status.contains("cancelled"));
 
-        app.ai_finished(
+        let _ = app.ai_finished(
             9,
             Ok(TranslationReport {
                 translations: vec![(0, "مرحبا".to_string())],
@@ -8422,7 +9079,7 @@ mod tests {
         app.document.set_paragraph_text(0, "hello");
         app.ai_generation = 3;
         app.ai_busy = true;
-        app.ai_finished(3, Err("the endpoint refused the request".to_string()));
+        let _ = app.ai_finished(3, Err("the endpoint refused the request".to_string()));
         assert!(!app.ai_busy);
         assert_eq!(app.document.paragraph(0).expect("row 0").text, "hello");
         assert_eq!(app.ai_applied, 0);
@@ -9868,5 +10525,318 @@ mod tests {
             "found hardcoded user-facing UI literals in non-test app.rs (allowed technical text_input placeholders: SUBTITLE_RUST_AI_API_KEY, auto, ar):\n{}",
             offenders.join("\n")
         );
+    }
+
+    #[test]
+    fn the_workspace_panel_shares_the_right_side_with_the_other_panels() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleWorkspace);
+        assert!(app.show_workspace);
+        assert!(!app.show_media);
+
+        let _ = app.update(Message::ToggleAi);
+        assert!(app.show_ai);
+        assert!(!app.show_workspace);
+
+        let _ = app.update(Message::ToggleWorkspace);
+        assert!(app.show_workspace);
+        assert!(!app.show_ai);
+
+        app.set_speech_audio(PathBuf::from("/tmp/interview.wav"));
+        assert!(app.show_speech);
+        assert!(!app.show_workspace);
+
+        app.show_workspace = true;
+        app.set_ocr_image(PathBuf::from("/tmp/captions.png"));
+        assert!(app.show_ocr);
+        assert!(!app.show_workspace);
+    }
+
+    #[test]
+    fn workspace_choices_update_the_plan() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::WorkspaceSource(workspace::Source::Speech));
+        assert_eq!(app.workspace_source, workspace::Source::Speech);
+        let _ = app.update(Message::WorkspaceTranslateToggled);
+        assert!(app.workspace_translate);
+        let _ = app.update(Message::WorkspaceTtsToggled);
+        assert!(app.workspace_tts);
+        let _ = app.update(Message::WorkspaceTranslateToggled);
+        assert!(!app.workspace_translate);
+    }
+
+    #[test]
+    fn a_workspace_run_without_a_stage_is_refused() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.workspace_run.is_none());
+        assert_eq!(app.workspace_error, app.t("workspace.nothing_to_do"));
+        assert_eq!(app.status, app.t("workspace.nothing_to_do"));
+    }
+
+    #[test]
+    fn workspace_document_translation_reports_missing_ai_settings() {
+        let mut app = two_cue_app();
+        app.ai_endpoint.clear();
+        app.workspace_translate = true;
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.workspace_run.is_none());
+        assert!(!app.ai_busy);
+        assert!(
+            app.workspace_error.contains("endpoint"),
+            "{}",
+            app.workspace_error
+        );
+    }
+
+    #[test]
+    fn workspace_synthesis_refuses_an_empty_document() {
+        let mut app = DesktopApp::new();
+        let directory = tempfile::tempdir().expect("a temp directory");
+        app.tts_output = directory.path().join("out.wav").display().to_string();
+        app.workspace_tts = true;
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.workspace_run.is_none());
+        assert!(!app.tts_busy);
+        assert_eq!(app.workspace_error, app.t("speech.tts.needs_text"));
+    }
+
+    #[test]
+    fn a_workspace_run_refuses_when_its_stage_is_already_busy() {
+        let mut app = DesktopApp::new();
+        app.asr_audio = Some(PathBuf::from("/tmp/interview.wav"));
+        app.asr_model = "/tmp/model.bin".to_string();
+        app.asr_language = "en".to_string();
+        let _ = app.update(Message::RunAsr);
+        assert!(app.asr_busy);
+
+        app.workspace_source = workspace::Source::Speech;
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.workspace_run.is_none());
+        assert!(app.asr_busy, "the standalone run keeps running");
+        assert_eq!(app.workspace_error, app.t("workspace.stage_busy"));
+    }
+
+    #[test]
+    fn a_speech_workspace_run_replaces_the_document_and_then_synthesizes() {
+        let mut app = two_cue_app();
+        let directory = tempfile::tempdir().expect("a temp directory");
+        app.asr_audio = Some(PathBuf::from("/tmp/interview.wav"));
+        app.asr_model = "/tmp/model.bin".to_string();
+        app.asr_language = "en".to_string();
+        app.asr_gap_ms = "800".to_string();
+        app.workspace_source = workspace::Source::Speech;
+        app.workspace_tts = true;
+        app.tts_output = directory.path().join("out.wav").display().to_string();
+
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.asr_busy);
+        assert_eq!(
+            app.workspace_active_stage(),
+            Some(workspace::Stage::Transcribe)
+        );
+
+        let asr_generation = app.asr_generation;
+        let _ = app.update(Message::AsrFinished(asr_generation, Ok(transcribed_cues())));
+        assert!(!app.asr_busy);
+        assert_eq!(app.document.paragraph_count(), 2);
+        assert_eq!(
+            app.document.paragraph(0).map(|p| p.text.as_str()),
+            Some("hello world")
+        );
+        assert_eq!(
+            app.document.paragraph(1).map(|p| p.text.as_str()),
+            Some("again")
+        );
+        assert_eq!(
+            app.workspace_active_stage(),
+            Some(workspace::Stage::Synthesize)
+        );
+        assert!(app.tts_busy);
+        assert_eq!(app.workspace_error, "");
+        assert!(app.status.contains("Synthesize"), "{}", app.status);
+
+        let tts_generation = app.tts_generation;
+        let _ = app.update(Message::TtsFinished(tts_generation, Ok(())));
+        assert!(!app.tts_busy);
+        assert!(app.workspace_run.is_none());
+        assert_eq!(app.status, app.t("workspace.done"));
+
+        let _ = app.update(Message::Undo);
+        let texts: Vec<&str> = app
+            .document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(
+            texts,
+            vec!["First", "Second"],
+            "the source stage replaces the document in one undo step"
+        );
+    }
+
+    #[test]
+    fn an_ocr_workspace_run_turns_recognised_lines_into_timed_cues() {
+        let mut app = two_cue_app();
+        app.selected = None;
+        app.workspace_source = workspace::Source::Ocr;
+        app.ocr_image = Some(PathBuf::from("/tmp/captions.png"));
+        app.ocr_language = "eng".to_string();
+        app.ocr_cue_ms = "500".to_string();
+
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.ocr_busy);
+        assert_eq!(
+            app.workspace_active_stage(),
+            Some(workspace::Stage::Recognize)
+        );
+
+        let generation = app.ocr_generation;
+        let _ = app.update(Message::OcrLoaded(
+            generation,
+            Ok(ocr_asset(&[("first line", 0), ("second line", 40)])),
+        ));
+        assert!(!app.ocr_busy);
+        assert!(app.workspace_run.is_none());
+        assert_eq!(app.status, app.t("workspace.done"));
+        assert_eq!(app.document.paragraph_count(), 2);
+        assert_eq!(
+            app.document.paragraph(0).map(|p| p.text.as_str()),
+            Some("first line")
+        );
+        assert_eq!(
+            app.document.paragraph(1).map(|p| p.text.as_str()),
+            Some("second line")
+        );
+        assert_eq!(cue_times(&app), vec![(0.0, 500.0), (500.0, 1000.0)]);
+
+        let _ = app.update(Message::Undo);
+        let texts: Vec<&str> = app
+            .document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(texts, vec!["First", "Second"]);
+    }
+
+    #[test]
+    fn a_failed_workspace_stage_stops_the_sequence() {
+        let mut app = DesktopApp::new();
+        app.asr_audio = Some(PathBuf::from("/tmp/interview.wav"));
+        app.asr_model = "/tmp/model.bin".to_string();
+        app.asr_language = "en".to_string();
+        app.workspace_source = workspace::Source::Speech;
+        app.workspace_translate = true;
+
+        let _ = app.update(Message::RunWorkspace);
+        let generation = app.asr_generation;
+        let _ = app.update(Message::AsrFinished(
+            generation,
+            Err("no speech".to_string()),
+        ));
+        assert!(app.workspace_run.is_none());
+        assert!(
+            !app.ai_busy,
+            "translation must not start after a failed source"
+        );
+        assert!(app.workspace_error.contains("no speech"));
+        assert!(app.status.contains("no speech"), "{}", app.status);
+    }
+
+    #[test]
+    fn cancelling_the_workspace_stops_the_active_stage() {
+        let mut app = DesktopApp::new();
+        app.asr_audio = Some(PathBuf::from("/tmp/interview.wav"));
+        app.asr_model = "/tmp/model.bin".to_string();
+        app.asr_language = "en".to_string();
+        app.workspace_source = workspace::Source::Speech;
+        app.workspace_translate = true;
+
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.asr_busy);
+        let _ = app.update(Message::CancelWorkspace);
+        assert!(!app.asr_busy);
+        assert!(app.workspace_run.is_none());
+        assert_eq!(app.status, app.t("workspace.cancelled"));
+
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.asr_busy);
+        let _ = app.update(Message::CancelAsr);
+        assert!(!app.asr_busy);
+        assert!(
+            app.workspace_run.is_none(),
+            "a standalone cancel ends the workspace run"
+        );
+        assert_eq!(app.status, app.t("workspace.cancelled"));
+    }
+
+    #[test]
+    fn the_workspace_panel_is_dismissed_before_ai_and_speech() {
+        let mut app = DesktopApp::new();
+        app.show_workspace = true;
+        app.show_ai = true;
+        let _ = app.update(Message::DismissPanel);
+        assert!(!app.show_workspace);
+        assert!(app.show_ai);
+        let _ = app.update(Message::DismissPanel);
+        assert!(!app.show_ai);
+    }
+
+    #[test]
+    fn tab_and_shift_tab_move_along_the_explicit_focus_ring() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::FocusNext);
+        assert_eq!(app.focused_target, Some(FocusTarget::Search));
+        let _ = app.update(Message::FocusNext);
+        assert_eq!(app.focused_target, Some(FocusTarget::Replacement));
+        let _ = app.update(Message::FocusPrevious);
+        assert_eq!(app.focused_target, Some(FocusTarget::Search));
+        let _ = app.update(Message::FocusPrevious);
+        assert_eq!(
+            app.focused_target,
+            Some(FocusTarget::TimingEnd),
+            "Shift-Tab wraps to the last ring item"
+        );
+        let _ = app.update(Message::SkipToEditor);
+        assert_eq!(app.focused_target, Some(FocusTarget::Editor));
+
+        let _ = app.update(Message::ToggleBatch);
+        assert_eq!(app.focused_target, Some(FocusTarget::BatchOutputDir));
+        let _ = app.update(Message::FocusNext);
+        assert_eq!(app.focused_target, Some(FocusTarget::BatchTarget));
+        let _ = app.update(Message::FocusNext);
+        assert_eq!(
+            app.focused_target,
+            Some(FocusTarget::Search),
+            "Tab wraps from the last panel input back to the search field"
+        );
+    }
+
+    #[test]
+    fn rtl_reverses_the_focus_ring_order() {
+        let mut app = DesktopApp::new();
+        app.localization.set_language(Language::Ar);
+        let _ = app.update(Message::FocusNext);
+        assert_eq!(app.focused_target, Some(FocusTarget::TimingEnd));
+        let _ = app.update(Message::FocusNext);
+        assert_eq!(app.focused_target, Some(FocusTarget::TimingStart));
+        let _ = app.update(Message::FocusPrevious);
+        assert_eq!(app.focused_target, Some(FocusTarget::TimingEnd));
+    }
+
+    #[test]
+    fn closing_a_panel_returns_focus_to_the_cue_editor() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleAi);
+        assert_eq!(app.focused_target, Some(FocusTarget::AiEndpoint));
+        let _ = app.update(Message::DismissPanel);
+        assert!(!app.show_ai);
+        assert_eq!(app.focused_target, Some(FocusTarget::Editor));
+        let _ = app.update(Message::FocusNext);
+        assert_eq!(app.focused_target, Some(FocusTarget::TimingStart));
     }
 }

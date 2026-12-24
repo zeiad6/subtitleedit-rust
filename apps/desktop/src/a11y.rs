@@ -6,6 +6,9 @@
 //! - Shortcut capture guards to prevent firing while text inputs are active
 
 use iced::keyboard::{Key, Modifiers};
+use iced::widget::Id;
+
+use crate::preferences::ACTIONS;
 
 /// The open panels that can receive keyboard dismissal via Escape.
 ///
@@ -17,6 +20,8 @@ pub struct PanelStates {
     pub preferences: bool,
     /// Whether the batch converter panel is open.
     pub batch: bool,
+    /// Whether the combined AI workspace panel is open.
+    pub workspace: bool,
     /// Whether the issues strip is open.
     pub issues: bool,
     /// Whether the AI panel is open.
@@ -36,6 +41,7 @@ impl PanelStates {
         Self {
             preferences: false,
             batch: false,
+            workspace: false,
             issues: false,
             ai: false,
             speech: false,
@@ -49,6 +55,7 @@ impl PanelStates {
     pub fn any_open(&self) -> bool {
         self.preferences
             || self.batch
+            || self.workspace
             || self.issues
             || self.ai
             || self.speech
@@ -67,6 +74,8 @@ pub enum WhichPanel {
     Preferences,
     /// Dismiss the batch converter panel.
     Batch,
+    /// Dismiss the combined AI workspace panel.
+    Workspace,
     /// Dismiss the AI panel.
     Ai,
     /// Dismiss the speech panel.
@@ -84,7 +93,7 @@ pub enum WhichPanel {
 /// Determines which panel Escape should dismiss, if any.
 ///
 /// The order is based on visual layer priority:
-/// preferences > batch > ai > speech > ocr > media > issues > none
+/// preferences > batch > workspace > ai > speech > ocr > media > issues > none
 ///
 /// This matches the `view()` function's conditional rendering order.
 pub fn dismissal_target(panels: PanelStates) -> WhichPanel {
@@ -94,6 +103,8 @@ pub fn dismissal_target(panels: PanelStates) -> WhichPanel {
         WhichPanel::Preferences
     } else if panels.batch {
         WhichPanel::Batch
+    } else if panels.workspace {
+        WhichPanel::Workspace
     } else if panels.ai {
         WhichPanel::Ai
     } else if panels.speech {
@@ -141,6 +152,248 @@ pub fn is_text_input_capturing(search_active: bool, ai_busy: bool) -> bool {
     search_active || ai_busy
 }
 
+/// A text input in the explicit keyboard focus ring.
+///
+/// Iced 0.14 only makes text inputs focusable (buttons have no `Id` and no
+/// focus state), so the ring names inputs and gives each one a stable
+/// [`Id`] that `widget::operation::focus` can target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FocusTarget {
+    /// The find field.
+    Search,
+    /// The replace field.
+    Replacement,
+    /// The cue text editor.
+    Editor,
+    /// The selected cue's start time field.
+    TimingStart,
+    /// The selected cue's end time field.
+    TimingEnd,
+    /// The preferences autosave field.
+    PreferencesAutosave,
+    /// The validation characters-per-second field.
+    ValidationCps,
+    /// The validation line-length field.
+    ValidationLineLength,
+    /// The validation maximum-lines field.
+    ValidationLines,
+    /// The validation minimum-duration field.
+    ValidationMinDuration,
+    /// The validation maximum-duration field.
+    ValidationMaxDuration,
+    /// The validation gap field.
+    ValidationGap,
+    /// One configurable shortcut field, by its index in [`ACTIONS`].
+    Shortcut(usize),
+    /// The batch output folder field.
+    BatchOutputDir,
+    /// The batch target format field.
+    BatchTarget,
+    /// The AI endpoint field.
+    AiEndpoint,
+    /// The AI model field.
+    AiModel,
+    /// The AI credential variable field.
+    AiCredential,
+    /// The AI source language field.
+    AiSource,
+    /// The AI target language field.
+    AiTarget,
+    /// The AI token field.
+    AiToken,
+    /// The speech transcription model field.
+    AsrModel,
+    /// The speech transcription language field.
+    AsrLanguage,
+    /// The speech cue gap field.
+    AsrGap,
+    /// The synthesis text field.
+    TtsText,
+    /// The synthesis output path field.
+    TtsOutput,
+    /// The OCR language field.
+    OcrLanguage,
+    /// The OCR first-cue start field.
+    OcrStart,
+    /// The OCR per-line duration field.
+    OcrDuration,
+}
+
+impl FocusTarget {
+    /// The stable widget id this target is rendered with.
+    pub fn id(self) -> Id {
+        match self {
+            Self::Search => Id::new("focus.search"),
+            Self::Replacement => Id::new("focus.replace"),
+            Self::Editor => Id::new("focus.editor"),
+            Self::TimingStart => Id::new("focus.timing_start"),
+            Self::TimingEnd => Id::new("focus.timing_end"),
+            Self::PreferencesAutosave => Id::new("focus.preferences.autosave"),
+            Self::ValidationCps => Id::new("focus.preferences.validation_cps"),
+            Self::ValidationLineLength => Id::new("focus.preferences.validation_line_length"),
+            Self::ValidationLines => Id::new("focus.preferences.validation_lines"),
+            Self::ValidationMinDuration => Id::new("focus.preferences.validation_min_duration"),
+            Self::ValidationMaxDuration => Id::new("focus.preferences.validation_max_duration"),
+            Self::ValidationGap => Id::new("focus.preferences.validation_gap"),
+            Self::Shortcut(index) => Id::from(format!("focus.preferences.shortcut.{index}")),
+            Self::BatchOutputDir => Id::new("focus.batch.output_dir"),
+            Self::BatchTarget => Id::new("focus.batch.target"),
+            Self::AiEndpoint => Id::new("focus.ai.endpoint"),
+            Self::AiModel => Id::new("focus.ai.model"),
+            Self::AiCredential => Id::new("focus.ai.credential"),
+            Self::AiSource => Id::new("focus.ai.source"),
+            Self::AiTarget => Id::new("focus.ai.target"),
+            Self::AiToken => Id::new("focus.ai.token"),
+            Self::AsrModel => Id::new("focus.speech.model"),
+            Self::AsrLanguage => Id::new("focus.speech.language"),
+            Self::AsrGap => Id::new("focus.speech.gap"),
+            Self::TtsText => Id::new("focus.speech.tts_text"),
+            Self::TtsOutput => Id::new("focus.speech.tts_output"),
+            Self::OcrLanguage => Id::new("focus.ocr.language"),
+            Self::OcrStart => Id::new("focus.ocr.start"),
+            Self::OcrDuration => Id::new("focus.ocr.cue_ms"),
+        }
+    }
+}
+
+/// The focus ring for the current layout, in reading order.
+///
+/// The base inputs are visible in every layout: the two search fields, the
+/// cue editor, and the timing fields. A right-hand panel adds its own inputs
+/// in top-to-bottom order; panels with no text inputs (media, workspace,
+/// issues) add none.
+pub fn focus_ring(open: WhichPanel) -> Vec<FocusTarget> {
+    let mut ring = vec![
+        FocusTarget::Search,
+        FocusTarget::Replacement,
+        FocusTarget::Editor,
+        FocusTarget::TimingStart,
+        FocusTarget::TimingEnd,
+    ];
+    match open {
+        WhichPanel::Preferences => {
+            ring.extend([
+                FocusTarget::PreferencesAutosave,
+                FocusTarget::ValidationCps,
+                FocusTarget::ValidationLineLength,
+                FocusTarget::ValidationLines,
+                FocusTarget::ValidationMinDuration,
+                FocusTarget::ValidationMaxDuration,
+                FocusTarget::ValidationGap,
+            ]);
+            ring.extend((0..ACTIONS.len()).map(FocusTarget::Shortcut));
+        }
+        WhichPanel::Batch => {
+            ring.extend([FocusTarget::BatchOutputDir, FocusTarget::BatchTarget]);
+        }
+        WhichPanel::Ai => {
+            ring.extend([
+                FocusTarget::AiEndpoint,
+                FocusTarget::AiModel,
+                FocusTarget::AiCredential,
+                FocusTarget::AiSource,
+                FocusTarget::AiTarget,
+                FocusTarget::AiToken,
+            ]);
+        }
+        WhichPanel::Speech => {
+            ring.extend([
+                FocusTarget::AsrModel,
+                FocusTarget::AsrLanguage,
+                FocusTarget::AsrGap,
+                FocusTarget::TtsText,
+                FocusTarget::TtsOutput,
+            ]);
+        }
+        WhichPanel::Ocr => {
+            ring.extend([
+                FocusTarget::OcrLanguage,
+                FocusTarget::OcrStart,
+                FocusTarget::OcrDuration,
+            ]);
+        }
+        WhichPanel::Workspace | WhichPanel::Media | WhichPanel::Issues | WhichPanel::None => {}
+    }
+    ring
+}
+
+/// Reverse the ring for right-to-left reading order.
+///
+/// The panel rows are laid out right-to-left, so the visual start is the
+/// logical end. Keyboard traversal follows the same reading order.
+pub fn ordered_focus_ring(ring: Vec<FocusTarget>, rtl: bool) -> Vec<FocusTarget> {
+    if rtl {
+        ring.into_iter().rev().collect()
+    } else {
+        ring
+    }
+}
+
+/// The next target in the ring for Tab (`backwards` false) or Shift-Tab.
+///
+/// A target that is not in the ring (for example a field of a panel that was
+/// just closed) starts traversal from the first target forward, or the last
+/// target backward.
+pub fn adjacent_target(
+    ring: &[FocusTarget],
+    current: Option<FocusTarget>,
+    backwards: bool,
+) -> Option<FocusTarget> {
+    if ring.is_empty() {
+        return None;
+    }
+    let index = current.and_then(|target| ring.iter().position(|item| *item == target));
+    let next = match (index, backwards) {
+        (Some(0), true) => ring.len() - 1,
+        (Some(index), true) => index - 1,
+        (Some(index), false) => (index + 1) % ring.len(),
+        (None, false) => 0,
+        (None, true) => ring.len() - 1,
+    };
+    ring.get(next).copied()
+}
+
+/// Where focus moves when a panel opens.
+///
+/// Panels with no text inputs return `None`; the shell leaves focus where it
+/// was instead of moving it to a control that cannot receive it.
+pub fn panel_entry_target(panel: WhichPanel) -> Option<FocusTarget> {
+    match panel {
+        WhichPanel::Preferences => Some(FocusTarget::PreferencesAutosave),
+        WhichPanel::Batch => Some(FocusTarget::BatchOutputDir),
+        WhichPanel::Ai => Some(FocusTarget::AiEndpoint),
+        WhichPanel::Speech => Some(FocusTarget::AsrModel),
+        WhichPanel::Ocr => Some(FocusTarget::OcrLanguage),
+        WhichPanel::Workspace | WhichPanel::Media | WhichPanel::Issues | WhichPanel::None => None,
+    }
+}
+
+/// Whether a key press is Tab or Shift-Tab for the focus ring.
+///
+/// Returns `Some(false)` for forward Tab, `Some(true)` for backwards
+/// Shift-Tab, and `None` for any modified key that belongs to a shortcut.
+pub fn tab_direction(key: &Key, modifiers: Modifiers) -> Option<bool> {
+    if !matches!(key, Key::Named(iced::keyboard::key::Named::Tab)) {
+        return None;
+    }
+    if modifiers == Modifiers::empty() {
+        Some(false)
+    } else if modifiers == Modifiers::SHIFT {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Whether a key press is the skip-to-editor shortcut.
+///
+/// Bare F6 moves focus straight to the cue editor from anywhere in the
+/// window, so keyboard and screen-reader users can bypass the controls above
+/// the grid.
+pub fn is_editor_skip_shortcut(key: &Key, modifiers: Modifiers) -> bool {
+    matches!(key, Key::Named(iced::keyboard::key::Named::F6)) && modifiers.is_empty()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,6 +419,7 @@ mod tests {
         let panels = PanelStates {
             preferences: true,
             batch: true,
+            workspace: true,
             ai: true,
             speech: true,
             ocr: true,
@@ -180,6 +434,7 @@ mod tests {
         let panels = PanelStates {
             preferences: false,
             batch: true,
+            workspace: true,
             issues: false,
             ai: true,
             speech: true,
@@ -194,6 +449,7 @@ mod tests {
         let panels = PanelStates {
             preferences: false,
             batch: false,
+            workspace: false,
             issues: true,
             ai: false,
             speech: false,
@@ -246,6 +502,7 @@ mod tests {
         let all_panels = PanelStates {
             preferences: true,
             batch: true,
+            workspace: true,
             ai: true,
             speech: true,
             ocr: true,
@@ -317,6 +574,12 @@ mod tests {
         };
         assert_eq!(dismissal_target(batch), WhichPanel::Batch);
 
+        let workspace = PanelStates {
+            workspace: true,
+            ..PanelStates::closed()
+        };
+        assert_eq!(dismissal_target(workspace), WhichPanel::Workspace);
+
         let ai = PanelStates {
             ai: true,
             ..PanelStates::closed()
@@ -352,5 +615,194 @@ mod tests {
     fn which_panel_none_is_not_dismissal() {
         let closed = PanelStates::closed();
         assert_eq!(dismissal_target(closed), WhichPanel::None);
+    }
+
+    #[test]
+    fn workspace_sits_between_batch_and_ai_in_dismissal_order() {
+        let panels = PanelStates {
+            workspace: true,
+            ai: true,
+            speech: true,
+            ..PanelStates::closed()
+        };
+        assert_eq!(dismissal_target(panels), WhichPanel::Workspace);
+        assert!(
+            PanelStates {
+                workspace: true,
+                ..PanelStates::closed()
+            }
+            .any_open()
+        );
+    }
+
+    #[test]
+    fn focus_ids_are_distinct_for_every_target() {
+        let mut targets = vec![
+            FocusTarget::Search,
+            FocusTarget::Replacement,
+            FocusTarget::Editor,
+            FocusTarget::TimingStart,
+            FocusTarget::TimingEnd,
+            FocusTarget::PreferencesAutosave,
+            FocusTarget::ValidationCps,
+            FocusTarget::ValidationLineLength,
+            FocusTarget::ValidationLines,
+            FocusTarget::ValidationMinDuration,
+            FocusTarget::ValidationMaxDuration,
+            FocusTarget::ValidationGap,
+            FocusTarget::BatchOutputDir,
+            FocusTarget::BatchTarget,
+            FocusTarget::AiEndpoint,
+            FocusTarget::AiModel,
+            FocusTarget::AiCredential,
+            FocusTarget::AiSource,
+            FocusTarget::AiTarget,
+            FocusTarget::AiToken,
+            FocusTarget::AsrModel,
+            FocusTarget::AsrLanguage,
+            FocusTarget::AsrGap,
+            FocusTarget::TtsText,
+            FocusTarget::TtsOutput,
+            FocusTarget::OcrLanguage,
+            FocusTarget::OcrStart,
+            FocusTarget::OcrDuration,
+        ];
+        targets.extend((0..ACTIONS.len()).map(FocusTarget::Shortcut));
+        let ids: std::collections::BTreeSet<String> = targets
+            .iter()
+            .map(|target| format!("{:?}", target.id()))
+            .collect();
+        assert_eq!(ids.len(), targets.len());
+    }
+
+    #[test]
+    fn focus_ring_adds_only_the_open_panels_inputs() {
+        let base = focus_ring(WhichPanel::None);
+        assert_eq!(base.len(), 5);
+        assert_eq!(focus_ring(WhichPanel::Media), base);
+        assert_eq!(focus_ring(WhichPanel::Workspace), base);
+        let prefs = focus_ring(WhichPanel::Preferences);
+        assert!(prefs.contains(&FocusTarget::PreferencesAutosave));
+        assert!(prefs.contains(&FocusTarget::Shortcut(0)));
+        assert!(prefs.contains(&FocusTarget::Shortcut(ACTIONS.len() - 1)));
+        let ai = focus_ring(WhichPanel::Ai);
+        assert_eq!(
+            &ai[base.len()..],
+            &[
+                FocusTarget::AiEndpoint,
+                FocusTarget::AiModel,
+                FocusTarget::AiCredential,
+                FocusTarget::AiSource,
+                FocusTarget::AiTarget,
+                FocusTarget::AiToken,
+            ]
+        );
+        let speech = focus_ring(WhichPanel::Speech);
+        assert!(speech.contains(&FocusTarget::TtsOutput));
+        let ocr = focus_ring(WhichPanel::Ocr);
+        assert_eq!(
+            &ocr[base.len()..],
+            &[
+                FocusTarget::OcrLanguage,
+                FocusTarget::OcrStart,
+                FocusTarget::OcrDuration,
+            ]
+        );
+    }
+
+    #[test]
+    fn rtl_reverses_the_focus_ring() {
+        let ltr = ordered_focus_ring(focus_ring(WhichPanel::Batch), false);
+        let rtl = ordered_focus_ring(focus_ring(WhichPanel::Batch), true);
+        let mut expected = ltr.clone();
+        expected.reverse();
+        assert_eq!(rtl, expected);
+        assert_eq!(rtl.first(), ltr.last());
+    }
+
+    #[test]
+    fn adjacent_target_wraps_forward_and_backward() {
+        let ring = vec![
+            FocusTarget::Search,
+            FocusTarget::Editor,
+            FocusTarget::TimingEnd,
+        ];
+        assert_eq!(
+            adjacent_target(&ring, None, false),
+            Some(FocusTarget::Search)
+        );
+        assert_eq!(
+            adjacent_target(&ring, None, true),
+            Some(FocusTarget::TimingEnd)
+        );
+        assert_eq!(
+            adjacent_target(&ring, Some(FocusTarget::Search), false),
+            Some(FocusTarget::Editor)
+        );
+        assert_eq!(
+            adjacent_target(&ring, Some(FocusTarget::TimingEnd), false),
+            Some(FocusTarget::Search)
+        );
+        assert_eq!(
+            adjacent_target(&ring, Some(FocusTarget::Search), true),
+            Some(FocusTarget::TimingEnd)
+        );
+        assert_eq!(
+            adjacent_target(&ring, Some(FocusTarget::AiModel), false),
+            Some(FocusTarget::Search),
+            "a hidden target restarts at the first ring item"
+        );
+        assert_eq!(adjacent_target(&[], None, false), None);
+    }
+
+    #[test]
+    fn tab_direction_accepts_only_bare_tab_and_shift_tab() {
+        let tab = Key::Named(iced::keyboard::key::Named::Tab);
+        assert_eq!(tab_direction(&tab, Modifiers::empty()), Some(false));
+        assert_eq!(tab_direction(&tab, Modifiers::SHIFT), Some(true));
+        assert_eq!(tab_direction(&tab, Modifiers::COMMAND), None);
+        assert_eq!(tab_direction(&tab, Modifiers::ALT), None);
+        assert_eq!(
+            tab_direction(&Key::Character("a".into()), Modifiers::empty()),
+            None
+        );
+    }
+
+    #[test]
+    fn editor_skip_shortcut_is_bare_f6() {
+        let f6 = Key::Named(iced::keyboard::key::Named::F6);
+        assert!(is_editor_skip_shortcut(&f6, Modifiers::empty()));
+        assert!(!is_editor_skip_shortcut(&f6, Modifiers::COMMAND));
+        assert!(!is_editor_skip_shortcut(
+            &Key::Named(iced::keyboard::key::Named::F5),
+            Modifiers::empty()
+        ));
+    }
+
+    #[test]
+    fn panel_entry_targets_exist_only_for_panels_with_inputs() {
+        assert_eq!(
+            panel_entry_target(WhichPanel::Preferences),
+            Some(FocusTarget::PreferencesAutosave)
+        );
+        assert_eq!(
+            panel_entry_target(WhichPanel::Batch),
+            Some(FocusTarget::BatchOutputDir)
+        );
+        assert_eq!(
+            panel_entry_target(WhichPanel::Ai),
+            Some(FocusTarget::AiEndpoint)
+        );
+        assert_eq!(
+            panel_entry_target(WhichPanel::Speech),
+            Some(FocusTarget::AsrModel)
+        );
+        assert_eq!(
+            panel_entry_target(WhichPanel::Ocr),
+            Some(FocusTarget::OcrLanguage)
+        );
+        assert_eq!(panel_entry_target(WhichPanel::Workspace), None);
+        assert_eq!(panel_entry_target(WhichPanel::Media), None);
+        assert_eq!(panel_entry_target(WhichPanel::Issues), None);
     }
 }
