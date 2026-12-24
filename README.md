@@ -22,11 +22,18 @@ rather than rounding it up.
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The latest Wave 19 head `67cb620` passes
-  the local workspace gate with **2787 tests** (0 failed, 0 ignored; 67 result
+  edition 2024, toolchain 1.100.0. The latest Wave 20 head `50a15d0` passes
+  the local workspace gate with **2817 tests** (0 failed, 0 ignored; 67 result
   lines), `cargo fmt --check`, `cargo check`, workspace clippy (`-D warnings`)
-  and rustdoc clean; gitleaks found no leaks over 434 commits / 12.32 MB and a
-  1.02 GB worktree scan. `e2e10c9` consolidates the three macOS matrix legs
+  and rustdoc clean; it adds the combined AI workspace panel (Document/
+  Speech/OCR source stage → optional translation → optional speech synthesis,
+  with cancellation and localized errors) and the explicit keyboard focus ring
+  (stable focus ids, Tab/Shift-Tab in RTL order, F6 skip-to-editor, focus
+  entry/restore), covered by 30 new tests. The preceding Wave 19 head
+  `67cb620` passes the local workspace gate with **2787 tests** (0 failed, 0
+  ignored; 67 result lines), `cargo fmt --check`, `cargo check`, workspace
+  clippy (`-D warnings`) and rustdoc clean; gitleaks found no leaks over 434
+  commits / 12.32 MB and a 1.02 GB worktree scan. `e2e10c9` consolidates the three macOS matrix legs
   into one `macos` job (8 job definitions / 11 job instances; required
   contexts on `main` updated from 12 to 10); hosted run `51455590624` at
   `e2e10c9` ended 10/11 jobs success with `macos` cancelled unacquired and 0

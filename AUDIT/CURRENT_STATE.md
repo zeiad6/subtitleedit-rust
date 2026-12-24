@@ -1,5 +1,70 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 20 — Combined AI workspace panel and explicit keyboard focus ring (2026-12-24, `engineering/wave12-integration` @ `50a15d0`)
+
+- **Combined AI workspace (`50a15d0`)**: new `apps/desktop/src/workspace.rs`
+  carries the pure state machine — `Source` (Document/Speech/OCR, catalogue
+  keys), `Stage` (Transcribe/Recognize/Translate/Synthesize), `Plan::stages`
+  and `Plan::validate` (empty plan → `PlanError::NothingToDo` /
+  `workspace.nothing_to_do`), `Sequence` (`new`/`current`/`remaining`/
+  `advance`), `subtitle_from_cues`, `synthesis_text` (non-empty cues joined
+  one per line) and `check_synthesis_text` (empty or over
+  `speech::MAX_SYNTH_CHARS = 20_000`), with 8 unit tests. The desktop shell
+  wires it through `workspace_panel`, `run_workspace`,
+  `start_workspace_stage`, `advance_workspace`, `fail_workspace`,
+  `apply_asr_workspace_cues`, `apply_ocr_workspace_cues` and
+  `cancel_workspace`: one panel runs a Document, Speech or OCR source stage,
+  optionally translates, then optionally synthesizes speech; source stages
+  replace the document as one undo step; completion handlers chain only while
+  their stage is the active workspace stage; a busy standalone stage, an
+  already-running workspace, an empty plan and empty/over-limit synthesis text
+  are refused with localized errors; Cancel stops the active ASR/OCR/AI/TTS
+  stage and clears the run. Existing stage validators and backends are reused
+  unchanged (real espeak-ng TTS test and the local whisper.cpp integration
+  test are unchanged evidence; hosted CI cannot install `whisper-cli`). 37 new
+  `workspace.*`/`view.workspace_panel`/`view.hide_workspace`/`toolbar.workspace`
+  keys are added to both catalogues with placeholder parity; the
+  `no_unused_message_ids` and parity tests pass.
+- **Explicit keyboard focus ring (`50a15d0`)**: `apps/desktop/src/a11y.rs`
+  adds `FocusTarget` with stable `focus.*` widget ids for all 29 `.id(...)`
+  text-input call sites, `focus_ring(open)` (base Search/Replacement/Editor/
+  TimingStart/TimingEnd plus the open panel's inputs),
+  `ordered_focus_ring(ring, rtl)`, `adjacent_target` (wraps and restarts when
+  the current target is hidden), `panel_entry_target`, `tab_direction` (bare
+  Tab / Shift-Tab only) and `is_editor_skip_shortcut` (bare F6), with 8 new
+  tests; `WhichPanel::Workspace` sits between batch and AI in dismissal order.
+  `app.rs` moves focus into a panel's first input on open, follows the
+  RTL-reversed ring on Tab/Shift-Tab, jumps to the cue editor on F6, and moves
+  focus back to the cue editor when a closed panel owned the focused input
+  (`focus_after_close`); 14 new app tests cover panel mutual exclusion,
+  workspace planning/refusal/chaining/cancel, dismissal priority, Tab wrap,
+  RTL order and close-restores-focus. Buttons remain unfocusable in Iced 0.14;
+  no GUI or screen-reader session was run, so
+  `AUDIT/ACCESSIBILITY_AUDIT.md` records APP-01/03 addressed in code,
+  APP-02/06 partial and APP-04/05 unverified.
+- **Local gate at `50a15d0`**: `cargo fmt --all -- --check`,
+  `cargo check --workspace --locked`, `cargo clippy --workspace --all-targets
+  --locked -- -D warnings`, `RUSTDOCFLAGS='-D warnings' cargo doc --workspace
+  --no-deps --locked` and `cargo test --workspace --locked` all exit 0:
+  **2817 passed, 0 failed, 0 ignored over 67 result lines**
+  (`/tmp/opencode/w20-gate-test2.log`, up 30 from Wave 19's 2787: 8 workspace +
+  8 a11y + 14 app tests), zero compiler warnings.
+- **Timing flake noted**: the pre-existing
+  `media-pipeline::player::tests::a_pause_freezes_presentation_and_a_resume_continues_it`
+  failed once under full-workspace load (`a pause stops the presenter`,
+  left 3 vs right 2), then passed 3/3 in isolation and in the full gate rerun;
+  error memory row 403 records it and the test was not weakened or changed.
+- **Localization**: English and Arabic catalogues gain 37 `workspace.*`,
+  `view.workspace_panel`, `view.hide_workspace` and `toolbar.workspace` keys;
+  key-set, placeholder-parity and unused-id tests in `ui-components` (43
+  tests) pass.
+- **Hosted CI**: not yet observed at the time of writing this entry; the code
+  head `50a15d0` is the local-gate evidence above. The docs commit and push
+  follow without another docs-only push cycle, so the hosted run ID for this
+  head is recorded in `.opencode/state/handoff.md` and the session report.
+- **Scope kept**: no merge to `main`, no tag, no force-push; `.opencode/state/`
+  and other untracked root artifacts are not committed.
+
 ## Wave 19 — macOS CI consolidation, D-028 HTTPS proof and D-025 Arabic ASR measurement (2026-12-23, `engineering/wave12-integration` @ `67cb620`)
 
 - **macOS CI consolidation (`e2e10c9`)**: the three per-command macOS matrix

@@ -72,3 +72,27 @@ No real `preferences.json` in `/root/.config/subtitle-edit-rust/` was created or
 - Arabic shaping/bidi rendering and the Arabic catalogue text were not visually checked.
 - Whether a platform's native file dialog already returns focus correctly was not confirmed on Linux/macOS/Windows.
 - `AUDIT/ACCESSIBILITY_AUDIT.md` is inspection evidence only; it is not a conformance certification.
+
+## Wave 20 remediation (2026-12-24, `engineering/wave12-integration` @ `50a15d0`)
+
+Code changes are in `apps/desktop/src/a11y.rs` and `apps/desktop/src/app.rs`.
+No GUI, keyboard-only or screen-reader session was run; the original audit's
+source-inspection limitation still applies.
+
+| ID | Status after Wave 20 | Evidence |
+| --- | --- | --- |
+| APP-01 | **ADDRESSED IN CODE** (GUI run unverified) | `FocusTarget` gives every accessible text input a stable `Id` (`focus.search` … `focus.ocr.cue_ms`, 29 `.id(...)` call sites in `app.rs`); `focus_ring()` lists the base fields plus the open panel's inputs; `tab_direction()` handles bare Tab / Shift-Tab; `is_editor_skip_shortcut()` handles F6 to the cue editor (`Message::SkipToEditor`); the subscription listens with `iced::keyboard::listen()`. Tests: `focus_ids_are_distinct_for_every_target`, `focus_ring_adds_only_the_open_panels_inputs`, `tab_and_shift_tab_move_along_the_explicit_focus_ring`, `editor_skip_shortcut_is_bare_f6`. Buttons remain unfocusable in Iced 0.14. |
+| APP-02 | **PARTIALLY ADDRESSED** | `focus_panel_entry()` moves focus to a newly opened panel's first input (`panel_entry_target`); `DismissPanel`/Escape calls `focus_after_close()`, which moves focus to the cue editor when the closed panel owned the focused input and leaves unrelated focus alone. Iced 0.14 buttons have no focus state, so focus cannot return to the invoking toolbar/menu button, and in-app panels are still non-modal with no focus trap. Tests: `closing_a_panel_returns_focus_to_the_cue_editor`, `dismissing_chooses_the_topmost_open_panel`, `panel_entry_targets_exist_only_for_panels_with_inputs`. |
+| APP-03 | **ADDRESSED IN CODE** | `ordered_focus_ring()` reverses the explicit ring when `direction().is_rtl()` and `move_focus()` uses it; tests `rtl_reverses_the_focus_ring` (a11y) and `rtl_reverses_the_focus_ring_order` (app). |
+| APP-04 | **UNVERIFIED** | `rfd` native dialogs are unchanged; per-platform focus restoration cannot be tested on this headless host. |
+| APP-05 | **UNVERIFIED / PARTIAL** | The status line remains plain `text`; Iced 0.14 offers no screen-reader live-region tree. |
+| APP-06 | **PARTIALLY ADDRESSED** | Bare Tab / Shift-Tab and F6 are handled explicitly at application level; Enter activation still relies on Iced widget defaults and was not audited in a running window. |
+
+Checklist impact: APP-01 and APP-03 move from FAIL to addressed in code;
+APP-02 and APP-06 move from FAIL to partial; APP-04 and APP-05 remain open.
+The keyboard accessibility work is therefore **PARTIAL**, not a conformance
+pass. Verification at `50a15d0`: `subtitle-edit-desktop` 298 tests passed
+(including 8 a11y tests, 8 workspace tests and 14 new app tests),
+`ui-components` 43 tests passed, `cargo fmt --check`, workspace `clippy
+--all-targets -- -D warnings` and `rustdoc -D warnings` exited 0; full
+workspace gate 2817 passed, 0 failed, 0 ignored over 67 result lines.

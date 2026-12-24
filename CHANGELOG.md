@@ -5,6 +5,47 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 20 — Combined AI workspace panel and explicit keyboard focus ring — 2026-12-24
+
+#### Added
+
+- `apps/desktop/src/workspace.rs`: pure combined-workspace state machine with
+  `Source` (Document/Speech/OCR), `Stage` (Transcribe/Recognize/Translate/
+  Synthesize), `Plan::stages`/`Plan::validate`, `Sequence`, `subtitle_from_cues`,
+  `synthesis_text` and `check_synthesis_text` (8 tests).
+- Desktop combined AI workspace (`apps/desktop/src/app.rs`): one panel selects a
+  source stage, optional translation and optional speech synthesis, runs them
+  in order, replaces the document from speech/OCR cues in one undo step,
+  chains only while the completing stage is active, refuses a busy standalone
+  stage or empty/over-limit plan with localized errors, and cancels the active
+  stage; 11 app tests cover planning, refusal, speech/OCR chaining, undo and
+  cancellation.
+- Explicit keyboard focus ring in `apps/desktop/src/a11y.rs`: `FocusTarget`
+  with stable `focus.*` ids for every text input, `focus_ring`,
+  `ordered_focus_ring` (RTL reversal), `adjacent_target`, `panel_entry_target`,
+  `tab_direction` (bare Tab / Shift-Tab) and `is_editor_skip_shortcut` (bare
+  F6), with 8 tests; `app.rs` binds 29 `.id(...)` input sites, moves focus into
+  an opened panel's first input, follows the ring with Tab/Shift-Tab, jumps to
+  the cue editor with F6 and restores editor focus when a panel owning the
+  focused input closes (3 app tests plus workspace/dismissal coverage).
+- 37 English and Arabic catalogue keys for the workspace panel, stages, status
+  and toolbar/view actions, with placeholder parity.
+
+#### Changed
+
+- `apps/desktop/src/app.rs`: `workspace_panel` joins the right side (mutually
+  exclusive with other panels, dismissal priority between batch and AI); menu
+  bar and toolbar expose an AI workspace entry; `DismissPanel` uses
+  `panel_states()` and focus restoration; `ai_finished` returns `Task<Message>`
+  so translation can advance a workspace sequence.
+- `AUDIT/UPDATED_ROADMAP.md` (2.3 DONE, 2.5 PARTIAL, P2.3 evidence),
+  `AUDIT/CURRENT_STATE.md` and `AUDIT/ACCESSIBILITY_AUDIT.md` (Wave 20
+  remediation: APP-01/03 addressed in code, APP-02/06 partial, APP-04/05
+  unverified), `README.md` and this changelog updated.
+- Local workspace gate at `50a15d0`: **2817 passed, 0 failed, 0 ignored over
+  67 result lines** (30 new tests), fmt/check/clippy `-D warnings`/rustdoc
+  `-D warnings` clean.
+
 ### Wave 19 — macOS CI consolidation, D-028 HTTPS proof, D-025 Arabic ASR measurement — 2026-12-23
 
 #### Added
