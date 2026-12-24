@@ -1,0 +1,1481 @@
+{
+  "adapter": {
+    "binary_version": "whisper.cpp version: 1.9.6-dev",
+    "crate": "asr-engine",
+    "language": "ar",
+    "model_file": "ggml-tiny.bin",
+    "runtime": "whisper.cpp CLI through asr_engine::runtime::WhisperCli"
+  },
+  "aggregate": {
+    "clips": 30,
+    "elapsed_seconds": 298.056943429,
+    "normalized": {
+      "cer": {
+        "deletions": 157,
+        "distance": 576,
+        "insertions": 132,
+        "rate": 0.19605173587474473,
+        "reference_length": 2938,
+        "substitutions": 287,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      },
+      "wer": {
+        "deletions": 13,
+        "distance": 337,
+        "insertions": 24,
+        "rate": 0.5702199661590525,
+        "reference_length": 591,
+        "substitutions": 300,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      }
+    },
+    "strict": {
+      "cer": {
+        "deletions": 249,
+        "distance": 713,
+        "insertions": 110,
+        "rate": 0.23331151832460734,
+        "reference_length": 3056,
+        "substitutions": 354,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      },
+      "wer": {
+        "deletions": 14,
+        "distance": 380,
+        "insertions": 26,
+        "rate": 0.6440677966101694,
+        "reference_length": 590,
+        "substitutions": 340,
+        "undefined_reason": null,
+        "utterances_evaluated": 30
+      }
+    }
+  },
+  "dataset": {
+    "clips": 30,
+    "license": "cc-by-4.0",
+    "name": "google/fleurs ar_eg test",
+    "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+    "selection": "first N TSV rows, not a random sample"
+  },
+  "normalization": {
+    "normalized": "strip tatweel and Arabic diacritics U+064B..U+065F/U+0670; alef variants -> alef, alef maqsura -> ya, ta marbuta -> ha, hamza carriers normalized; non-alphanumeric characters become word separators; CER drops separators",
+    "strict": "Unicode whitespace word split; punctuation and diacritics kept; CER drops whitespace only"
+  },
+  "schema_version": "1.0",
+  "utterances": [
+    {
+      "audio": "8063018510254830531.wav",
+      "hypothesis_text": "ومن بين أكثر ترقشيون التي تستخدم لطودي حاميت تنشاء الكتماعية الائهات مدعال الحالة القليل المسفر الأطفر اللزين عينو من خلال الائهمال أو سوء الحضة أو الائزة المتعمد دوائر مرتبتينك تماعية من جانب البالغين أسناء نشأتيهم",
+      "id": "ar_eg-test-0001-8063018510254830531",
+      "normalized": {
+        "cer": {
+          "deletions": 15,
+          "distance": 47,
+          "insertions": 8,
+          "rate": 0.25,
+          "reference_length": 188,
+          "substitutions": 24,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 22,
+          "insertions": 0,
+          "rate": 0.6111111111111112,
+          "reference_length": 36,
+          "substitutions": 21,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "ومن بين أكثر الطرق شيوعاً التي تستخدم لتوضيح أهمية التنشئة الاجتماعية، الاعتماد على الحالات القليلة المؤسفة للأطفال الذين عانوا، من خلال الإهمال أو سوء الحظ أو الإيذاء المتعمد، غير مرتبطين اجتماعياً من جانب البالغين أثناء نشأتهم.",
+      "strict": {
+        "cer": {
+          "deletions": 20,
+          "distance": 57,
+          "insertions": 7,
+          "rate": 0.29381443298969073,
+          "reference_length": 194,
+          "substitutions": 30,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 23,
+          "insertions": 0,
+          "rate": 0.6388888888888888,
+          "reference_length": 36,
+          "substitutions": 22,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 33.986113216
+    },
+    {
+      "audio": "14191884865856198701.wav",
+      "hypothesis_text": "وممبين أكتوطو شروعاً للتستادة نتوجها هميت التنشال كتمعية لا تمتال حلات الاليلة موصفة الأطفاض اللزين عين من خلال إهمية أو سؤلحة أول إزاء المتعامد ظاو متبتين كتمعية بين جنب البلغين أسنانش أطوم",
+      "id": "ar_eg-test-0002-14191884865856198701",
+      "normalized": {
+        "cer": {
+          "deletions": 33,
+          "distance": 70,
+          "insertions": 3,
+          "rate": 0.3723404255319149,
+          "reference_length": 188,
+          "substitutions": 34,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 4,
+          "distance": 33,
+          "insertions": 0,
+          "rate": 0.9166666666666666,
+          "reference_length": 36,
+          "substitutions": 29,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "ومن بين أكثر الطرق شيوعاً التي تستخدم لتوضيح أهمية التنشئة الاجتماعية، الاعتماد على الحالات القليلة المؤسفة للأطفال الذين عانوا، من خلال الإهمال أو سوء الحظ أو الإيذاء المتعمد، غير مرتبطين اجتماعياً من جانب البالغين أثناء نشأتهم.",
+      "strict": {
+        "cer": {
+          "deletions": 37,
+          "distance": 77,
+          "insertions": 2,
+          "rate": 0.39690721649484534,
+          "reference_length": 194,
+          "substitutions": 38,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 4,
+          "distance": 33,
+          "insertions": 0,
+          "rate": 0.9166666666666666,
+          "reference_length": 36,
+          "substitutions": 29,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 3.373900572
+    },
+    {
+      "audio": "18374334934488271994.wav",
+      "hypothesis_text": "قمت فرقت إرشمث بلغئ برقحة فالتوم في غولوتهم المسيقية",
+      "id": "ar_eg-test-0003-18374334934488271994",
+      "normalized": {
+        "cer": {
+          "deletions": 7,
+          "distance": 17,
+          "insertions": 1,
+          "rate": 0.34,
+          "reference_length": 50,
+          "substitutions": 9,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 8,
+          "insertions": 0,
+          "rate": 0.8888888888888888,
+          "reference_length": 9,
+          "substitutions": 8,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "قامت فرقة إيروشميث بإلغاء باقي حفلاتهم في جولتهم الموسيقية.",
+      "strict": {
+        "cer": {
+          "deletions": 8,
+          "distance": 18,
+          "insertions": 1,
+          "rate": 0.35294117647058826,
+          "reference_length": 51,
+          "substitutions": 9,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 8,
+          "insertions": 0,
+          "rate": 0.8888888888888888,
+          "reference_length": 9,
+          "substitutions": 8,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 1.840760728
+    },
+    {
+      "audio": "7452292054103089878.wav",
+      "hypothesis_text": "مدفر قد اي الوشمات بإلغاء باقي حفلاتهم في جولاتهم الموسيقية",
+      "id": "ar_eg-test-0004-7452292054103089878",
+      "normalized": {
+        "cer": {
+          "deletions": 2,
+          "distance": 9,
+          "insertions": 2,
+          "rate": 0.18,
+          "reference_length": 50,
+          "substitutions": 5,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 5,
+          "insertions": 1,
+          "rate": 0.5555555555555556,
+          "reference_length": 9,
+          "substitutions": 4,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "قامت فرقة إيروشميث بإلغاء باقي حفلاتهم في جولتهم الموسيقية.",
+      "strict": {
+        "cer": {
+          "deletions": 3,
+          "distance": 11,
+          "insertions": 2,
+          "rate": 0.21568627450980393,
+          "reference_length": 51,
+          "substitutions": 6,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 6,
+          "insertions": 1,
+          "rate": 0.6666666666666666,
+          "reference_length": 9,
+          "substitutions": 5,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 6.588107133
+    },
+    {
+      "audio": "10931408018112302309.wav",
+      "hypothesis_text": "ساس محزالك للعيبين بالتحكم في لفعل والحراقات في العيب الفيديو عام طريق التلوية بالجهاز في الهوة",
+      "id": "ar_eg-test-0005-10931408018112302309",
+      "normalized": {
+        "cer": {
+          "deletions": 4,
+          "distance": 16,
+          "insertions": 3,
+          "rate": 0.19753086419753085,
+          "reference_length": 81,
+          "substitutions": 9,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 9,
+          "insertions": 0,
+          "rate": 0.5625,
+          "reference_length": 16,
+          "substitutions": 9,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "سَيسْمح ذلك للاعبين بالتحكم في الأفعال والحركات في ألعاب الفيديو عن طريق التلويح بالجهاز في الهواء.",
+      "strict": {
+        "cer": {
+          "deletions": 7,
+          "distance": 20,
+          "insertions": 3,
+          "rate": 0.23809523809523808,
+          "reference_length": 84,
+          "substitutions": 10,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 9,
+          "insertions": 0,
+          "rate": 0.5625,
+          "reference_length": 16,
+          "substitutions": 9,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 13.691525932
+    },
+    {
+      "audio": "8171018481717248665.wav",
+      "hypothesis_text": "ساس محزلك لعيبين بالتحكم في الأفعيل والحركات في العيب الفيديو عن طريقة التلويح بالجهاز في الهواء",
+      "id": "ar_eg-test-0006-8171018481717248665",
+      "normalized": {
+        "cer": {
+          "deletions": 1,
+          "distance": 8,
+          "insertions": 1,
+          "rate": 0.09876543209876543,
+          "reference_length": 81,
+          "substitutions": 6,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 6,
+          "insertions": 0,
+          "rate": 0.375,
+          "reference_length": 16,
+          "substitutions": 6,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "سَيسْمح ذلك للاعبين بالتحكم في الأفعال والحركات في ألعاب الفيديو عن طريق التلويح بالجهاز في الهواء.",
+      "strict": {
+        "cer": {
+          "deletions": 4,
+          "distance": 12,
+          "insertions": 1,
+          "rate": 0.14285714285714285,
+          "reference_length": 84,
+          "substitutions": 7,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 7,
+          "insertions": 0,
+          "rate": 0.4375,
+          "reference_length": 16,
+          "substitutions": 7,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 13.155232703
+    },
+    {
+      "audio": "6231850542888987417.wav",
+      "hypothesis_text": "فشلت أربعة متزالجد من فريق المعوقين من اكمال أشواطهم وفشلخم ستن واربعون من إجمالي معه وصابعة عشر متزالجة في الصبق التحارج الأملاق في الحصول على ترتيف الصبق",
+      "id": "ar_eg-test-0007-6231850542888987417",
+      "normalized": {
+        "cer": {
+          "deletions": 5,
+          "distance": 42,
+          "insertions": 24,
+          "rate": 0.38181818181818183,
+          "reference_length": 110,
+          "substitutions": 13,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 17,
+          "insertions": 3,
+          "rate": 0.68,
+          "reference_length": 25,
+          "substitutions": 13,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "فشلت أربع متزلّجات ضمن فريق المعوقين من إكمال أشواطهن، وفشل 45 من إجمالي 117 متزلّجة في سباق التعرّج العملاق في الحصول على ترتيب في السباق.",
+      "strict": {
+        "cer": {
+          "deletions": 7,
+          "distance": 48,
+          "insertions": 21,
+          "rate": 0.41739130434782606,
+          "reference_length": 115,
+          "substitutions": 20,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 18,
+          "insertions": 3,
+          "rate": 0.72,
+          "reference_length": 25,
+          "substitutions": 14,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 14.492933848
+    },
+    {
+      "audio": "4236800387298798932.wav",
+      "hypothesis_text": "أثناء الحرب الثورية شكلة الولايات الثلاث عشرة أولاً هكومة مركزية ضعيفة وكان الكنجرس يشكل العنصر الوحيد فيها في ظلم النزام الأساسيلة التحادل في درالي",
+      "id": "ar_eg-test-0008-4236800387298798932",
+      "normalized": {
+        "cer": {
+          "deletions": 2,
+          "distance": 9,
+          "insertions": 2,
+          "rate": 0.07258064516129033,
+          "reference_length": 124,
+          "substitutions": 5,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 9,
+          "insertions": 1,
+          "rate": 0.391304347826087,
+          "reference_length": 23,
+          "substitutions": 8,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "أثناء الحرب الثورية، شكلت الولايات الثلاث عشرة أولاً حكومة مركزية ضعيفة ـ وكان الكونغرس يشكل العنصر الوحيد فيها ـ في ظل النظام الأساسي للاتحاد الفيدرالي.",
+      "strict": {
+        "cer": {
+          "deletions": 6,
+          "distance": 13,
+          "insertions": 2,
+          "rate": 0.10077519379844961,
+          "reference_length": 129,
+          "substitutions": 5,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 12,
+          "insertions": 0,
+          "rate": 0.48,
+          "reference_length": 25,
+          "substitutions": 11,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 2.614914478
+    },
+    {
+      "audio": "13811922940508003061.wav",
+      "hypothesis_text": "ان قطع نومه وعملية الاستيقاض عن عام داخل الفترة نومة قطبيعية ونوم بعد الفترة قصيرة من عشر الى ستين دقيقة",
+      "id": "ar_eg-test-0009-13811922940508003061",
+      "normalized": {
+        "cer": {
+          "deletions": 6,
+          "distance": 20,
+          "insertions": 7,
+          "rate": 0.23809523809523808,
+          "reference_length": 84,
+          "substitutions": 7,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 14,
+          "insertions": 0,
+          "rate": 0.7,
+          "reference_length": 20,
+          "substitutions": 14,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "انقطاع النوم هو عملية الاستيقاظ عن عمد خلال فترة نومك الطبيعية والنوم بعد فترة قصيرة (من 10 إلى 60 دقيقة).",
+      "strict": {
+        "cer": {
+          "deletions": 9,
+          "distance": 24,
+          "insertions": 7,
+          "rate": 0.27586206896551724,
+          "reference_length": 87,
+          "substitutions": 8,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 17,
+          "insertions": 0,
+          "rate": 0.85,
+          "reference_length": 20,
+          "substitutions": 17,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 2.180771614
+    },
+    {
+      "audio": "11965576615136843543.wav",
+      "hypothesis_text": "جد رسوم يومية للحفاض على المنتزة والدخل إليه وصوة بجميع المنتزة هات الوطنية في جنوب إفريقية",
+      "id": "ar_eg-test-0010-11965576615136843543",
+      "normalized": {
+        "cer": {
+          "deletions": 3,
+          "distance": 10,
+          "insertions": 1,
+          "rate": 0.1282051282051282,
+          "reference_length": 78,
+          "substitutions": 6,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 7,
+          "insertions": 1,
+          "rate": 0.4666666666666667,
+          "reference_length": 15,
+          "substitutions": 6,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "يوجد رسوم يومية للحفاظ على المنتزه والدخول إليه،أسوة بجميع المتنزهات الوطنية في جنوب إفريقيا.",
+      "strict": {
+        "cer": {
+          "deletions": 5,
+          "distance": 13,
+          "insertions": 1,
+          "rate": 0.1625,
+          "reference_length": 80,
+          "substitutions": 7,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 9,
+          "insertions": 2,
+          "rate": 0.6428571428571429,
+          "reference_length": 14,
+          "substitutions": 7,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 7.9414151539999995
+    },
+    {
+      "audio": "7184341331931062441.wav",
+      "hypothesis_text": "يوجد رسوم يومية لحفظ على المنتزة والدخول إليه وصوتا بجميع المتنزهات الوطنية في جنوب إفريقيا",
+      "id": "ar_eg-test-0011-7184341331931062441",
+      "normalized": {
+        "cer": {
+          "deletions": 2,
+          "distance": 6,
+          "insertions": 1,
+          "rate": 0.07692307692307693,
+          "reference_length": 78,
+          "substitutions": 3,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 2,
+          "insertions": 0,
+          "rate": 0.13333333333333333,
+          "reference_length": 15,
+          "substitutions": 2,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "يوجد رسوم يومية للحفاظ على المنتزه والدخول إليه،أسوة بجميع المتنزهات الوطنية في جنوب إفريقيا.",
+      "strict": {
+        "cer": {
+          "deletions": 3,
+          "distance": 9,
+          "insertions": 0,
+          "rate": 0.1125,
+          "reference_length": 80,
+          "substitutions": 6,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 5,
+          "insertions": 1,
+          "rate": 0.35714285714285715,
+          "reference_length": 14,
+          "substitutions": 4,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 2.243642239
+    },
+    {
+      "audio": "13076606421889139374.wav",
+      "hypothesis_text": "كما يمكن المدوانات المصادة في تحسنك تبتل التلوض في حين يبدأ التلوض في الأغلاب تغربتهم في المدوانة في قوارة نحوية ام لائية غير متقانة فإن وجود جمهور يغير يليك بشكل عام",
+      "id": "ar_eg-test-0012-13076606421889139374",
+      "normalized": {
+        "cer": {
+          "deletions": 3,
+          "distance": 26,
+          "insertions": 5,
+          "rate": 0.19402985074626866,
+          "reference_length": 134,
+          "substitutions": 18,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 15,
+          "insertions": 2,
+          "rate": 0.5172413793103449,
+          "reference_length": 29,
+          "substitutions": 13,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "كما يمكن للمدونات المساعدة في تحسين كتابة الطلاب. في حين يبدأ الطلاب في الأغلب تجربتهم في المدونات بقواعد نحوية وإملائية غير متقنة، فإن وجود جمهور يغير ذلك بشكل عام.",
+      "strict": {
+        "cer": {
+          "deletions": 6,
+          "distance": 30,
+          "insertions": 5,
+          "rate": 0.21897810218978103,
+          "reference_length": 137,
+          "substitutions": 19,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 16,
+          "insertions": 2,
+          "rate": 0.5517241379310345,
+          "reference_length": 29,
+          "substitutions": 14,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 2.861648385
+    },
+    {
+      "audio": "12689042148746602973.wav",
+      "hypothesis_text": "كما يمكن لي مدوانات المساعدة في تحسين كتابة الطلب في حين يبدأ الطلب في الأغلب تجريباتهم في المدوانات بقوائد نحوية وإمليائية غير مطقنة فإننا وجود جمور غير ذلك بشكل عام",
+      "id": "ar_eg-test-0013-12689042148746602973",
+      "normalized": {
+        "cer": {
+          "deletions": 4,
+          "distance": 14,
+          "insertions": 7,
+          "rate": 0.1044776119402985,
+          "reference_length": 134,
+          "substitutions": 3,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 12,
+          "insertions": 1,
+          "rate": 0.41379310344827586,
+          "reference_length": 29,
+          "substitutions": 11,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "كما يمكن للمدونات المساعدة في تحسين كتابة الطلاب. في حين يبدأ الطلاب في الأغلب تجربتهم في المدونات بقواعد نحوية وإملائية غير متقنة، فإن وجود جمهور يغير ذلك بشكل عام.",
+      "strict": {
+        "cer": {
+          "deletions": 7,
+          "distance": 17,
+          "insertions": 7,
+          "rate": 0.12408759124087591,
+          "reference_length": 137,
+          "substitutions": 3,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 13,
+          "insertions": 1,
+          "rate": 0.4482758620689655,
+          "reference_length": 29,
+          "substitutions": 12,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 2.983120207
+    },
+    {
+      "audio": "3383052220914975538.wav",
+      "hypothesis_text": "وقالى مكتاب المحافز انت سعطاش من مصابين كانوا مدبات الشوضة",
+      "id": "ar_eg-test-0014-3383052220914975538",
+      "normalized": {
+        "cer": {
+          "deletions": 1,
+          "distance": 15,
+          "insertions": 4,
+          "rate": 0.32608695652173914,
+          "reference_length": 46,
+          "substitutions": 10,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 9,
+          "insertions": 0,
+          "rate": 0.8181818181818182,
+          "reference_length": 11,
+          "substitutions": 8,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "وقال مكتب المحافظ أن ١٩ من المصابين كانوا من ضباط الشرطة.",
+      "strict": {
+        "cer": {
+          "deletions": 2,
+          "distance": 17,
+          "insertions": 4,
+          "rate": 0.3617021276595745,
+          "reference_length": 47,
+          "substitutions": 11,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 9,
+          "insertions": 0,
+          "rate": 0.8181818181818182,
+          "reference_length": 11,
+          "substitutions": 8,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 1.9452936969999999
+    },
+    {
+      "audio": "3171812361828831637.wav",
+      "hypothesis_text": "قبك بتعدت الشاشات اللي فيزيونية كبيرة في أماكن مختلفة في روما للمسماخل الجمور بمشاهدت مراسي مالجنائزة",
+      "id": "ar_eg-test-0015-3171812361828831637",
+      "normalized": {
+        "cer": {
+          "deletions": 1,
+          "distance": 16,
+          "insertions": 10,
+          "rate": 0.2077922077922078,
+          "reference_length": 77,
+          "substitutions": 5,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 10,
+          "insertions": 1,
+          "rate": 0.6666666666666666,
+          "reference_length": 15,
+          "substitutions": 9,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "رُكّبت عدة شاشات تلفزيونية كبيرة في أماكن مختلفة في روما للسماح للجمهور بمشاهدة مراسم الجنازة.",
+      "strict": {
+        "cer": {
+          "deletions": 3,
+          "distance": 18,
+          "insertions": 9,
+          "rate": 0.225,
+          "reference_length": 80,
+          "substitutions": 6,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 10,
+          "insertions": 1,
+          "rate": 0.6666666666666666,
+          "reference_length": 15,
+          "substitutions": 9,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 2.46384328
+    },
+    {
+      "audio": "1420759361061420323.wav",
+      "hypothesis_text": "تشمل المعلوات الأخرى المدارغة على جدوى الأعمال بالي الحفاص على الغابات المتبقية في العالم وتبادل التقنولوجة المساعدة الدول النامية على النموة وطورة أقلت الويثة",
+      "id": "ar_eg-test-0016-1420759361061420323",
+      "normalized": {
+        "cer": {
+          "deletions": 2,
+          "distance": 17,
+          "insertions": 6,
+          "rate": 0.12878787878787878,
+          "reference_length": 132,
+          "substitutions": 9,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 11,
+          "insertions": 0,
+          "rate": 0.4583333333333333,
+          "reference_length": 24,
+          "substitutions": 11,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "تشمل الموضوعات الأخرى المدرجة على جدول أعمال بالي الحفاظ على الغابات المتبقية في العالم، وتبادل التكنولوجيات لمساعدة الدول النامية على النمو بطرق أقل تلويثاً",
+      "strict": {
+        "cer": {
+          "deletions": 4,
+          "distance": 19,
+          "insertions": 6,
+          "rate": 0.1417910447761194,
+          "reference_length": 134,
+          "substitutions": 9,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 12,
+          "insertions": 0,
+          "rate": 0.5,
+          "reference_length": 24,
+          "substitutions": 12,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 13.338356922
+    },
+    {
+      "audio": "4954591548398649933.wav",
+      "hypothesis_text": "تشمل الموضوعات الأخرى المدرغة على جدول أعمال بلي الحفاظ على الأعبات المتبقية في العالم وتباد الأتكنالوزية المسعادة الدول النامية على النموة وطورق ققلت الويثن",
+      "id": "ar_eg-test-0017-4954591548398649933",
+      "normalized": {
+        "cer": {
+          "deletions": 2,
+          "distance": 18,
+          "insertions": 4,
+          "rate": 0.13636363636363635,
+          "reference_length": 132,
+          "substitutions": 12,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 10,
+          "insertions": 0,
+          "rate": 0.4166666666666667,
+          "reference_length": 24,
+          "substitutions": 10,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "تشمل الموضوعات الأخرى المدرجة على جدول أعمال بالي الحفاظ على الغابات المتبقية في العالم، وتبادل التكنولوجيات لمساعدة الدول النامية على النمو بطرق أقل تلويثاً",
+      "strict": {
+        "cer": {
+          "deletions": 4,
+          "distance": 20,
+          "insertions": 4,
+          "rate": 0.14925373134328357,
+          "reference_length": 134,
+          "substitutions": 12,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 11,
+          "insertions": 0,
+          "rate": 0.4583333333333333,
+          "reference_length": 24,
+          "substitutions": 11,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 15.262881401
+    },
+    {
+      "audio": "17302192805096092625.wav",
+      "hypothesis_text": "بسفة نعما يمكن أن يظهر سلوكان عندما يبدأ المديرون في قيادة أقرانهم الصابقين أحدوما هو محولة البقاء مثل الآخرين أو الآخرية",
+      "id": "ar_eg-test-0018-17302192805096092625",
+      "normalized": {
+        "cer": {
+          "deletions": 2,
+          "distance": 9,
+          "insertions": 0,
+          "rate": 0.08737864077669903,
+          "reference_length": 103,
+          "substitutions": 7,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 6,
+          "insertions": 0,
+          "rate": 0.2857142857142857,
+          "reference_length": 21,
+          "substitutions": 6,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "بصفة عامة، يمكن أن يظهر سلوكان عندما يبدأ المديرون في قيادة أقرانهم السابقين أحدهما هو محاولة البقاء \"مثل الآخرين\" (أو الأخريات).",
+      "strict": {
+        "cer": {
+          "deletions": 8,
+          "distance": 16,
+          "insertions": 0,
+          "rate": 0.14678899082568808,
+          "reference_length": 109,
+          "substitutions": 8,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 9,
+          "insertions": 0,
+          "rate": 0.42857142857142855,
+          "reference_length": 21,
+          "substitutions": 9,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 13.085867756
+    },
+    {
+      "audio": "10427622000895658817.wav",
+      "hypothesis_text": "بصفح عم يمكن أن يظهر سلو كان عندما يبدأ المدورون في قيادة أكرانهم الصابقين أحدهم هو محاولة البقاء مثل الأخرين أو الأخريت",
+      "id": "ar_eg-test-0019-10427622000895658817",
+      "normalized": {
+        "cer": {
+          "deletions": 4,
+          "distance": 8,
+          "insertions": 0,
+          "rate": 0.07766990291262135,
+          "reference_length": 103,
+          "substitutions": 4,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 9,
+          "insertions": 1,
+          "rate": 0.42857142857142855,
+          "reference_length": 21,
+          "substitutions": 8,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "بصفة عامة، يمكن أن يظهر سلوكان عندما يبدأ المديرون في قيادة أقرانهم السابقين أحدهما هو محاولة البقاء \"مثل الآخرين\" (أو الأخريات).",
+      "strict": {
+        "cer": {
+          "deletions": 10,
+          "distance": 15,
+          "insertions": 0,
+          "rate": 0.13761467889908258,
+          "reference_length": 109,
+          "substitutions": 5,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 12,
+          "insertions": 1,
+          "rate": 0.5714285714285714,
+          "reference_length": 21,
+          "substitutions": 11,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 12.121874318
+    },
+    {
+      "audio": "13121245795898949537.wav",
+      "hypothesis_text": "بسفة عمه يمكن أن يزار في الوكان عندما يبدأ المجيرون وقيادت اقرانهم السبقين احدهمة هو محولة البقوة مثل الغرين أو الآخرات",
+      "id": "ar_eg-test-0020-13121245795898949537",
+      "normalized": {
+        "cer": {
+          "deletions": 6,
+          "distance": 19,
+          "insertions": 2,
+          "rate": 0.18446601941747573,
+          "reference_length": 103,
+          "substitutions": 11,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 14,
+          "insertions": 1,
+          "rate": 0.6666666666666666,
+          "reference_length": 21,
+          "substitutions": 12,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "بصفة عامة، يمكن أن يظهر سلوكان عندما يبدأ المديرون في قيادة أقرانهم السابقين أحدهما هو محاولة البقاء \"مثل الآخرين\" (أو الأخريات).",
+      "strict": {
+        "cer": {
+          "deletions": 12,
+          "distance": 29,
+          "insertions": 2,
+          "rate": 0.26605504587155965,
+          "reference_length": 109,
+          "substitutions": 15,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 17,
+          "insertions": 1,
+          "rate": 0.8095238095238095,
+          "reference_length": 21,
+          "substitutions": 15,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 12.471069995
+    },
+    {
+      "audio": "14056245330983138797.wav",
+      "hypothesis_text": "لقد جلب لن القطار وسيارة و العديد من أجزة النقل الأخرى",
+      "id": "ar_eg-test-0021-14056245330983138797",
+      "normalized": {
+        "cer": {
+          "deletions": 4,
+          "distance": 4,
+          "insertions": 0,
+          "rate": 0.08333333333333333,
+          "reference_length": 48,
+          "substitutions": 0,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 5,
+          "insertions": 1,
+          "rate": 0.5,
+          "reference_length": 10,
+          "substitutions": 4,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "لقد جلب لنا القطار، والسيارة، والعديد من أجهزة النقل الأخرى.",
+      "strict": {
+        "cer": {
+          "deletions": 7,
+          "distance": 7,
+          "insertions": 0,
+          "rate": 0.13725490196078433,
+          "reference_length": 51,
+          "substitutions": 0,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 7,
+          "insertions": 1,
+          "rate": 0.7,
+          "reference_length": 10,
+          "substitutions": 6,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 8.600318799
+    },
+    {
+      "audio": "15569788045663018700.wav",
+      "hypothesis_text": "لقد غلبنا ناكتاوص صيوة لعريد من أكيدة الناكل الوحوة.",
+      "id": "ar_eg-test-0022-15569788045663018700",
+      "normalized": {
+        "cer": {
+          "deletions": 6,
+          "distance": 24,
+          "insertions": 1,
+          "rate": 0.5,
+          "reference_length": 48,
+          "substitutions": 17,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 8,
+          "insertions": 0,
+          "rate": 0.8,
+          "reference_length": 10,
+          "substitutions": 7,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "لقد جلب لنا القطار، والسيارة، والعديد من أجهزة النقل الأخرى.",
+      "strict": {
+        "cer": {
+          "deletions": 8,
+          "distance": 26,
+          "insertions": 1,
+          "rate": 0.5098039215686274,
+          "reference_length": 51,
+          "substitutions": 17,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 8,
+          "insertions": 0,
+          "rate": 0.8,
+          "reference_length": 10,
+          "substitutions": 7,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 12.950595152
+    },
+    {
+      "audio": "8408106628917097321.wav",
+      "hypothesis_text": "وقال عن الشيء يعد بأنها ثرث رح سياسية وصخوفة",
+      "id": "ar_eg-test-0023-8408106628917097321",
+      "normalized": {
+        "cer": {
+          "deletions": 1,
+          "distance": 7,
+          "insertions": 1,
+          "rate": 0.19444444444444445,
+          "reference_length": 36,
+          "substitutions": 5,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 5,
+          "insertions": 2,
+          "rate": 0.7142857142857143,
+          "reference_length": 7,
+          "substitutions": 3,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "وقال عن الشائعات بأنها \"ثرثرةٌ سياسيةٌ وسخافةٌ\".",
+      "strict": {
+        "cer": {
+          "deletions": 6,
+          "distance": 14,
+          "insertions": 0,
+          "rate": 0.3333333333333333,
+          "reference_length": 42,
+          "substitutions": 8,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 6,
+          "insertions": 2,
+          "rate": 0.8571428571428571,
+          "reference_length": 7,
+          "substitutions": 4,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 8.629182653
+    },
+    {
+      "audio": "510120888053542034.wav",
+      "hypothesis_text": "مبناء من قبل المصريين في القرن الثالث من الحقبة الحالية يعتبر الهارم الأعظم واحدة من الأهرام الدخم المبنية على شرف الفرعون الميجت",
+      "id": "ar_eg-test-0024-510120888053542034",
+      "normalized": {
+        "cer": {
+          "deletions": 3,
+          "distance": 8,
+          "insertions": 2,
+          "rate": 0.07339449541284404,
+          "reference_length": 109,
+          "substitutions": 3,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 6,
+          "insertions": 0,
+          "rate": 0.2608695652173913,
+          "reference_length": 23,
+          "substitutions": 5,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "تم بناؤه من قِبل المصريين في القرن الثالث من الحقبة الحالية، يعتبر الهرم الأعظم واحداً من الأهرام الضخمة المبنية على شرف الفرعون الميت.",
+      "strict": {
+        "cer": {
+          "deletions": 6,
+          "distance": 12,
+          "insertions": 1,
+          "rate": 0.10619469026548672,
+          "reference_length": 113,
+          "substitutions": 5,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 8,
+          "insertions": 0,
+          "rate": 0.34782608695652173,
+          "reference_length": 23,
+          "substitutions": 7,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 12.18072911
+    },
+    {
+      "audio": "5073639608496322755.wav",
+      "hypothesis_text": "تم بني او من قبل المصريين صلقان التلت من الحق بالحالية يعتبر الهرم الأازم وحد من الأهرم المدخم المبنية على شرف الفرعون الميط",
+      "id": "ar_eg-test-0025-5073639608496322755",
+      "normalized": {
+        "cer": {
+          "deletions": 9,
+          "distance": 19,
+          "insertions": 2,
+          "rate": 0.1743119266055046,
+          "reference_length": 109,
+          "substitutions": 8,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 12,
+          "insertions": 1,
+          "rate": 0.5217391304347826,
+          "reference_length": 23,
+          "substitutions": 10,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "تم بناؤه من قِبل المصريين في القرن الثالث من الحقبة الحالية، يعتبر الهرم الأعظم واحداً من الأهرام الضخمة المبنية على شرف الفرعون الميت.",
+      "strict": {
+        "cer": {
+          "deletions": 12,
+          "distance": 24,
+          "insertions": 1,
+          "rate": 0.21238938053097345,
+          "reference_length": 113,
+          "substitutions": 11,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 13,
+          "insertions": 1,
+          "rate": 0.5652173913043478,
+          "reference_length": 23,
+          "substitutions": 11,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 12.277687131
+    },
+    {
+      "audio": "1260918510710584407.wav",
+      "hypothesis_text": "قت أحمدت في رقل انقرظ أنار في نهاية المطاف بهلول السيعة حدال شرخم سلتلتين مزاان",
+      "id": "ar_eg-test-0026-1260918510710584407",
+      "normalized": {
+        "cer": {
+          "deletions": 3,
+          "distance": 27,
+          "insertions": 13,
+          "rate": 0.4909090909090909,
+          "reference_length": 55,
+          "substitutions": 11,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 12,
+          "insertions": 2,
+          "rate": 0.9230769230769231,
+          "reference_length": 13,
+          "substitutions": 10,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "وقد أخمدت فرق الإنقاذ النار في نهاية المطاف بحلول الساعة 11:35 مساء.",
+      "strict": {
+        "cer": {
+          "deletions": 3,
+          "distance": 29,
+          "insertions": 11,
+          "rate": 0.5087719298245614,
+          "reference_length": 57,
+          "substitutions": 15,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 12,
+          "insertions": 3,
+          "rate": 1.0,
+          "reference_length": 12,
+          "substitutions": 9,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 10.485925621
+    },
+    {
+      "audio": "14304916134126031185.wav",
+      "hypothesis_text": "كان الموزى صور هو المفترس المهيم في عصري لذلك لم يكن يحب أي شيء بستثناء الموزى صورات الأخرى",
+      "id": "ar_eg-test-0027-14304916134126031185",
+      "normalized": {
+        "cer": {
+          "deletions": 3,
+          "distance": 7,
+          "insertions": 0,
+          "rate": 0.09090909090909091,
+          "reference_length": 77,
+          "substitutions": 4,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 8,
+          "insertions": 2,
+          "rate": 0.5,
+          "reference_length": 16,
+          "substitutions": 6,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "كان الموزاصور هو المفترس المهيمن في عصره، لذلك لم يكن يهاب أي شيء، باستثناء الموزاصورات الأخرى.",
+      "strict": {
+        "cer": {
+          "deletions": 6,
+          "distance": 10,
+          "insertions": 0,
+          "rate": 0.125,
+          "reference_length": 80,
+          "substitutions": 4,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 10,
+          "insertions": 2,
+          "rate": 0.625,
+          "reference_length": 16,
+          "substitutions": 8,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 10.866919787
+    },
+    {
+      "audio": "16702308927396950177.wav",
+      "hypothesis_text": "قبل محد الهيتي لعدالة والدي مكرةية بالإشارة إلى درسات المستقل لا تقترح النهو قد قليبت كتيبت حفظ السلام النبالية التبعال الأمام متحدة المرد بدون على المنها الهيتي",
+      "id": "ar_eg-test-0028-16702308927396950177",
+      "normalized": {
+        "cer": {
+          "deletions": 11,
+          "distance": 32,
+          "insertions": 8,
+          "rate": 0.2318840579710145,
+          "reference_length": 138,
+          "substitutions": 13,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 21,
+          "insertions": 2,
+          "rate": 0.8076923076923077,
+          "reference_length": 26,
+          "substitutions": 18,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "قام المعهد الهايتي للعدالة والديمقراطية بالإشارة إلى دراساتٍ مُستقلّة تقترح أنه قد جلبت كتيبة حفظ السلام النيبالية التابعة للأمم المتحدة المرض بدون علم منها إلى هايتي.",
+      "strict": {
+        "cer": {
+          "deletions": 13,
+          "distance": 36,
+          "insertions": 6,
+          "rate": 0.2535211267605634,
+          "reference_length": 142,
+          "substitutions": 17,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 21,
+          "insertions": 2,
+          "rate": 0.8076923076923077,
+          "reference_length": 26,
+          "substitutions": 18,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 14.737996244
+    },
+    {
+      "audio": "14219101187915533421.wav",
+      "hypothesis_text": "كامل ما هذا الهائت لعدالة والد مكراطية والإشارة الادراصات المستقللا تقترح أنه قد جلبت كاتيبة تحظ الصلاة من نيبالية تبعاد الأمام المتحدة المرد بدون علم منها الهائتي",
+      "id": "ar_eg-test-0029-14219101187915533421",
+      "normalized": {
+        "cer": {
+          "deletions": 8,
+          "distance": 32,
+          "insertions": 7,
+          "rate": 0.2318840579710145,
+          "reference_length": 138,
+          "substitutions": 17,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 20,
+          "insertions": 2,
+          "rate": 0.7692307692307693,
+          "reference_length": 26,
+          "substitutions": 17,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "قام المعهد الهايتي للعدالة والديمقراطية بالإشارة إلى دراساتٍ مُستقلّة تقترح أنه قد جلبت كتيبة حفظ السلام النيبالية التابعة للأمم المتحدة المرض بدون علم منها إلى هايتي.",
+      "strict": {
+        "cer": {
+          "deletions": 9,
+          "distance": 38,
+          "insertions": 4,
+          "rate": 0.2676056338028169,
+          "reference_length": 142,
+          "substitutions": 25,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 1,
+          "distance": 20,
+          "insertions": 2,
+          "rate": 0.7692307692307693,
+          "reference_length": 26,
+          "substitutions": 17,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 15.283775619
+    },
+    {
+      "audio": "10366294495925707527.wav",
+      "hypothesis_text": "بسفة رياضيان شاملًا يمكن للمنمر التصالق وإن لم يكن زالك بشكل جيد والسبحة والقافز لمسفة طويلة والساحب بقوة تحمسة عدعاف أوت الإنسان",
+      "id": "ar_eg-test-0030-10366294495925707527",
+      "normalized": {
+        "cer": {
+          "deletions": 4,
+          "distance": 20,
+          "insertions": 7,
+          "rate": 0.19230769230769232,
+          "reference_length": 104,
+          "substitutions": 9,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 12,
+          "insertions": 0,
+          "rate": 0.5454545454545454,
+          "reference_length": 22,
+          "substitutions": 12,
+          "undefined_reason": null
+        }
+      },
+      "reference_text": "بصفته رياضيّاً شاملاً، يمكن للنّمر التّسلق (وإن لم يكن ذلك بشكلٍ جيد) والسّباحة والقفز لمسافاتٍ طويلةٍ والسّحب بقوّة خمسة أضعاف قوّة الإنسان.",
+      "strict": {
+        "cer": {
+          "deletions": 14,
+          "distance": 34,
+          "insertions": 2,
+          "rate": 0.2833333333333333,
+          "reference_length": 120,
+          "substitutions": 18,
+          "undefined_reason": null
+        },
+        "wer": {
+          "deletions": 0,
+          "distance": 19,
+          "insertions": 0,
+          "rate": 0.8636363636363636,
+          "reference_length": 22,
+          "substitutions": 19,
+          "undefined_reason": null
+        }
+      },
+      "transcribe_seconds": 13.400539735
+    }
+  ]
+}

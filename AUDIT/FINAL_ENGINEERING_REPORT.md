@@ -1,5 +1,15 @@
 # Final Engineering Report
 
+> **Historical report (2026-12-13, `engineering/completion-wave-2`).** This
+> snapshot predates Waves 3–18. Current verified state lives in
+> `AUDIT/CURRENT_STATE.md` (Wave 18 section), `AUDIT/IMPLEMENTATION_STATUS.md`
+> and `AUDIT/RELEASE_READINESS.md`; where this page disagrees with them, they
+> are authoritative (418 of 429 format identifiers, real espeak-ng TTS and
+> whisper.cpp v1.9.6 ASR verification, desktop playback transport wiring). A
+> later test-only head `d32898f` fixes a Windows parallel-test temp-name
+> collision exposed by hosted run `51430781003`; latest CI status is in
+> `AUDIT/CURRENT_STATE.md`.
+
 Project: **ZeidexSoft Subtitle Edit — Rust Edition**
 Repository: <https://github.com/zeiad6/subtitleedit-rust>
 Pull request: [#4](https://github.com/zeiad6/subtitleedit-rust/pull/4)

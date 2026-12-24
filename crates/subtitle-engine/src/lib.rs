@@ -7,7 +7,9 @@
 //! returns the edited value, so the CLI, the desktop shell and the tests share
 //! one implementation. Nothing here touches a file, a network, or a UI toolkit.
 
+pub mod compare;
 pub mod repair;
+pub mod sort;
 pub mod validation;
 
 use core::{Paragraph, Subtitle};

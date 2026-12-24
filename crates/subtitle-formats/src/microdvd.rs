@@ -37,12 +37,12 @@ pub struct MicroDvd;
 impl MicroDvd {
     /// Milliseconds to a frame number, rounding half away from zero as the C#
     /// `MillisecondsToFrames` does.
-    fn to_frames(milliseconds: f64) -> i64 {
+    pub(crate) fn to_frames(milliseconds: f64) -> i64 {
         (milliseconds / (TimeCode::BASE_UNIT / TIME_CODE_RATE)).round() as i64
     }
 
     /// A frame number back to milliseconds on the same grid.
-    fn from_frames(frames: i64) -> f64 {
+    pub(crate) fn from_frames(frames: i64) -> f64 {
         frames as f64 * (TimeCode::BASE_UNIT / TIME_CODE_RATE)
     }
 
@@ -50,7 +50,7 @@ impl MicroDvd {
     /// time codes become zero, and spaces between the braces are dropped.
     ///
     /// The repair is bounded to the header: spaces in the cue text are text.
-    fn normalize(line: &str) -> String {
+    pub(crate) fn normalize(line: &str) -> String {
         if line.len() > 2000 {
             return line.to_string();
         }
@@ -82,7 +82,7 @@ impl MicroDvd {
     }
 
     /// Parse one normalized cue line.
-    fn parse_cue(line: &str) -> Option<(i64, i64, String)> {
+    pub(crate) fn parse_cue(line: &str) -> Option<(i64, i64, String)> {
         let text = Self::normalize(line);
         let rest = text.strip_prefix('{')?;
         let (start, rest) = rest.split_once('}')?;
@@ -148,7 +148,7 @@ impl MicroDvd {
     }
 
     /// Turn one MicroDVD cue text into the internal HTML-tagged text.
-    fn decode_text(text: &str) -> String {
+    pub(crate) fn decode_text(text: &str) -> String {
         let mut cue_close = String::new();
         let mut cue_lines = Vec::new();
         for part in text.split('|') {

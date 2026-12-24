@@ -157,3 +157,206 @@ fn info_reports_the_detected_format_and_cues() {
     assert!(stdout.contains("cues: 1"), "{stdout}");
     assert!(stdout.contains("encoding: utf-8"), "{stdout}");
 }
+
+#[test]
+fn compare_prints_rows_summary_and_json() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let left = directory.path().join("left.srt");
+    let right = directory.path().join("right.srt");
+    write(&left, SRT);
+    write(&right, &SRT.replace("Hello", "Hallo"));
+
+    let output = run(&[
+        "compare",
+        left.to_str().expect("a UTF-8 path"),
+        right.to_str().expect("a UTF-8 path"),
+    ]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("[changed]"), "{stdout}");
+    assert!(stdout.contains("differs: text"), "{stdout}");
+    assert!(
+        stdout.contains("1 aligned rows, 1 difference(s), 1 text difference(s)"),
+        "{stdout}"
+    );
+
+    let json_output = run(&[
+        "compare",
+        left.to_str().expect("a UTF-8 path"),
+        right.to_str().expect("a UTF-8 path"),
+        "--json",
+    ]);
+    assert!(json_output.status.success());
+    let json: serde_json::Value =
+        serde_json::from_slice(&json_output.stdout).expect("the JSON output parses");
+    assert_eq!(json["all_count"], 1);
+    assert_eq!(json["difference_count"], 1);
+    assert_eq!(json["text_difference_count"], 1);
+    assert_eq!(json["rows"][0]["kind"], "changed");
+    assert_eq!(json["rows"][0]["left"]["text"], "Hello");
+    assert_eq!(json["rows"][0]["right"]["text"], "Hallo");
+    assert_eq!(json["rows"][0]["differs"]["text"], true);
+}
+
+#[test]
+fn compare_honours_the_ignore_and_show_flags() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let left = directory.path().join("left.srt");
+    let right = directory.path().join("right.srt");
+    write(&left, "1\n00:00:00,500 --> 00:00:02,000\nHello world\n");
+    write(&right, "1\n00:00:00,500 --> 00:00:02,000\nHello   world\n");
+
+    let strict = run(&[
+        "compare",
+        left.to_str().expect("a UTF-8 path"),
+        right.to_str().expect("a UTF-8 path"),
+        "--show",
+        "differences",
+    ]);
+    assert!(strict.status.success());
+    let stdout = String::from_utf8_lossy(&strict.stdout);
+    assert!(stdout.contains("[changed]"), "{stdout}");
+    assert!(stdout.contains("1 difference(s)"), "{stdout}");
+
+    let ignored = run(&[
+        "compare",
+        left.to_str().expect("a UTF-8 path"),
+        right.to_str().expect("a UTF-8 path"),
+        "--ignore-whitespace",
+    ]);
+    assert!(ignored.status.success());
+    let stdout = String::from_utf8_lossy(&ignored.stdout);
+    assert!(stdout.contains("[same]"), "{stdout}");
+    assert!(stdout.contains("0 difference(s)"), "{stdout}");
+}
+
+#[test]
+fn compare_reports_a_missing_file_as_an_error() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let left = directory.path().join("left.srt");
+    write(&left, SRT);
+    let missing = directory.path().join("missing.srt");
+    let output = run(&[
+        "compare",
+        left.to_str().expect("a UTF-8 path"),
+        missing.to_str().expect("a UTF-8 path"),
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("cannot read"), "{stderr}");
+}
+
+#[test]
+fn edit_applies_casing_and_a_shift_and_writes_the_output() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("input.srt");
+    let output = directory.path().join("edited.srt");
+    write(&input, SRT);
+
+    let result = run(&[
+        "edit",
+        input.to_str().expect("a UTF-8 path"),
+        "--casing",
+        "upper",
+        "--shift-ms",
+        "1000",
+        "-o",
+        output.to_str().expect("a UTF-8 path"),
+    ]);
+    assert!(
+        result.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(stdout.contains("casing: upper"), "{stdout}");
+    assert!(stdout.contains("time shift: +1000 ms"), "{stdout}");
+    let edited = text(&output);
+    assert!(edited.contains("HELLO"), "{edited}");
+    assert!(edited.contains("00:00:01,500 --> 00:00:03,000"), "{edited}");
+}
+
+#[test]
+fn edit_without_an_operation_is_a_usage_error() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("input.srt");
+    write(&input, SRT);
+
+    let output = run(&["edit", input.to_str().expect("a UTF-8 path")]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("required"), "{stderr}");
+}
+
+#[test]
+fn repair_fixes_a_short_cue_and_writes_the_output() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("short.srt");
+    let output = directory.path().join("repaired.srt");
+    write(&input, "1\n00:00:00,000 --> 00:00:00,100\nToo short\n");
+
+    let result = run(&[
+        "repair",
+        input.to_str().expect("a UTF-8 path"),
+        "-o",
+        output.to_str().expect("a UTF-8 path"),
+    ]);
+    assert!(
+        result.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(stdout.contains("repairs applied: 1"), "{stdout}");
+    let repaired = text(&output);
+    assert!(
+        repaired.contains("00:00:00,000 --> 00:00:01,000"),
+        "{repaired}"
+    );
+}
+
+#[test]
+fn repair_check_exits_one_with_findings_and_writes_nothing() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("short.srt");
+    write(&input, "1\n00:00:00,000 --> 00:00:00,100\nToo short\n");
+
+    let output = run(&["repair", input.to_str().expect("a UTF-8 path"), "--check"]);
+    assert_eq!(output.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("findings before: 2"), "{stdout}");
+    assert!(stdout.contains("--check: nothing written"), "{stdout}");
+}
+
+#[test]
+fn repair_check_of_a_clean_file_exits_zero() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("clean.srt");
+    write(&input, "1\n00:00:00,000 --> 00:00:02,000\nClean cue\n");
+
+    let output = run(&["repair", input.to_str().expect("a UTF-8 path"), "--check"]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("findings before: 0"), "{stdout}");
+}
+
+#[test]
+fn repair_of_an_undetected_input_exits_two() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("garbage.bin");
+    write(&input, "this is not a subtitle");
+
+    let output = run(&["repair", input.to_str().expect("a UTF-8 path")]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("not detected"), "{stderr}");
+}

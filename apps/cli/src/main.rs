@@ -6,10 +6,13 @@
 
 use std::path::{Path, PathBuf};
 
-use clap::{Arg, ArgAction, Command, value_parser};
+use clap::{Arg, ArgAction, ArgGroup, Command, value_parser};
 use subtitle_edit_cli::{
-    convert, extract_subtitle_track, format_time, inspect, plan_jobs, stream_list, writer_for,
+    EditOptions, compare_files, convert, edit_file, extract_subtitle_track, format_time, inspect,
+    plan_jobs, repair_file, stream_list, writer_for,
 };
+use subtitle_engine::Casing;
+use subtitle_engine::compare::{CompareOptions, CompareVisual};
 use subtitle_formats::{BinaryFormatRegistry, FormatRegistry};
 
 // The workspace lint forbids `process::exit` in libraries and parsers. The CLI
@@ -22,7 +25,7 @@ fn main() {
 fn run() -> i32 {
     let matches = Command::new("subtitle-edit-cli")
         .version(env!("CARGO_PKG_VERSION"))
-        .about("Convert, inspect and list subtitle formats; list and extract media tracks")
+        .about("Convert, inspect, edit and repair subtitle files; list and extract media tracks")
         .arg_required_else_help(true)
         .subcommand_required(true)
         .subcommand(Command::new("formats").about("List registered subtitle formats"))
@@ -81,6 +84,71 @@ fn run() -> i32 {
                 ),
         )
         .subcommand(
+            Command::new("compare")
+                .about("Compare two subtitle files cue by cue")
+                .arg(
+                    Arg::new("left")
+                        .value_name("LEFT")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("right")
+                        .value_name("RIGHT")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("ignore-whitespace")
+                        .long("ignore-whitespace")
+                        .action(ArgAction::SetTrue)
+                        .help("Ignore all whitespace when comparing text"),
+                )
+                .arg(
+                    Arg::new("ignore-formatting")
+                        .long("ignore-formatting")
+                        .action(ArgAction::SetTrue)
+                        .help("Ignore HTML and ASSA formatting tags"),
+                )
+                .arg(
+                    Arg::new("ignore-numbering")
+                        .long("ignore-numbering")
+                        .action(ArgAction::SetTrue)
+                        .help("Ignore cue numbers"),
+                )
+                .arg(
+                    Arg::new("ignore-time-ms")
+                        .long("ignore-time-ms")
+                        .value_name("MS")
+                        .value_parser(value_parser!(u32))
+                        .default_value("0")
+                        .help("Treat start and end times within MS milliseconds as equal"),
+                )
+                .arg(
+                    Arg::new("show")
+                        .long("show")
+                        .value_name("VIEW")
+                        .value_parser(["all", "differences", "text"])
+                        .default_value("all")
+                        .help("Rows to show: all, differences (any difference), or text"),
+                )
+                .arg(
+                    Arg::new("letters")
+                        .long("letters")
+                        .action(ArgAction::SetTrue)
+                        .help("Count changed words letter by letter (Japanese, Chinese)"),
+                )
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Print the comparison as JSON"),
+                )
+                .after_help(
+                    "Examples:\n  subtitle-edit-cli compare current.srt reference.srt\n  subtitle-edit-cli compare current.srt reference.srt --show differences --ignore-formatting\n  subtitle-edit-cli compare current.srt reference.srt --json",
+                ),
+        )
+        .subcommand(
             Command::new("convert")
                 .about("Convert one or more subtitle files to another format")
                 .arg(
@@ -114,6 +182,102 @@ fn run() -> i32 {
                 )
                 .after_help(
                     "Examples:\n  subtitle-edit-cli convert movie.srt --to vtt -o movie.vtt\n  subtitle-edit-cli convert *.srt --to \"Avid STL\" -o converted/",
+                ),
+        )
+        .subcommand(
+            Command::new("edit")
+                .about("Apply text and timing edits to a subtitle file, in place by default")
+                .arg(
+                    Arg::new("input")
+                        .value_name("FILE")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("casing")
+                        .long("casing")
+                        .value_name("RULE")
+                        .value_parser(["normal", "upper", "lower", "title"])
+                        .help("Casing applied to every cue's text"),
+                )
+                .arg(
+                    Arg::new("shift-ms")
+                        .long("shift-ms")
+                        .value_name("MS")
+                        .value_parser(value_parser!(i64))
+                        .allow_hyphen_values(true)
+                        .help("Move every cue earlier (negative) or later (positive) by MS milliseconds"),
+                )
+                .arg(
+                    Arg::new("output")
+                        .short('o')
+                        .long("output")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("Output file or directory; defaults to editing the input in place"),
+                )
+                .arg(
+                    Arg::new("to")
+                        .long("to")
+                        .value_name("FORMAT")
+                        .requires("output")
+                        .help("Writer name or extension; defaults to the detected input format"),
+                )
+                .arg(
+                    Arg::new("force")
+                        .long("force")
+                        .action(ArgAction::SetTrue)
+                        .help("Replace an existing output file"),
+                )
+                .group(
+                    ArgGroup::new("edit-operation")
+                        .required(true)
+                        .multiple(true)
+                        .args(["casing", "shift-ms"]),
+                )
+                .after_help(
+                    "Examples:\n  subtitle-edit-cli edit movie.srt --casing upper\n  subtitle-edit-cli edit movie.srt --shift-ms -500 -o shifted.srt\n\nExit codes: 0 written, 2 nothing written.",
+                ),
+        )
+        .subcommand(
+            Command::new("repair")
+                .about("Validate and auto-fix a subtitle file, in place by default")
+                .arg(
+                    Arg::new("input")
+                        .value_name("FILE")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("output")
+                        .short('o')
+                        .long("output")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("Output file or directory; defaults to repairing the input in place"),
+                )
+                .arg(
+                    Arg::new("to")
+                        .long("to")
+                        .value_name("FORMAT")
+                        .requires("output")
+                        .help("Writer name or extension; defaults to the detected input format"),
+                )
+                .arg(
+                    Arg::new("force")
+                        .long("force")
+                        .action(ArgAction::SetTrue)
+                        .help("Replace an existing output file"),
+                )
+                .arg(
+                    Arg::new("check")
+                        .long("check")
+                        .action(ArgAction::SetTrue)
+                        .conflicts_with_all(["output", "to", "force"])
+                        .help("Report findings and would-be repairs without writing"),
+                )
+                .after_help(
+                    "Examples:\n  subtitle-edit-cli repair movie.srt -o fixed.srt\n  subtitle-edit-cli repair movie.srt --check\n\nExit codes: 0 done (or --check clean), 1 --check found findings, 2 nothing written.",
                 ),
         )
         .get_matches();
@@ -213,6 +377,54 @@ fn run() -> i32 {
                 }
             }
         }
+        Some(("compare", submatches)) => {
+            let left = submatches
+                .get_one::<PathBuf>("left")
+                .expect("clap requires the left file")
+                .clone();
+            let right = submatches
+                .get_one::<PathBuf>("right")
+                .expect("clap requires the right file")
+                .clone();
+            let options = CompareOptions {
+                ignore_whitespace: submatches.get_flag("ignore-whitespace"),
+                ignore_formatting: submatches.get_flag("ignore-formatting"),
+                ignore_numbering: submatches.get_flag("ignore-numbering"),
+                ignore_time_difference_ms: *submatches
+                    .get_one::<u32>("ignore-time-ms")
+                    .expect("clap supplies the default"),
+                break_to_letters: submatches.get_flag("letters"),
+                visual: match submatches
+                    .get_one::<String>("show")
+                    .map(String::as_str)
+                    .unwrap_or("all")
+                {
+                    "differences" => CompareVisual::ShowOnlyDifferences,
+                    "text" => CompareVisual::ShowOnlyDifferencesInText,
+                    _ => CompareVisual::All,
+                },
+            };
+            match compare_files(&left, &right, &options) {
+                Ok(comparison) => {
+                    if submatches.get_flag("json") {
+                        match comparison.json() {
+                            Ok(json) => println!("{json}"),
+                            Err(error) => {
+                                eprintln!("error: {error}");
+                                return 2;
+                            }
+                        }
+                    } else {
+                        print!("{}", comparison.render());
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    1
+                }
+            }
+        }
         Some(("convert", submatches)) => {
             let inputs: Vec<PathBuf> = submatches
                 .get_many::<PathBuf>("inputs")
@@ -227,6 +439,64 @@ fn run() -> i32 {
                 .expect("clap requires --output");
             let force = submatches.get_flag("force");
             convert_files(&inputs, to, output, force)
+        }
+        Some(("edit", submatches)) => {
+            let input = submatches
+                .get_one::<PathBuf>("input")
+                .expect("clap requires the input");
+            let output = submatches.get_one::<PathBuf>("output");
+            let to = submatches.get_one::<String>("to");
+            let options = EditOptions {
+                casing: submatches
+                    .get_one::<String>("casing")
+                    .map(|rule| match rule.as_str() {
+                        "upper" => Casing::Upper,
+                        "lower" => Casing::Lower,
+                        "title" => Casing::Title,
+                        _ => Casing::Normal,
+                    }),
+                shift_ms: submatches.get_one::<i64>("shift-ms").copied(),
+            };
+            match edit_file(
+                input,
+                output.map(PathBuf::as_path),
+                to.map(String::as_str),
+                &options,
+                submatches.get_flag("force"),
+            ) {
+                Ok(outcome) => {
+                    print!("{}", outcome.render());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    2
+                }
+            }
+        }
+        Some(("repair", submatches)) => {
+            let input = submatches
+                .get_one::<PathBuf>("input")
+                .expect("clap requires the input");
+            let output = submatches.get_one::<PathBuf>("output");
+            let to = submatches.get_one::<String>("to");
+            let check = submatches.get_flag("check");
+            match repair_file(
+                input,
+                output.map(PathBuf::as_path),
+                to.map(String::as_str),
+                submatches.get_flag("force"),
+                check,
+            ) {
+                Ok(outcome) => {
+                    print!("{}", outcome.render());
+                    i32::from(check && outcome.had_findings())
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    2
+                }
+            }
         }
         _ => 2,
     }

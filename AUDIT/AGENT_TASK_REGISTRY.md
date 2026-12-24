@@ -7,6 +7,72 @@ SUPERSEDED.
 > format families covering 68 of the 429 identifiers and draft PR #12 pushed.
 > See `CURRENT_STATE.md` and `AGENT_EXECUTION_LOG.md`. The snapshot and tables
 > below are the wave-6 record and are not rewritten.
+>
+> **Wave 10 (2026-12-18).** DVB Teletext lands at `891d480`: 76 registrations
+> (69 text, 7 binary), 72 writable, 4 read-only, 74 of 429 identifiers (355
+> remain). Desktop localization W10-02 is merged into
+> `engineering/wave10-teletext-l10n` at `0b2ce33` (from `7a07ba2`, 478 IDs per
+> language, 49 new) and passes the local workspace gate after `221d2f7`
+> (1375 tests; strict media-ocr-equivalent 1301; audit/deny exit 0; gitleaks
+> no leaks). Pushed as draft PR #35; hosted CI `50382251883` 12/12, Security
+> `50382444113` 5/5, Fuzz `50382457550` and Release dry run `50382473724`
+> (after one cancelled-runner rerun) are green at `0eacbcc`.
+>
+> **Wave 11 (2026-12-19).** `engineering/wave11-integration` at `45dcf76`
+> merges chapter text formats (`75371c6` / merge `9dbcd12`), Sony DVD Architect
+> variants (`f5b45b0` / merge `df5e89a`) and CSV/TSV (`76abfc0` / merge
+> `45dcf76`): 94 registrations (87 text, 7 binary), 90 writable, 4 read-only,
+> covering 92 distinct C# identifiers of 429 (337 remain). The local workspace
+> gate passes (1484 tests; strict media-ocr-equivalent 1410; fmt/clippy/rustdoc
+> clean; audit/deny exit 0; gitleaks 308 commits / 7.07 MB no leaks). The
+> branch is local and not pushed; draft PR #42 is the separate playback slice
+> at `62761e4`.
+>
+> **Wave 12 (2026-12-19).** `engineering/wave12-integration` at `e22c2eb`
+> merges 24 local branches: **56 registrations in 21 modules** (317 module
+> tests), the desktop batch converter and preferences fields, RTL layout wiring
+> with 537 message IDs per language, a bounded keyframe sweep, measured CLI
+> benchmarks and `docs/USER_GUIDE.md`. The capability matrix measures 150
+> registrations (137 text, 13 binary), 142 writable, 8 read-only, covering 148
+> distinct C# identifiers of 429 (281 remain). The local workspace gate passes
+> (1847 tests; strict media-ocr-equivalent 1773; `subtitle-formats` 1016;
+> fmt/clippy/rustdoc clean; audit/deny exit 0; gitleaks 343 commits / 8.23 MB
+> no leaks). The branch is local and not pushed; no hosted run exists for
+> Wave 12.
+>
+> **Wave 14/15 (2026-12-20).** `engineering/wave12-integration` continues from
+> `6db464c` through 60 commits to code head `afaf8fa`: Wave 13b format batches
+> (JSON family, heavy, XML/image, unknown, transcript), Wave 14 line-oriented
+> text formats, playback transport (`0f515f0`), accessibility helpers
+> (`10812e2`, `4ee1fd3`), engine sort criteria (`81a4f7e`), gated OCR/TTS
+> invoker paths and workspace pipelines (`fb3e58f`), Wave 15 format packs A, B,
+> C and E2 (`afaf8fa`, `8d8c8d8`, `926013a`, `3a50ef8`), an ASR workflow stage
+> (`50e8c6d`) and the desktop speech panel (`b616a86`). Pack D (14 formats) was
+> rejected and not merged. The capability matrix at `afaf8fa` measures **319
+> registrations (299 text, 20 binary), 282 writable, 37 read-only**, covering
+> **317 distinct C# identifiers of 429 (112 remain)**. Local gate at `afaf8fa`:
+> **2394 tests** (strict media-ocr-equivalent 2319; `subtitle-formats` 1442;
+> desktop 268; CLI 39), fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2
+> allowed warnings, `cargo deny check` exit 0, gitleaks 389 commits / 10.33 MB
+> no leaks. Pushed as draft PR #43 at `c3cc6a6` (CI `50628542062` 13/13);
+> `afaf8fa` was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
+>
+> **Wave 13 (2026-12-19).** `engineering/wave12-integration` continues from
+> `e22c2eb` to code head `6db464c` (Wave 12 docs reconcile `8f2b33f`, HTTPS
+> range test `7a8cb5d`, then four merges and three integration commits
+> `62ea45e`, `f8e6237` and `6db464c`): playback
+> RGBA frame streaming (`406eac3`, merged `4e51b02`), CLI `edit`/`repair`
+> commands and repeatable benchmark harness (`3e3d922`, merged `afb379f`), SCC
+> roll-up caption loading and EBU STL header-only detection rejection
+> (`9c90160`, merged `0a738bf`), and AWS Transcribe JSON plus CCExtractor Timed
+> Transcript formats (`9408a3f`, merged `2723808`). The capability matrix at
+> `62ea45e` measures **152 registrations (139 text, 13 binary), 144 writable,
+> 8 read-only**, covering **150 distinct C# identifiers of 429 (279 remain)**.
+> Local gate at `6db464c`: **1890 tests** (strict media-ocr-equivalent 1816;
+> `subtitle-formats` 1033; desktop 233; CLI 39), fmt/clippy/rustdoc clean,
+> `cargo audit` exit 0 with 2 allowed warnings, `cargo deny check` exit 0,
+> gitleaks 352 commits / 8.44 MB no leaks. Pushed as draft PR #43; hosted runs
+> at `6db464c` are recorded in `CURRENT_STATE.md` and the execution log.
 
 Owners are the mission's model assignments where a specialist is available, and
 MAIN (the integration agent) otherwise. Every state below was verified by
@@ -261,3 +327,234 @@ L-103 — a cancelled required check is recorded as cancelled, never as passed.
 
 Wave-1 register closures: D-086 FIXED (`b351eca`), D-088 FIXED (`69d4fd8`),
 D-089 FIXED (`5bc1361`).
+
+## Wave 3 — opened 2026-12-16 by the coordinator
+
+Baseline, re-measured, not carried forward: branch `engineering/wave3-main`
+created from `main` at `54361ae` (in sync with `origin/main`).
+`cargo test --workspace --locked` at that commit: **1047 passed, 0 failed,
+0 ignored over 63 result lines**. Format registrations: 70 (66 text, 4 binary)
+covering 68 of the 429 C# identifiers — **361 remain** (D-016). Open PR at
+baseline: **#23** (`engineering/formats-high-value`, P0 PAC/UniPac).
+
+Ownership matrix for this wave (disjoint file scopes, enforced at integration
+by `git diff --stat`, rule L-101):
+
+| Agent | Worktree / branch | Owns (write) | Must not touch |
+|---|---|---|---|
+| F3-FMT "format parity batch" | `se-rust-wave3-formats` / `engineering/wave3-formats` | NEW files `crates/subtitle-formats/src/<family>.rs` only | `lib.rs` registry ordering, `Cargo.toml`, `examples/capability_matrix.rs`, `tests/`, any other crate, PR #23's PAC/UniPac modules |
+| F3-ASR "local AI runtimes" | `se-rust-wave3-asr` / `engineering/wave3-asr` | `crates/asr-engine/**`, `crates/tts-engine/**`, `crates/diarization/**` | desktop, formats, Cargo.toml, any new dependency |
+| F3-UI "Arabic/English localization" | `se-rust-wave3-ui` / `engineering/wave3-ui` | `apps/desktop/**`, `crates/ui-components/**` | crates outside ui-components, Cargo.toml, workflows |
+| F3-SEC "security wave 3" | `se-rust-wave3-sec` / `engineering/wave3-sec` | `AUDIT/SECURITY_ASSESSMENT_WAVE3.md`, `AUDIT/DEPENDENCY_REVIEW_WAVE3.md`; fixes only in `crates/security/**` or NEW module files | everything else; a finding outside its scope is reported, not patched |
+
+Shared rules for every agent (inherited, unchanged): commits stay on the
+agent's own branch — no pushes, no PRs, no merges; `CARGO_TARGET_DIR` is set
+inside the agent's own worktree (5.4 GB each, 225 GB free, no sharing); no new
+dependencies without a coordinator decision (shared `Cargo.toml`/`Cargo.lock`);
+`cargo fmt`, `cargo clippy -- -D warnings`, `cargo test -p <owned crate>` and
+`cargo test --workspace --locked` must all pass in the agent's own worktree
+before the report; external tools are invoked through
+`test_support::external_tool_unavailable()` with `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS`
+opting in, and spawned test scripts are published by rename (the D-001 error row
+in `~/.local/share/opencode/errors.db`); `#[tokio::test]` must not be used in
+this workspace (core-prelude shadowing) — use `#[test]` with
+`tokio::runtime::Runtime::block_on`.
+
+Model policy (verified against the live catalogue, 2026-12-16): only
+NVIDIA-hosted models were used — `nvidia/nemotron-3-ultra-550b-a55b`,
+`nvidia/nemotron-3.5-super-vl-120b-a12b`, `nvidia/nemotron-3.5-lightning-30b-a3b`.
+Kimi (`moonshotai/*`) and GLM (`z-ai/*`) are prohibited by the mission directive
+and were not assigned.
+
+| Task | Owner / model | State |
+|---|---|---|
+| W3-FMT — next unimplemented format batch, new module files + module tests | F3-FMT `nvidia/nemotron-3-ultra-550b-a55b` | IN_PROGRESS |
+| W3-ASR — real local ASR/TTS/diarization execution (D-017 half) | F3-ASR `nvidia/nemotron-3.5-super-vl-120b-a12b` | IN_PROGRESS |
+| W3-UI — Arabic/English localization system with RTL layout (new capability) | F3-UI `nvidia/nemotron-3-ultra-550b-a55b` | IN_PROGRESS |
+| W3-SEC — fresh security and dependency audit (D-030 follow-up) | F3-SEC `nvidia/nemotron-3.5-lightning-30b-a3b` | IN_PROGRESS |
+| W3-MAIN — PR #23 review, registry ordering, matrix regeneration, integration, CI | coordinator `nvidia/stepfun-ai/step-5-preview` | IN_PROGRESS |
+
+Carried blockers, unchanged: D-024 (paid providers, GPU), D-025 (Arabic ASR
+benchmark on this build), D-011 fixtures (upstream permission), D-019/D-033
+(installers and tag-gated publication — a tag push is a release publication and
+stays unauthorized), D-022 (Windows/macOS behaviour unmeasured locally).
+
+### Wave 3 — coordinator-executed integration, 2026-12-17
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| PR #23 (`engineering/formats-high-value`, PAC/UniPac) review and repair | coordinator `nvidia/stepfun-ai/step-5-preview` | CI green at `05a6689` (fmt, clippy, check, test, desktop, media-ocr all SUCCESS on ubuntu/windows; macOS in flight; SonarCloud cancelled, not a required gate) | Defects found and fixed locally with the C# reference (`src/libse/SubtitleFormats/Pac.cs`, upstream master): (1) the writer never emitted the `0x60` header marker at byte 23 that `Pac.SaveWithCodePage` writes; (2) the UniPac detector subtracted without a lower bound (`(*b as i32 - 0x60) <= 7`), so byte 3 = 0 passed as a record introducer and any `.fpc` file of 4+ bytes was claimed; (3) the cross-registry round-trip probes every binary format under a foreign `.stl` name, which the C#-faithful extension-gated PAC detector can never satisfy — the probe now uses the format's own extension. The reader's `{\an}` anchor emission was verified correct against `Pac.LoadSubtitle` and left as is; the module header's writer/reader description was wrong and is corrected. `cargo test --workspace --locked` on the branch: 1058 passed, 0 failed, 63 result lines (baseline 1047). |
+
+Register allocation for the re-launched agents after the 2026-12-16 host restart (child
+sessions do not survive a restart, and follow-up delivery kept truncating the session id,
+so each agent starts a fresh session from its worktree state on disk):
+
+| Task | Owner / model | Worktree | State |
+|---|---|---|---|
+| W3-FMT — IMSC family (`TimedTextImsc11`, `TimedTextImscRosetta`, `TimedTextNoNs`) as new module files | relaunched `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | `se-rust-wave3-formats` | IN_PROGRESS |
+| W3-ASR — real local ASR/TTS/diarization execution (D-017 half) | relaunched `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` | `se-rust-wave3-asr` | IN_PROGRESS |
+| W3-UI — Arabic/English localization; prior session left `crates/ui-components/src/locale.rs` plus desktop preferences/app edits UNCOMMITTED with Arabic plural-form compile errors | relaunched `nvidia/nvidia/nemotron-3-ultra-550b-a55b` | `se-rust-wave3-ui` | IN_PROGRESS |
+| W3-SEC — security audit; prior session left `AUDIT/SECURITY_ASSESSMENT_WAVE3.md` uncommitted and partial | relaunched `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` | `se-rust-wave3-sec` | IN_PROGRESS |
+
+### Wave 9 — linear drift correction (coordinator-executed, 2026-12-18)
+
+Coordinator model: `opencode/deepseek-v4.1-flash-free` (verified in
+`opencode models`, opencode 2.5.1; no paid model called, no subagent assigned
+in this slice). Branch `engineering/wave9-drift-sync` starts at Wave 8 head
+`0be178b` in worktree `/tmp/opencode/subtitleedit-w9-drift`.
+
+| Task | Owner | State | Scope and evidence |
+|---|---|---|---|
+| W9-01 — two-point linear drift analysis in `audio-engine` | coordinator | DONE | `crates/audio-engine/src/sync.rs`: `DriftAnalysis`, `detect_drift` / `_cancellable`, `analyze_drift_waveform` / `_cancellable`, `InsufficientDriftEvidence` and `NoClearDrift`; shared `prepare_analysis` / `search_shifts` preserve sync behavior. Each half needs >=2 cues and >=5 s cue time; both peaks clear, drift >=100 ms, linear coverage gain >=2% over best constant shift; offsets interpolate between anchors and clamp outside them. 8 new tests in `sync.rs` (29 sync/drift module tests, 65 audio-engine tests), including a real ffmpeg-decoded WAV drift test |
+| W9-02 — desktop drift correction and media-panel wiring | coordinator | DONE | `apps/desktop/src/document.rs`: `Document::shift_drift` all-or-nothing in one undo snapshot, validated finite/range/order, fractional cue times rounded for offset lookup; 2 document tests. `apps/desktop/src/app.rs`: parallel drift task state, messages and handlers with generation/cancel/timing-fingerprint guards, mutual exclusion with sync runs, clearing on apply/document/media change, and a shared `Detect sync` / `Measure drift` action row above results; 7 drift wiring tests, desktop suite 192 tests |
+| W9-03 — documentation and gates | coordinator | DONE | README, CHANGELOG, `CURRENT_STATE.md`, `IMPLEMENTATION_STATUS.md`, `UPDATED_ROADMAP.md`, `DEFECT_REGISTER.md`, `TECHNICAL_DEBT.md`, `RELEASE_READINESS.md`, `CURRENT_ENGINEERING_BASELINE.md` updated truthfully. Local fmt, clippy workspace `-D warnings`, rustdoc `-D warnings`, and `cargo test --workspace --locked` (1332 passed at `6c796c4`; 1334 after W9-04 at `ae3ee52`) pass; audit/deny and hosted runs recorded in the final report |
+| W9-04 — diagnose and fix the hosted `media-ocr` hang | coordinator | DONE | Hosted job `155262053686` (run `50332067280` at `6c796c4`) hung over 26 minutes in `playback::tests::decode_pcm_stream_cancellation_stops_ffmpeg`; `PcmQueue::push`/`pop` waited on bare condvars that `Cancel` cannot notify. Fixed in `ae3ee52` with 20 ms `wait_timeout` polling for waits carrying `Cancel`, deterministic blocked push/pop cancellation tests, and a pre-filled queue in the decoder cancellation test (D-095). `audio-engine` 67 tests; workspace 1334 passed, 0 failed, 0 ignored over 65 result lines; strict media-ocr-equivalent 1260 passed, 0 failed, 0 ignored over 61 lines with no skip; audit/deny clean; hosted results recorded in the final report |
+| W9-05 — diagnose and fix the hosted Windows/macOS `test` hang | coordinator | DONE | Hosted jobs `155288465714` and `155288465845` (run `50339647173` at `d941c5b`) hung over 35 minutes in `playback::tests::fake_frame_decoder_respects_cancel`; `FrameQueue::push`/`pop` had the same bare-condvar wait bug. Fixed in `dc4c430` with the 20 ms `wait_timeout` polling for waits carrying `Cancel`, deterministic blocked push/pop cancellation tests, and a pre-filled queue in the decoder cancellation test (D-096). `video-engine` 47 tests; workspace 1336 passed, 0 failed, 0 ignored over 65 result lines; strict media-ocr-equivalent 1262 passed, 0 failed, 0 ignored over 61 lines with no skip; hosted results recorded in the final report |
+
+Historical Wave 8 task records remain in `AUDIT/WAVE8_TASK_REGISTRY.md`; the
+Wave 9 branch is a separate integration branch and no merge to `main` or tag
+publication was performed.
+
+### Wave 11 — format integration (2026-12-19)
+
+Coordinator model: `opencode/deepseek-v4.1-flash-free`; branch
+`engineering/wave11-integration` based on Wave 10 at `50aca8f`.
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W11-01 — chapter text formats | format agent branch `engineering/wave11-chapters-sony` | DONE — `75371c6`, merged `9dbcd12` | `chapter_text_formats.rs`: `AudacityLabels`, `FfmpegMetadataChapters`, `OgmChapters`, 25 tests |
+| W11-02 — Sony DVD Architect variants | format agent branch `engineering/wave11-sony` | DONE — `f5b45b0`, merged `df5e89a` | five variants added to `sony_dvd_architect.rs` (29 tests) |
+| W11-03 — CSV family and TSV | format agent branch `engineering/wave11-csv-tsv` | DONE — `76abfc0`, merged `45dcf76` | `csv_family.rs` 45 tests, `tsv.rs` 16 tests |
+| W11-04 — integration, ordering, matrix, docs | coordinator | DONE locally at `45dcf76` | registry order puts CSV/TSV before chapter formats; `DIALOG_SUBTITLE_EXTENSIONS` adds `tsv`/`ffmeta`; matrix 94 registrations (87 text, 7 binary), 90 writable, 4 read-only, 92 distinct identifiers of 429 (337 remain); 1484 workspace tests, strict 1410, audit/deny/gitleaks clean; local branch not pushed |
+
+### Wave 12 — format long tail, batch/settings, RTL, keyframe sweep, benchmarks, user guide (2026-12-19)
+
+Branch `engineering/wave12-integration`, based on Wave 11 at `37675b2`, head
+`e22c2eb`; 24 local branches merged (no push, no merge to `main`, no tag).
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W12-01 — misc P2 text formats | branch `engineering/wave12-misc-formats` | DONE — merged `43a8967` | `misc_p2_formats.rs`: AQTitle, BDN Xml, Bilibili json, Caraoke Xml; 13 tests |
+| W12-02 — DVD subtitle family | branch `engineering/wave12-dvdsubtitle` | DONE — merged `3c1d047` | `dvd_subtitle.rs`: DVDSubtitle, DVD Subtitle System, DV Subtitle; 17 tests |
+| W12-03 — DVD Studio Pro variants | branch `engineering/wave12-dvdstudio-pro` | DONE — merged `d727504` | `dvd_studio_pro.rs`: five DVD Studio Pro text variants; 11 tests |
+| W12-04 — Swift text family | branch `engineering/wave12-swift-text` | DONE — merged `c10ba0e` | `swift_text.rs`: Swift text, line#, line# +dur, Swift Interchange File V2; 21 tests |
+| W12-05 — CapMaker and Captionate | branch `engineering/wave12-formats-p5` | DONE — merged `03da3f5` | `capmaker_captionate.rs`: CapMaker Plus (binary), Captionate, Captionate MS; 26 tests |
+| W12-06 — Edius markers | branch `engineering/wave12-formats-p4` | DONE — merged `bd6a42a` | `edius_markers.rs`: six Edius marker formats; 19 tests |
+| W12-07 — Cheetah captions | branch `engineering/wave12-formats-p3` | DONE — merged `917a7d1` | `cheetah.rs`: Cheetah Caption, Cheetah Caption Old (binary), Cheetah Caption ASC; 22 tests |
+| W12-08 — MacCaption and NCI | branch `engineering/wave12-formats-p6` | DONE — merged `b953bb5` | `maccaption_nci.rs`: MacCaption 1.0, NCI Caption (binary, read-only), NCI Timed Roll Up Captions; 24 tests |
+| W12-09 — EZTitles | branch `engineering/wave12-formats-p7` | DONE — merged `7c67e8a` | `eztitles.rs`: EZT XML, EZTitles binary (read-only); 21 tests |
+| W12-10 — F4 text family | branch `engineering/wave12-formats-p8` | DONE — merged `434683e` | `f4_text.rs`: F4 Text, F4 Rich Text Format, F4 Xml; 18 tests |
+| W12-11 — Cavena 890 | branch `engineering/wave12-formats-p9` | DONE — merged `2d12136` | `cavena890.rs`: Cavena 890 (binary); 11 tests |
+| W12-12 — D-Cinema XML | branch `engineering/wave12-formats-p10` | DONE — merged `052273c` | `dcinema_xml.rs`: D-Cinema interop and SMPTE 2007/2010/2014; 28 tests |
+| W12-13 — Rhozet Harmonic | branch `engineering/wave12-formats-p11` | DONE — merged `ee02289` | `rhozet_harmonic.rs`: Rhozet Harmonic, Rhozet Harmonic Image; 14 tests |
+| W12-14 — ELR Studio | branch `engineering/wave12-formats-p12` | DONE — merged `82e900a` | `elr_studio.rs`: ELR Studio print, ELR Studio Closed Caption (read-only); 12 tests |
+| W12-15 — DFXP and ISMT | branch `engineering/wave12-formats-p13` | DONE — merged `8445446` | `dfxp_ismt.rs`: DFXP Basic, HBO GO (read-only); 12 tests |
+| W12-16 — RTF and SMPTE-TT 2052 | branch `engineering/wave12-formats-p14` | DONE — merged `59264b2` | `rtf_legacy.rs` (RTF 1, RTF 2; 10 tests) and `smpte_tt2052.rs` (6 tests) |
+| W12-17 — iTunes Timed Text | branch `engineering/wave12-formats-p15` | DONE — merged `be7686a` | `itunes_timed_text.rs`: iTunes Timed Text; 7 tests |
+| W12-18 — TMPGEnc XML | branch `engineering/wave12-formats-p16` | DONE — merged `9deb960` | `tmpegenc_xml.rs`: TMPGEnc VME; 8 tests |
+| W12-19 — LRC variants and SoftNi | branch `engineering/wave12-formats-p17` | DONE — merged `1df4696` | `lrc_variants.rs` (LRC Lyrics ms, LRC Lyrics, no end time; 9 tests) and `softni.rs` (SoftNi sub, SoftNi colon sub; 8 tests) |
+| W12-20 — accessibility, shortcuts and RTL wiring | branch `engineering/wave12-a11y` | DONE — merged `e30b675` | `crates/ui-components/src/rtl.rs` (`logical_index_at`, `aligns_right`, `row_order`, `TextDirection`, `is_dismiss_key`); desktop direction/alignment wiring; 537 message IDs per catalogue; default shortcuts Batch Cmd/Ctrl+B, Preferences Alt+P, Close panel Cmd/Ctrl+W; 233 desktop tests |
+| W12-21 — desktop batch converter and preferences | branch `engineering/wave12-batch-settings` | DONE — merged `c95e105` | `apps/desktop/src/batch.rs` planner (16 tests), batch panel and `Message` handlers, persisted `batch_output_dir`/`batch_target`/`batch_overwrite` |
+| W12-22 — bounded keyframe sweep | branch `engineering/wave12-keyframes` | DONE — merged `4bcedbf` | `sweep_keyframe_times` in `video-engine/src/tracks.rs` with `SweepBounds` and `MAX_SWEEP_PROPOSALS = 500`; desktop Propose/Accept/Dismiss inserts empty-text cues as one undo step, refuses a stale sweep and extracts no frame |
+| W12-23 — CLI benchmarks | branch `engineering/wave12-benchmarks` | DONE — merged `b6c5d95` | `scripts/benchmark_cli.py` (301 lines) and `AUDIT/BENCHMARK_RESULTS.md`: measured debug CLI `info`/`convert` at 100/1,000/10,000 cues, 5 runs each, on `37675b2` |
+| W12-24 — user guide | branch `engineering/wave12-user-guide` | DONE — merged `42ad902` | `docs/USER_GUIDE.md` (304 lines): opening, editing, side panels, preferences, localization/RTL, shortcuts, CLI and formats |
+| W12-25 — integration, ordering, matrix, docs, Swift fixes | coordinator | DONE locally at `e22c2eb` | 56 registrations in 21 modules; Swift writer fixes (frame-quantized durations, 0-59 s lines, cue separation, ALIGN/ROW lines) with 2 new round-trip tests; `registry_round_trip.rs` exception documentation (read-only lists, legacy mapping, end-time-only, detector minimum size); matrix 150 registrations (137 text, 13 binary), 142 writable, 8 read-only, 148 distinct identifiers of 429 (281 remain); workspace 1847 tests (strict 1773; `subtitle-formats` 1016), fmt/clippy/rustdoc/audit/deny/gitleaks clean; local branch not pushed |
+
+## Wave 13 task registry — 2026-12-19
+
+Branch `engineering/wave12-integration`, continuing from Wave 12 at `e22c2eb`
+through code head `6db464c`; four local branches merged and pushed as draft PR
+#43 (no merge to `main`, no tag).
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W13-01 — playback RGBA frame streaming | branch `engineering/wave13-playback` | DONE — merged `4e51b02` | `video-engine/src/playback.rs`: `decode_frame_stream` / `decode_frame_stream_with` decode through ffmpeg with `showinfo` timestamps into the bounded `FrameQueue` (backpressure, cancellation, generation change); 9 tests including a real ffmpeg decode and source-width cap; `media-pipeline` sink/stream plumbing |
+| W13-02 — CLI edit/repair and benchmark harness | branch `engineering/wave13-benchmarks` | DONE — merged `afb379f` | `apps/cli`: `edit` (`--casing`, `--shift-ms`, `-o`, `--to`, `--force`) and `repair` (`-o`, `--to`, `--force`, `--check`) with unit and integration tests; `scripts/benchmark_cli.py` covers info/edit/repair/convert at 100/1,000/10,000 cues with a median threshold; thin LTO release profile and `benchmark` CI job |
+| W13-03 — HTTPS range loopback test | coordinator | DONE at `7a8cb5d` | embedded test CA and loopback rustls range server verify a ranged slice and refusal of the untrusted certificate; production validation unchanged; synthetic loopback-only key fixture allowlisted at `f8e6237`; accepted-socket blocking fix at `6db464c` |
+| W13-04 — SCC roll-up and EBU STL detection | branch `engineering/wave13-quality-broadcast` | DONE — merged `0a738bf` | `scc.rs` assembles the RU2/RU3/RU4 plus carriage-return roll-up subset (3 tests; writer emits pop-on only, D-046); EBU STL detection rejects 1,024-byte header-only files while direct loading still works (D-047) |
+| W13-05 — AWS Transcribe JSON and CCExtractor Timed Transcript | branch `engineering/wave13-formats-transcript` | DONE — merged `2723808` | `aws_transcribe_json.rs` and `cc_extractor_timed_transcript.rs` with 7 tests each, registered at the registry tails; `.ttxt` added to desktop dialog filters |
+| W13-06 — integration, matrix, docs and hosted gates | coordinator | DONE at `6db464c` | matrix `62ea45e`: 152 registrations (139 text, 13 binary), 144 writable, 8 read-only, 150 distinct of 429 (279 remain); local gate 1890 tests, strict 1816, `subtitle-formats` 1033, desktop 233, CLI 39; fmt/clippy/rustdoc clean; audit 2 allowed warnings, deny exit 0; gitleaks 352 commits / 8.44 MB clean; hosted CI `50511684488` 13/13, Security `50511692724` 5/5 green, Fuzz `50511699137`, Release `50511705361`; draft PR #43 |
+
+## Wave 14/15 task registry — 2026-12-20
+
+Branch `engineering/wave12-integration`, continuing from Wave 13 at `6db464c`
+through 60 commits to code head `afaf8fa`; draft PR #43 (no merge to `main`,
+no tag). The remote PR head is `c3cc6a6` (CI `50628542062` 13/13); `afaf8fa`
+was pushed with docs at `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727` and Release `50671994762` 6/6 are green.
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W14-01 — Wave 13b format batches | delegated format agents + coordinator | DONE — merged through `afaf8fa` | 167 new registrations in 21 new modules: JSON family (34 types, 100 tests, `8407724` / `06014e3` / `3f669b7`), heavy formats A/B/B2 (`b6d8d8b`, `09dc75e`, `3fcdd42`; 40 tests), XML metadata and image (`f99de9b`, 35 tests), Unknown 1–36 (`f8ebd13`, 36 tests), transcript formats (`06014e3`, 17 tests), PNS binary (`e46b6c3`, 19 tests), CMAFT/DlDd/DigiBeta (`3296341`, 14 tests) |
+| W14-02 — line-oriented text formats | delegated format agents + coordinator | DONE — merged `73942a2`, `eafee1b`, `ea9088c` | Midway Inscriber CG-X, Oresme, QuickTime text, SON, Projection Subtitle List, Speechmatics, Time Codes Only 2, TitleExchange Pro, FAB Subtitler, Translation Memory xml, Transcriber Xml, TurboTitler, TwentyThree json/embed, Ulead subtitle format, Unknown 100/102; matrix and dialog extensions updated |
+| W14-03 — playback transport (D-018) | delegated agent | DONE — merged `0f515f0` | `crates/media-pipeline/src/player.rs` (9 tests): transport state with sink pre-checks and clock re-anchor |
+| W14-04 — accessibility | delegated agent + coordinator | DONE — merged `10812e2`, `4ee1fd3` | `apps/desktop/src/a11y.rs` (14 tests), duplicate shortcut binding and language subtag parsing fixes, `AUDIT/ACCESSIBILITY_AUDIT.md` |
+| W14-05 — engine sort criteria | delegated agent | DONE — merged `81a4f7e` | C# `SubtitleSortCriteria` and `Document::sort` as one undo step (`crates/subtitle-engine/src/sort.rs`, 15 tests), localized desktop Sort by start command, `validation_cost` release example, spacing-validation sort skip (`a663ad3`) |
+| W14-06 — AI runtime paths | delegated agent | DONE — merged `fb3e58f` | gated OCR and TTS invoker paths and combined workspace pipelines (`crates/ai-orchestrator/src/workflow.rs`, 11 tests) |
+| W14-07 — format quality fixes | delegated agents + coordinator | DONE — merged `9d09c5a`, `5b9602c` | frame-rate-aware constructors for AdobeEncore/AvidCaption/Spruce/JacoSub (D-048/D-051); EBU-TT metadata and Netflix style/text fallbacks (D-052/D-060); Wave 14 F2 cue round-trips (`bff7b3b`) |
+| W15-01 — pack A XML/JSON formats | delegated agent | DONE — merged `afaf8fa` | `legacy_xml_json_formats.rs` (35 tests): 10 text formats including ESUB-XF, FLVCoreCuePoints, NkhCuePoints, Vocapia Split, Video Indexer Transcript, Transcriptive Json, Wistia json, PodcastIndexer, Gremots json, TwentyThree json embed srt; binary Ayato and CHK; Whisper Raw writer fix in the same commit |
+| W15-02 — pack B transcript text | delegated agent | DONE — merged `8d8c8d8` / `2b5fa68` | `transcript_text_formats.rs` (7 tests): YouTube Transcript, YouTube Transcript one line, Whisper Raw, Whisper Raw 2 |
+| W15-03 — pack C Timeline/EDL | delegated agent | DONE — merged `926013a` / `038949c` | `timeline_edl_formats.rs` (23 tests): Timeline ascii/footage/mvt, DaVinci Resolve Marker EDL, EDL, QubeMasterPro Import, MediaTransData, Image Logic Autocaption, Kanopy Html, MacSub, Karaoke CDG Creator text, Ultech 1.30 Caption |
+| W15-04 — pack E2 legacy misc | delegated agent | DONE — merged `3a50ef8` / `c57ade2` | `legacy_misc_formats_e2.rs` (20 tests): FinalDraftTemplate2, VideoCdDat, SamiModern, SamiAvDicPlayer, Idx, Smil30 |
+| W15-05 — pack D formats | delegated agent | REJECTED — not merged | 14 formats (AbcIViewer, AdobeAfterEffectsFTME, Eeg708, Grid608, GpacTtxt, Dost, Drtic, Fte, Footage, PE2, TSB4, Ted20, WinCaps32, ZeroG) rejected for `#!` doc opener, a TODO TSB4 loader returning `LoadFailed`, failed Ted20/WinCaps32 serializers, mis-modeled Drtic and no-op tests; worktree `/tmp/opencode/w15-formats-d` cleaned at `513f3de`, source quarantined at `/tmp/opencode/quarantine/w15-formats-d-legacy_misc_formats.rs` |
+| W15-06 — ASR workflow stage and speech panel | delegated agents | DONE — merged `50e8c6d`, `b616a86`, `2686bb3` | `ai-orchestrator` ASR stage and `asr_translation_pipeline`; `apps/desktop/src/speech.rs` (8 tests) for local whisper.cpp/piper/espeak-ng with word alignment, gap-based cue splitting, undoable cue insert/replace and panel mutual exclusion; missing-audio refusal and Arabic passthrough tests |
+| W15-07 — integration, matrix, docs and gates | coordinator | DONE locally at `afaf8fa` | matrix 319 registrations (299 text, 20 binary), 282 writable, 37 read-only, 317 distinct of 429 (112 remain); local gate 2394 tests, strict 2319, `subtitle-formats` 1442, desktop 268, CLI 39; fmt/clippy/rustdoc clean; audit 2 allowed warnings, deny exit 0; gitleaks 389 commits / 10.33 MB clean; draft PR #43 remote head `c3cc6a6` passes CI `50628542062` 13/13; `afaf8fa` pushed with docs `e804fd0`; hosted CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6 |
+
+## Wave 16 task registry — 2026-12-20
+
+Branch `engineering/wave12-integration` continues from the pushed docs head
+`e804fd0` (draft PR #43; hosted CI `50671632258` 13/13, Security
+`50671978368` 5/5, Fuzz `50671984727`, Release `50671994762` 6/6). Wave 16
+format agents run in worktrees `w16/formats-*` on verified-free OpenCode
+models (`opencode/muse-ember-1.1-free`, `opencode/subq-savant-1.4-free`).
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W16-01 — E3b IaiSub, OpenDVT, Oresme Docx document | delegated agent (`opencode/subq-savant-1.4-free`, session `ses_d6afcf5abffeukypJc4wbJL45M`) + coordinator | DONE — merged `2db9e12` | `heavy_formats_e3b.rs` (16 tests): IaiSub binary read-only, OpenDvt and OresmeDocXDocument text XML; registry 322 registrations (301 text, 21 binary), 284 writable, 38 read-only, 320 distinct of 429 (109 remain); `capability_matrix.rs` anti-drift constants and `registry_round_trip.rs` read-only list updated; `subtitle-formats` lib 1417 tests, matrix 2, `registry_round_trip` 4 passed |
+| W16-02 — E3a AribB36, CanvassSstg1, BelleNuitSubtitler, TextST | delegated agent (`opencode/muse-ember-1.1-free`, session `ses_d6afcf5b0ffeLcO4rroXAXFQvc`) | BLOCKED — free usage limit | subagent failed before writing with "Free usage limit reached"; worktree `/tmp/opencode/w16-formats-e3a` clean at `e804fd0`; needs re-dispatch |
+| W16-03 — U1 UnknownSubtitle37–47 | delegated agent (`opencode/muse-ember-1.1-free`, session `ses_d6afcf54affeZjRB6yiPa4wru2`) | BLOCKED — free usage limit | same failure; worktree `/tmp/opencode/w16-formats-u1` clean at `e804fd0`; needs re-dispatch |
+| W16-04 — U2 UnknownSubtitle48–58 | delegated agent (`opencode/subq-savant-1.4-free`, session `ses_d6afcf52fffeCnfh7pGCZAHfpU`) + coordinator | DONE — merged `702fb71` | `unknown_subtitle_batch_u2.rs` (2962 lines, 33 tests): Unknown 48–58 text formats, all writable; registry 333 registrations (312 text, 21 binary), 295 writable, 38 read-only, 331 distinct of 429 (98 remain); `capability_matrix.rs` constants 333/312/21/295/38 updated; `subtitle-formats` lib 1450, matrix 2, `registry_round_trip` 4 passed |
+| W16-05 — E3a AribB36, CanvassSstg1, BelleNuitSubtitler, TextST | delegated agent (`opencode/flint-v1.1-free`, session `ses_d6ad23304ffe1OvxOvnZtcRS5m`) | IN_PROGRESS | worktree `/tmp/opencode/w16-formats-e3a`; dispatched after 2026-12-20c probe |
+| W16-06 — U1 UnknownSubtitle37–47 | delegated agent (`opencode/hy4-flash-free`, session `ses_d6ad23300ffeyWPNHinaku6HDd`; retried on `opencode/iceman-free`, session `ses_d6a9ffe55ffekZQMxBp0zUjxzJ`) | RETRY IN_PROGRESS | first dispatch failed with "Free usage limit reached" before writing; worktree clean at `e804fd0`; retry running |
+| W16-07 — U3 unknown batch | delegated agent (`opencode/mimo-v2.6-flash-free`, session `ses_d6ad232faffek7kNEvQDoEIg5t`; retried on `opencode/muse-ember-1.1-free`, session `ses_d6a9ffe4fffeuK6uLE7JPHg4bO`) | RETRY IN_PROGRESS | first dispatch failed with "Free usage limit reached" before writing; worktree clean at `e804fd0`; retry running |
+| W16-08 — U4 unknown batch | delegated agent (`opencode/nemotron-3.5-lightning-free`, session `ses_d6ad232e4ffeSd2MdjNE2XklkS`) | IN_PROGRESS | worktree `/tmp/opencode/w16-formats-u4` |
+| W16-09 — U5 unknown batch | delegated agent (`opencode/nemotron-3.5-super-vl-free`, session `ses_d6ad232e1ffeqUgHoVatSKwUAB`) + coordinator | DONE — `0b2a107` merged into `aaca1eb` | `unknown_subtitle_batch_u5.rs` (2798 lines, 24 tests): Unknown 81 and 83–92 (11 writable text formats; `.txt` for 81/84–89, `.rtf` for 83, `.ctm` for 90, `.xml` for 91/92); coordinator C# parity repairs: Unknown 85 trims time fields (`:02` zero-pad), Unknown 87 writes `{ms:03}0` and ` – ` separator, Unknown 89 slices time/actor from matched regex prefix, Unknown 92 unwraps CDATA, Unknown 83/85/86 expectations corrected (8083/10417 ms, 391000 ms, 470000 ms); `lib.rs` resolved keeping E3b/U2/U6/U5 appends |
+| W16-10 — U6 UnknownSubtitle93–99 and 101 | delegated agent (`opencode/muse-ember-1.1-free`, session `ses_d6ad232daffeXvoZlYzzbfyMwQ`) + coordinator | DONE — merged `aaca1eb` | `unknown_subtitle_batch_u6.rs` (1843 lines, 32 tests): Unknown 93–99 and 101 (all writable; `.rtf` for 98/99/101); registry appended after U2; after U5 merge registry is 352 registrations (331 text, 21 binary), 314 writable, 38 read-only, 350 distinct of 429 (79 remain); `subtitle-formats` lib 1506 tests |
+| W16-12 — Wave 16 merge gate and hosted red recovery | coordinator | DONE — merged `b42b2cd`, hosted CI `50705152796` 13/13 | branches: U5 `0b2a107` merged into `aaca1eb` on `engineering/wave12-integration`; desktop `writer_for_extension` (`.stl` binary-first, `.ssa`/`.dfxp` aliases, text-first then binary fallback) and `ctm` dialog filter; capability matrix regenerated (352/331/21/314/38, 350 distinct, 79 remain) with desktop-mirroring resolver; local `cargo test -p subtitle-formats -p testing -p subtitle-edit-desktop` 1824 passed, fmt/check/clippy/doc clean; hosted CI `50705152796` at `b42b2cd` 13/13 green (closes red run `50677108233` on `media-ocr` and three `test` jobs) |
+| W16-11 — U7 unknown batch | delegated agent (`opencode/subq-savant-1.4-free`, session `ses_d6ad232d6ffer3QY1zYOOSzmNL`) | IN_PROGRESS | worktree `/tmp/opencode/w16-formats-u7` |
+
+| W16-13 — SAMI YouTube and capability-matrix reconciliation | coordinator | DONE — `2755b17` | `SamiYouTube` registered after the SAMI variants (`sami.rs`, `lib.rs`); base `Sami` rejects the closed `</SYNC>` form while `SamiModern`/`SamiAvDicPlayer`/`SamiYouTube` accept open and closed forms via `detects_any_form`; matrix `csharp_identifier` map fixed (`SAMI`→`SAMI`, `Netflix IMSC 1.1 Japanese`→itself, `Scenarist Closed Captions`→itself) and 35 `AUDIT/FEATURE_PARITY.md` names reconciled; `FINALDRAFTTEMPLATE2`/`Idx`/`Smil30` remain unregistered to match the active C# `AllSubtitleFormats`; `AUDIT/FORMAT_CAPABILITY_MATRIX.json` regenerated to 353 registrations (332 text, 21 binary), 315 writable, 38 read-only, 353 distinct identifiers of 429 (76 remain; no duplicates); the eight remaining `<see Name property>` rows are helper classes only; local workspace gate 2500 passed / 0 failed over 65 result lines (subtitle-formats lib 1507, matrix 2, fixtures 11, scc 28, registry 4, desktop 268), fmt/check/clippy/rustdoc clean; 353/353/0/2500 row counts reconciled in README, CHANGELOG, docs/USER_GUIDE.md and AUDIT/* |
+| W16-14 — M2 misc formats batch | delegated agent + coordinator (worktree `/tmp/opencode/w16-formats-m2`) | DONE — `4d6a29a`, merged `93bccab` | `misc_formats_m2.rs` (2870 lines, 22 tests): text Grid 608 (`.g608`), InqScribe 1.1 (`.inqscr`), nVivo transcript (`.txt`), Otter AI transcription (`.txt`), PE2 (`.txt`), Smart Titler (`.tek`), TED Caption 2.0 (`.ted`, read-only), Titra (`.txt`), Zero G (`.zeg`); binary TSB4 (`.sub`, read-only) and Wincaps W32 (`.w32`, read-only); `lib.rs` registers Grid 608 before SubRip, PE2 before TmPlayer, the rest appended, binary TSB4/WinCaps32 appended; matrix regenerated to 364 registrations (341 text, 23 binary), 323 writable, 41 read-only, 364 distinct identifiers of 429 (65 remain; no duplicates); `capability_matrix.rs` `READ_ONLY` gains `TED Caption 2.0`, `TSB4`, `Wincaps W32` and constants become 364/341/23/323/41; hosted CI `50709610755` at `aee9465` 13/13 green before the merge |
+| W16-15 — U3 unknown batch | delegated agent (worktree `/tmp/opencode/w16-formats-u3`) + coordinator | DONE — `3700ba8`, merged `bfe83af` | `unknown_subtitle_batch_u3.rs` (2446 lines, 35 tests): Unknown 59–69 (11 writable text formats), appended after M2; module header records the C# divergences (no `AutoBreakLine` reflow, 23.976 frame clock, ASCII matchers, UTF-16 suffix length, clock clamping, hand-written XML reader for 67) |
+| W16-16 — U4 unknown batch | delegated agent (worktree `/tmp/opencode/w16-formats-u4`) + coordinator | DONE — `1f37c73`, merged `37b38f5` | `unknown_subtitle_batch_u4.rs` (2804 lines, 11 tests): Unknown 70–80 (11 writable text formats), appended after U3; module header records the C# divergences (23.976 frame arithmetic, tag round-trip, derived end times, hand-written XML readers for 76/78, fixed-prefix alignment for 79, `//` line breaks for 80) |
+| W16-17 — Belle Nuit subtitler | delegated agent (worktree `/tmp/opencode/w16-formats-belle`) + coordinator | DONE — `fe2fd3c`, merged `2726d81` | `belle_nuit.rs` (1257 lines, 20 tests): `BelleNuitSubtitler` (`Belle Nuit Subtitler`/`.stp`, writable text), appended last; plist-style `titlelist`, `/tc` clocks, style-to-ASS alignment mapping, XML entities and italic repair; conflicts in `lib.rs` resolved keeping U3, U4 then Belle at the tail; `DIALOG_SUBTITLE_EXTENSIONS` gains `stp`; matrix regenerated to 387 registrations (364 text, 23 binary), 346 writable, 41 read-only, 387 distinct identifiers of 429 (42 remain; no duplicates); `capability_matrix.rs` constants become 387/364/23/346/41 |
+| W16-18 — U3/U4/Belle closeout, matrix, dialog filter and docs | coordinator | DONE — closeout commit on `engineering/wave12-integration` | merged `3700ba8` (`bfe83af`), `1f37c73` (`37b38f5`) and `fe2fd3c` (`2726d81`): U3 `Unknown 59`–`69` (2446 lines, 35 tests), U4 `Unknown 70`–`80` (2804 lines, 11 tests), Belle Nuit Subtitler `.stp` (1257 lines, 20 tests); matrix regenerated to 387 registrations (364 text, 23 binary), 346 writable, 41 read-only, 387 distinct C# identifiers of 429 (42 remain; no duplicate identifiers); `capability_matrix.rs` constants 387/364/23/346/41; `DIALOG_SUBTITLE_EXTENSIONS` gains `stp`; fixed `belle_nuit.rs` private rustdoc link; docs reconciled across README/CHANGELOG/USER_GUIDE/AUDIT; closeout local gate fmt/check/clippy/rustdoc exit 0 and `cargo test --workspace --locked` 2588 passed, 0 failed, 0 ignored over 65 result lines (desktop 268, subtitle-formats lib 1595, matrix 2, fixtures parity 11, scc parity 28, `registry_round_trip` 4; logs `/tmp/opencode/w16_closeout_*`); hosted CI `50833445302` at base `0cb1763` 13/13 and Security `50833498488` 5/5 green |
+| W17-01 — Named formats B (GpacTtxt, Dost, Drtic, Eeg708, Footage, Fte) | delegated agent (`opencode/big-pickle`, session `ses_d666e89a8ffevbIeMDpDmczBTR`) + coordinator | DONE — `ebf13a3`, cherry-picked `342832e` on `engineering/wave12-integration` | `named_formats_w17_b.rs` (1444 lines, 11 tests): GPAC TTXT (`.ttxt`), DOST (`.dost`, read-only — C# `ToText` returns `"Not implemented"`), Drtic (`.dtc`, delegates MicroDvd and emits `[JRT2: n 0 ]` header), EEG 708 (`.xml`), Footage (`.txt`, rejects TimelineFootageAscii claims), FTE (`.fte`, path-reading cp1252 73-byte records, read-only — C# throws `NotImplementedException`); `microdvd.rs` helpers widened to `pub(crate)` (visibility only); appended at the registry tail in C# order; matrix regenerated to 393 registrations (370 text, 23 binary), 350 writable, 43 read-only, 393 distinct C# identifiers of 429 (36 remain; no duplicates); `capability_matrix.rs` constants 393/370/23/350/43 and `READ_ONLY` gains `DOST`, `FTE`; `registry_round_trip.rs` `READ_ONLY_TEXT_FORMATS` gains `DOST`, `FTE`; `DIALOG_SUBTITLE_EXTENSIONS` gains `dost`, `dtc`, `fte` (`ttxt`, `txt`, `xml` already present); local subtitle-formats lib 1606 passed, matrix 2 passed, registry round-trip 4 passed, desktop dialog filter test passed |
+| W17-02 — CANVASs SSTG1 and read-only Jet database reader | delegated agent (`opencode/muse-ember-1.1-free`, session `ses_d665bdb43ffejtStD4fX4fBlBo`) + coordinator | DONE — `ac20bfd`, cherry-picked `0aedd82` on `engineering/wave12-integration` | `jet_database.rs` (930 lines, 7 tests) and `canvass_sstg1.rs` (748 lines, 9 tests) plus fixture `tests/fixtures/sample_SSTG1.sdb` (405504 bytes): read-only Jet 4 database reader and read-only binary CANVASs SSTG1 (`CANVASs SSTG1`/`.sdb`, `BinarySubtitleFormat`, `to_bytes` returns `SerializeFailed` as C# `ToText` returns `"Not supported!"`, `is_mine_bytes` mirrors C# filename/length/signature/trial); registered last in `BinaryFormatRegistry::all()`; matrix regenerated to 394 registrations (370 text, 24 binary), 350 writable, 44 read-only, 394 distinct C# identifiers of 429 (35 remain; no duplicates); `capability_matrix.rs` constants 394/370/24/350/44 and `READ_ONLY` gains `CANVASs SSTG1`; `registry_round_trip.rs` `READ_ONLY_BINARY_FORMATS` gains `CANVASs SSTG1`; `DIALOG_SUBTITLE_EXTENSIONS` gains `sdb` |
+| W17-03 — Named formats A (AbcIViewer, AdobeAfterEffectsFtme, Cappella, CaptionAssistant, CaptionsInc) | delegated agent (`opencode/muse-ember-1.1-free`) + coordinator | DONE — `134685f`, cherry-picked `7c07022` on `engineering/wave12-integration` | `named_formats_w17_a.rs` (1949 lines, 25 tests): `AbcIViewer` (`ABC iView`/`.xml`), `AdobeAfterEffectsFtme` (`Adobe After Effects ft-MarkerExporter`/`.xml`), `Cappella` (`Cappella`/`.detx`), `CaptionAssistant` (`Caption Assistant`/`.cac`) and `CaptionsInc` (`Caption Inc`/`.cin`, read-only path-reading text format; writer returns `SerializeFailed` as C# `ToText` returns `"Not supported!"`), appended at the registry tail in C# order; module header records the C# divergences (23.976 default clock, 24 ms gap, 8000 ms cap, CPS 15.0, `\n` newlines, `LoadFailed` policy); matrix regenerated to 399 registrations (375 text, 24 binary), 354 writable, 45 read-only, 399 distinct C# identifiers of 429 (30 remain; no duplicates); `capability_matrix.rs` constants 399/375/24/354/45 and `READ_ONLY` gains `Caption Inc`; `registry_round_trip.rs` `READ_ONLY_TEXT_FORMATS` gains `Caption Inc`; `DIALOG_SUBTITLE_EXTENSIONS` gains `cac`, `cin`, `detx`; local `named_formats_w17_a` 25 passed, matrix 2 passed, registry round-trip 4 passed; clippy `-D warnings` clean and rustfmt applied |
+| W17-04 — Word .doc/.docx document readers (helper module) | delegated agent (`opencode/muse-ember-1.1-free`) + coordinator | DONE — `624b2d5` on `w17/word-reader`, cherry-picked on `engineering/wave12-integration` | `word_document_reader.rs` (2246 lines, 19 tests): real OLE2 compound-file `.doc` reader (`WordDocumentReader.cs` parity: FIB checks, CLX piece table, Cp1252/UTF-16, `ToLines`) and `.docx` reader (`WordDocxReader.cs` parity: ZIP central directory stored/deflate via `miniz_oxide 0.9.1`/`adler2 2.0.1`, bounds-checked XML tokenizer, paragraphs/tables/deletions/fields); public API `is_word_document`, `is_docx`, `get_lines`, `get_docx_lines`, `get_text`, `to_lines`; helper only, no format registration; first attempt (NVIDIA small model) rejected as a stub before relaunch; local gate fmt/check/clippy/rustdoc exit 0 and `cargo test --workspace --locked` 2659 passed, 0 failed, 0 ignored over 65 result lines |
+| W17-05 — Blu-ray TextST reader | delegated agent (`opencode/muse-ember-1.1-free`) + coordinator | DONE — `7976d18` on `w17/formats-textst`, cherry-picked on `engineering/wave12-integration` | `textst.rs` (1574 lines, 27 tests): `TextSt` (`Blu-ray TextST`/`.m2ts`, read-only text format; writer returns `SerializeFailed` as C# `ToText` throws `NotImplementedException`): palette/standard/region/user styles, `0x81` style segment and `0x82` presentation segment (style parser order `id,Y,Cr,Cb,T`), MPEG-2 PES and M2TS loaders with a 50 MiB cap; registered last after `CaptionsInc`; `DIALOG_SUBTITLE_EXTENSIONS` gains `m2ts`; `registry_round_trip.rs` `READ_ONLY_TEXT_FORMATS` gains `Blu-ray TextST`; matrix regenerated to 400 registrations (376 text, 24 binary), 354 writable, 46 read-only, 400 distinct C# identifiers of 429 (29 remain; no duplicates); `capability_matrix.rs` constants 400/376/24/354/46 and `READ_ONLY` gains `Blu-ray TextST`; local textst 27 passed, matrix 2 passed, desktop dialog filter 1 passed, registry round-trip 4 passed |
+| W17-06 — Unknown 37–47 (U1) | coordinator (delegated U1/U7/ARIB attempts produced no usable output) | DONE — `4b2b55c` module + wiring closeout on `engineering/wave12-integration` | `unknown_subtitle_batch_u1.rs` (2276 lines, 25 tests): `Unknown 37`–`Unknown 47`, 11 writable text formats (`.rtf`, `.txt`, `.rtf`, `.txt`, `.txt`, `.txt`, `.xml`, `.txt`, `.rtf`, `.pst`, `.txt`), appended at the registry tail in C# order after `Blu-ray TextST`; shared RTF/line helpers in `unknown_subtitles_a.rs` widened to `pub(crate)`; `DIALOG_SUBTITLE_EXTENSIONS` gains `pst`; matrix regenerated to 411 registrations (387 text, 24 binary), 365 writable, 46 read-only, 411 distinct C# identifiers of 429 (18 remain; no duplicates); `capability_matrix.rs` constants 411/387/24/365/46; module 25 passed, registry test 1718 total passed, matrix 2 passed, registry round-trip 4 passed |
+
+| W17-07 — ARIB B-36 reader with B24 decoder | coordinator | DONE — `fe47fee` module, wired in `b5c573e` on `engineering/wave12-integration` | `arib_b24.rs` (10815 lines) ports `AribB24Decoder.cs`/`AribB24Tables.cs`; `arib_b36.rs` (1253 lines) ports `AribB36.cs` as a read-only path-reading `.1HD`/`.2hd`/`.1sd`/`.2sd` text format (`SerializeFailed` as C# `ToText` throws `NotImplementedException`), registered after `Unknown 47`; matrix regenerated in the closeout commit to 418 registrations (394 text, 24 binary), 371 writable, 47 read-only, covering 418 distinct C# identifiers of 429 (11 remain; no duplicates); `READ_ONLY` gains `ARIB`; local gate at `b5c573e` 2782 passed, 0 failed, 0 ignored |
+| W17-08 — Unknown 103–108 (U7) and Wave 17 closeout | coordinator | DONE — `a6b5b7d` module, wired in `b5c573e` on `engineering/wave12-integration` | `unknown_subtitle_batch_u7.rs` (1902 lines, 28 tests) ports `UnknownSubtitle103.cs` … `UnknownSubtitle108.cs`, registered at the registry tail after ARIB B-36 in C# order; `capability_matrix.rs` constants 418/394/24/371/47; `READ_ONLY` gains `ARIB`; `DIALOG_SUBTITLE_EXTENSIONS` gains `1HD` and the earlier Wave 17 extensions; docs updated in `AUDIT/CURRENT_STATE.md`, `CHANGELOG.md` and `README.md`; the 11 remaining identifiers are 8 C# helper/base identifiers and 3 implemented-but-intentionally-unregistered formats |
+| W18-01 — Audit reconciliation (D-016 closed, D-053 sort item, D-018 playback wiring) | coordinator | DONE — `7aaaed2` on `engineering/wave12-integration`; hosted CI `50952354809` 13/13 green at `b740641` | `AUDIT/DEFECT_REGISTER.md` records D-016 FIXED (418 of 429; no registered C# format remains), D-053 sort item closed (desktop Sort by start time via `subtitle_engine::sort`, one undo step, no retiming, test `the_sort_command_reorders_the_document_and_undoes_in_one_step`), and D-018 playback transport wiring (`0f515f0` plus desktop play/pause/stop/seek with discovered `aplay`/`paplay`/`pw-play` sink or `NullAudioSink`; audible output on real hardware unverified); stale snapshots in `CURRENT_ENGINEERING_BASELINE.md`, `CURRENT_STATE_REPORT.md`, `SUBTITLE_FORMATS_PROGRESS.md`, `FEATURE_PARITY.md`, `RELEASE_READINESS.md`, `TECHNICAL_DEBT.md`, `UPDATED_ROADMAP.md`, `MASTER_COMPLETION_PLAN.md`, `docs/USER_GUIDE.md`, `README.md` and `CHANGELOG.md` carry Wave 18 superseding notes |
+| W18-02 — Real TTS verification and hosted strict CI | coordinator | DONE — `7aaaed2` on `engineering/wave12-integration`; hosted CI `50952354809` 13/13 green at `b740641` | `crates/tts-engine/tests/synthesizer_integration.rs` discovers the local synthesizer, runs `--version`, synthesizes English and Arabic text and asserts RIFF/WAVE output (passed locally under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` against `espeak-ng 1.52.0`); `.github/workflows/ci.yml` `media-ocr` installs `espeak-ng`, records its version, requires it on `PATH`, excludes only `asr-engine` from the strict run and runs `cargo test -p asr-engine --locked` separately; hosted CI `50952354809` at `b740641` 13/13: `media-ocr` installed and version-proved `espeak-ng`, strict suite 2728 passed, 0 failed, 0 ignored over 64 result lines including `real_synthesizer_writes_english_and_arabic_wav`, `asr-engine` 55 passed |
+| W18-03 — Deterministic missing-backend tests via private seams | coordinator | DONE — `7aaaed2` on `engineering/wave12-integration`; local gate re-run at `b740641` 2783 passed, 0 failed, 0 ignored; hosted CI `50952354809` 13/13 green | `tts-engine::synthesize_with`/`synthesize_subtitle_with`, desktop `speech::synthesize_with` and `asr_engine::transcribe_with` private seams make the missing-backend tests deterministic when `espeak-ng` is installed; local gate: fmt/check/clippy/rustdoc exit 0; `cargo test --workspace --locked` 2783 passed, 0 failed, 0 ignored over 66 result lines; security: `cargo audit` exit 0 (2 allowed warnings), `cargo deny check` exit 0, gitleaks 424 commits / 12.03 MB no leaks |
+
+| W18-04 — Deterministic blocking-task cancellation test and CI verification | coordinator | DONE — `b740641` on `engineering/wave12-integration`; hosted CI `50952354809` 13/13 green | `apps/desktop/src/app.rs` `a_cancelled_blocking_task_keeps_the_generic_message` now uses a current-thread runtime with `max_blocking_threads(1)` and a channel-gated blocker; the queued task is aborted and the blocker released before the join handle is awaited, so the join always sees the cancellation error (the empty closure could finish first on macOS, failing hosted run `50935339004` at `7aaaed2`); hosted CI `50952354809` at `b740641` completed success 13/13 (`fmt`, `check`/`clippy`/`test` on Ubuntu/Windows/macOS, `desktop`, `benchmark`, `media-ocr`), after 12/13 at `7aaaed2`; local re-gate at `b740641`: fmt/check/clippy/rustdoc/test all exit 0, `cargo test --workspace --locked` 2783 passed, 0 failed, 0 ignored over 66 result lines, both the TTS integration test and the deterministic cancellation test pass; error-memory recorded (test/tokio-testing) |
+| W18-05 — Real whisper.cpp v1.9.6 ASR contract repair and verification | coordinator | DONE — `32b75e7` on `engineering/wave12-integration`; hosted CI `51425099897` 13/13 green in attempt 2 after rerunning the cancelled unacquired `clippy (macos-latest)` job | Built upstream `whisper.cpp` v1.9.6 locally (`/tmp/opencode/whisper/whisper.cpp-1.9.6/build/bin/whisper-cli`, models `ggml-tiny.bin`/`ggml-base.bin`) and ran it through `asr-engine`: exposed D-104 (sidecar `speech.json` vs real `speech.wav.json`, missing `-sow`, fake-schema JSON). `32b75e7` fixes the sidecar path, adds `-sow` with `-ml 1`, parses `transcription[].{text, offsets:{from,to}}` (f64 ms) with `serde_json`, skips blank/offset-less entries, returns empty on malformed JSON, updates fake scripts and adds `fake_whisper_gets_word_split_flags_and_whisper_sidecar_name`; adds `crates/asr-engine/tests/real_whisper_integration.rs` plus fixture `speech.wav` (125,646 bytes, SHA-256 `9beb9eff...f26e897`), which passes with tiny (6.91s) and base (3.01s) models and skips loudly without env; strict mode exits 101 when missing. Local gate at `32b75e7`: fmt/check/clippy/rustdoc exit 0, `cargo test --workspace --locked` **2786 passed, 0 failed, 0 ignored over 67 result lines** (strict media-ocr-equivalent 2728 plus `asr-engine` 58), audit exit 0 (2 allowed warnings), deny exit 0, gitleaks 428 commits / 12.13 MB and ~1.02 GB worktree no leaks; D-104 FIXED, D-094/D-017 updated, D-025 remains BLOCKED |
+
+| W18-06 — Windows parallel-test temp-name collision fix | coordinator | DONE — `d32898f` on `engineering/wave12-integration`; hosted CI `51435388222` 11/13 success, 2 cancelled, 0 failed | Hosted run `51430781003` at `10216d6` failed `test (windows-latest)` (`word_document_reader::tests::binary_doc_encrypted_or_bad_fib_returns_none`: shared temp path from `SystemTime` nanos). `d32898f` uses a process-wide `AtomicUsize` counter in `write_temp`, `tts-engine::tests::tmp_dir` and `named_formats_w17_b::tests::tmp_path` (3 files, +14/-15); the Windows job then passed including that test. Local gate at `d32898f`: fmt/check/clippy/rustdoc exit 0, `cargo test --workspace --locked` 2786 passed, 0 failed, 0 ignored over 67 result lines, audit exit 0 (2 allowed warnings), deny exit 0, gitleaks 430 commits / 12.17 MB and 1.02 GB dir no leaks. `51435388222`: attempt 1 10/13 with three macos jobs unacquired; attempts 2–3 gained `test (macos-latest)` but `check (macos-latest)` and `clippy (macos-latest)` were cancelled without runner acquisition across attempts 1–3; no job failed |
+
+### Wave 19 — macOS CI consolidation, D-028 HTTPS proof, D-025 Arabic ASR measurement
+
+Branch `engineering/wave12-integration` continues from `d32898f` (draft PR #43).
+
+| Task | Owner | State | Evidence |
+|---|---|---|---|
+| W19-01 — macOS CI consolidation and hosted verification | coordinator | DONE — `e2e10c9`; hosted runs `51462583003` at `1ba9a51` (proved `macos` green; 10/11, `media-ocr` log guard) and `51466631745` at `376580d` (11/11 green) | `.github/workflows/ci.yml` replaces the three `macos-latest` matrix legs with one `macos` job running clippy `-D warnings`, check and the workspace test suite (8 job definitions / 11 job instances). `main` branch-protection required contexts updated from 12 to 10 (`macos` replaces `check`/`clippy`/`test (macos-latest)`, app_id 15368; pre-change payload `/tmp/opencode/w19-protection-before.json`). Run `51455590624` at `e2e10c9`: 10/11 success, `macos` cancelled unacquired after ~15 min, 0 failed. Run `51462583003` at `1ba9a51`: 10/11 success, 0 cancelled; `macos` started 23:31:55Z and succeeded 23:36:55Z (only `media-ocr` failed on its `skipping the` guard catching the opt-in D-028 message). Run `51466631745` at `376580d` (code `67cb620`): **11/11 jobs success, 0 failed, 0 cancelled**; `macos` passed 23:51:41Z → 23:54:35Z (2m54s) and `media-ocr` passed 23:46:43Z → 23:48:09Z with no `skipping the` line. |
+| W19-02 — D-028 external HTTPS download and Range-resume proof | coordinator | DONE — `5a1e738`, message fix `67cb620` | `crates/model-manager/src/http_source.rs` adds opt-in `an_external_https_download_works_when_configured` (`SUBTITLE_RUST_EXTERNAL_HTTPS_URL`): downloads a public HTTPS fixture through `HttpRangeSource`/`Downloader`, resumes from midpoint, checks tail bytes. Passed against raw.githubusercontent.com README (26,666 bytes): 1 passed in 0.90 s, re-confirmed at `22fb52f` (1 passed, 5.86 s) and at `67cb620` with the guard-safe message (1 passed, 6.02 s); offline `cargo test -p model-manager --locked` 45 passed. D-028 FIXED; default suite stays offline. |
+| W19-03 — D-025 Arabic ASR measurement on FLEURS `ar_eg` | coordinator | DONE — `22fb52f` | `crates/asr-engine/examples/evaluate_arabic.rs` drives `WhisperCli` over the first 30 rows of pinned FLEURS `ar_eg` test split (revision `70bb2e84b976b7e960aa89f1c648e09c59f894dd`, CC-BY-4.0, 341.5 s) through locally built whisper.cpp `1.9.6-dev` `whisper-cli` (`-l ar -sow -ml 1 -t 4`). `ggml-base.bin`: strict WER 53.8983%, normalized WER 44.3316%, strict CER 17.2120%, normalized CER 13.7168%, 30/30 clips, 259.73 s; `ggml-tiny.bin`: 64.4068% / 57.0220% / 23.3312% / 19.6052%, 30/30 clips, 298.06 s. Independent Python Levenshtein recomputation matched all aggregate counts. Results, manifest, per-clip reports and README under `AUDIT/results/fleurs-ar_eg-whisper-cpp-30/`. D-025 FIXED; both models trail CrispASR baselines; one dialect, 30 of 428 clips, hosted CI cannot run whisper-cli. |
+| W19-04 — Wave 19 local gate, docs and record | coordinator | DONE — `67cb620` + docs `1ba9a51` and follow-up | Local gate at `67cb620`: fmt, check, clippy `-D warnings`, rustdoc `-D warnings`, `cargo test --workspace --locked` exit 0, **2787 passed, 0 failed, 0 ignored over 67 result lines** (`/tmp/opencode/w19-gate-67cb620.log`; identical count at `22fb52f` in `/tmp/opencode/w19-gate.log`; one more than 2786 for the new D-028 opt-in test); gitleaks git 434 commits / 12.32 MB and dir 1.02 GB no leaks at `22fb52f`. Docs updated: README, CHANGELOG, USER_GUIDE, DEFECT_REGISTER, ASR_BENCHMARKS, ASR_ENGINE_EVALUATION, CURRENT_STATE, IMPLEMENTATION_STATUS, RELEASE_READINESS, TECHNICAL_DEBT, UPDATED_ROADMAP, MASTER_COMPLETION_PLAN, CURRENT_ENGINEERING_BASELINE, CURRENT_STATE_REPORT, AGENT_TASK_REGISTRY and AGENT_EXECUTION_LOG. |
+| W19-05 — media-ocr guard-safe D-028 message | coordinator | DONE — `67cb620` | Hosted run `51462583003` failed `media-ocr` only because its strict-run log guard greps `skipping the` and the opt-in D-028 test printed that phrase when unset. `67cb620` changes the message to `external HTTPS model download test not run: ...`; default `model-manager` tests 45 pass without the phrase and the live HTTPS proof passes 1 test in 6.02 s. Error memory row 402 saved. |
+| W19-06 — Wave 19 final hosted green verification | coordinator | DONE — `376580d` | Hosted run `51466631745` (PR #43) at `376580d` (code `67cb620`): **11/11 jobs success, 0 failed, 0 cancelled**; `macos` passed 23:51:41Z → 23:54:35Z (2m54s), `media-ocr` passed 23:46:43Z → 23:48:09Z with no `skipping the` line; all 11 required contexts green; non-required external SonarCloud check still fails (D-032 PARTIAL). Evidence `/tmp/opencode/w19-run-51466631745-final.json`. |

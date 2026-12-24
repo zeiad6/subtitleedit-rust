@@ -21,3 +21,9 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# A modest release profile: thin LTO trims cross-crate call overhead in the
+# parse/format paths without full-LTO build times. Benchmark it with
+# `python3 scripts/benchmark_cli.py --release`.
+[profile.release]
+lto = "thin"

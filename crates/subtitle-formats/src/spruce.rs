@@ -11,15 +11,17 @@
 //! ```
 //!
 //! `Spruce` writes `start,end,text`; `SpruceWithSpace` writes
-//! `start, end, text`. Times are frames at the C# default 23.976 rate, with
-//! `MillisecondsToFramesMaxFrameRate` clamping the frame field inside a second.
+//! `start, end, text`. Times are frames. The default rate is C#
+//! `GeneralSettings.DefaultFrameRate` (23.976); other frame rates are
+//! supported via `Spruce::new_with_frame_rate`.
 //! `^I`, `^B` and `^U` are style toggles; `|` is a line break; a cue's
 //! `{\anX}` alignment prefix becomes `$VertAlign`/`$HorzAlign` directives before
 //! the cue, and is restored on load.
 //!
 //! Documented limits:
 //!
-//! - the frame rate is the default 23.976 rather than a project setting;
+//! - the frame rate is the default 23.976 rather than a project setting, so a
+//!   25 fps master is not auto-detected; use `Spruce::new_with_frame_rate(fps)` to override;
 //! - a malformed cue line is skipped, not repaired, and the format is claimed
 //!   only when at least one cue parses;
 //! - a style toggle this writer did not emit (an unpaired `^I`) is treated as
@@ -31,19 +33,31 @@ use core::{Paragraph, Subtitle, TimeCode};
 use crate::text::{NEWLINE, frames_to_milliseconds_max_999_at};
 use crate::{FormatError, SubtitleFormat};
 
-/// The C# default frame rate.
+/// The C# `GeneralSettings.DefaultFrameRate`, used by both variants as default.
 const FRAME_RATE: f64 = 23.976;
 
 /// Spruce and Spruce With Space.
 #[derive(Debug)]
 pub struct Spruce {
     with_space: bool,
+    frame_rate: f64,
 }
 
 impl Spruce {
-    /// Construct the compact (`false`) or spaced (`true`) variant.
+    /// Construct the compact (`false`) or spaced (`true`) variant with the C# default 23.976 fps.
     pub const fn new(with_space: bool) -> Self {
-        Self { with_space }
+        Self {
+            with_space,
+            frame_rate: FRAME_RATE,
+        }
+    }
+
+    /// Construct with a custom frame rate (e.g. 25.0, 29.97).
+    pub fn new_with_frame_rate(with_space: bool, frame_rate: f64) -> Self {
+        Self {
+            with_space,
+            frame_rate,
+        }
     }
 
     fn separator(&self) -> &'static str {
@@ -58,8 +72,8 @@ impl Spruce {
         if start_text.len() != 11 || end_text.len() != 11 {
             return None;
         }
-        let start = parse_frame_clock(start_text)?;
-        let end = parse_frame_clock(end_text)?;
+        let start = parse_frame_clock(start_text, self.frame_rate)?;
+        let end = parse_frame_clock(end_text, self.frame_rate)?;
         Some((start, end, text.trim_start().to_string()))
     }
 
@@ -221,27 +235,27 @@ impl Spruce {
     }
 
     /// The frame field for a time inside its second.
-    fn frame_field(time: &TimeCode) -> i64 {
+    fn frame_field(time: &TimeCode, frame_rate: f64) -> i64 {
         let total = time.total_milliseconds().max(0.0).round() as i64;
         let frame_ms = total % 1000;
-        let frames = (frame_ms as f64 / (TimeCode::BASE_UNIT / FRAME_RATE)).round() as i64;
-        frames.min((FRAME_RATE - 0.01) as i64)
+        let frames = (frame_ms as f64 / (TimeCode::BASE_UNIT / frame_rate)).round() as i64;
+        frames.min((frame_rate - 0.01) as i64)
     }
 
-    fn format_time(time: &TimeCode) -> String {
+    fn format_time(time: &TimeCode, frame_rate: f64) -> String {
         let total = time.total_milliseconds().max(0.0).round() as i64;
         let hours = total / 3_600_000;
         let minutes = total / 60_000 % 60;
         let seconds = total / 1000 % 60;
         format!(
             "{hours:02}:{minutes:02}:{seconds:02}:{:02}",
-            Self::frame_field(time)
+            Self::frame_field(time, frame_rate)
         )
     }
 }
 
 /// Parse one `hh:mm:ss:ff` frame clock.
-fn parse_frame_clock(text: &str) -> Option<TimeCode> {
+fn parse_frame_clock(text: &str, frame_rate: f64) -> Option<TimeCode> {
     let bytes = text.as_bytes();
     if bytes.len() != 11 || bytes[2] != b':' || bytes[5] != b':' || bytes[8] != b':' {
         return None;
@@ -257,7 +271,7 @@ fn parse_frame_clock(text: &str) -> Option<TimeCode> {
         .checked_mul(3_600_000)?
         .checked_add(minutes.checked_mul(60_000)?)?
         .checked_add(seconds.checked_mul(1000)?)?;
-    let milliseconds = base as f64 + frames_to_milliseconds_max_999_at(frames as f64, FRAME_RATE);
+    let milliseconds = base as f64 + frames_to_milliseconds_max_999_at(frames as f64, frame_rate);
     if milliseconds.is_finite()
         && (0.0..=TimeCode::MAX_SUPPORTED_TOTAL_MILLIS).contains(&milliseconds)
     {
@@ -354,9 +368,9 @@ impl SubtitleFormat for Spruce {
                 last_horizontal = horizontal.to_string();
             }
             let text = Self::encode_text(Self::strip_alignment(&paragraph.text));
-            output.push_str(&Self::format_time(&paragraph.start_time));
+            output.push_str(&Self::format_time(&paragraph.start_time, self.frame_rate));
             output.push_str(self.separator());
-            output.push_str(&Self::format_time(&paragraph.end_time));
+            output.push_str(&Self::format_time(&paragraph.end_time, self.frame_rate));
             output.push_str(self.separator());
             output.push_str(&text);
             output.push_str(NEWLINE);
@@ -437,10 +451,54 @@ mod tests {
     }
 
     #[test]
+    fn custom_frame_rate_parses_and_writes_frames_at_that_rate() {
+        let format = Spruce::new_with_frame_rate(false, 25.0);
+        let mut subtitle = Subtitle::empty();
+        format
+            .load_subtitle(
+                &mut subtitle,
+                &lines("00:00:01:10,00:00:02:00,Hello"),
+                "a.stl",
+            )
+            .unwrap();
+        assert_eq!(
+            subtitle.paragraphs[0].start_time.total_milliseconds(),
+            1_400.0
+        );
+
+        let default = Spruce::new(false);
+        let mut parsed_default = Subtitle::empty();
+        default
+            .load_subtitle(
+                &mut parsed_default,
+                &lines("00:00:01:10,00:00:02:00,Hello"),
+                "a.stl",
+            )
+            .unwrap();
+        assert_eq!(
+            parsed_default.paragraphs[0].start_time.total_milliseconds(),
+            1_417.0
+        );
+
+        let mut out = Subtitle::empty();
+        out.paragraphs.push(Paragraph::new(
+            1,
+            "Hello",
+            TimeCode::new(1_500.0),
+            TimeCode::new(2_000.0),
+        ));
+        let written = format.to_text(&out, String::new()).unwrap();
+        assert!(
+            written.contains("00:00:01:13,00:00:02:00,Hello"),
+            "{written:?}"
+        );
+    }
+
+    #[test]
     fn hostile_frame_fields_are_refused() {
-        assert!(parse_frame_clock("99:99:99:99").is_none());
-        assert!(parse_frame_clock("00:00:01:99").is_some());
-        assert!(parse_frame_clock("999999999999:00:00:00").is_none());
-        assert!(parse_frame_clock("00:00:01").is_none());
+        assert!(parse_frame_clock("99:99:99:99", FRAME_RATE).is_none());
+        assert!(parse_frame_clock("00:00:01:99", FRAME_RATE).is_some());
+        assert!(parse_frame_clock("999999999999:00:00:00", FRAME_RATE).is_none());
+        assert!(parse_frame_clock("00:00:01", FRAME_RATE).is_none());
     }
 }

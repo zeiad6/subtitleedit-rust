@@ -642,6 +642,314 @@ impl SubtitleFormat for TimedText200610 {
     }
 }
 
+// ========================================================================
+// TimedTextNoNs — TTML without a namespace
+// ========================================================================
+
+/// Timed Text without a namespace: accepts `<tt>` with no xmlns, reads `<p>` under `<body>`.
+/// The C# reference is `TimedTextNoNs.cs`.
+#[derive(Debug)]
+pub struct TimedTextNoNs;
+
+impl TimedTextNoNs {
+    fn paragraph_ranges(all: &str, lowercased: &str) -> Vec<crate::ttml::ParagraphRange> {
+        crate::ttml::Ttml::paragraph_ranges(all, lowercased)
+    }
+}
+
+impl SubtitleFormat for TimedTextNoNs {
+    fn extension(&self) -> &str {
+        "xml"
+    }
+
+    fn name(&self) -> &str {
+        "Timed Text No Namespace"
+    }
+
+    fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
+        let all = lines.join("\n");
+        let xml_as_string = all.trim();
+
+        if xml_as_string.contains("xmlns=") {
+            return false;
+        }
+        if xml_as_string.contains("<timedtext") {
+            return false; // YouTube timed text (srv3/.ytt)
+        }
+        if xml_as_string.contains("profile/imsc1") {
+            // If it has IMSC profile, let TimedTextImsc11 claim it
+            if crate::imsc::TimedTextImsc11.is_mine(lines, "") {
+                return false;
+            }
+        }
+
+        let lowercased = xml_as_string.to_ascii_lowercase();
+        if !lowercased.contains("<body") || !lowercased.contains("<p") {
+            return false;
+        }
+
+        // Check that <p> elements exist with a begin attribute
+        let ranges = Self::paragraph_ranges(&all, &lowercased);
+        ranges.iter().any(|range| {
+            crate::markup::attribute(&all[range.tag_start..=range.tag_end], "begin").is_some()
+        })
+    }
+
+    fn load_subtitle(
+        &self,
+        subtitle: &mut Subtitle,
+        lines: &[String],
+        _file_name: &str,
+    ) -> Result<(), FormatError> {
+        let all = lines.join("\n");
+        let xml = fix_bad_xml(&all);
+        let lowercased = xml.to_ascii_lowercase();
+
+        // Find body content
+        let Some(body_start) = find_ascii_case_insensitive(&lowercased, "<body", 0) else {
+            return Err(FormatError::LoadFailed("no <body> element".to_string()));
+        };
+        let Some(body_tag_end) = find_tag_end(&xml, body_start) else {
+            return Err(FormatError::LoadFailed("malformed <body>".to_string()));
+        };
+        let body_content_start = body_tag_end + 1;
+        let Some(body_end) = find_ascii_case_insensitive(&lowercased, "</body", body_content_start)
+        else {
+            return Err(FormatError::LoadFailed("no </body>".to_string()));
+        };
+        let body_content = &xml[body_content_start..body_end];
+
+        subtitle.paragraphs.clear();
+        subtitle.header = all;
+
+        let mut errors = 0usize;
+        let mut search = 0usize;
+        while let Some(p_pos) =
+            find_ascii_case_insensitive(&body_content.to_ascii_lowercase(), "<p", search)
+        {
+            let after_name = p_pos + "<p".len();
+            if !matches!(
+                body_content.as_bytes().get(after_name),
+                Some(b' ' | b'\t' | b'\r' | b'\n' | b'>' | b'/')
+            ) {
+                search = after_name;
+                continue;
+            }
+            let Some(p_tag_end) = find_tag_end(body_content, p_pos) else {
+                break;
+            };
+            let p_tag = &body_content[p_pos..=p_tag_end];
+            let _self_closing = p_tag.trim_end_matches('>').trim_end().ends_with('/');
+
+            let Some(begin_str) = crate::markup::attribute(p_tag, "begin") else {
+                errors += 1;
+                search = p_tag_end + 1;
+                continue;
+            };
+            let Some(begin) = parse_time(begin_str) else {
+                errors += 1;
+                search = p_tag_end + 1;
+                continue;
+            };
+
+            let end_attr = crate::markup::attribute(p_tag, "end");
+            let dur_attr = crate::markup::attribute(p_tag, "dur");
+            let end = end_attr
+                .and_then(parse_time)
+                .filter(|e| *e > begin)
+                .or_else(|| {
+                    dur_attr
+                        .and_then(parse_time)
+                        .filter(|d| *d > 0.0)
+                        .map(|d| begin + d)
+                });
+
+            let content = if _self_closing {
+                ""
+            } else {
+                let content_start = p_tag_end + 1;
+                let mut closing = find_ascii_case_insensitive(
+                    &body_content.to_ascii_lowercase(),
+                    "</p",
+                    content_start,
+                );
+                while let Some(candidate) = closing {
+                    if matches!(
+                        body_content.as_bytes().get(candidate + 3),
+                        Some(b' ' | b'\t' | b'\r' | b'\n' | b'>')
+                    ) {
+                        break;
+                    }
+                    closing = find_ascii_case_insensitive(
+                        &body_content.to_ascii_lowercase(),
+                        "</p",
+                        candidate + 3,
+                    );
+                }
+                match closing {
+                    Some(closing_start) => {
+                        let closing_end =
+                            find_tag_end(body_content, closing_start).unwrap_or(body_content.len());
+                        search = closing_end.saturating_add(1);
+                        &body_content[content_start..closing_start]
+                    }
+                    None => {
+                        search = body_content.len();
+                        &body_content[content_start..]
+                    }
+                }
+            };
+
+            let text = extract_text_no_ns(content);
+            if text.is_empty() {
+                continue;
+            }
+            let end = match end {
+                Some(e) => e,
+                None => begin + optimal_display_milliseconds(&text, 14.7),
+            }
+            .min(MAX_TOTAL_MILLIS)
+            .max((begin + 1.0).min(MAX_TOTAL_MILLIS));
+
+            let mut paragraph = Paragraph::new(0, text, TimeCode::new(begin), TimeCode::new(end));
+
+            if let Some(style) = crate::markup::attribute(p_tag, "style")
+                && valid_style_id(style)
+            {
+                paragraph.extra = style.to_string();
+            }
+
+            subtitle.paragraphs.push(paragraph);
+        }
+
+        for (index, paragraph) in subtitle.paragraphs.iter_mut().enumerate() {
+            paragraph.number = index as i32 + 1;
+        }
+        if subtitle.paragraphs.is_empty() {
+            return Err(FormatError::LoadFailed(format!(
+                "no TimedTextNoNs <p> carried a begin time and text ({errors} skipped)"
+            )));
+        }
+        Ok(())
+    }
+
+    fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
+        let mut output = String::new();
+        output.push_str("<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n");
+        output.push_str("<tt>\n");
+        output.push_str("  <body>\n");
+        output.push_str("    <div>\n");
+
+        for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
+            output.push_str("      <p begin=\"");
+            output.push_str(&format_time(&paragraph.start_time));
+            output.push_str("\" end=\"");
+            output.push_str(&format_time(&paragraph.end_time));
+            output.push('"');
+            if valid_style_id(&paragraph.extra) {
+                output.push_str(" style=\"");
+                output.push_str(&paragraph.extra);
+                output.push('"');
+            }
+            output.push_str(" id=\"p");
+            output.push_str(&index.to_string());
+            output.push_str("\">");
+            output.push_str(&write_text(&paragraph.text));
+            output.push_str("</p>\n");
+        }
+
+        output.push_str("    </div>\n");
+        output.push_str("  </body>\n");
+        output.push_str("</tt>");
+        Ok(output)
+    }
+}
+
+/// Fix common XML issues: drop content before first '<', escape bare '&'.
+fn fix_bad_xml(xml: &str) -> String {
+    let idx = xml.find('<').unwrap_or(0);
+    let result = &xml[idx..];
+    // Escape unescaped ampersands
+    let mut out = String::with_capacity(result.len() + 16);
+    let mut last = 0;
+    while let Some(amp) = result[last..].find('&') {
+        let abs = last + amp;
+        out.push_str(&result[last..abs]);
+        if result[abs..].starts_with("&amp;") {
+            out.push_str("&amp;");
+            last = abs + 5;
+        } else if result[abs..].starts_with("&lt;")
+            || result[abs..].starts_with("&gt;")
+            || result[abs..].starts_with("&quot;")
+            || result[abs..].starts_with("&apos;")
+            || result[abs..].starts_with("&#")
+        {
+            out.push('&');
+            last = abs + 1;
+        } else {
+            out.push_str("&amp;");
+            last = abs + 1;
+        }
+    }
+    out.push_str(&result[last..]);
+    out
+}
+
+/// Extract text from a <p> content string for no-namespace TTML.
+fn extract_text_no_ns(content: &str) -> String {
+    let mut output = String::new();
+    let mut index = 0usize;
+    while let Some(relative) = content[index..].find('<') {
+        let start = index + relative;
+        output.push_str(&content[index..start]);
+        let Some(end) = find_tag_end(content, start) else {
+            output.push_str(&content[start..]);
+            index = content.len();
+            break;
+        };
+        let inside = content[start + 1..end].trim();
+        let closing = inside.starts_with('/');
+        let name = local_name(inside.trim_start_matches('/'));
+        if closing {
+            // ignore closing tags in text extraction
+        } else if name == "br" {
+            output.push('\n');
+        } else if name == "span" || name == "i" || name == "b" || name == "u" || name == "font" {
+            // Recurse into inline content
+            let inner_start = end + 1;
+            let mut inner_end = find_ascii_case_insensitive(
+                &content.to_ascii_lowercase(),
+                &format!("</{name}"),
+                inner_start,
+            );
+            while let Some(candidate) = inner_end {
+                if matches!(
+                    content.as_bytes().get(candidate + name.len() + 2),
+                    Some(b' ' | b'\t' | b'\r' | b'\n' | b'>')
+                ) {
+                    break;
+                }
+                inner_end = find_ascii_case_insensitive(
+                    &content.to_ascii_lowercase(),
+                    &format!("</{name}"),
+                    candidate + 3,
+                );
+            }
+            if let Some(inner_close) = inner_end {
+                let inner_content = &content[inner_start..inner_close];
+                output.push_str(&extract_text_no_ns(inner_content));
+                index = inner_close + name.len() + 3;
+                continue;
+            }
+        }
+        index = end + 1;
+    }
+    if index < content.len() {
+        output.push_str(&content[index..]);
+    }
+    normalize_text(&decode_html_entities(&output))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

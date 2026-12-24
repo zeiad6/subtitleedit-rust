@@ -15,8 +15,24 @@ No feature is omitted because it is hard. Anything the prior audit could not ver
 
 ## Rust implementation status
 
-Fifty-six Rust format families cover sixty-eight of the 429 C# identifiers.
-The matrix below still describes the C# source; this table is the Rust status.
+One hundred fifty distinct of the 429 C# identifiers had a Rust
+implementation at Wave 13 (279 remained); **418 distinct identifiers now ship
+on `engineering/wave12-integration` after the Wave 16 reconciliation, M2,
+U3/U4/Belle merges, the Wave 17 named formats A, named batch B, CANVASs
+SSTG1, Blu-ray TextST, Unknown 37–47, ARIB B-36/B24 reader and Unknown
+103–108 (11 remain: 8 C# helper/base identifiers and 3 formats C# leaves
+unregistered), and the 418 matrix rows carry 418 unique identifiers (no
+duplicates)**. The matrix
+below still describes the C# source; this table is the Rust status, and
+`AUDIT/FORMAT_CAPABILITY_MATRIX.json` is the authoritative registration list
+(**418 registrations: 394 text, 24 binary; 371 writable, 47 read-only**;
+Wave 16 E3b, U2, U6, U5, M2, U3, U4, Belle Nuit plus `SamiYouTube`, with the
+`SAMI`, `Netflix IMSC 1.1 Japanese` and `Scenarist Closed Captions`
+identifiers corrected to their C# names, and Wave 17 `AbcIViewer`,
+`AdobeAfterEffectsFtme`, `Cappella`, `CaptionAssistant`, read-only
+`CaptionsInc`, `GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte`,
+`CanvassSstg1`, read-only `TextSt`, writable `Unknown 37`–`Unknown 47`,
+read-only `ARIB` and writable `Unknown 103`–`Unknown 108`).
 
 | C# identifier(s) | Rust module | Status | Tests |
 |---|---|---|---|
@@ -28,14 +44,15 @@ The matrix below still describes the C# source; this table is the Rust status.
 | `MPlayer2` | `mpl2` | Done | unit |
 | `TMPlayer` | `tmplayer` | Done | unit |
 | `Lrc` | `lrc` | Done | unit |
-| `Sami`, `SamiModern`, `SamiYouTube` | `sami` | Done for the shared on-disk family | unit |
+| `Sami`, `SamiModern`, `SamiAvDicPlayer`, `SamiYouTube` | `sami`, `legacy_misc_formats_e2` | Done for the shared on-disk family (`Sami` rejects `</SYNC>`; the three subclass variants accept open and closed forms) | unit |
 | `TimedText10` | `ttml` | Done for the practical TTML 1.0 subset | unit |
 | `EbuTtD` | `ebuttd` | Done for the EBU-TT-D distribution profile | unit + original test sample |
 | `RealTime` | `realtime` | Done | unit |
 | `SubViewer20` | `subviewer` | Done | unit |
 | `AvidStl` | `avidstl` | Done for the binary Avid layout; refuses overlong or non-Windows-1252 text instead of truncating it | unit |
-| `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers (D-047) | unit |
-| `ScenaristClosedCaptions` | `scc` | Done for pop-on captions; roll-up and 608 colour/italic/alignment markup are not decoded | unit |
+| `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers; detection rejects 1,024-byte header-only files as the C# detector does while direct loading still reads them (D-047) | unit |
+| `DvbTeletext` | `dvb_teletext` | Done for the binary `.dvbttx` reader and writer, registered as `DvbTeletext` with the name `DVB Teletext`; the module family carries the Hamming and page tables, parser and writer | unit + 3 fixtures |
+| `ScenaristClosedCaptions` | `scc` | Done for pop-on captions with C# colour/italic/alignment markup and drop-frame arithmetic, and for roll-up captions in the pragmatic CEA-608 RU2/RU3/RU4 plus carriage-return subset (not a full roll-up state machine; the writer emits pop-on only; C# truncation/unknown-character fallback stays a documented refusal) (D-046) | unit + C# parity |
 | `AdobeEncore`, `AdobeEncoreLineTabNewLine`, `AdobeEncoreLineTabs`, `AdobeEncoreTabs`, `AdobeEncoreWithLineNumbers`, `AdobeEncoreWithLineNumbersNtsc` | `adobe_encore` | Done for all six line layouts; `LineTabNewLine` keeps the author's line breaks instead of rebalancing through editor settings, and italic repair closes a dangling tag rather than running the full C# repair | unit + desktop `.txt` Save-As |
 | `AvidCaption`, `AvidCaptionDropFrame` | `avid_caption` | Done for both variants; the marker block, frame times and the C# bad-end-frame repair. The clock is the C# default 23.976 and the drop-frame identifier is a label, not drop-frame arithmetic (D-051) | unit + detection |
 | `Spruce`, `SpruceWithSpace` | `spruce` | Done for both separator variants; style toggles, line breaks and alignment directives. The clock is the C# default 23.976 (D-051) | unit + detection |
@@ -43,7 +60,10 @@ The matrix below still describes the C# source; this table is the Rust status.
 | `SubViewer10` | `subviewer1` | Done; header directives, hundredths carry and round trip | unit |
 | `EbuTt` | `ebu_tt` | Done as a documented subset: document structure, timing, spans, cell-grid regions and referential styles; teletext global settings, images, embedded fonts, animation, span timing and deep inheritance are not interpreted (D-052) | unit + detection |
 | `Scenarist` | `scenarist` | Done for `hh:mm:ss:ff` cue lines at the C# default 23.976 rate, with the C# 24 ms end-time adjustment (D-051) | unit + detection |
-| `SonyDVDArchitect` | `sony_dvd_architect` | Done for the primary centisecond family (`hh:mm:ss:cs`, `|` line breaks, continuation lines). The explicit-duration, tabs and line-number variants are not implemented | unit + detection |
+| `SonyDVDArchitect`, `SonyDVDArchitectExplicitDuration`, `SonyDVDArchitectTabs`, `SonyDVDArchitectWithLineNumbers`, `SonyDVDArchitectLineAndDuration`, `SonyDVDArchitectLineDurationLength` | `sony_dvd_architect` | Done for all six centisecond, millisecond and frame variants; the module header records the deliberate C# differences | unit + detection |
+| `Csv`, `Csv2`, `Csv3`, `Csv4`, `Csv5`, `CsvDaVinci`, `CsvExcel`, `CsvNuendo` | `csv_family` | Done for the eight `.csv` variants; the module header records the deliberate C# differences | unit + detection |
+| `Tsv1`, `Tsv2` | `tsv` | Done for the two `.tsv` variants; registered before the chapter text formats so `AudacityLabels` does not claim integer tab-separated rows | unit + detection |
+| `AudacityLabels`, `FfmpegMetadataChapters`, `OgmChapters` | `chapter_text_formats` | Done for `.txt` labels, `.ffmeta` metadata chapters and `.txt` OGM chapters | unit + detection |
 | `TimedText200604` | `timed_text_drafts` | Done for the 2006-04 namespace subset: `<br>`, italic spans, style references and XML entities; the CData and Ooyala variants are not implemented | unit + detection |
 | `TimedText` | `timed_text_drafts` | Done for the 2006-10 namespace subset: `<br>`, italic spans, style references and XML entities | unit + detection |
 | `AvidDvd` | `avid_dvd` | Done for `number start end` cue lines with `.tif/.tiff/.png/.bmp` bitmaps and the Sonic Scenarist exclusion | unit + detection |
@@ -65,8 +85,38 @@ The matrix below still describes the C# source; this table is the Rust status.
 | `FinalCutProXml15`, `…16`, `…17`, `…18`, `…19`, `…110`, `…111`, `…112`, `…113` | `fcp_fcpxml` | Done: one engine per root version, the rational media-time walk, per-run styling with the definitions beside `<text>`, and the duplicate-cue suppression the C# applies | unit + round trip |
 | `FinalCutProXml114` | `fcp_fcpxml` | Done, including the future-version rule its `VersionRegex` carries | unit + round trip |
 | `MatroskaChaptersXml` | `matroska_chapters` | Done for the `Chapters`/`ChapterAtom` document: start times, the first display title, the nested flag and the C# derived ends (next start, last chapter plus 4 s). `ChapterTimeEnd`, UIDs and language metadata are ignored exactly as the C# reader does. The writer emits sequential UIDs, `HH:MM:SS.mmm000000` starts and `und`, and flattens nested atoms as the C# writer does. Parsing is a bounded XML subset with DTDs refused, not a full `XmlDocument` | unit + fixture parity |
+| `AQTitle`, `BdnXml`, `Bilibili`, `CaraokeXml` | `misc_p2_formats` | Done for the four miscellaneous text shapes; the module header records the 23.976 default clock, the dependency-free XML/JSON scanners and that BDN reads the C# writer's simplified schema | 13 unit |
+| `DvdSubtitle`, `DvdSubtitleSystem`, `DvSubtitle` | `dvd_subtitle` | Done for the DVDSubtitle, DVD Subtitle System and DV Subtitle `.dv`/`.sub`/`.txt` shapes; the DV ASCII-to-Serbian-Latin mapping matches the C# reader and the module header records the strict error and default-clock limits | 17 unit |
+| `DvdStudioPro`, `DvdStudioProSpace`, `DvdStudioProSpaceGraphic`, `DvdStudioProSpaceOne`, `DvdStudioProSpaceOneSemicolon` | `dvd_studio_pro` | Done for the five text variants; the graphic variant is named `DVD Studio Pro with space (graphic)` to avoid the C# name collision, and the semicolon variant reads the NTSC comment rate while writing the 23.976 default | 11 unit |
+| `SwiftInterchange2`, `SwiftText`, `SwiftTextLineNoAndDur`, `SwiftTextLineNumber` | `swift_text` | Done for all four Swift text variants: frame-quantized durations, seconds within 0–59 for line#+dur and Interchange2, a blank line between cue blocks, separate `# ALIGN`/`# ROW` lines and paragraph reset on load; the module header records the deterministic video filename and placeholder date for Interchange2 | 21 unit |
+| `CapMakerPlus`, `Captionate`, `CaptionateMs` | `capmaker_captionate` | Done: CapMaker Plus is a binary `.cap`, Captionate and Captionate MS are text/XML; the module header records the fixed record shape, Windows-1252 and rounding deviations | 26 unit |
+| `Edius4Frames`, `Edius4Ms`, `EdiusMarkerList2Frames`, `EdiusMarkerList2Ms`, `EdiusMarkerList3Frames`, `EdiusMarkerList3Ms` | `edius_markers` | Done for the two `.xml` and four `.csv` marker shapes; CSV comments are quoted correctly on write, and the frame clock is re-derived from milliseconds | 19 unit |
+| `CheetahCaptionAsc`, `CheetahCaption`, `CheetahCaptionOld` | `cheetah` | Done for the binary `.cap` pair and the `.asc` text companion using C# default settings (23.976, 24 ms gap, 1000/8000 ms bounds, 15 cps); the 200-byte `IsMine` floor is asserted against the `EA 22` header | 22 unit |
+| `MacCaption10`, `NciCaption`, `NciTimedRollUpCaptions` | `maccaption_nci` | Done for MacCaption 1.0 and the NCI text roll-up format, with NCI Caption as a read-only binary `.cap`; MacCaption 1.0 reads and writes plain-text payload columns and does not reconstruct CEA-608/708 ANC payloads | 24 unit |
+| `AwsTranscribeJson` | `aws_transcribe_json` | Done for the AWS Transcribe JSON transcript (items with start/end seconds and first alternative); registered as `AWS Transcribe` (`.json`), with a dependency-free JSON parser that rejects malformed documents and decodes standard JSON escapes | 7 unit |
+| `CcExtractorTimedTranscript` | `cc_extractor_timed_transcript` | Done for the CCExtractor timed transcript `.ttxt` (`hh:mm:ss,mmm\|hh:mm:ss,mmm\|MODE\|text` lines, consecutive same-timestamp lines merged into one paragraph); writer emits `POP`; malformed lines are skipped and zero parsed cues fail the load | 7 unit |
+| `F4Rtf`, `F4Text`, `F4Xml` | `f4_text` | Done for the three F4 containers; the inline time code stores cue end times only (first start is 0, each later start is the previous end), with round-half-to-even deciseconds | 18 unit |
+| `ElrPrint`, `ELRStudioClosedCaption` | `elr_studio` | Done: ELR Studio print is text; ELRStudio Closed Caption is a read-only binary container whose detector and loader need the real path | 12 unit |
+| `RhozetHarmonic`, `RhozetHarmonicImage` | `rhozet_harmonic` | Done for the text `Title` and image-path `Image` payloads in the shared `<TitlerData>` XML; malformed input fails instead of loading empty | 14 unit |
+| `EZTitlesBinary`, `EZTSubtitlesProject` | `eztitles` | Done: EZT XML is a bounded text/XML reader-writer; EZTitles binary is a read-only binary `.ezt` in the binary registry, with the default 23.976 clock and frame-rate inference | 21 unit |
+| `DfxpBasic`, `IsmtDfxp` | `dfxp_ismt` | Done: DFXP Basic is TTML 1.0 with the `basic` markers; HBO GO is a read-only text reader for decoded ISMT TTML and does not parse the MP4/ISMT container | 12 unit |
+| `DCinemaInterop`, `DCinemaSmpte2007`, `DCinemaSmpte2010`, `DCinemaSmpte2014` | `dcinema_xml` | Done for Interop and the three SMPTE DCST namespaces; the module reads declared edit/time-code rates and couples the writer's rate to its header | 28 unit |
+| `Cavena890` | `cavena890` | Done for the binary `.890` record layout; the module uses English defaults, 23.976 and a cp1252-oriented text mapping instead of full per-language glyph tables | 11 unit |
+| `ItunesTimedText` | `itunes_timed_text` | Done for `.itt` detection, TTML loading and the built-in iTunes header; process-wide style/template settings and old inline styling conversion are not ported | 7 unit |
+| `Lrc3DigitsMs`, `LrcNoEndTime` | `lrc_variants` | Done for the three-digit millisecond and no-end-time `.lrc` variants; ASCII digits, default gap/display bounds and no `AutoBreakLine` reflow | 9 unit |
+| `SoftNiColonSub`, `SoftNiSub` | `softni` | Done for the period and colon clock variants; frames use the C# default 23.976 and the module header records the bounded-input and italic-repair differences | 8 unit |
+| `TmpegEncXml` | `tmpegenc_xml` | Done for TMPGEnc VME (`.xsubtitle`), including its XML layout positions and CDATA text; bounded hand-rolled XML scanning with DTD refusal and no global settings | 8 unit |
+| `SmpteTt2052` | `smpte_tt2052` | Done for the SMPTE-TT 2052 marker and TTML shape; the frame rate is read from `ttp:frameRate` or defaults to 30 fps | 6 unit |
+| `Rtf1`, `Rtf2` | `rtf_legacy` | Done for the legacy RTF tokenizer and both `\pard` shapes (Rtf1 carries the reading-speed field); missing ends use the optimal-display helper | 10 unit |
+| `Grid608`, `InqScribe`, `NVivoTranscript`, `OtterAi`, `PE2`, `SmartTitler`, `Ted20`, `Titra`, `ZeroG` | `misc_formats_m2` | Done for the nine text shapes; `Ted20` is read-only because the C# `ToText` returns `"Not supported!"`. The module header records the C# divergences (ASCII-only scanners, no `AutoBreakLine`/`RemoveUnneededSpaces`, Grid 608 character counting, InqScribe per-load frame rate, NVivo hour-width quirk, OtterAi negative-time formatting, PE2 trailing cue, SmartTitler font scanner, Ted20 8 KiB chunked reader) | 22 unit |
+| `TSB4`, `WinCaps32` | `misc_formats_m2` | Done as binary readers; both read-only (C# `ToText` returns `"Not supported!"` / throws `NotImplementedException`); TSB4 maps code pages to `encoding_rs` labels and clamps frames | 22 unit |
+| `UnknownSubtitle59`–`UnknownSubtitle69` | `unknown_subtitle_batch_u3` | Done for the 11 text shapes (all writable); the module header records the C# divergences (no `AutoBreakLine` reflow for 59/65, 23.976 default frame clock, ASCII matchers, UTF-16 suffix length, clock clamping and the hand-written XML reader for 67) | 35 unit |
+| `UnknownSubtitle70`–`UnknownSubtitle80` | `unknown_subtitle_batch_u4` | Done for the 11 text shapes (all writable); the module header records the C# divergences (23.976 default frame arithmetic, stylized tag round-trip, derived end times, hand-written XML readers for 76/78, fixed-prefix alignment for 79 and `//` line breaks for 80) | 11 unit |
+| `BelleNuitSubtitler` | `belle_nuit` | Done for the `.stp` plist-style `titlelist`, `/tc` clocks, style-to-ASS alignment mapping and italic repair; the writer emits the static XML skeleton and the local scanner refuses DTD-defined entities, as the module header records | 20 unit |
+| `GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte` | `named_formats_w17_b` | Done for the six text shapes; `Dost` and `Fte` are read-only because the C# `ToText` returns `"Not implemented"` and throws `NotImplementedException`. The module header records the C# divergences (GPAC `sampleTime` chaining, DOST `$DROP=` frame handling, Drtic inheriting MicroDVD with its `JRT2` header, EEG 708 next-caption end pairing, Footage 23.976 time-code arithmetic and 2000-character limit, FTE 73-byte path-read records with the C# duration recalculation) | 11 unit |
+| `CanvassSstg1` | `canvass_sstg1`, `jet_database` | Done as a read-only binary `.sdb` reader over a read-only Jet 4 page reader (shared `jet_database` module); the C# `ToText` returns `"Not supported!"` and Rust returns `SerializeFailed`. The module header records the empty-database `LoadFailed` policy, unknown `iFrameType` 29.97 fallback, char-index token positions and `AwayFromZero` frame rounding | 16 unit |
 
-The remaining 361 identifiers have no Rust implementation. A family count and
+The remaining 35 identifiers have no Rust implementation. A family count and
 an identifier count are not interchangeable: one SAMI reader covers three C#
 class names, and several C# classes are variants of one on-disk shape.
 
@@ -93,7 +143,7 @@ there is still no rule enable/disable list.
 
 **Kind** is derived from the overridable `IsTextBased` (defaults `true`): verified `IsTextBased => false` on `CanvassSstg1`, `EZTitlesBinary`, `Ebu`, `DvbTeletext`. All other handlers are treated as **Text** at API level (per-format image/text behaviour not re-verified per file — **UNVERIFIED** for individual rows beyond the four flagged). **Parse = Yes** for every concrete handler (abstract `LoadSubtitle`). **Write = No** only for `JsonTypeOnlyLoad1`–`6`, whose `ToText` returns `string.Empty` (load-only stubs); **Write = Yes** elsewhere. Two files present on disk are commented out of the active `AllSubtitleFormats` registry: `Idx` and `Smil30`.
 
-Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see Name property>` = the const/literal pattern was not matched by the extraction script (class name is the authoritative code identifier).
+Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see Name property>` = the const/literal pattern was not matched by the extraction script (class name is the authoritative code identifier). After the Wave 16 reconciliation the eight rows still carrying `<see Name property>` are all non-format helper classes (`AribB24Decoder`, `AribB24Tables`, `DCinemaEditRate`, `FormatLanguage`, `SubtitleFormat`, `SubtitleFormatLimits`, `TtmlHeadIndex`, `WebVttAutoCaptionsCleaner`); every registered format row now carries its C# `Name`/`NameOfFormat` value (35 names reconciled, including `SAMI YouTube`).
 
 | # | Class | File | Human name | Kind | Parse | Write | Priority | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -108,105 +158,105 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 9 | AdobePremiereMarkersCsv | AdobePremiereMarkersCsv.cs | Adobe Premiere Markers | Text | Yes | Yes | P1 |  |
 | 10 | AdobePremierePrProj | AdobePremierePrProj.cs | Adobe Premiere PrProj Xml | Text | Yes | Yes | P1 |  |
 | 11 | AdvancedSubStationAlpha | AdvancedSubStationAlpha.cs | Advanced Sub Station Alpha | Text | Yes | Yes | P0 |  |
-| 12 | AQTitle | AQTitle.cs | AQTitle | Text | Yes | Yes | P2 |  |
+| 12 | AQTitle | AQTitle.cs | AQTitle | Text | Yes | Yes | P2 | Rust: `misc_p2_formats` |
 | 13 | AribB24Decoder | AribB24Decoder.cs | <see Name property> | Text | Yes | Yes | P2 |  |
 | 14 | AribB24Tables | AribB24Tables.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 15 | AribB36 | AribB36.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 16 | AudacityLabels | AudacityLabels.cs | Audacity labels | Text | Yes | Yes | P2 |  |
+| 15 | AribB36 | AribB36.cs | ARIB | Text | Yes | Yes | P2 |  |
+| 16 | AudacityLabels | AudacityLabels.cs | Audacity labels | Text | Yes | Yes | P2 | Rust: `chapter_text_formats` |
 | 17 | AvidCaption | AvidCaption.cs | Avid Caption | Text | Yes | Yes | P1 |  |
 | 18 | AvidCaptionDropFrame | AvidCaptionDropFrame.cs | Avid Caption Drop Frame | Text | Yes | Yes | P1 |  |
 | 19 | AvidDvd | AvidDvd.cs | Avid DVD | Text | Yes | Yes | P1 |  |
 | 20 | AvidLocationMarkers | AvidLocationMarkers.cs | Avid Loc Markers | Text | Yes | Yes | P1 |  |
 | 21 | AvidStl | AvidStl.cs | Avid STL | Text | Yes | Yes | P0 | Rust: `avidstl` binary reader/writer |
-| 22 | AwsTranscribeJson | AwsTranscribeJson.cs | AWS Transcribe | Text | Yes | Yes | P2 |  |
+| 22 | AwsTranscribeJson | AwsTranscribeJson.cs | AWS Transcribe | Text | Yes | Yes | P2 | Rust: `aws_transcribe_json` |
 | 23 | Ayato | Ayato.cs | Ayato | Text | Yes | Yes | P2 |  |
-| 24 | BdnXml | BdnXml.cs | BDN Xml | Text | Yes | Yes | P2 |  |
+| 24 | BdnXml | BdnXml.cs | BDN Xml | Text | Yes | Yes | P2 | Rust: `misc_p2_formats` (also reads the C# writer's simplified schema) |
 | 25 | BelleNuitSubtitler | BelleNuitSubtitler.cs | Belle Nuit Subtitler | Text | Yes | Yes | P2 |  |
-| 26 | Bilibili | Bilibili.cs | Bilibili json | Text | Yes | Yes | P2 |  |
+| 26 | Bilibili | Bilibili.cs | Bilibili json | Text | Yes | Yes | P2 | Rust: `misc_p2_formats` |
 | 27 | CanvassSstg1 | CanvassSstg1.cs | CANVASs SSTG1 | Image | Yes | Yes | P2 |  |
-| 28 | CapMakerPlus | CapMakerPlus.cs | CapMaker Plus | Text | Yes | Yes | P2 |  |
+| 28 | CapMakerPlus | CapMakerPlus.cs | CapMaker Plus | Text | Yes | Yes | P2 | Rust: `capmaker_captionate` (binary `.cap`) |
 | 29 | Cappella | Cappella.cs | Cappella | Text | Yes | Yes | P2 |  |
 | 30 | CaptionAssistant | CaptionAssistant.cs | Caption Assistant | Text | Yes | Yes | P2 |  |
-| 31 | Captionate | Captionate.cs | Captionate | Text | Yes | Yes | P2 |  |
-| 32 | CaptionateMs | CaptionateMs.cs | Captionate MS | Text | Yes | Yes | P2 |  |
+| 31 | Captionate | Captionate.cs | Captionate | Text | Yes | Yes | P2 | Rust: `capmaker_captionate` |
+| 32 | CaptionateMs | CaptionateMs.cs | Captionate MS | Text | Yes | Yes | P2 | Rust: `capmaker_captionate` |
 | 33 | CaptionsInc | CaptionsInc.cs | Caption Inc | Text | Yes | Yes | P2 |  |
-| 34 | CaraokeXml | CaraokeXml.cs | Caraoke Xml | Text | Yes | Yes | P2 |  |
-| 35 | Cavena890 | Cavena890.cs | Cavena 890 | Text | Yes | Yes | P2 |  |
-| 36 | CcExtractorTimedTranscript | CcExtractorTimedTranscript.cs | CCExtractor Timed Transcript | Text | Yes | Yes | P2 |  |
-| 37 | CheetahCaptionAsc | CheetahCaptionAsc.cs | Cheetah Caption ASC | Text | Yes | Yes | P2 |  |
-| 38 | CheetahCaption | CheetahCaption.cs | Cheetah Caption | Text | Yes | Yes | P2 |  |
-| 39 | CheetahCaptionOld | CheetahCaptionOld.cs | Cheetah Caption Old | Text | Yes | Yes | P2 |  |
+| 34 | CaraokeXml | CaraokeXml.cs | Caraoke Xml | Text | Yes | Yes | P2 | Rust: `misc_p2_formats` |
+| 35 | Cavena890 | Cavena890.cs | Cavena 890 | Text | Yes | Yes | P2 | Rust: `cavena890` (binary `.890`; English defaults and cp1252-oriented mapping) |
+| 36 | CcExtractorTimedTranscript | CcExtractorTimedTranscript.cs | CCExtractor Timed Transcript | Text | Yes | Yes | P2 | Rust: `cc_extractor_timed_transcript` |
+| 37 | CheetahCaptionAsc | CheetahCaptionAsc.cs | Cheetah Caption ASC | Text | Yes | Yes | P2 | Rust: `cheetah` (ASC text) |
+| 38 | CheetahCaption | CheetahCaption.cs | Cheetah Caption | Text | Yes | Yes | P2 | Rust: `cheetah` (binary `.cap`; default settings) |
+| 39 | CheetahCaptionOld | CheetahCaptionOld.cs | Cheetah Caption Old | Text | Yes | Yes | P2 | Rust: `cheetah` (binary `.cap`; default settings) |
 | 40 | Chk | Chk.cs | CHK | Text | Yes | Yes | P2 |  |
 | 41 | ClqttJson | ClqttJson.cs | CLQTT JSON | Text | Yes | Yes | P2 |  |
 | 42 | Cmaft | Cmaft.cs | CMAF Text | Text | Yes | Yes | P2 |  |
 | 43 | CombinedXml | CombinedXml.cs | Combined xml | Text | Yes | Yes | P2 |  |
-| 44 | Csv2 | Csv2.cs | Csv2 | Text | Yes | Yes | P2 |  |
-| 45 | Csv3 | Csv3.cs | Csv3 | Text | Yes | Yes | P2 |  |
-| 46 | Csv4 | Csv4.cs | Csv4 | Text | Yes | Yes | P2 |  |
-| 47 | Csv5 | Csv5.cs | Csv5 | Text | Yes | Yes | P2 |  |
-| 48 | Csv | Csv.cs | Csv | Text | Yes | Yes | P2 |  |
-| 49 | CsvDaVinci | CsvDaVinci.cs | Csv DaVinci | Text | Yes | Yes | P2 |  |
-| 50 | CsvExcel | CsvExcel.cs | Csv Excel | Text | Yes | Yes | P2 |  |
-| 51 | CsvNuendo | CsvNuendo.cs | Csv Nuendo | Text | Yes | Yes | P2 |  |
+| 44 | Csv2 | Csv2.cs | Csv2 | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 45 | Csv3 | Csv3.cs | Csv3 | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 46 | Csv4 | Csv4.cs | Csv4 | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 47 | Csv5 | Csv5.cs | Csv5 | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 48 | Csv | Csv.cs | Csv | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 49 | CsvDaVinci | CsvDaVinci.cs | Csv DaVinci | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 50 | CsvExcel | CsvExcel.cs | Csv Excel | Text | Yes | Yes | P2 | Rust: `csv_family` |
+| 51 | CsvNuendo | CsvNuendo.cs | Csv Nuendo | Text | Yes | Yes | P2 | Rust: `csv_family` |
 | 52 | DaVinciResolveMarkerEdl | DaVinciResolveMarkerEdl.cs | DaVinci Resolve Marker EDL | Text | Yes | Yes | P2 |  |
 | 53 | DCinemaEditRate | DCinemaEditRate.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 54 | DCinemaInterop | DCinemaInterop.cs | D-Cinema interop | Text | Yes | Yes | P2 |  |
-| 55 | DCinemaSmpte2007 | DCinemaSmpte2007.cs | D-Cinema SMPTE 2007 | Text | Yes | Yes | P2 |  |
-| 56 | DCinemaSmpte2010 | DCinemaSmpte2010.cs | D-Cinema SMPTE 2010 | Text | Yes | Yes | P2 |  |
-| 57 | DCinemaSmpte2014 | DCinemaSmpte2014.cs | DFXP Basic | Text | Yes | Yes | P2 |  |
-| 58 | DfxpBasic | DfxpBasic.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 54 | DCinemaInterop | DCinemaInterop.cs | D-Cinema interop | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
+| 55 | DCinemaSmpte2007 | DCinemaSmpte2007.cs | D-Cinema SMPTE 2007 | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
+| 56 | DCinemaSmpte2010 | DCinemaSmpte2010.cs | D-Cinema SMPTE 2010 | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
+| 57 | DCinemaSmpte2014 | DCinemaSmpte2014.cs | D-Cinema SMPTE 2014 | Text | Yes | Yes | P2 | Rust: `dcinema_xml` |
+| 58 | DfxpBasic | DfxpBasic.cs | DFXP Basic | Text | Yes | Yes | P2 | Rust: `dfxp_ismt` (DFXP Basic) |
 | 59 | DigiBeta | DigiBeta.cs | DigiBeta | Text | Yes | Yes | P2 |  |
 | 60 | DlDd | DlDd.cs | dl dd span | Text | Yes | Yes | P2 |  |
-| 61 | Dost | Dost.cs | Drtic | Text | Yes | Yes | P2 |  |
-| 62 | Drtic | Drtic.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 61 | Dost | Dost.cs | DOST | Text | Yes | Yes | P2 |  |
+| 62 | Drtic | Drtic.cs | Drtic | Text | Yes | Yes | P2 |  |
 | 63 | DvbTeletext | DvbTeletext.cs | DVB Teletext | Image | Yes | Yes | P0 |  |
-| 64 | DvdStudioPro | DvdStudioPro.cs | DVD Studio Pro | Text | Yes | Yes | P2 |  |
-| 65 | DvdStudioProSpace | DvdStudioProSpace.cs | DVD Studio Pro with space | Text | Yes | Yes | P2 |  |
-| 66 | DvdStudioProSpaceGraphic | DvdStudioProSpaceGraphic.cs | DVD Studio Pro with space | Image | Yes | Yes | P2 |  |
-| 67 | DvdStudioProSpaceOne | DvdStudioProSpaceOne.cs | DVD Studio Pro with one space | Text | Yes | Yes | P2 |  |
-| 68 | DvdStudioProSpaceOneSemicolon | DvdStudioProSpaceOneSemicolon.cs | DVD Studio Pro with one space/semicolon | Text | Yes | Yes | P2 |  |
-| 69 | DvdSubtitle | DvdSubtitle.cs | DVDSubtitle | Text | Yes | Yes | P2 |  |
-| 70 | DvdSubtitleSystem | DvdSubtitleSystem.cs | DVD Subtitle System | Text | Yes | Yes | P2 |  |
-| 71 | DvSubtitle | DvSubtitle.cs | DV Subtitle | Text | Yes | Yes | P2 |  |
+| 64 | DvdStudioPro | DvdStudioPro.cs | DVD Studio Pro | Text | Yes | Yes | P2 | Rust: `dvd_studio_pro` |
+| 65 | DvdStudioProSpace | DvdStudioProSpace.cs | DVD Studio Pro with space | Text | Yes | Yes | P2 | Rust: `dvd_studio_pro` (same name as the graphic variant in C#) |
+| 66 | DvdStudioProSpaceGraphic | DvdStudioProSpaceGraphic.cs | DVD Studio Pro with space | Image | Yes | Yes | P2 | Rust: `dvd_studio_pro` (named DVD Studio Pro with space (graphic)) |
+| 67 | DvdStudioProSpaceOne | DvdStudioProSpaceOne.cs | DVD Studio Pro with one space | Text | Yes | Yes | P2 | Rust: `dvd_studio_pro` |
+| 68 | DvdStudioProSpaceOneSemicolon | DvdStudioProSpaceOneSemicolon.cs | DVD Studio Pro with one space/semicolon | Text | Yes | Yes | P2 | Rust: `dvd_studio_pro` (reads the NTSC comment rate; writes the 23.976 default) |
+| 69 | DvdSubtitle | DvdSubtitle.cs | DVDSubtitle | Text | Yes | Yes | P2 | Rust: `dvd_subtitle` (DVDSubtitle) |
+| 70 | DvdSubtitleSystem | DvdSubtitleSystem.cs | DVD Subtitle System | Text | Yes | Yes | P2 | Rust: `dvd_subtitle` (DVD Subtitle System) |
+| 71 | DvSubtitle | DvSubtitle.cs | DV Subtitle | Text | Yes | Yes | P2 | Rust: `dvd_subtitle` (DV Subtitle; the legacy ASCII-to-Serbian-Latin mapping matches the C# reader) |
 | 72 | Ebu | Ebu.cs | EBU STL | Image | Yes | Yes | P0 | Rust: `ebu` binary reader/writer |
 | 73 | EbuTt | EbuTt.cs | EBU-TT | Text | Yes | Yes | P0 |  |
 | 74 | EbuTtD | EbuTtD.cs | EBU-TT-D | Text | Yes | Yes | P0 |  |
-| 75 | Edius4Frames | Edius4Frames.cs | Edius 4 Frames | Text | Yes | Yes | P2 |  |
-| 76 | Edius4Ms | Edius4Ms.cs | Edius 4 Ms | Text | Yes | Yes | P2 |  |
-| 77 | EdiusMarkerList2Frames | EdiusMarkerList2Frames.cs | Edius Marker List 2 Frames | Text | Yes | Yes | P2 |  |
-| 78 | EdiusMarkerList2Ms | EdiusMarkerList2Ms.cs | Edius Marker List 2 Ms | Text | Yes | Yes | P2 |  |
-| 79 | EdiusMarkerList3Frames | EdiusMarkerList3Frames.cs | Edius Marker List 3 Frames | Text | Yes | Yes | P2 |  |
-| 80 | EdiusMarkerList3Ms | EdiusMarkerList3Ms.cs | Edius Marker List 3 Ms | Text | Yes | Yes | P2 |  |
+| 75 | Edius4Frames | Edius4Frames.cs | Edius 4 Frames | Text | Yes | Yes | P2 | Rust: `edius_markers` |
+| 76 | Edius4Ms | Edius4Ms.cs | Edius 4 Ms | Text | Yes | Yes | P2 | Rust: `edius_markers` |
+| 77 | EdiusMarkerList2Frames | EdiusMarkerList2Frames.cs | Edius Marker List 2 Frames | Text | Yes | Yes | P2 | Rust: `edius_markers` |
+| 78 | EdiusMarkerList2Ms | EdiusMarkerList2Ms.cs | Edius Marker List 2 Ms | Text | Yes | Yes | P2 | Rust: `edius_markers` |
+| 79 | EdiusMarkerList3Frames | EdiusMarkerList3Frames.cs | Edius Marker List 3 Frames | Text | Yes | Yes | P2 | Rust: `edius_markers` |
+| 80 | EdiusMarkerList3Ms | EdiusMarkerList3Ms.cs | Edius Marker List 3 Ms | Text | Yes | Yes | P2 | Rust: `edius_markers` |
 | 81 | Edl | Edl.cs | EDL | Text | Yes | Yes | P2 |  |
 | 82 | Eeg708 | Eeg708.cs | EEG 708 | Text | Yes | Yes | P2 |  |
-| 83 | ElrPrint | ElrPrint.cs | ELR Studio print | Text | Yes | Yes | P2 |  |
-| 84 | ELRStudioClosedCaption | ELRStudioClosedCaption.cs | ELRStudio Closed Caption | Text | Yes | Yes | P2 |  |
+| 83 | ElrPrint | ElrPrint.cs | ELR Studio print | Text | Yes | Yes | P2 | Rust: `elr_studio` (ELR Studio print) |
+| 84 | ELRStudioClosedCaption | ELRStudioClosedCaption.cs | ELRStudio Closed Caption | Text | Yes | Yes | P2 | Rust: `elr_studio` (read-only binary container; needs the real path) |
 | 85 | ESubXf | ESubXf.cs | ESUB-XF | Text | Yes | Yes | P2 |  |
-| 86 | EZTitlesBinary | EZTitlesBinary.cs | EZTitles binary | Image | Yes | Yes | P2 |  |
-| 87 | EZTSubtitlesProject | EZTSubtitlesProject.cs | F4 Rich Text Format | Text | Yes | Yes | P2 |  |
-| 88 | F4Rtf | F4Rtf.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 89 | F4Text | F4Text.cs | F4 Xml | Text | Yes | Yes | P2 |  |
-| 90 | F4Xml | F4Xml.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 86 | EZTitlesBinary | EZTitlesBinary.cs | EZTitles binary | Image | Yes | Yes | P2 | Rust: `eztitles` (read-only binary `.ezt` in the binary registry) |
+| 87 | EZTSubtitlesProject | EZTSubtitlesProject.cs | EZT XML | Text | Yes | Yes | P2 | Rust: `eztitles` (EZT XML) |
+| 88 | F4Rtf | F4Rtf.cs | F4 Rich Text Format | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
+| 89 | F4Text | F4Text.cs | F4 Text | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
+| 90 | F4Xml | F4Xml.cs | F4 Xml | Text | Yes | Yes | P2 | Rust: `f4_text` (stores cue end times only) |
 | 91 | FabSubtitler | FabSubtitler.cs | FAB Subtitler | Text | Yes | Yes | P2 |  |
-| 92 | FfmpegMetadataChapters | FfmpegMetadataChapters.cs | FFmpeg metadata chapters | Text | Yes | Yes | P2 |  |
+| 92 | FfmpegMetadataChapters | FfmpegMetadataChapters.cs | FFmpeg metadata chapters | Text | Yes | Yes | P2 | Rust: `chapter_text_formats` |
 | 93 | FilmEditXml | FilmEditXml.cs | Film Edit xml | Text | Yes | Yes | P2 |  |
 | 94 | FinalCutProImage | FinalCutProImage.cs | Final Cut Pro Image | Image | Yes | Yes | P1 |  |
 | 95 | FinalCutProTest2Xml | FinalCutProTest2Xml.cs | Final Cut Pro Test2 Xml | Text | Yes | Yes | P1 |  |
-| 96 | FinalCutProTestXml | FinalCutProTestXml.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 96 | FinalCutProTestXml | FinalCutProTextXml.cs | Final Cut Pro Test Xml | Text | Yes | Yes | P1 |  |
 | 97 | FinalCutProXCM | FinalCutProXCM.cs | Final Cut Pro X Chapter Marker | Text | Yes | Yes | P1 |  |
-| 98 | FinalCutProXml110 | FinalCutProXml110.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 99 | FinalCutProXml111 | FinalCutProXml111.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 100 | FinalCutProXml112 | FinalCutProXml112.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 101 | FinalCutProXml113 | FinalCutProXml113.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 102 | FinalCutProXml114 | FinalCutProXml114.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 98 | FinalCutProXml110 | FinalCutProXml110.cs | Final Cut Pro Xml 1.10 | Text | Yes | Yes | P1 |  |
+| 99 | FinalCutProXml111 | FinalCutProXml111.cs | Final Cut Pro Xml 1.11 | Text | Yes | Yes | P1 |  |
+| 100 | FinalCutProXml112 | FinalCutProXml112.cs | Final Cut Pro Xml 1.12 | Text | Yes | Yes | P1 |  |
+| 101 | FinalCutProXml113 | FinalCutProXml113.cs | Final Cut Pro Xml 1.13 | Text | Yes | Yes | P1 |  |
+| 102 | FinalCutProXml114 | FinalCutProXml114.cs | Final Cut Pro Xml 1.14 | Text | Yes | Yes | P1 |  |
 | 103 | FinalCutProXml13 | FinalCutProXml13.cs | Final Cut Pro Xml 1.3 | Text | Yes | Yes | P1 |  |
 | 104 | FinalCutProXml14 | FinalCutProXml14.cs | Final Cut Pro Xml 1.4 | Text | Yes | Yes | P1 |  |
 | 105 | FinalCutProXml14Text | FinalCutProXml14Text.cs | Final Cut Pro Xml 1.4 Text | Text | Yes | Yes | P1 |  |
-| 106 | FinalCutProXml15 | FinalCutProXml15.cs | Final Cut Pro Xml  | Text | Yes | Yes | P1 |  |
-| 107 | FinalCutProXml16 | FinalCutProXml16.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 108 | FinalCutProXml17 | FinalCutProXml17.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 109 | FinalCutProXml18 | FinalCutProXml18.cs | <see Name property> | Text | Yes | Yes | P1 |  |
-| 110 | FinalCutProXml19 | FinalCutProXml19.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 106 | FinalCutProXml15 | FinalCutProXml15.cs | Final Cut Pro Xml 1.5 | Text | Yes | Yes | P1 |  |
+| 107 | FinalCutProXml16 | FinalCutProXml16.cs | Final Cut Pro Xml 1.6 | Text | Yes | Yes | P1 |  |
+| 108 | FinalCutProXml17 | FinalCutProXml17.cs | Final Cut Pro Xml 1.7 | Text | Yes | Yes | P1 |  |
+| 109 | FinalCutProXml18 | FinalCutProXml18.cs | Final Cut Pro Xml 1.8 | Text | Yes | Yes | P1 |  |
+| 110 | FinalCutProXml19 | FinalCutProXml19.cs | Final Cut Pro Xml 1.9 | Text | Yes | Yes | P1 |  |
 | 111 | FinalCutProXmlCaptions | FinalCutProXmlCaptions.cs | Final Cut Pro Xml Captions | Text | Yes | Yes | P1 |  |
 | 112 | FinalCutProXml | FinalCutProXml.cs | Final Cut Pro Xml | Text | Yes | Yes | P1 |  |
 | 113 | FinalCutProXmlGap | FinalCutProXmlGap.cs | Final Cut Xml Gap | Text | Yes | Yes | P1 |  |
@@ -227,9 +277,9 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 128 | Idx | Idx.cs | VobSub index file | Text | Yes | Yes | P2 | (file present, commented out of active AllSubtitleFormats registry) |
 | 129 | ImageLogicAutocaption | ImageLogicAutocaption.cs | Image Logic Autocaption | Text | Yes | Yes | P2 |  |
 | 130 | InqScribe | InqScribe.cs | InqScribe 1.1 | Text | Yes | Yes | P2 |  |
-| 131 | IsmtDfxp | IsmtDfxp.cs | HBO GO | Text | Yes | Yes | P2 |  |
-| 132 | IssXml | IssXml.cs | iTunes Timed Text | Text | Yes | Yes | P2 |  |
-| 133 | ItunesTimedText | ItunesTimedText.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 131 | IsmtDfxp | IsmtDfxp.cs | HBO GO | Text | Yes | Yes | P2 | Rust: `dfxp_ismt` (read-only text reader for decoded ISMT TTML; no MP4/ISMT container parsing) |
+| 132 | IssXml | IssXml.cs | ATS ISS | Text | Yes | Yes | P2 |  |
+| 133 | ItunesTimedText | ItunesTimedText.cs | iTunes Timed Text | Text | Yes | Yes | P2 | Rust: `itunes_timed_text` (TTML subset and built-in iTunes header) |
 | 134 | JacoSub | JacoSub.cs | JACOsub | Text | Yes | Yes | P2 |  |
 | 135 | JsonAeneas | JsonAeneas.cs | JSON Aeneas | Text | Yes | Yes | P2 |  |
 | 136 | JsonArchtime | JsonArchtime.cs | JSON Archtime project | Text | Yes | Yes | P2 |  |
@@ -268,10 +318,10 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 169 | KanopyHtml | KanopyHtml.cs | Kanopy Html | Text | Yes | Yes | P2 |  |
 | 170 | KaraokeCdgCreatorText | KaraokeCdgCreatorText.cs | Karaoke CDG Creator text | Text | Yes | Yes | P2 |  |
 | 171 | LambdaCap | LambdaCap.cs | Lambda Cap | Text | Yes | Yes | P2 |  |
-| 172 | Lrc3DigitsMs | Lrc3DigitsMs.cs | LRC Lyrics ms | Text | Yes | Yes | P2 |  |
+| 172 | Lrc3DigitsMs | Lrc3DigitsMs.cs | LRC Lyrics ms | Text | Yes | Yes | P2 | Rust: `lrc_variants` (LRC Lyrics ms) |
 | 173 | Lrc | Lrc.cs | LRC Lyrics | Text | Yes | Yes | P2 |  |
-| 174 | LrcNoEndTime | LrcNoEndTime.cs | LRC Lyrics, no end time | Text | Yes | Yes | P2 |  |
-| 175 | MacCaption10 | MacCaption10.cs | MacCaption 1.0 | Text | Yes | Yes | P2 |  |
+| 174 | LrcNoEndTime | LrcNoEndTime.cs | LRC Lyrics, no end time | Text | Yes | Yes | P2 | Rust: `lrc_variants` (LRC Lyrics, no end time) |
+| 175 | MacCaption10 | MacCaption10.cs | MacCaption 1.0 | Text | Yes | Yes | P2 | Rust: `maccaption_nci` (plain-text payload columns; no CEA-608/708 ANC decode) |
 | 176 | MacSub | MacSub.cs | MacSub | Text | Yes | Yes | P2 |  |
 | 177 | MagicVideoTitler | MagicVideoTitler.cs | Magic Video Titler | Text | Yes | Yes | P2 |  |
 | 178 | MatroskaChaptersXml | MatroskaChaptersXml.cs | Matroska chapters | Text | Yes | Yes | P0 | Implemented in `matroska_chapters`; see the Rust status table above |
@@ -280,21 +330,21 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 181 | MidwayInscriberCGX | MidwayInscriberCGX.cs | Midway Inscriber CG-X | Text | Yes | Yes | P2 |  |
 | 182 | MPlayer2 | MPlayer2.cs | MPlayer2 | Text | Yes | Yes | P2 |  |
 | 183 | MsOfficeWorkbook | MsOfficeWorkbook.cs | MS Office Workbook | Text | Yes | Yes | P2 |  |
-| 184 | NciCaption | NciCaption.cs | NCI Caption | Text | Yes | Yes | P2 |  |
-| 185 | NciTimedRollUpCaptions | NciTimedRollUpCaptions.cs | NCI Timed Roll Up Captions | Text | Yes | Yes | P2 |  |
-| 186 | NetflixImsc11Japanese | NetflixImsc11Japanese.cs | Netflix Timed Text | Text | Yes | Yes | P1 |  |
-| 187 | NetflixTimedText | NetflixTimedText.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 184 | NciCaption | NciCaption.cs | NCI Caption | Text | Yes | Yes | P2 | Rust: `maccaption_nci` (read-only binary `.cap`) |
+| 185 | NciTimedRollUpCaptions | NciTimedRollUpCaptions.cs | NCI Timed Roll Up Captions | Text | Yes | Yes | P2 | Rust: `maccaption_nci` |
+| 186 | NetflixImsc11Japanese | NetflixImsc11Japanese.cs | Netflix IMSC 1.1 Japanese | Text | Yes | Yes | P1 |  |
+| 187 | NetflixTimedText | NetflixTimedText.cs | Netflix Timed Text | Text | Yes | Yes | P1 |  |
 | 188 | NinsightXml | NinsightXml.cs | Ninsight Xml | Text | Yes | Yes | P2 |  |
 | 189 | NkhCuePoints | NkhCuePoints.cs | NkhCuePoints | Text | Yes | Yes | P2 |  |
 | 190 | NVivoTranscript | NVivoTranscript.cs | nVivo transcript | Text | Yes | Yes | P2 |  |
-| 191 | OgmChapters | OgmChapters.cs | OGM Chapters | Text | Yes | Yes | P2 |  |
+| 191 | OgmChapters | OgmChapters.cs | OGM Chapters | Text | Yes | Yes | P2 | Rust: `chapter_text_formats` |
 | 192 | OpenDvt | OpenDvt.cs | OpenDVT | Text | Yes | Yes | P2 |  |
 | 193 | Oresme | Oresme.cs | Oresme | Text | Yes | Yes | P2 |  |
 | 194 | OresmeDocXDocument | OresmeDocXDocument.cs | Oresme Docx document | Text | Yes | Yes | P2 |  |
 | 195 | OtterAi | OtterAi.cs | Otter AI transcription | Text | Yes | Yes | P2 |  |
 | 196 | Pac | Pac.cs | PAC (Screen Electronics) | Text | Yes | Yes | P0 |  |
-| 197 | PacUnicode | PacUnicode.cs | <see Name property> | Text | Yes | Yes | P0 |  |
-| 198 | PE2 | PE2.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 197 | PacUnicode | PacUnicode.cs | PAC Unicode (UniPac) | Text | Yes | Yes | P0 |  |
+| 198 | PE2 | PE2.cs | PE2 | Text | Yes | Yes | P2 |  |
 | 199 | PhoenixSubtitle | PhoenixSubtitle.cs | Phoenix Subtitle | Text | Yes | Yes | P2 |  |
 | 200 | PinnacleImpression | PinnacleImpression.cs | Pinnacle Impression | Text | Yes | Yes | P2 |  |
 | 201 | PlayCaptionsFreeEditor | PlayCaptionsFreeEditor.cs | Play Captions FreeEditor | Text | Yes | Yes | P2 |  |
@@ -306,41 +356,41 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 207 | QuickTimeText | QuickTimeText.cs | QuickTime text | Text | Yes | Yes | P2 |  |
 | 208 | Rdf1 | Rdf1.cs | Rdf1 | Text | Yes | Yes | P2 |  |
 | 209 | RealTime | RealTime.cs | RealTime | Text | Yes | Yes | P2 |  |
-| 210 | RhozetHarmonic | RhozetHarmonic.cs | Rhozet Harmonic | Text | Yes | Yes | P2 |  |
-| 211 | RhozetHarmonicImage | RhozetHarmonicImage.cs | Rhozet Harmonic Image | Image | Yes | Yes | P2 |  |
-| 212 | Rtf1 | Rtf1.cs | RTF 1 | Text | Yes | Yes | P2 |  |
-| 213 | Rtf2 | Rtf2.cs | RTF 2 | Text | Yes | Yes | P2 |  |
-| 214 | RxMarker | RxMarker.cs | SAMI AVDicPlayer | Text | Yes | Yes | P2 |  |
-| 215 | SamiAvDicPlayer | SamiAvDicPlayer.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 216 | Sami | Sami.cs | SAMI YouTube | Text | Yes | Yes | P0 |  |
-| 217 | SamiModern | SamiModern.cs | <see Name property> | Text | Yes | Yes | P0 |  |
-| 218 | SamiYouTube | SamiYouTube.cs | <see Name property> | Text | Yes | Yes | P0 |  |
+| 210 | RhozetHarmonic | RhozetHarmonic.cs | Rhozet Harmonic | Text | Yes | Yes | P2 | Rust: `rhozet_harmonic` |
+| 211 | RhozetHarmonicImage | RhozetHarmonicImage.cs | Rhozet Harmonic Image | Image | Yes | Yes | P2 | Rust: `rhozet_harmonic` (image path payload) |
+| 212 | Rtf1 | Rtf1.cs | RTF 1 | Text | Yes | Yes | P2 | Rust: `rtf_legacy` |
+| 213 | Rtf2 | Rtf2.cs | RTF 2 | Text | Yes | Yes | P2 | Rust: `rtf_legacy` |
+| 214 | RxMarker | RxMarker.cs | RX marker | Text | Yes | Yes | P2 |  |
+| 215 | SamiAvDicPlayer | SamiAvDicPlayer.cs | SAMI AVDicPlayer | Text | Yes | Yes | P2 |  |
+| 216 | Sami | Sami.cs | SAMI | Text | Yes | Yes | P0 |  |
+| 217 | SamiModern | SamiModern.cs | SAMI modern | Text | Yes | Yes | P0 |  |
+| 218 | SamiYouTube | SamiYouTube.cs | SAMI YouTube | Text | Yes | Yes | P0 |  |
 | 219 | SatBoxPng | SatBoxPng.cs | SatBox png | Image | Yes | Yes | P2 |  |
-| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc`, pop-on captions only |
-| 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | <see Name property> | Text | Yes | Yes | P0 |  |
+| 220 | ScenaristClosedCaptions | ScenaristClosedCaptions.cs | Scenarist Closed Captions | Text | Yes | Yes | P0 | Rust: `scc`, pop-on and roll-up captions with C# styles/alignment and drop-frame (D-046) |
+| 221 | ScenaristClosedCaptionsDropFrame | ScenaristClosedCaptionsDropFrame.cs | Scenarist Closed Captions Drop Frame | Text | Yes | Yes | P0 | Rust: `scc` (`ScenaristClosedCaptionsDropFrame`, 29.97 drop-frame clock) |
 | 222 | Scenarist | Scenarist.cs | Scenarist | Text | Yes | Yes | P0 | Rust: `scenarist` |
 | 223 | SeImageHtmlIndex | SeImageHtmlIndex.cs | SE image HTML index | Image | Yes | Yes | P2 |  |
 | 224 | SmartTitler | SmartTitler.cs | Smart Titler | Text | Yes | Yes | P2 |  |
 | 225 | Smil30 | Smil30.cs | SMIL 3.0 | Text | Yes | Yes | P2 | (file present, commented out of active AllSubtitleFormats registry) |
-| 226 | SmilTimesheetData | SmilTimesheetData.cs | SMPTE-TT 2052 | Text | Yes | Yes | P2 |  |
-| 227 | SmpteTt2052 | SmpteTt2052.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 228 | SoftNiColonSub | SoftNiColonSub.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 229 | SoftNiSub | SoftNiSub.cs | SoftNi sub | Text | Yes | Yes | P2 |  |
+| 226 | SmilTimesheetData | SmilTimesheetData.cs | SMIL Timesheet | Text | Yes | Yes | P2 |  |
+| 227 | SmpteTt2052 | SmpteTt2052.cs | SMPTE-TT 2052 | Text | Yes | Yes | P2 | Rust: `smpte_tt2052` (TTML subset; frame rate from the document or 30 fps default) |
+| 228 | SoftNiColonSub | SoftNiColonSub.cs | SoftNi colon sub | Text | Yes | Yes | P2 | Rust: `softni` (SoftNi colon sub) |
+| 229 | SoftNiSub | SoftNiSub.cs | SoftNi sub | Text | Yes | Yes | P2 | Rust: `softni` (SoftNi sub) |
 | 230 | Son | Son.cs | SON | Text | Yes | Yes | P2 |  |
 | 231 | SonicDvdProducer | SonicDvdProducer.cs | Sonic DVD Producer | Image | Yes | Yes | P2 |  |
 | 232 | SonicScenaristBitmaps | SonicScenaristBitmaps.cs | Sonic Scenarist Bitmaps | Image | Yes | Yes | P2 |  |
-| 233 | SonyDVDArchitect | SonyDVDArchitect.cs | Sony DVDArchitect | Text | Yes | Yes | P0 | Rust: `sony_dvd_architect`, primary family only |
-| 234 | SonyDVDArchitectExplicitDuration | SonyDVDArchitectExplicitDuration.cs | Sony DVDArchitect Explicit duration | Text | Yes | Yes | P2 |  |
-| 235 | SonyDVDArchitectLineAndDuration | SonyDVDArchitectLineAndDuration.cs | Sony DVDArchitect line/duration | Text | Yes | Yes | P2 |  |
-| 236 | SonyDVDArchitectLineDurationLength | SonyDVDArchitectLineDurationLength.cs | Sony DVDArchitect line/dur/length | Text | Yes | Yes | P2 |  |
-| 237 | SonyDVDArchitectTabs | SonyDVDArchitectTabs.cs | Sony DVDArchitect Tabs | Text | Yes | Yes | P2 |  |
-| 238 | SonyDVDArchitectWithLineNumbers | SonyDVDArchitectWithLineNumbers.cs | Sony DVDArchitect w. line# | Text | Yes | Yes | P2 |  |
+| 233 | SonyDVDArchitect | SonyDVDArchitect.cs | Sony DVDArchitect | Text | Yes | Yes | P0 | Rust: `sony_dvd_architect` |
+| 234 | SonyDVDArchitectExplicitDuration | SonyDVDArchitectExplicitDuration.cs | Sony DVDArchitect Explicit duration | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
+| 235 | SonyDVDArchitectLineAndDuration | SonyDVDArchitectLineAndDuration.cs | Sony DVDArchitect line/duration | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
+| 236 | SonyDVDArchitectLineDurationLength | SonyDVDArchitectLineDurationLength.cs | Sony DVDArchitect line/dur/length | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
+| 237 | SonyDVDArchitectTabs | SonyDVDArchitectTabs.cs | Sony DVDArchitect Tabs | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
+| 238 | SonyDVDArchitectWithLineNumbers | SonyDVDArchitectWithLineNumbers.cs | Sony DVDArchitect w. line# | Text | Yes | Yes | P2 | Rust: `sony_dvd_architect` |
 | 239 | Spc | Spc.cs | DVD Junior SPC | Text | Yes | Yes | P2 |  |
 | 240 | Speechmatics | Speechmatics.cs | Speechmatics | Text | Yes | Yes | P2 |  |
 | 241 | Spruce | Spruce.cs | Spruce Subtitle File | Text | Yes | Yes | P1 |  |
 | 242 | SpruceWithSpace | SpruceWithSpace.cs | Spruce Subtitle With Space | Text | Yes | Yes | P1 |  |
 | 243 | Spt | Spt.cs | spt | Text | Yes | Yes | P1 |  |
-| 244 | Sptx | Sptx.cs | <see Name property> | Text | Yes | Yes | P1 |  |
+| 244 | Sptx | Sptx.cs | sptx | Text | Yes | Yes | P1 |  |
 | 245 | SpuImage | SpuImage.cs | SPU Image | Image | Yes | Yes | P2 |  |
 | 246 | StructuredTitles | StructuredTitles.cs | Structured titles | Text | Yes | Yes | P2 |  |
 | 247 | SubRip | SubRip.cs | SubRip | Text | Yes | Yes | P0 |  |
@@ -351,16 +401,16 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 252 | SubUrbia | SubUrbia.cs | SubUrbia | Text | Yes | Yes | P1 |  |
 | 253 | SubViewer10 | SubViewer10.cs | SubViewer 1.0 | Text | Yes | Yes | P0 |  |
 | 254 | SubViewer20 | SubViewer20.cs | SubViewer 2.0 | Text | Yes | Yes | P0 |  |
-| 255 | SwiftInterchange2 | SwiftInterchange2.cs | Swift Interchange File V2 | Text | Yes | Yes | P2 |  |
-| 256 | SwiftText | SwiftText.cs | Swift text | Text | Yes | Yes | P2 |  |
-| 257 | SwiftTextLineNoAndDur | SwiftTextLineNoAndDur.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 258 | SwiftTextLineNumber | SwiftTextLineNumber.cs | Swift text line# | Text | Yes | Yes | P2 |  |
+| 255 | SwiftInterchange2 | SwiftInterchange2.cs | Swift Interchange File V2 | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift Interchange File V2) |
+| 256 | SwiftText | SwiftText.cs | Swift text | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift text) |
+| 257 | SwiftTextLineNoAndDur | SwiftTextLineNoAndDur.cs | Swift text line# +dur | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift text line# +dur; falls back to DURATION when TIMEOUT is a placeholder) |
+| 258 | SwiftTextLineNumber | SwiftTextLineNumber.cs | Swift text line# | Text | Yes | Yes | P2 | Rust: `swift_text` (Swift text line#) |
 | 259 | Ted20 | Ted20.cs | TED Caption 2.0 | Text | Yes | Yes | P2 |  |
 | 260 | TextST | TextST.cs | Blu-ray TextST | Text | Yes | Yes | P2 |  |
 | 261 | TimeCodesOnly2 | TimeCodesOnly2.cs | Time Codes Only 2 | Text | Yes | Yes | P2 |  |
 | 262 | TimedImagesXml | TimedImagesXml.cs | Timed Images XML | Image | Yes | Yes | P2 |  |
 | 263 | TimedText10 | TimedText10.cs | Timed Text 1.0 | Text | Yes | Yes | P0 |  |
-| 264 | TimedText200604CData | TimedText200604CData.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 264 | TimedText200604CData | TimedText200604CData.cs | Timed Text draft 2006-04 CDATA | Text | Yes | Yes | P2 |  |
 | 265 | TimedText200604 | TimedText200604.cs | Timed Text draft 2006-04 | Text | Yes | Yes | P0 | Rust: `timed_text_drafts` (2006-04) |
 | 266 | TimedText200604Ooyala | TimedText200604Ooyala.cs | Timed Text draft 2006-04 Ooyala | Text | Yes | Yes | P2 |  |
 | 267 | TimedTextBase64Image | TimedTextBase64Image.cs | Timed Text Base64 Image | Image | Yes | Yes | P2 |  |
@@ -369,23 +419,23 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 270 | TimedTextImsc11 | TimedTextImsc11.cs | Timed Text IMSC 1.1 | Text | Yes | Yes | P0 |  |
 | 271 | TimedTextImscRosetta | TimedTextImscRosetta.cs | Timed Text IMSC Rosetta | Text | Yes | Yes | P2 |  |
 | 272 | TimedTextNoNs | TimedTextNoNs.cs | Timed Text No Namespace | Text | Yes | Yes | P2 |  |
-| 273 | TimelineAscii | TimelineAscii.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 274 | TimelineFootageAscii | TimelineFootageAscii.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 275 | TimelineMvt | TimelineMvt.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 273 | TimelineAscii | TimelineAscii.cs | Timeline ascii | Text | Yes | Yes | P2 |  |
+| 274 | TimelineFootageAscii | TimelineFootageAscii.cs | Timeline footage ascii | Text | Yes | Yes | P2 |  |
+| 275 | TimelineMvt | TimelineMvt.cs | Timeline mvt | Text | Yes | Yes | P2 |  |
 | 276 | TimeXml2 | TimeXml2.cs | Xml 2 | Text | Yes | Yes | P2 |  |
 | 277 | TimeXml | TimeXml.cs | Xml | Text | Yes | Yes | P2 |  |
 | 278 | TitleExchangePro | TitleExchangePro.cs | TitleExchange Pro | Text | Yes | Yes | P2 |  |
-| 279 | Titra | Titra.cs | TMPGEnc AW5 | Text | Yes | Yes | P2 |  |
-| 280 | TmpegEncAW5 | TmpegEncAW5.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 279 | Titra | Titra.cs | Titra | Text | Yes | Yes | P2 |  |
+| 280 | TmpegEncAW5 | TmpegEncAW5.cs | TMPGEnc AW5 | Text | Yes | Yes | P2 |  |
 | 281 | TmpegEncText | TmpegEncText.cs | Tmpeg Encoder Text | Text | Yes | Yes | P2 |  |
-| 282 | TmpegEncXml | TmpegEncXml.cs | TMPGEnc VME | Text | Yes | Yes | P2 |  |
+| 282 | TmpegEncXml | TmpegEncXml.cs | TMPGEnc VME | Text | Yes | Yes | P2 | Rust: `tmpegenc_xml` (TMPGEnc VME, `.xsubtitle`) |
 | 283 | TMPlayer | TMPlayer.cs | TMPlayer | Text | Yes | Yes | P2 |  |
 | 284 | Tmx14 | Tmx14.cs | Translation Memory xml | Text | Yes | Yes | P2 |  |
 | 285 | TranscriberXml | TranscriberXml.cs | Transcriber Xml | Text | Yes | Yes | P2 |  |
 | 286 | TranscriptiveJson | TranscriptiveJson.cs | Transcriptive Json | Text | Yes | Yes | P2 |  |
 | 287 | TSB4 | TSB4.cs | TSB4 | Text | Yes | Yes | P2 |  |
-| 288 | Tsv1 | Tsv1.cs | Tsv1 | Text | Yes | Yes | P2 |  |
-| 289 | Tsv2 | Tsv2.cs | Tsv2 | Text | Yes | Yes | P2 |  |
+| 288 | Tsv1 | Tsv1.cs | Tsv1 | Text | Yes | Yes | P2 | Rust: `tsv` |
+| 289 | Tsv2 | Tsv2.cs | Tsv2 | Text | Yes | Yes | P2 | Rust: `tsv` |
 | 290 | TtmlHeadIndex | TtmlHeadIndex.cs | <see Name property> | Text | Yes | Yes | P2 |  |
 | 291 | TurboTitler | TurboTitler.cs | TurboTitler | Text | Yes | Yes | P2 |  |
 | 292 | TwentyThreeJson | TwentyThreeJson.cs | TwentyThree json | Text | Yes | Yes | P2 |  |
@@ -417,8 +467,8 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 318 | UnknownSubtitle20 | UnknownSubtitle20.cs | Unknown 20 | Text | Yes | Yes | P2 |  |
 | 319 | UnknownSubtitle21 | UnknownSubtitle21.cs | Unknown 21 | Text | Yes | Yes | P2 |  |
 | 320 | UnknownSubtitle22 | UnknownSubtitle22.cs | Unknown 22 | Text | Yes | Yes | P2 |  |
-| 321 | UnknownSubtitle23 | UnknownSubtitle23.cs | Unknown 24 | Text | Yes | Yes | P2 |  |
-| 322 | UnknownSubtitle24 | UnknownSubtitle24.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 321 | UnknownSubtitle23 | UnknownSubtitle23.cs | Unknown 23 | Text | Yes | Yes | P2 |  |
+| 322 | UnknownSubtitle24 | UnknownSubtitle24.cs | Unknown 24 | Text | Yes | Yes | P2 |  |
 | 323 | UnknownSubtitle25 | UnknownSubtitle25.cs | Unknown 25 | Text | Yes | Yes | P2 |  |
 | 324 | UnknownSubtitle26 | UnknownSubtitle26.cs | Unknown 26 | Text | Yes | Yes | P2 |  |
 | 325 | UnknownSubtitle27 | UnknownSubtitle27.cs | Unknown 27 | Text | Yes | Yes | P2 |  |
@@ -431,10 +481,10 @@ Human name is each class's `Name`/`NameOfFormat` value where extractable; `<see 
 | 332 | UnknownSubtitle33 | UnknownSubtitle33.cs | Unknown 33 | Text | Yes | Yes | P2 |  |
 | 333 | UnknownSubtitle34 | UnknownSubtitle34.cs | Unknown 34 | Text | Yes | Yes | P2 |  |
 | 334 | UnknownSubtitle35 | UnknownSubtitle35.cs | Unknown 35 | Text | Yes | Yes | P2 |  |
-| 335 | UnknownSubtitle36 | UnknownSubtitle36.cs | Unknown 37 | Text | Yes | Yes | P2 |  |
-| 336 | UnknownSubtitle37 | UnknownSubtitle37.cs | <see Name property> | Text | Yes | Yes | P2 |  |
-| 337 | UnknownSubtitle38 | UnknownSubtitle38.cs | Unknown 39 | Text | Yes | Yes | P2 |  |
-| 338 | UnknownSubtitle39 | UnknownSubtitle39.cs | <see Name property> | Text | Yes | Yes | P2 |  |
+| 335 | UnknownSubtitle36 | UnknownSubtitle36.cs | Unknown 36 | Text | Yes | Yes | P2 |  |
+| 336 | UnknownSubtitle37 | UnknownSubtitle37.cs | Unknown 37 | Text | Yes | Yes | P2 |  |
+| 337 | UnknownSubtitle38 | UnknownSubtitle38.cs | Unknown 38 | Text | Yes | Yes | P2 |  |
+| 338 | UnknownSubtitle39 | UnknownSubtitle39.cs | Unknown 39 | Text | Yes | Yes | P2 |  |
 | 339 | UnknownSubtitle3 | UnknownSubtitle3.cs | Unknown 3 | Text | Yes | Yes | P2 |  |
 | 340 | UnknownSubtitle40 | UnknownSubtitle40.cs | Unknown 40 | Text | Yes | Yes | P2 |  |
 | 341 | UnknownSubtitle41 | UnknownSubtitle41.cs | Unknown 41 | Text | Yes | Yes | P2 |  |
@@ -720,6 +770,7 @@ Supporting: `ITtsEngine.cs`, `TtsEngineCatalog.cs`, `TtsOutputFolder.cs`, `IPerL
 | Main editor | `Main/` | cue list, editing, timing | P0 | |
 | Edit | `Edit/` | find/replace, casing, merge/split, duration adjustment (`AdjustDuration`) | P0 | |
 | Files | `Files/` | open/save, import plain text, forced-aligner setup | P0 | |
+| Subtitle comparison | `Files/Compare/` | two-file cue alignment, difference flags, counts and word statistics | P1 | Rust: `subtitle-engine::compare` and `subtitle-edit-cli compare` port the comparison core of `CompareAligner`/`CompareViewModel` with 14 engine tests and 6 CLI tests; no desktop compare window, in-cell character highlighting, merge actions or `HH:MM:SS:FF` display-equality mode (CHANGELOG 2026-12-17) |
 | Options/Settings | `Options/` | General (offline mode toggle), languages, proxy | P0 | `OfflineMode` default on |
 | OCR | `Ocr/` | OCR window, engines, download, binary/nOCR training, fallback DB, color chooser | P1 | |
 | Subtitle styling | `Assa/`, `Ssa/`, `WebVtt/`, `Ytt/` | ASS/SSA/WebVTT/YTT styling and conversion | P1 | |

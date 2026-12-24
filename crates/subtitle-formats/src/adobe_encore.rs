@@ -87,23 +87,37 @@ impl AdobeEncoreVariant {
 #[derive(Debug)]
 pub struct AdobeEncore {
     variant: AdobeEncoreVariant,
+    frame_rate: f64,
 }
 
 impl AdobeEncore {
-    /// Construct one of the family's variants.
+    /// Construct one of the family's variants with the C# default 23.976 fps.
     pub const fn new(variant: AdobeEncoreVariant) -> Self {
-        Self { variant }
+        Self {
+            variant,
+            frame_rate: FRAME_RATE,
+        }
+    }
+
+    /// Construct with a custom frame rate (e.g. 25.0, 29.97).
+    pub fn new_with_frame_rate(variant: AdobeEncoreVariant, frame_rate: f64) -> Self {
+        Self {
+            variant,
+            frame_rate,
+        }
     }
 
     /// Parse one cue line for this variant.
     fn parse_cue(&self, line: &str) -> Option<(f64, f64, String)> {
         match self.variant {
-            AdobeEncoreVariant::Standard => parse_space_cue(line, ':'),
-            AdobeEncoreVariant::LineTabNewLine => parse_line_tab_new_line(line),
-            AdobeEncoreVariant::LineTabs => parse_line_tabs(line),
-            AdobeEncoreVariant::Tabs => parse_tab_cue(line),
-            AdobeEncoreVariant::WithLineNumbers => parse_numbered_cue(line, ':'),
-            AdobeEncoreVariant::WithLineNumbersNtsc => parse_numbered_cue(line, ';'),
+            AdobeEncoreVariant::Standard => parse_space_cue(line, ':', self.frame_rate),
+            AdobeEncoreVariant::LineTabNewLine => parse_line_tab_new_line(line, self.frame_rate),
+            AdobeEncoreVariant::LineTabs => parse_line_tabs(line, self.frame_rate),
+            AdobeEncoreVariant::Tabs => parse_tab_cue(line, self.frame_rate),
+            AdobeEncoreVariant::WithLineNumbers => parse_numbered_cue(line, ':', self.frame_rate),
+            AdobeEncoreVariant::WithLineNumbersNtsc => {
+                parse_numbered_cue(line, ';', self.frame_rate)
+            }
         }
     }
 
@@ -213,9 +227,9 @@ impl AdobeEncore {
         let text = normalized_text(&paragraph.text);
         match self.variant {
             AdobeEncoreVariant::Standard => {
-                output.push_str(&format_clock(&paragraph.start_time));
+                output.push_str(&format_clock(&paragraph.start_time, self.frame_rate));
                 output.push(' ');
-                output.push_str(&format_clock(&paragraph.end_time));
+                output.push_str(&format_clock(&paragraph.end_time, self.frame_rate));
                 output.push(' ');
                 output.push_str(&strip_html_tags(&text));
             }
@@ -224,8 +238,8 @@ impl AdobeEncore {
                 output.push_str(&format!(
                     "{:04} {} {}\t{}",
                     index + 1,
-                    format_clock(&paragraph.start_time),
-                    format_clock(&paragraph.end_time),
+                    format_clock(&paragraph.start_time, self.frame_rate),
+                    format_clock(&paragraph.end_time, self.frame_rate),
                     strip_html_tags(&text)
                 ));
             }
@@ -234,8 +248,8 @@ impl AdobeEncore {
                 output.push_str(&format!(
                     "{:04}\t{}\t{}\t{}",
                     index + 1,
-                    format_clock(&paragraph.start_time),
-                    format_clock(&paragraph.end_time),
+                    format_clock(&paragraph.start_time, self.frame_rate),
+                    format_clock(&paragraph.end_time, self.frame_rate),
                     strip_html_tags(&text)
                 ));
             }
@@ -243,8 +257,8 @@ impl AdobeEncore {
                 let text = strip_html_tags(&text).replace('\n', "\r");
                 output.push_str(&format!(
                     "{}\t{}\t{}",
-                    format_clock(&paragraph.start_time),
-                    format_clock(&paragraph.end_time),
+                    format_clock(&paragraph.start_time, self.frame_rate),
+                    format_clock(&paragraph.end_time, self.frame_rate),
                     text
                 ));
             }
@@ -252,8 +266,8 @@ impl AdobeEncore {
                 output.push_str(&format!(
                     "{} {} {} {}",
                     index + 1,
-                    format_clock(&paragraph.start_time),
-                    format_clock(&paragraph.end_time),
+                    format_clock(&paragraph.start_time, self.frame_rate),
+                    format_clock(&paragraph.end_time, self.frame_rate),
                     strip_html_tags(&text)
                 ));
             }
@@ -261,8 +275,8 @@ impl AdobeEncore {
                 output.push_str(&format!(
                     "{} {} {} {}",
                     index + 1,
-                    format_clock_ntsc(&paragraph.start_time),
-                    format_clock_ntsc(&paragraph.end_time),
+                    format_clock_ntsc(&paragraph.start_time, self.frame_rate),
+                    format_clock_ntsc(&paragraph.end_time, self.frame_rate),
                     strip_html_tags(&text)
                 ));
             }
@@ -286,7 +300,9 @@ impl AdobeEncore {
         if fields[0].is_empty() || !fields[0].bytes().all(|byte| byte.is_ascii_digit()) {
             return false;
         }
-        if parse_clock(fields[1], ':').is_none() || parse_clock(fields[2], ':').is_none() {
+        if parse_clock(fields[1], ':', FRAME_RATE).is_none()
+            || parse_clock(fields[2], ':', FRAME_RATE).is_none()
+        {
             return false;
         }
         let mut duration = fields[3].split(':');
@@ -311,7 +327,7 @@ impl AdobeEncore {
         let mut seen_cue = false;
         let mut continuation = false;
         for line in lines {
-            if let Some((_, _, _)) = parse_space_cue(line, ':') {
+            if let Some((_, _, _)) = parse_space_cue(line, ':', FRAME_RATE) {
                 cues += 1;
                 seen_cue = true;
                 for range in [9..11, 21..23] {
@@ -466,7 +482,7 @@ fn parse_two(text: &str) -> Option<i64> {
 }
 
 /// Parse `hh:mm:ss:ff`, `hh;mm;ss;ff` or another four-field clock.
-fn parse_clock(text: &str, separator: char) -> Option<f64> {
+fn parse_clock(text: &str, separator: char, frame_rate: f64) -> Option<f64> {
     let mut fields = text.split(separator);
     let hours = parse_two(fields.next()?)?;
     let minutes = parse_two(fields.next()?)?;
@@ -476,33 +492,33 @@ fn parse_clock(text: &str, separator: char) -> Option<f64> {
         return None;
     }
     let whole = hours * 3_600_000 + minutes * 60_000 + seconds * 1_000;
-    Some(whole as f64 + frames_to_milliseconds_max_999_at(frames as f64, FRAME_RATE))
+    Some(whole as f64 + frames_to_milliseconds_max_999_at(frames as f64, frame_rate))
 }
 
 /// `hh:mm:ss:ff hh:mm:ss:ff text` (the separator is `:` or `;`).
-fn parse_space_cue(line: &str, separator: char) -> Option<(f64, f64, String)> {
+fn parse_space_cue(line: &str, separator: char, frame_rate: f64) -> Option<(f64, f64, String)> {
     let start_text = line.get(0..11)?;
     let end_text = line.get(12..23)?;
     if line.as_bytes().get(11) != Some(&b' ') || line.as_bytes().get(23) != Some(&b' ') {
         return None;
     }
     Some((
-        parse_clock(start_text, separator)?,
-        parse_clock(end_text, separator)?,
+        parse_clock(start_text, separator, frame_rate)?,
+        parse_clock(end_text, separator, frame_rate)?,
         line.get(24..).unwrap_or_default().trim().to_string(),
     ))
 }
 
 /// `hh:mm:ss:ff<TAB>hh:mm:ss:ff<TAB>text`.
-fn parse_tab_cue(line: &str) -> Option<(f64, f64, String)> {
+fn parse_tab_cue(line: &str, frame_rate: f64) -> Option<(f64, f64, String)> {
     let start_text = line.get(0..11)?;
     let end_text = line.get(12..23)?;
     if line.as_bytes().get(11) != Some(&b'\t') || line.as_bytes().get(23) != Some(&b'\t') {
         return None;
     }
     Some((
-        parse_clock(start_text, ':')?,
-        parse_clock(end_text, ':')?,
+        parse_clock(start_text, ':', frame_rate)?,
+        parse_clock(end_text, ':', frame_rate)?,
         line.get(24..).unwrap_or_default().trim().to_string(),
     ))
 }
@@ -511,7 +527,7 @@ fn parse_tab_cue(line: &str) -> Option<(f64, f64, String)> {
 ///
 /// The C# reader first replaces seven spaces with a tab, which is how some
 /// exporters write the same row.
-fn parse_line_tabs(line: &str) -> Option<(f64, f64, String)> {
+fn parse_line_tabs(line: &str, frame_rate: f64) -> Option<(f64, f64, String)> {
     let normalized = line.replace("       ", "\t");
     let bytes = normalized.as_bytes();
     if bytes.len() < 29
@@ -522,8 +538,8 @@ fn parse_line_tabs(line: &str) -> Option<(f64, f64, String)> {
     {
         return None;
     }
-    let start = parse_clock(normalized.get(5..16)?, ':')?;
-    let end = parse_clock(normalized.get(17..28)?, ':')?;
+    let start = parse_clock(normalized.get(5..16)?, ':', frame_rate)?;
+    let end = parse_clock(normalized.get(17..28)?, ':', frame_rate)?;
     let mut text = normalized.get(29..).unwrap_or_default().trim().to_string();
     text = restore_italics(&text);
     if text.contains("//") {
@@ -533,7 +549,7 @@ fn parse_line_tabs(line: &str) -> Option<(f64, f64, String)> {
 }
 
 /// `0000 hh:mm:ss:ff hh:mm:ss:ff<TAB>text`.
-fn parse_line_tab_new_line(line: &str) -> Option<(f64, f64, String)> {
+fn parse_line_tab_new_line(line: &str, frame_rate: f64) -> Option<(f64, f64, String)> {
     let bytes = line.as_bytes();
     if bytes.len() < 29
         || !bytes[0..4].iter().all(u8::is_ascii_digit)
@@ -544,14 +560,14 @@ fn parse_line_tab_new_line(line: &str) -> Option<(f64, f64, String)> {
         return None;
     }
     Some((
-        parse_clock(line.get(5..16)?, ':')?,
-        parse_clock(line.get(17..28)?, ':')?,
+        parse_clock(line.get(5..16)?, ':', frame_rate)?,
+        parse_clock(line.get(17..28)?, ':', frame_rate)?,
         restore_italics(line.get(29..).unwrap_or_default().trim()),
     ))
 }
 
 /// `number<space>hh:mm:ss:ff<space>hh:mm:ss:ff<space>text`.
-fn parse_numbered_cue(line: &str, separator: char) -> Option<(f64, f64, String)> {
+fn parse_numbered_cue(line: &str, separator: char, frame_rate: f64) -> Option<(f64, f64, String)> {
     let first_space = line.find(' ')?;
     if first_space == 0
         || !line[..first_space]
@@ -568,8 +584,8 @@ fn parse_numbered_cue(line: &str, separator: char) -> Option<(f64, f64, String)>
         return None;
     }
     Some((
-        parse_clock(start_text, separator)?,
-        parse_clock(end_text, separator)?,
+        parse_clock(start_text, separator, frame_rate)?,
+        parse_clock(end_text, separator, frame_rate)?,
         line.get(first_space + 25..)
             .unwrap_or_default()
             .trim()
@@ -590,10 +606,10 @@ fn split_clock(time: &TimeCode) -> (i64, i64, i64, f64) {
 }
 
 /// The C# `ToHHMMSSFF` shape, including its carry into the next second.
-fn format_clock(time: &TimeCode) -> String {
+fn format_clock(time: &TimeCode, frame_rate: f64) -> String {
     let (mut hours, mut minutes, mut seconds, milliseconds) = split_clock(time);
-    let mut frames = (milliseconds / (1_000.0 / FRAME_RATE)).round() as i64;
-    if frames as f64 >= FRAME_RATE - 0.001 {
+    let mut frames = (milliseconds / (1_000.0 / frame_rate)).round() as i64;
+    if frames as f64 >= frame_rate - 0.001 {
         frames = 0;
         seconds += 1;
         if seconds == 60 {
@@ -610,10 +626,10 @@ fn format_clock(time: &TimeCode) -> String {
 
 /// The NTSC writer: semicolons, and the frame field clamped at 23 rather than
 /// carried (the C# `MillisecondsToFramesMaxFrameRate` call in that writer).
-fn format_clock_ntsc(time: &TimeCode) -> String {
+fn format_clock_ntsc(time: &TimeCode, frame_rate: f64) -> String {
     let (hours, minutes, seconds, milliseconds) = split_clock(time);
     let frames =
-        ((milliseconds / (1_000.0 / FRAME_RATE)).round() as i64).min((FRAME_RATE - 0.01) as i64);
+        ((milliseconds / (1_000.0 / frame_rate)).round() as i64).min((frame_rate - 0.01) as i64);
     format!("{hours:02};{minutes:02};{seconds:02};{frames:02}")
 }
 
@@ -694,17 +710,74 @@ mod tests {
     }
 
     #[test]
+    fn custom_frame_rate_parses_and_writes_frames_at_that_rate() {
+        let format = AdobeEncore::new_with_frame_rate(AdobeEncoreVariant::Standard, 25.0);
+        let mut parsed = Subtitle::empty();
+        format
+            .load_subtitle(
+                &mut parsed,
+                &crate::text::split_lines("00:00:01:10 00:00:02:00 Hi"),
+                "clip.txt",
+            )
+            .unwrap();
+        assert!((parsed.paragraphs[0].start_time.total_milliseconds() - 1_400.0).abs() < 0.01);
+
+        let default = AdobeEncore::new(AdobeEncoreVariant::Standard);
+        let mut parsed_default = Subtitle::empty();
+        default
+            .load_subtitle(
+                &mut parsed_default,
+                &crate::text::split_lines("00:00:01:10 00:00:02:00 Hi"),
+                "clip.txt",
+            )
+            .unwrap();
+        assert!(
+            (parsed_default.paragraphs[0].start_time.total_milliseconds() - 1_417.0).abs() < 0.01
+        );
+
+        let original = subtitle(&[("hello", 1_500.0, 2_000.0)]);
+        let written = format.to_text(&original, String::new()).unwrap();
+        assert!(
+            written.starts_with("00:00:01:13 00:00:02:00 hello"),
+            "{written:?}"
+        );
+        assert_eq!(format_clock(&TimeCode::new(1_500.0), 25.0), "00:00:01:13");
+        assert_eq!(
+            format_clock_ntsc(&TimeCode::new(1_999.0), 29.97),
+            "00;00;01;29"
+        );
+    }
+
+    #[test]
     fn the_frame_field_carries_into_the_next_second() {
-        assert_eq!(format_clock(&TimeCode::new(1_000.0)), "00:00:01:00");
-        assert_eq!(format_clock(&TimeCode::new(1_500.0)), "00:00:01:12");
-        assert_eq!(format_clock(&TimeCode::new(1_999.0)), "00:00:02:00");
-        assert_eq!(format_clock(&TimeCode::new(59_999.0)), "00:01:00:00");
+        assert_eq!(
+            format_clock(&TimeCode::new(1_000.0), FRAME_RATE),
+            "00:00:01:00"
+        );
+        assert_eq!(
+            format_clock(&TimeCode::new(1_500.0), FRAME_RATE),
+            "00:00:01:12"
+        );
+        assert_eq!(
+            format_clock(&TimeCode::new(1_999.0), FRAME_RATE),
+            "00:00:02:00"
+        );
+        assert_eq!(
+            format_clock(&TimeCode::new(59_999.0), FRAME_RATE),
+            "00:01:00:00"
+        );
     }
 
     #[test]
     fn the_ntsc_writer_clamps_the_frame_field() {
-        assert_eq!(format_clock_ntsc(&TimeCode::new(999.0)), "00;00;00;23");
-        assert_eq!(format_clock_ntsc(&TimeCode::new(1_500.0)), "00;00;01;12");
+        assert_eq!(
+            format_clock_ntsc(&TimeCode::new(999.0), FRAME_RATE),
+            "00;00;00;23"
+        );
+        assert_eq!(
+            format_clock_ntsc(&TimeCode::new(1_500.0), FRAME_RATE),
+            "00;00;01;12"
+        );
     }
 
     #[test]

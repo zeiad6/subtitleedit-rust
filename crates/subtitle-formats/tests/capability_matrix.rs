@@ -29,8 +29,51 @@ const SAMPLE: &[(&str, f64, f64)] = &[
 /// The writers this repository documents as refusing, which are the rows the
 /// committed matrix must carry as `read_only`.
 const READ_ONLY: &[&str] = &[
+    "ARIB",
     "Adobe Premiere PrProj Xml",
+    "Blu-ray TextST",
+    "CANVASs SSTG1",
+    "CHK",
+    "CLQTT JSON",
+    "CMAF Text",
+    "Caption Inc",
+    "Combined xml",
+    "DOST",
+    "ELRStudio Closed Caption",
+    "EZTitles binary",
+    "FTE",
     "Final Cut Pro Image",
+    "HBO GO",
+    "IAI subtitle",
+    "JSON Archtime project",
+    "JSON Type Only load 1",
+    "JSON Type Only load 2",
+    "JSON Type Only load 3",
+    "JSON Type Only load 4",
+    "JSON Type Only load 5",
+    "JSON Type Only load 6",
+    "Karaoke CDG Creator text",
+    "NCI Caption",
+    "PNS",
+    "Play Captions FreeEditor",
+    "Rdf1",
+    "SE image HTML index",
+    "SPU Image",
+    "SatBox png",
+    "TED Caption 2.0",
+    "TSB4",
+    "Timed Images XML",
+    "Timed Text Image",
+    "Timeline ascii",
+    "Timeline footage ascii",
+    "Timeline mvt",
+    "Transcriptive Json",
+    "Vid Icelandic",
+    "Video CD DAT",
+    "WSB",
+    "WebVTT based thumbnails",
+    "Wincaps W32",
+    "dl dd span",
     "spt",
     "sptx",
 ];
@@ -343,11 +386,12 @@ fn registrations() -> Vec<Expected> {
 /// it without importing the example.
 fn expected_csharp_identifier(name: &str) -> String {
     match name {
-        "SAMI" => "SAMI YouTube".to_string(),
+        "SAMI" => "SAMI".to_string(),
+        "SAMI YouTube" => "SAMI YouTube".to_string(),
         "EBU-TT-D" => "EBU-TT-D".to_string(),
         "EBU-TT" => "EBU-TT".to_string(),
         "Netflix Timed Text" => "Netflix Timed Text".to_string(),
-        "Netflix IMSC 1.1 Japanese" => "Netflix Timed Text".to_string(),
+        "Netflix IMSC 1.1 Japanese" => "Netflix IMSC 1.1 Japanese".to_string(),
         "Timed Text 1.0" => "Timed Text 1.0".to_string(),
         "Timed Text draft 2006-04" => "Timed Text draft 2006-04".to_string(),
         "Timed Text draft 2006-10" => "Timed Text draft 2006-10".to_string(),
@@ -376,7 +420,7 @@ fn expected_csharp_identifier(name: &str) -> String {
         "Final Cut Pro Image" => "Final Cut Pro Image".to_string(),
         "Matroska chapters" => "Matroska chapters".to_string(),
         "RealTime" => "RealTime".to_string(),
-        "Scenarist Closed Captions" => "Scenarist Closed Captions Drop Frame".to_string(),
+        "Scenarist Closed Captions" => "Scenarist Closed Captions".to_string(),
         "Scenarist Closed Captions Drop Frame" => {
             "Scenarist Closed Captions Drop Frame".to_string()
         }
@@ -419,24 +463,34 @@ fn expected_csharp_identifier(name: &str) -> String {
     }
 }
 
-/// Name the registration each extension resolves to, the rule the desktop's
-/// `Document::writer_for_extension` applies: the first registration in this
-/// order carrying the extension, case-insensitively.
+/// Name the registration each extension resolves to, mirroring the desktop's
+/// `Document::writer_for_extension`: `.stl` asks the binary registries first,
+/// `.ssa`/`.dfxp` resolve through the `.ass`/`.ttml` aliases, and every other
+/// extension asks the text registries first with a binary fallback.
 fn resolve_writers(rows: &mut [Expected]) {
-    let owners: Vec<(String, String)> = rows
-        .iter()
-        .map(|row| (row.extensions[0].to_ascii_lowercase(), row.name.clone()))
-        .collect();
-    for row in rows.iter_mut() {
-        let extension = row.extensions[0].to_ascii_lowercase();
-        let owner = owners
-            .iter()
-            .find(|(candidate, _)| *candidate == extension)
-            .map(|(_, name)| name.clone());
+    for index in 0..rows.len() {
+        let extension = rows[index].extensions[0].to_ascii_lowercase();
+        let target = if extension == "ssa" {
+            "ass".to_string()
+        } else if extension == "dfxp" {
+            "ttml".to_string()
+        } else {
+            extension
+        };
+        let owner_in = |kind: &str| -> Option<String> {
+            rows.iter()
+                .find(|row| row.kind == kind && row.extensions[0].eq_ignore_ascii_case(&target))
+                .map(|row| row.name.clone())
+        };
+        let owner = if target == "stl" {
+            owner_in("binary").or_else(|| owner_in("text"))
+        } else {
+            owner_in("text").or_else(|| owner_in("binary"))
+        };
         if let Some(name) = owner
-            && name != row.name
+            && name != rows[index].name
         {
-            row.writer = Some(name);
+            rows[index].writer = Some(name);
         }
     }
 }
@@ -651,11 +705,11 @@ fn the_committed_matrix_matches_the_registries() {
     // registry and asserted against these literal values, so a document that
     // drifts from the registry fails the suite instead of silently republishing
     // a stale number.
-    const ASSERTED_TOTAL: usize = 70;
-    const ASSERTED_TEXT: usize = 66;
-    const ASSERTED_BINARY: usize = 4;
-    const ASSERTED_WRITABLE: usize = 66;
-    const ASSERTED_READ_ONLY: usize = 4;
+    const ASSERTED_TOTAL: usize = 418;
+    const ASSERTED_TEXT: usize = 394;
+    const ASSERTED_BINARY: usize = 24;
+    const ASSERTED_WRITABLE: usize = 371;
+    const ASSERTED_READ_ONLY: usize = 47;
     for (key, measured, asserted) in [
         ("total", committed.len(), ASSERTED_TOTAL),
         ("text", text, ASSERTED_TEXT),

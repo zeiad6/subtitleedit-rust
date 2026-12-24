@@ -31,9 +31,13 @@
 //! * Teletext box/double-height control codes are not emitted. The C# writer
 //!   makes them configurable; the reader accepts and ignores them here.
 //! * A fresh header says language code `00` (unknown) and uses the current UTC
-//!   date; the C# writer auto-detects a language and uses local time.
-//! * Detection accepts a 1,024-byte header-only file, because this writer can
-//!   produce one for an empty subtitle. The C# detector rejects it as short.
+//!   date. The C# writer auto-detects a language and uses local time; this port
+//!   has no dependency-free local-time source and no language-detection engine,
+//!   so it keeps the explicit unknown/local-independent values.
+//! * Detection rejects a 1,024-byte header-only file, matching the C# detector
+//!   (`IsMine` requires at least one 128-byte TTI block). The writer can still
+//!   produce a header-only file for an empty subtitle, and the loader still
+//!   reads it when asked directly.
 //! * A cue that rounds past the last frame of 99:59:59 is refused instead of
 //!   wrapping past the hour field; the C# writer writes the byte it computes
 //!   without a range check.
@@ -1027,8 +1031,9 @@ impl BinarySubtitleFormat for EbuStl {
         if !(rate || fallback) {
             return false;
         }
-        let size_ok =
-            (HEADER_LEN + BLOCK_LEN..2_048_000).contains(&bytes.len()) || bytes.len() == HEADER_LEN;
+        // C# IsMine rejects a 1,024-byte header-only file (it requires at least
+        // one TTI block). Keep detection faithful to that lower bound.
+        let size_ok = (HEADER_LEN + BLOCK_LEN..2_048_000).contains(&bytes.len());
         let integer_code_page = !code_page.is_empty()
             && code_page
                 .chars()
@@ -1575,16 +1580,18 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_subtitle_writes_a_header_that_is_still_recognized() {
+    fn an_empty_subtitle_writes_a_header_only_file_that_the_detector_rejects() {
         let bytes = EbuStl
             .to_bytes(&Subtitle::empty())
             .expect("an empty subtitle writes");
         assert_eq!(bytes.len(), HEADER_LEN);
-        assert!(EbuStl.is_mine_bytes(&bytes, "empty.stl"));
+        // C# IsMine requires at least one TTI block; a 1024-byte header-only
+        // file is not detected as an EBU STL file.
+        assert!(!EbuStl.is_mine_bytes(&bytes, "empty.stl"));
         let mut loaded = Subtitle::empty();
         EbuStl
             .load_subtitle_bytes(&mut loaded, &bytes, "empty.stl")
-            .expect("the header loads");
+            .expect("the header still loads when read directly");
         assert!(loaded.paragraphs.is_empty());
         assert_eq!(&bytes[238..243], b"00000");
     }

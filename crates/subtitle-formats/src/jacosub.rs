@@ -22,23 +22,45 @@
 //! - the reader accepts a one- or two-digit hour field, while the C# regular
 //!   expression accepts one digit;
 //! - styles are kept as the editor's `<i>`/`<b>`/`<u>` tags and are not
-//!   otherwise interpreted.
+//!   otherwise interpreted;
+//! - the frame rate is the C# default 23.976 rather than a project setting;
+//!   use `JacoSub::new_with_frame_rate(fps)` to override it per instance.
 
 use core::{Paragraph, Subtitle, TimeCode};
 
 use crate::text::{NEWLINE, frames_to_milliseconds_at};
 use crate::{FormatError, SubtitleFormat};
 
-/// The C# default frame rate.
+/// The C# `GeneralSettings.DefaultFrameRate`, used by JacoSub as default.
 const FRAME_RATE: f64 = 23.976;
 
 /// JACOsub.
 #[derive(Debug)]
-pub struct JacoSub;
+pub struct JacoSub {
+    frame_rate: f64,
+}
+
+impl Default for JacoSub {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl JacoSub {
+    /// Construct with the C# default 23.976 fps.
+    pub const fn new() -> Self {
+        Self {
+            frame_rate: FRAME_RATE,
+        }
+    }
+
+    /// Construct with a custom frame rate (e.g. 25.0, 29.97).
+    pub fn new_with_frame_rate(frame_rate: f64) -> Self {
+        Self { frame_rate }
+    }
+
     /// Parse a timing token `H:MM:SS.FF`.
-    fn parse_time(token: &str) -> Option<TimeCode> {
+    fn parse_time(token: &str, frame_rate: f64) -> Option<TimeCode> {
         let mut parts = token.split(':');
         let hours: i64 = parts.next()?.parse().ok()?;
         let minutes: i64 = parts.next()?.parse().ok()?;
@@ -56,7 +78,7 @@ impl JacoSub {
             .checked_mul(3_600_000)?
             .checked_add(minutes.checked_mul(60_000)?)?
             .checked_add(seconds.checked_mul(1000)?)?;
-        let milliseconds = base as f64 + frames_to_milliseconds_at(frames as f64, FRAME_RATE);
+        let milliseconds = base as f64 + frames_to_milliseconds_at(frames as f64, frame_rate);
         if milliseconds.is_finite()
             && (0.0..=TimeCode::MAX_SUPPORTED_TOTAL_MILLIS).contains(&milliseconds)
         {
@@ -67,7 +89,7 @@ impl JacoSub {
     }
 
     /// Split a cue line into times and the raw text after the directive.
-    fn parse_cue(line: &str) -> Option<(TimeCode, TimeCode, &str)> {
+    fn parse_cue(line: &str, frame_rate: f64) -> Option<(TimeCode, TimeCode, &str)> {
         let line = line.trim_end();
         let first_space = line.find(' ')?;
         let start_text = line.get(..first_space)?;
@@ -77,8 +99,8 @@ impl JacoSub {
         let rest = line.get(first_space + 1..)?;
         let second_space = rest.find(' ')?;
         let end_text = rest.get(..second_space)?;
-        let start = Self::parse_time(start_text)?;
-        let end = Self::parse_time(end_text)?;
+        let start = Self::parse_time(start_text, frame_rate)?;
+        let end = Self::parse_time(end_text, frame_rate)?;
         let rest = rest.get(second_space + 1..)?;
         Some((start, end, rest))
     }
@@ -180,13 +202,13 @@ impl JacoSub {
     }
 
     /// The C# `EncodeTime`: `H:MM:SS.FF`, with the hour unpadded.
-    fn format_time(time: &TimeCode) -> String {
+    fn format_time(time: &TimeCode, frame_rate: f64) -> String {
         let total = time.total_milliseconds().max(0.0).round() as i64;
         let hours = total / 3_600_000;
         let minutes = total / 60_000 % 60;
         let seconds = total / 1000 % 60;
         let frame_ms = total % 1000;
-        let frames = (frame_ms as f64 / (TimeCode::BASE_UNIT / FRAME_RATE)).round() as i64;
+        let frames = (frame_ms as f64 / (TimeCode::BASE_UNIT / frame_rate)).round() as i64;
         format!("{hours}:{minutes:02}:{seconds:02}.{frames:02}")
     }
 
@@ -218,7 +240,10 @@ impl SubtitleFormat for JacoSub {
     fn is_mine(&self, lines: &[String], file_name: &str) -> bool {
         let cues = lines
             .iter()
-            .filter(|line| !line.trim_start().starts_with('#') && Self::parse_cue(line).is_some())
+            .filter(|line| {
+                !line.trim_start().starts_with('#')
+                    && Self::parse_cue(line, self.frame_rate).is_some()
+            })
             .count();
         cues > 0
             && (file_name.to_ascii_lowercase().ends_with(".jss")
@@ -239,7 +264,7 @@ impl SubtitleFormat for JacoSub {
                 index += 1;
                 continue;
             }
-            if let Some((start, end, raw_text)) = Self::parse_cue(line) {
+            if let Some((start, end, raw_text)) = Self::parse_cue(line, self.frame_rate) {
                 let mut text = raw_text.to_string();
                 while text.ends_with('\\') && index + 1 < lines.len() {
                     index += 1;
@@ -275,9 +300,9 @@ impl SubtitleFormat for JacoSub {
     fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
         let mut output = String::new();
         for paragraph in &subtitle.paragraphs {
-            output.push_str(&Self::format_time(&paragraph.start_time));
+            output.push_str(&Self::format_time(&paragraph.start_time, self.frame_rate));
             output.push(' ');
-            output.push_str(&Self::format_time(&paragraph.end_time));
+            output.push_str(&Self::format_time(&paragraph.end_time, self.frame_rate));
             output.push_str(" D ");
             output.push_str(&Self::encode_text(&paragraph.text));
             output.push_str(NEWLINE);
@@ -297,7 +322,7 @@ mod tests {
     #[test]
     fn a_jacosub_file_reads_and_writes_back() {
         let source = "0:30:57.22 0:30:58.10 vm {opening credit} A Film By Akira Kurosawa\n";
-        let format = JacoSub;
+        let format = JacoSub::new();
         assert!(format.is_mine(&lines(source), "a.jss"));
         let mut subtitle = Subtitle::empty();
         format
@@ -320,11 +345,11 @@ mod tests {
         // milliseconds to the time and the writer emits the carried time.
         let source = "0:00:59.46 0:01:01.00 D hello";
         let mut subtitle = Subtitle::empty();
-        JacoSub
+        JacoSub::new()
             .load_subtitle(&mut subtitle, &lines(source), "a.jss")
             .unwrap();
         assert!((subtitle.paragraphs[0].start_time.total_milliseconds() - 60_919.0).abs() < 0.01);
-        let written = JacoSub.to_text(&subtitle, String::new()).unwrap();
+        let written = JacoSub::new().to_text(&subtitle, String::new()).unwrap();
         assert!(written.starts_with("0:01:00.22 0:01:01.00 D hello"));
     }
 
@@ -332,7 +357,7 @@ mod tests {
     fn escapes_decode_to_styles_breaks_and_literals() {
         let source = "0:00:01.00 0:00:02.00 D \\Ihello\\i\\nsecond \\{brace\\} a\\~b";
         let mut subtitle = Subtitle::empty();
-        JacoSub
+        JacoSub::new()
             .load_subtitle(&mut subtitle, &lines(source), "a.jss")
             .unwrap();
         assert_eq!(
@@ -345,7 +370,7 @@ mod tests {
     fn a_trailing_backslash_continues_the_cue() {
         let source = "0:00:01.00 0:00:02.00 D first \\\nsecond";
         let mut subtitle = Subtitle::empty();
-        JacoSub
+        JacoSub::new()
             .load_subtitle(&mut subtitle, &lines(source), "a.jss")
             .unwrap();
         assert_eq!(subtitle.paragraphs[0].text, "first second");
@@ -360,19 +385,60 @@ mod tests {
             TimeCode::new(1000.0),
             TimeCode::new(2000.0),
         ));
-        let written = JacoSub.to_text(&subtitle, String::new()).unwrap();
+        let written = JacoSub::new().to_text(&subtitle, String::new()).unwrap();
         let mut reread = Subtitle::empty();
-        JacoSub
+        JacoSub::new()
             .load_subtitle(&mut reread, &lines(&written), "a.jss")
             .unwrap();
         assert_eq!(reread.paragraphs[0].text, "<i>مرحبا</i>\nبالعالم");
     }
 
     #[test]
+    fn custom_frame_rate_reads_and_writes_frames_at_that_rate() {
+        let format = JacoSub::new_with_frame_rate(25.0);
+        let mut subtitle = Subtitle::empty();
+        format
+            .load_subtitle(&mut subtitle, &lines("0:00:01.10 0:00:02.00 D hi"), "a.jss")
+            .unwrap();
+        assert!((subtitle.paragraphs[0].start_time.total_milliseconds() - 1_400.0).abs() < 0.01);
+        assert_eq!(subtitle.paragraphs[0].text, "hi");
+
+        let mut out = Subtitle::empty();
+        out.paragraphs.push(Paragraph::new(
+            1,
+            "hi".to_string(),
+            TimeCode::new(1_500.0),
+            TimeCode::new(2_000.0),
+        ));
+        let written = format.to_text(&out, String::new()).unwrap();
+        assert!(written.starts_with("0:00:01.13 0:00:02.00 D hi"));
+    }
+
+    #[test]
+    fn default_frame_rate_matches_the_csharp_default() {
+        let default = JacoSub::new();
+        let mut subtitle = Subtitle::empty();
+        default
+            .load_subtitle(&mut subtitle, &lines("0:00:01.10 0:00:02.00 D hi"), "a.jss")
+            .unwrap();
+        // 10 frames at 23.976 is 417 ms, not 400 ms.
+        assert!((subtitle.paragraphs[0].start_time.total_milliseconds() - 1_417.0).abs() < 0.01);
+        let mut out = Subtitle::empty();
+        out.paragraphs.push(Paragraph::new(
+            1,
+            "hi".to_string(),
+            TimeCode::new(1_500.0),
+            TimeCode::new(2_000.0),
+        ));
+        let written = default.to_text(&out, String::new()).unwrap();
+        assert!(written.starts_with("0:00:01.12 0:00:02.00 D hi"));
+    }
+
+    #[test]
     fn hostile_times_are_refused() {
-        assert!(JacoSub::parse_time("999999999999999999:00:00.00").is_none());
-        assert!(JacoSub::parse_time("0:60:00.00").is_none());
-        assert!(JacoSub::parse_time("0:00:00.00").is_some());
-        assert!(!JacoSub.is_mine(&lines("not a subtitle"), "a.jss"));
+        assert!(JacoSub::parse_time("999999999999999999:00:00.00", FRAME_RATE).is_none());
+        assert!(JacoSub::parse_time("0:60:00.00", FRAME_RATE).is_none());
+        assert!(JacoSub::parse_time("0:00:00.00", FRAME_RATE).is_some());
+        assert!(!JacoSub::new().is_mine(&lines("not a subtitle"), "a.jss"));
     }
 }

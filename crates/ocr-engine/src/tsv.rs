@@ -10,8 +10,15 @@
 //! Malformed, overflowing or negative coordinates are dropped rather than
 //! wrapped, so hostile TSV input cannot panic the parser or produce a box that
 //! overflows when consumers add the origin and the size.
+//!
+//! Invisible bidi/formatting marks that Tesseract emits around mixed-script
+//! words (measured with Tesseract 5.5.0 `eng+ara`: a trailing U+200E on an
+//! Arabic word) are removed from word text; they are invisible, carry no
+//! orthographic meaning and would corrupt exact text comparisons. Arabic
+//! shaping, diacritics, ligatures and tatweel are preserved byte for byte.
 
 use crate::{OcrRegion, OcrResult};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// Tesseract page row, used for the image dimensions.
@@ -102,6 +109,45 @@ fn parse_coordinate(field: &str) -> Option<i32> {
     (value >= 0).then_some(value)
 }
 
+/// Invisible directional/formatting marks with no orthographic meaning.
+///
+/// Tesseract emits these around mixed-script words; the only one measured on
+/// this host was U+200E after an Arabic word in an `eng+ara` run, but the whole
+/// set of invisible direction controls is removed for the same reason. Zero
+/// width joiners/spaces are deliberately kept: they are orthographic in some
+/// scripts.
+const INVISIBLE_MARKS: [char; 8] = [
+    '\u{061C}', // ARABIC LETTER MARK
+    '\u{200E}', // LEFT-TO-RIGHT MARK
+    '\u{200F}', // RIGHT-TO-LEFT MARK
+    '\u{2066}', // LEFT-TO-RIGHT ISOLATE
+    '\u{2067}', // RIGHT-TO-LEFT ISOLATE
+    '\u{2068}', // FIRST STRONG ISOLATE
+    '\u{2069}', // POP DIRECTIONAL ISOLATE
+    '\u{FEFF}', // ZERO WIDTH NO-BREAK SPACE (BOM)
+];
+
+/// Remove [`INVISIBLE_MARKS`] from a word and trim the result.
+///
+/// Words that were already clean borrow their text; only marked words pay for
+/// an allocation. The input arrives trimmed from [`Row::parse`], so the
+/// borrowed path needs no second trim.
+fn normalize_word(text: &str) -> Cow<'_, str> {
+    if !text
+        .chars()
+        .any(|character| INVISIBLE_MARKS.contains(&character))
+    {
+        return Cow::Borrowed(text);
+    }
+    let mut cleaned = String::with_capacity(text.len());
+    for character in text.chars() {
+        if !INVISIBLE_MARKS.contains(&character) {
+            cleaned.push(character);
+        }
+    }
+    Cow::Owned(cleaned.trim().to_string())
+}
+
 /// Parse a complete Tesseract TSV document into line-level regions.
 ///
 /// Invalid UTF-8 is replaced lossily so a damaged text field cannot abort the
@@ -132,7 +178,10 @@ pub(crate) fn parse_tsv(bytes: &[u8]) -> OcrResult {
         if !row.confidence.is_finite() || row.confidence < 0.0 {
             continue;
         }
-        if row.text.is_empty() || row.width == 0 || row.height == 0 {
+        // Strip invisible bidi marks before the emptiness test: a word that
+        // was nothing but marks must not become a blank region.
+        let text = normalize_word(row.text);
+        if text.is_empty() || row.width == 0 || row.height == 0 {
             continue;
         }
 
@@ -167,7 +216,7 @@ pub(crate) fn parse_tsv(bytes: &[u8]) -> OcrResult {
             confidence_sum: 0.0,
             word_count: 0,
         });
-        accumulator.words.push(row.text.to_string());
+        accumulator.words.push(text.into_owned());
         accumulator.left = accumulator.left.min(i64::from(row.left));
         accumulator.top = accumulator.top.min(i64::from(row.top));
         accumulator.right = accumulator.right.max(right);
@@ -351,5 +400,102 @@ mod tests {
             .map(|region| region.text.as_str())
             .collect();
         assert_eq!(texts, ["ONE", "TWO", "THREE", "FOUR"]);
+    }
+
+    #[test]
+    fn arabic_shaping_diacritics_and_tatweel_survive_byte_for_byte() {
+        // Diacritics, the lam-alef ligature and tatweel are orthographic: they
+        // must reach the region text unchanged, not be folded or dropped.
+        let words = ["مُحَمَّد", "لَا", "سَـبِيل"];
+        // One visual line, as the real tool numbers it: a shared `line_num`
+        // with sequential `word_num`s (measured on Tesseract 5.5.0).
+        let rows: Vec<String> = words
+            .iter()
+            .enumerate()
+            .map(|(index, word)| {
+                format!(
+                    "5\t1\t1\t1\t1\t{}\t{}\t0\t120\t30\t91\t{}",
+                    index + 1,
+                    index as i32 * 130,
+                    word
+                )
+            })
+            .collect();
+        let row_refs: Vec<&str> = rows.iter().map(String::as_str).collect();
+        let result = parse_tsv(&document(&row_refs));
+
+        assert_eq!(result.regions.len(), 1);
+        assert_eq!(result.regions[0].text, words.join(" "));
+        for word in words {
+            assert!(
+                result.regions[0].text.contains(word),
+                "{word} did not survive the parse"
+            );
+        }
+    }
+
+    #[test]
+    fn invisible_bidi_marks_are_stripped_and_mark_only_words_are_dropped() {
+        // One line, numbered the way Tesseract numbers it: shared `line_num`,
+        // sequential `word_num`s.
+        let bytes = document(&[
+            "5\t1\t1\t1\t1\t1\t0\t0\t120\t30\t91\tمرحبا\u{200E}",
+            "5\t1\t1\t1\t1\t2\t130\t0\t60\t30\t90\t\u{200F}world\u{200F}",
+            "5\t1\t1\t1\t1\t3\t200\t0\t20\t30\t90\t\u{200E}",
+        ]);
+
+        let result = parse_tsv(&bytes);
+        let texts: Vec<&str> = result
+            .regions
+            .iter()
+            .map(|region| region.text.as_str())
+            .collect();
+        assert_eq!(texts, ["مرحبا world"]);
+        assert!(
+            !result.regions[0]
+                .text
+                .chars()
+                .any(|c| INVISIBLE_MARKS.contains(&c)),
+            "an invisible mark leaked into the region text"
+        );
+    }
+
+    #[test]
+    fn arabic_logical_word_order_is_preserved_when_words_are_visually_reversed() {
+        // Measured with Tesseract 5.5.0 (`ara`, psm 6) on the Arabic fixture:
+        // both words share `line_num` 1, the rightmost word is word 1 and the
+        // leftmost is word 2, i.e. the TSV carries logical RTL order. Joining
+        // in TSV order must reproduce the logical sentence, not its visual
+        // mirror. The rows below are the measured word rows verbatim.
+        let bytes = document(&[
+            "1\t1\t0\t0\t0\t0\t0\t0\t900\t220\t-1\t",
+            "5\t1\t1\t1\t1\t1\t236\t89\t138\t63\t91.415085\tمرحبا",
+            "5\t1\t1\t1\t1\t2\t65\t89\t146\t70\t91.415085\tبالعالم",
+        ]);
+
+        let result = parse_tsv(&bytes);
+        assert_eq!(result.regions.len(), 1);
+        assert_eq!(result.regions[0].text, "مرحبا بالعالم");
+        // The union box spans both words regardless of their visual order.
+        assert_eq!(result.regions[0].bounding_box, (65, 89, 309, 70));
+    }
+
+    #[test]
+    fn mixed_language_lines_keep_their_line_order_top_to_bottom() {
+        // The first visual line keeps one shared `line_num` with sequential
+        // `word_num`s (the shape Tesseract emits); the second paragraph
+        // restarts the line numbering, as measured on the mixed fixture.
+        let bytes = document(&[
+            "5\t1\t1\t1\t1\t1\t65\t71\t162\t50\t96.8\tHello",
+            "5\t1\t1\t1\t1\t2\t267\t71\t130\t50\t91.4\tمرحبا",
+            "5\t1\t1\t1\t1\t3\t436\t71\t176\t50\t96.5\tworld",
+            "5\t1\t1\t2\t1\t1\t60\t200\t300\t50\t92.0\tسطر ثاني",
+        ]);
+
+        let result = parse_tsv(&bytes);
+        assert_eq!(result.regions.len(), 2);
+        assert_eq!(result.regions[0].text, "Hello مرحبا world");
+        assert_eq!(result.regions[1].text, "سطر ثاني");
+        assert!(result.regions[0].bounding_box.1 < result.regions[1].bounding_box.1);
     }
 }

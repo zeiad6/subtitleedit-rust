@@ -8,7 +8,8 @@
 //! # Limits
 //!
 //! - Shortcuts are one key with the platform command, shift and alt
-//!   modifiers. Function keys and multi-key chords are not supported.
+//!   modifiers. Function keys and multi-key chords are not supported. Bare
+//!   Escape is a fixed dismiss alias, not an editable shortcut.
 //! - The autosave interval is bounded to 10..=3600 seconds.
 //! - Only the actions in [`ACTIONS`] are configurable.
 
@@ -37,6 +38,9 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("undo", "Undo"),
     ("redo", "Redo"),
     ("find", "Find next"),
+    ("batch", "Batch converter"),
+    ("preferences", "Preferences"),
+    ("close-panel", "Close panel"),
 ];
 
 /// One parsed key binding.
@@ -154,6 +158,21 @@ pub fn parse_shortcut(spec: &str) -> Result<Shortcut, String> {
         alt,
         key,
     })
+}
+
+/// Whether a key press is the fixed "dismiss the open panel" alias.
+///
+/// Escape cannot be stored in [`Shortcut`]: that grammar accepts exactly one
+/// ASCII letter or digit, so a named key would be rejected. Escape is therefore
+/// a fixed alias for the configurable `close-panel` action. A modifier-held
+/// Escape is not a dismiss, so it cannot steal another binding by accident.
+pub fn is_dismiss_key(modifiers: iced::keyboard::Modifiers, key: &iced::keyboard::Key) -> bool {
+    matches!(
+        key.as_ref(),
+        iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape)
+    ) && !modifiers.command()
+        && !modifiers.shift()
+        && !modifiers.alt()
 }
 
 /// The timing and text thresholds stored with the editor preferences.
@@ -351,6 +370,8 @@ pub struct Preferences {
     /// Action id to shortcut text. Unknown actions and invalid specs are
     /// dropped on load.
     pub shortcuts: BTreeMap<String, String>,
+    /// UI language (en or ar).
+    pub language: String,
     /// OpenAI-compatible base URL for the AI panel.
     pub ai_endpoint: String,
     /// Chat model used by the AI panel.
@@ -387,6 +408,13 @@ pub struct Preferences {
     pub credential_source: CredentialSourceKind,
     /// Timing and text thresholds and the character-count strategy.
     pub validation: ValidationSettings,
+    /// The batch converter's last output folder, as typed.
+    pub batch_output_dir: String,
+    /// The batch converter's last target format spec; empty keeps each file's
+    /// format.
+    pub batch_target: String,
+    /// Whether a batch run may replace existing outputs.
+    pub batch_overwrite: bool,
 }
 
 /// Where the AI panel resolves a bearer token from.
@@ -420,6 +448,7 @@ impl Default for Preferences {
                         .map(|shortcut| (action.to_string(), shortcut.to_spec()))
                 })
                 .collect(),
+            language: "en".to_string(),
             ai_endpoint: String::new(),
             ai_model: "gpt-4o-mini".to_string(),
             ai_credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
@@ -432,6 +461,9 @@ impl Default for Preferences {
             offline_mode: true,
             credential_source: CredentialSourceKind::Environment,
             validation: ValidationSettings::default(),
+            batch_output_dir: String::new(),
+            batch_target: String::new(),
+            batch_overwrite: false,
         }
     }
 }
@@ -476,6 +508,23 @@ impl Preferences {
                     .to_spec()
             });
         }
+        if Self::has_duplicate_bindings(&self.shortcuts) {
+            // `action_for` resolves a collision by taking the first action in
+            // ACTIONS order, which would silently shadow an edited command.
+            // A corrupt file falls back to the complete unique default set.
+            self.shortcuts = ACTIONS
+                .iter()
+                .filter_map(|(action, _)| {
+                    default_shortcut(action)
+                        .map(|shortcut| (action.to_string(), shortcut.to_spec()))
+                })
+                .collect();
+        }
+        // Language: validate it's a supported code, default to English
+        self.language = self.language.trim().to_ascii_lowercase();
+        if self.language != "en" && self.language != "ar" {
+            self.language = "en".to_string();
+        }
         self.ai_endpoint = self.ai_endpoint.trim().to_string();
         if !self.ai_endpoint.is_empty() && !valid_endpoint(&self.ai_endpoint) {
             self.ai_endpoint.clear();
@@ -495,7 +544,20 @@ impl Preferences {
         }
         self.ai_disclosure_provider = self.ai_disclosure_provider.trim().to_string();
         self.validation = self.validation.sanitized();
+        self.batch_output_dir = self.batch_output_dir.trim().to_string();
+        self.batch_target = self.batch_target.trim().to_string();
         self
+    }
+
+    /// Whether two actions ended up with the same parsed binding.
+    fn has_duplicate_bindings(shortcuts: &BTreeMap<String, String>) -> bool {
+        let mut seen = std::collections::BTreeSet::new();
+        ACTIONS.iter().any(|(action, _)| {
+            shortcuts
+                .get(*action)
+                .and_then(|spec| parse_shortcut(spec).ok())
+                .is_some_and(|shortcut| !seen.insert(shortcut))
+        })
     }
 
     /// Whether the stored disclosure acknowledgement counts for `endpoint`.
@@ -573,6 +635,7 @@ impl Preferences {
             dark,
             autosave_secs,
             shortcuts,
+            language: "en".to_string(),
             ai_endpoint: String::new(),
             ai_model: "gpt-4o-mini".to_string(),
             ai_credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
@@ -585,6 +648,9 @@ impl Preferences {
             offline_mode: true,
             credential_source: CredentialSourceKind::Environment,
             validation: validation.sanitized(),
+            batch_output_dir: String::new(),
+            batch_target: String::new(),
+            batch_overwrite: false,
         })
     }
 
@@ -606,6 +672,11 @@ impl Preferences {
         modifiers: iced::keyboard::Modifiers,
         key: iced::keyboard::Key,
     ) -> Option<&'static str> {
+        // Escape is checked before the configurable bindings: it is a named
+        // key and can never collide with one of the alphanumeric specs.
+        if is_dismiss_key(modifiers, &key) {
+            return Some("close-panel");
+        }
         for (action, _) in ACTIONS {
             if self
                 .shortcut(action)
@@ -637,20 +708,28 @@ fn valid_endpoint(endpoint: &str) -> bool {
 
 /// The default binding for one action.
 pub fn default_shortcut(action: &str) -> Option<Shortcut> {
-    let (command, shift, key) = match action {
-        "new" => (true, false, 'n'),
-        "open" => (true, false, 'o'),
-        "save" => (true, false, 's'),
-        "save-as" => (true, true, 's'),
-        "undo" => (true, false, 'z'),
-        "redo" => (true, true, 'z'),
-        "find" => (true, false, 'f'),
+    let (command, shift, alt, key) = match action {
+        "new" => (true, false, false, 'n'),
+        "open" => (true, false, false, 'o'),
+        "save" => (true, false, false, 's'),
+        "save-as" => (true, true, false, 's'),
+        "undo" => (true, false, false, 'z'),
+        "redo" => (true, true, false, 'z'),
+        "find" => (true, false, false, 'f'),
+        "batch" => (true, false, false, 'b'),
+        // Alt+P rather than Cmd+P: Cmd+P is a common user rebind for Save and
+        // the default set must not already occupy it.
+        "preferences" => (false, false, true, 'p'),
+        // `close-panel` also has a fixed bare-Escape alias (see
+        // `is_dismiss_key`): the shortcut grammar only accepts one alphanumeric
+        // key, so Escape cannot be stored as a user-editable binding.
+        "close-panel" => (true, false, false, 'w'),
         _ => return None,
     };
     Some(Shortcut {
         command,
         shift,
-        alt: false,
+        alt,
         key,
     })
 }
@@ -718,6 +797,57 @@ mod tests {
         );
     }
 
+    /// The keyboard-only actions are real bindings: they have defaults, they
+    /// dispatch, and the panel's duplicate check treats them like any other
+    /// action.
+    #[test]
+    fn panel_actions_have_defaults_and_map_to_their_keys() {
+        let preferences = Preferences::default();
+        assert_eq!(preferences.shortcut("batch"), parse_shortcut("Cmd+B").ok());
+        assert_eq!(
+            preferences.shortcut("preferences"),
+            parse_shortcut("Alt+P").ok()
+        );
+        assert_eq!(
+            preferences.shortcut("close-panel"),
+            parse_shortcut("Cmd+W").ok()
+        );
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("b")),
+            Some("batch")
+        );
+        assert_eq!(
+            preferences.action_for(Modifiers::ALT, key("p")),
+            Some("preferences")
+        );
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("w")),
+            Some("close-panel")
+        );
+
+        let specs = preferences.shortcuts.clone();
+        assert!(Preferences::build(true, 60, &specs).is_ok());
+        let mut conflicting = specs;
+        conflicting.insert("batch".to_string(), "Cmd+O".to_string());
+        let error =
+            Preferences::build(true, 60, &conflicting).expect_err("the duplicate is refused");
+        assert!(error.contains("both use Cmd+O"), "{error}");
+    }
+
+    #[test]
+    fn bare_escape_dismisses_a_panel_but_a_modified_escape_does_not() {
+        let escape = Key::Named(iced::keyboard::key::Named::Escape);
+        let preferences = Preferences::default();
+        assert!(is_dismiss_key(Modifiers::empty(), &escape));
+        assert_eq!(
+            preferences.action_for(Modifiers::empty(), escape.clone()),
+            Some("close-panel")
+        );
+        assert!(!is_dismiss_key(Modifiers::COMMAND, &escape));
+        assert_eq!(preferences.action_for(Modifiers::COMMAND, escape), None);
+        assert!(!is_dismiss_key(Modifiers::empty(), &key("w")));
+    }
+
     #[test]
     fn a_binding_needs_a_modifier_and_one_key() {
         assert!(parse_shortcut("").is_err());
@@ -774,6 +904,54 @@ mod tests {
         assert!(Preferences::build(true, 120, &specs).is_err());
     }
 
+    /// The UI language round-trips through disk, and an unknown or padded
+    /// code is coerced to English rather than trusted.
+    #[test]
+    fn the_ui_language_round_trips_and_an_unknown_code_falls_back() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let preferences = Preferences {
+            language: " AR ".to_string(),
+            ..Preferences::default()
+        };
+        assert_eq!(preferences.clone().sanitized().language, "ar");
+
+        preferences
+            .sanitized()
+            .save(&path)
+            .expect("the preferences save");
+        assert_eq!(Preferences::load(&path).language, "ar");
+
+        let unknown = Preferences {
+            language: "fr".to_string(),
+            ..Preferences::default()
+        };
+        assert_eq!(unknown.sanitized().language, "en");
+    }
+
+    /// The batch converter's defaults are part of the file: a run's folder,
+    /// format and overwrite choice are what the next session opens with.
+    #[test]
+    fn the_batch_settings_round_trip_and_are_trimmed() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let preferences = Preferences {
+            batch_output_dir: "  /tmp/converted  ".to_string(),
+            batch_target: " vtt ".to_string(),
+            batch_overwrite: true,
+            ..Preferences::default()
+        }
+        .sanitized();
+        assert_eq!(preferences.batch_output_dir, "/tmp/converted");
+        assert_eq!(preferences.batch_target, "vtt");
+
+        preferences.save(&path).expect("the preferences save");
+        let loaded = Preferences::load(&path);
+        assert_eq!(loaded.batch_output_dir, "/tmp/converted");
+        assert_eq!(loaded.batch_target, "vtt");
+        assert!(loaded.batch_overwrite);
+    }
+
     #[test]
     fn load_repairs_bad_intervals_unknown_actions_and_invalid_specs() {
         let directory = tempfile::tempdir().expect("a temp directory");
@@ -796,6 +974,44 @@ mod tests {
         assert_eq!(preferences.shortcut("save"), default_shortcut("save"));
         assert_eq!(preferences.shortcut("undo"), parse_shortcut("Alt+U").ok());
         assert!(preferences.shortcuts.contains_key("find"));
+    }
+
+    #[test]
+    fn load_repairs_duplicate_shortcut_bindings() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        std::fs::write(&path, br#"{"shortcuts":{"open":"Cmd+O","save":"Cmd+O"}}"#)
+            .expect("the fixture writes");
+        let preferences = Preferences::load(&path);
+
+        assert_eq!(preferences.shortcut("open"), parse_shortcut("Cmd+O").ok());
+        assert_eq!(preferences.shortcut("save"), parse_shortcut("Cmd+S").ok());
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("o")),
+            Some("open")
+        );
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("s")),
+            Some("save")
+        );
+    }
+
+    #[test]
+    fn sanitized_drops_a_rebinding_that_collides_with_a_default() {
+        let mut specs: BTreeMap<String, String> = Preferences::default().shortcuts;
+        specs.insert("new".to_string(), "Cmd+O".to_string());
+        let preferences = Preferences {
+            shortcuts: specs,
+            ..Preferences::default()
+        }
+        .sanitized();
+
+        assert_eq!(preferences.shortcut("new"), default_shortcut("new"));
+        assert_eq!(preferences.shortcut("open"), default_shortcut("open"));
+        assert_eq!(
+            preferences.action_for(Modifiers::COMMAND, key("o")),
+            Some("open")
+        );
     }
 
     #[test]

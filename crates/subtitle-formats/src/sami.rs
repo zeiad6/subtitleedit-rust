@@ -4,9 +4,9 @@
 //! document whose captions are a sequence of
 //! `<SYNC Start="milliseconds"><P Class="...">text` tags. A blank sync
 //! (`&nbsp;` or an empty paragraph) clears the screen. The C# project splits
-//! the family into `Sami`, `SamiModern` and `SamiYouTube`; this port has one
-//! reader for all three, because the on-disk difference is only whether the
-//! tags are closed:
+//! the family into `Sami`, `SamiModern`, `SamiAvDicPlayer` and `SamiYouTube`;
+//! all share one reader/writer, because the on-disk difference is only
+//! whether the tags are closed:
 //!
 //! - classic open form: `<SYNC Start=1000><P>text`
 //! - closed form: `<SYNC Start="1000"><P>text</P></SYNC>`
@@ -97,7 +97,7 @@ impl Sami {
     ///
     /// Detection must stay lighter than a load, so this scans the tags and
     /// rejects the `<sync>` shapes that cannot carry a caption time.
-    fn has_usable_sync(all: &str, lowercased: &str) -> bool {
+    pub(crate) fn has_usable_sync(all: &str, lowercased: &str) -> bool {
         let mut search = 0;
         while let Some(position) = find_ascii_case_insensitive(lowercased, "<sync", search) {
             let after_name = position + "<sync".len();
@@ -121,6 +121,17 @@ impl Sami {
             search = tag_end + 1;
         }
         false
+    }
+
+    /// Whether any SAMI form (open or `</SYNC>`-closed) carries a usable sync.
+    ///
+    /// C# `Sami.TryLoadAndDetect` rejects the closed form only when
+    /// `Name == "SAMI"`; its subclasses (`SamiModern`, `SamiYouTube`,
+    /// `SamiAvDicPlayer`) accept both forms. This is their shared detection.
+    pub(crate) fn detects_any_form(lines: &[String]) -> bool {
+        let all = lines.join("\n");
+        let lowercased = all.to_ascii_lowercase();
+        Sami::has_usable_sync(&all, &lowercased)
     }
 
     /// The `<STYLE>` block the C# reader carries as the subtitle header.
@@ -166,9 +177,13 @@ impl SubtitleFormat for Sami {
     }
 
     fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
-        let all = lines.join("\n");
-        let lowercased = all.to_ascii_lowercase();
-        Sami::has_usable_sync(&all, &lowercased)
+        // C# `Sami.TryLoadAndDetect` returns false for the base `Sami` when
+        // any line carries the exact closed marker `</SYNC>`, letting the
+        // subclass variants claim the document.
+        if lines.iter().any(|line| line.contains("</SYNC>")) {
+            return false;
+        }
+        Sami::detects_any_form(lines)
     }
 
     fn load_subtitle(
@@ -284,6 +299,42 @@ impl SubtitleFormat for Sami {
     }
 }
 
+/// SAMI YouTube (`.smi`) — "SAMI YouTube".
+///
+/// The C# `SamiYouTube` subclasses `Sami` and only changes `Name`. It shares
+/// [`Sami`]'s load/write path and accepts both the open and the closed
+/// (`</SYNC>`) form; the base [`Sami`] rejects the closed form so this variant
+/// can claim it.
+#[derive(Debug, Default)]
+pub struct SamiYouTube;
+
+impl SubtitleFormat for SamiYouTube {
+    fn extension(&self) -> &str {
+        "smi"
+    }
+
+    fn name(&self) -> &str {
+        "SAMI YouTube"
+    }
+
+    fn is_mine(&self, lines: &[String], _file_name: &str) -> bool {
+        Sami::detects_any_form(lines)
+    }
+
+    fn load_subtitle(
+        &self,
+        subtitle: &mut Subtitle,
+        lines: &[String],
+        file_name: &str,
+    ) -> Result<(), FormatError> {
+        Sami.load_subtitle(subtitle, lines, file_name)
+    }
+
+    fn to_text(&self, subtitle: &Subtitle, title: String) -> Result<String, FormatError> {
+        Sami.to_text(subtitle, title)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,6 +408,25 @@ mod tests {
             "page.smi"
         ));
         assert!(!Sami.is_mine(&lines("<html><body>plain</body></html>"), "page.smi"));
+    }
+
+    #[test]
+    fn the_base_sami_rejects_closed_form_and_sami_youtube_claims_it() {
+        let closed = "<SAMI><BODY>\n\
+<SYNC Start=\"1000\"><P Class=\"ENCC\">One</P></SYNC>\n\
+<SYNC Start=\"2500\"><P Class=\"ENCC\">&nbsp;</P></SYNC>\n\
+</BODY></SAMI>";
+        assert!(!Sami.is_mine(&lines(closed), "closed.smi"));
+        assert!(SamiYouTube.is_mine(&lines(closed), "closed.smi"));
+        assert!(SamiYouTube.is_mine(&lines(FIXTURE), "open.smi"));
+        assert_eq!(SamiYouTube.name(), "SAMI YouTube");
+        assert_eq!(SamiYouTube.extension(), "smi");
+        let mut subtitle = Subtitle::empty();
+        SamiYouTube
+            .load_subtitle(&mut subtitle, &lines(closed), "closed.smi")
+            .unwrap();
+        assert_eq!(subtitle.paragraphs.len(), 1);
+        assert_eq!(subtitle.paragraphs[0].text, "One");
     }
 
     #[test]

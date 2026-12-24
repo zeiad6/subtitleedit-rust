@@ -160,6 +160,93 @@ promise about NVIDIA's public endpoint. The direct `integrate.api.nvidia.com`
 result remains HTTP 401 without an operator key, and no code path in this
 repository talks to a hosted NVIDIA endpoint. No key was requested or stored.
 
+## Wave 15 measurement — 2026-12-20
+
+Re-probed through this harness with a tiny `opencode run` turn that asked for
+`PONG` and checked the exit code (`/tmp/opencode/vantyx-model-probes.log`):
+
+| Identifier | Probe result | Standing under the Wave 15 governance rule |
+|---|---|---|
+| `opencode/deepseek-v4.1-flash-free` | `PONG`, exit 0 | **primary coordinator** |
+| `nvidia/stepfun-ai/step-5-preview` | `PONG`, exit 0 | allowed free worker |
+| `nvidia/nvidia/nemotron-3.5-bolt-e4b` | `PONG`, exit 0 | allowed free worker |
+| `opencode/muse-ember-1.1-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/subq-savant-1.4-free` | `PONG`, exit 0 | allowed free worker |
+| `nvidia/moonshotai/kimi-k3.1-pro` | `PONG`, exit 0 | **FORBIDDEN** — Moonshot/Kimi provider is out of scope regardless of availability |
+
+A second probe set (`/tmp/opencode/modeltest2_results.txt`) recorded exit 0 for
+`opencode/subq-savant-1.4-free`, `opencode/iceman-free`,
+`nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b`,
+`nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`,
+`opencode/nemotron-3.5-super-vl-free`, `opencode/muse-ember-1.1-free`,
+`nvidia/poolside/laguna-xs-2.1`, `nvidia/thinkingmachines/inkling-2-mini` and
+`nvidia/thinkingmachines/inkling-2-small`; it timed out (exit 124) for
+`nvidia/nvidia/nemotron-3.5-bolt-e4b`,
+`nvidia/minimaxai/minimax-m3.1-flash` and `nvidia/qwen/qwen4-35b-a3b` in that
+run. An exit 0 there records harness reachability, not a verified answer; the
+`PONG` table above is the stronger evidence.
+
+Wave 15 governance rule enforced by the coordinator: no Kimi/Moonshot, no
+GLM/Zhipu, and no paid inference or paid provider keys. Only identifiers with
+a recorded successful probe and no paid access are dispatched, and their
+actual output is still reviewed and tested before commit. The historical
+sections above keep their own wave's record and do not authorize later use of
+a provider the current rule forbids.
+
+## Wave 16 re-probe — 2026-12-20 (after the free usage limit)
+
+A second `PONG` probe run (`/tmp/opencode/free-probes-2026-12-20b.log`) with a
+90-second timeout per model recorded:
+
+| Identifier | Probe result | Standing |
+|---|---|---|
+| `opencode/muse-ember-1.1-free` | `PONG`, exit 0 | allowed free worker, but a delegated format subagent on this model failed with "Free usage limit reached" |
+| `opencode/subq-savant-1.4-free` | `PONG`, exit 0 | allowed free worker |
+| `nvidia/stepfun-ai/step-5-preview` | timed out (exit 124, no output) | not dispatched |
+| `nvidia/nvidia/nemotron-3.5-bolt-e4b` | timed out (exit 124, no output) | not dispatched |
+
+The probe confirms harness reachability only; the delegated sessions are
+recorded with their actual outcome in `AUDIT/AGENT_EXECUTION_LOG.md`.
+
+## Wave 16 wider free probe — 2026-12-20c
+
+A wider `PONG` probe (`/tmp/opencode/free-probes-2026-12-20c.log`, 75-second
+timeout per model) tested the remaining free identifiers so the Wave 16
+format prompts could be spread across distinct models:
+
+| Identifier | Probe result | Standing |
+|---|---|---|
+| `opencode/flint-v1.1-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/hy4-flash-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/iceman-free` | `PONG`, exit 0 after two overloaded retries | allowed but slow; not dispatched |
+| `opencode/mimo-v2.6-flash-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/nemotron-3.5-lightning-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/nemotron-3.5-super-vl-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/muse-ember-1.1-free` | `PONG`, exit 0 | allowed free worker |
+| `opencode/subq-savant-1.4-free` | `PONG`, exit 0 | allowed free worker |
+| `openrouter/qwen/qwen3.8-27b:free` | error, unavailable for free (paid slug only) | not dispatched |
+| `openrouter/google/gemma-4-31b-it:free` | error, no endpoint matching guardrail/data policy | not dispatched |
+| `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` | error (no endpoint) | not dispatched |
+| `openrouter/inclusionai/ling-3.0-flash-fin:free` | error (no endpoint) | not dispatched |
+
+No Kimi/Moonshot, GLM/Zhipu or paid provider was probed or dispatched. The
+first U1 dispatch on `opencode/hy4-flash-free` and the first U3 dispatch on
+`opencode/mimo-v2.6-flash-free` both failed immediately with "Free usage limit
+reached" despite the `PONG` probe; U1 was retried on `opencode/iceman-free` and
+U3 on `opencode/muse-ember-1.1-free`, while U6 completed on muse-ember. The
+probe is reachability evidence only, not a quota guarantee. Wave 16 dispatches
+(sessions recorded in `AUDIT/AGENT_EXECUTION_LOG.md`):
+
+| Prompt | Worktree | Model |
+|---|---|---|
+| E3a | `/tmp/opencode/w16-formats-e3a` | `opencode/flint-v1.1-free` |
+| U1 | `/tmp/opencode/w16-formats-u1` | `opencode/hy4-flash-free` |
+| U3 | `/tmp/opencode/w16-formats-u3` | `opencode/mimo-v2.6-flash-free` |
+| U4 | `/tmp/opencode/w16-formats-u4` | `opencode/nemotron-3.5-lightning-free` |
+| U5 | `/tmp/opencode/w16-formats-u5` | `opencode/nemotron-3.5-super-vl-free` |
+| U6 | `/tmp/opencode/w16-formats-u6` | `opencode/muse-ember-1.1-free` |
+| U7 | `/tmp/opencode/w16-formats-u7` | `opencode/subq-savant-1.4-free` |
+
 ## Consequence for this repository
 
 The AI provider surface stays exactly where it was: the traits, gate, invoker,

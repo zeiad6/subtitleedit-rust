@@ -1,5 +1,78 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
+> **Superseded** by the Wave 19 head `67cb620` recorded at the top of
+> `AUDIT/CURRENT_STATE.md` (2026-12-23: macOS CI consolidation `e2e10c9`,
+> hosted `macos` job green in run `51462583003`, final hosted run
+> `51466631745` 11/11 green, D-028 external HTTPS proof
+> `5a1e738` plus guard-safe message `67cb620`, D-025 Arabic ASR measurement
+> `22fb52f`, local gate 2787 tests, gitleaks 434 commits no leaks), and by the
+> Wave 18 snapshot in
+> `AUDIT/CURRENT_STATE.md` (2026-12-21/22, branch `engineering/wave12-integration`
+> after the Wave 16 merges, the Wave 17 named formats A, named batch B,
+> CANVASs SSTG1, Blu-ray TextST, Unknown 37–47, ARIB B-36/B24 and
+> Unknown 103–108, and the Wave 18 audit reconciliation); the body of this
+> report is the earlier snapshot and is not rewritten:
+> **418 registrations (394 text, 24 binary), 371 writable, 47 read-only**,
+> covering **418 distinct of 429 C# identifiers (11 remain: 8 helper/base and
+> 3 implemented but intentionally unregistered; no duplicate matrix
+> identifiers)**. Wave 17 adds named formats A (AbcIViewer,
+> AdobeAfterEffectsFtme, Cappella, CaptionAssistant and read-only CaptionsInc
+> at `7c07022`), named batch B (GpacTtxt, Dost, Drtic, Eeg708, Footage, Fte at
+> `99c9967`), the read-only binary CANVASs SSTG1 (CanvassSstg1 at
+> `0aedd82`), the read-only Blu-ray TextST reader (`.m2ts`, `7976d18`),
+> Unknown 37–47 (`4b2b55c`), the read-only `ARIB` B-36 reader with its B24
+> decoder (`fe47fee`, wired at `b5c573e`) and Unknown 103–108 (`a6b5b7d`,
+> wired at `b5c573e`). Wave 16 merges E3b (IaiSub, OpenDVT, Oresme Docx
+> document), U2 (Unknown 48–58), U6 (Unknown 93–99/101), U5 (Unknown
+> 81/83–92), M2 (Grid 608, InqScribe 1.1, nVivo transcript, Otter AI
+> transcription, PE2, Smart Titler, TED Caption 2.0, TSB4, Titra, Wincaps W32
+> and Zero G), U3 (Unknown 59–69), U4 (Unknown 70–80) and Belle Nuit
+> Subtitler (`.stp`), plus
+> `SamiYouTube` and the
+> `SAMI`/`Netflix IMSC 1.1 Japanese`/`Scenarist Closed Captions` identifier
+> corrections; Wave 14/15 code head `afaf8fa` passed the local workspace
+> gate (**2394 tests**; strict media-ocr-equivalent 2319), and the
+> reconciliation at `aee9465` passed the local workspace gate (**2500
+> tests**) with hosted CI `50709610755` 13/13. Hosted runs at
+> `e804fd0` are CI `50671632258` 13/13, Security `50671978368` 5/5, Fuzz
+> `50671984727` and Release `50671994762` 6/6; the earlier `c3cc6a6` runs are
+> CI `50628542062` 13/13. The Wave 18 head `b740641` passes the local
+> workspace gate (**2783 tests**; strict media-ocr-equivalent 2728 plus
+> `asr-engine` 55) with fmt/clippy/rustdoc clean, `cargo audit` exit 0 with 2
+> allowed warnings, `cargo deny check` exit 0 and gitleaks 424 commits /
+> 12.03 MB no leaks; hosted CI `50952354809` at `b740641` is 13/13 green
+> (`media-ocr` installed and version-proved `espeak-ng`, strict suite 2728
+> passed, `asr-engine` 55 passed; the prior run `50935339004` at `7aaaed2`
+> failed only on a flaky macOS cancellation test fixed at `b740641`). The
+> Wave 18 follow-up head `32b75e7` passes the local workspace gate with
+> **2786 tests** (strict media-ocr-equivalent 2728 plus `asr-engine` 58),
+> fixes the real whisper.cpp v1.9.6 ASR contract (D-104) and adds an
+> env-gated real ASR integration test that passes locally with tiny/base
+> models and skips loudly in hosted CI; audit/deny exit 0, gitleaks 428
+> commits / 12.13 MB no leaks, hosted CI `51425099897` at `32b75e7`: 13/13
+> green in attempt 2 (attempt 1 cancelled `clippy (macos-latest)` without
+> acquiring a macOS runner; only that job was rerun). The later head `d32898f`
+> fixes the Windows parallel-test temp-name collision exposed by run
+> `51430781003`; local gate remains **2786 tests** with audit/deny exit 0 and
+> gitleaks 430 commits / 12.17 MB + 1.02 GB dir no leaks; hosted CI
+> `51435388222` is 11/13 success with 2 `macos-latest` check/clippy jobs
+> cancelled for runner non-acquisition (0 failed). The Wave 13 snapshot below
+> remains the prior record.
+>
+> **Wave 13 snapshot (superseded for counts).** `engineering/wave12-integration` at `6db464c`: 152
+> registrations (139 text, 13 binary), 144 writable, 8 read-only, covering 150
+> distinct of 429 C# identifiers (279 remain). Wave 13 adds SCC roll-up caption
+> loading, EBU STL header-only detection rejection, AWS Transcribe JSON and
+> CCExtractor Timed Transcript formats, playback RGBA frame streaming, and CLI
+> `edit`/`repair` with a benchmark harness. The integration branch passes the
+> local workspace gate (1890 tests; strict media-ocr-equivalent 1816;
+> `subtitle-formats` 1033; fmt/clippy/rustdoc clean; `cargo audit` exit 0 with
+> 2 allowed warnings; `cargo deny check` exit 0; gitleaks 352 commits /
+> 8.44 MB no leaks) and is pushed as draft PR #43; hosted runs at `6db464c`
+> are recorded in `CURRENT_STATE.md`. Wave 12 was at `e22c2eb` (150
+> registrations, 1847 tests, local only). This page remains the 2026-12-14
+> coordinator snapshot.
+
 Snapshot: **2026-12-14**, host Linux x86_64, branch
 `engineering/wave5-ocr-timeline` based on `3748444`. The Wave 5 head is
 `bfe260c` with docs at `cfae46c`; the Wave 6 code is `3878499` with the

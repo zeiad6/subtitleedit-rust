@@ -417,6 +417,147 @@ pub fn keyframe_times_with(
     Ok(times)
 }
 
+/// The most times one sweep proposes.
+///
+/// A user reviews proposals by hand, so a document-sized answer is not an
+/// answer: a long film with an intra-only codec can hold tens of thousands of
+/// keyframes, and one click must not turn all of them into cue starts.
+pub const MAX_SWEEP_PROPOSALS: usize = 500;
+
+/// What a keyframe sweep may propose, and where.
+///
+/// Every time field is in the unit of the times handed to
+/// [`sweep_keyframe_times`] - seconds, when the list comes from
+/// [`keyframe_times`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SweepBounds {
+    /// Only keyframes at or after this time.
+    pub start: Option<f64>,
+    /// Only keyframes before this time.
+    ///
+    /// The window is half-open, so two windows that share a boundary tile
+    /// without either proposing the boundary twice.
+    pub end: Option<f64>,
+    /// The smallest gap between two proposals, or zero to keep every distinct
+    /// keyframe.
+    ///
+    /// A cluster closer together than this yields one proposal, at its first
+    /// time: two cue starts a few frames apart are not two cues.
+    pub min_separation: f64,
+    /// The most proposals to keep, clamped to [`MAX_SWEEP_PROPOSALS`].
+    pub max_proposals: usize,
+}
+
+impl Default for SweepBounds {
+    fn default() -> Self {
+        Self {
+            start: None,
+            end: None,
+            min_separation: 0.0,
+            max_proposals: MAX_SWEEP_PROPOSALS,
+        }
+    }
+}
+
+impl SweepBounds {
+    /// The number of proposals this bound keeps.
+    fn proposal_cap(&self) -> usize {
+        self.max_proposals.min(MAX_SWEEP_PROPOSALS)
+    }
+}
+
+/// Sweep a keyframe list into a bounded list of proposed cue starts.
+///
+/// The input is what [`keyframe_times`] returns (positions in seconds); the
+/// proposals are in the same unit, ascending, and each one is a time a cue can
+/// start at.
+///
+/// # Contract
+///
+/// - Malformed times are skipped, never panicked on: a position that is NaN,
+///   infinite or negative is not a time a cue can start at.
+/// - The list need not be sorted and may repeat times: proposals ascend and
+///   exact duplicates collapse.
+/// - With [`SweepBounds::start`] set, earlier times are dropped; with
+///   [`SweepBounds::end`] set, times at or after it are dropped.
+/// - With [`SweepBounds::min_separation`] positive, a time closer than it to
+///   the previous proposal is dropped, keeping the earliest of each cluster.
+/// - At most `min(max_proposals, MAX_SWEEP_PROPOSALS)` proposals are kept,
+///   earliest first.
+/// - A bound that is not a usable number (a non-finite window, an end before
+///   its start, a negative or non-finite separation) is a typed error rather
+///   than a silently ignored bound: the caller asked to exclude times, and a
+///   sweep that quietly kept them would propose cues the caller excluded.
+///
+/// Nothing here runs a tool: the sweep is arithmetic over a list ffprobe has
+/// already produced, and it extracts no frames - a proposal is a position to
+/// review, not a picture of what is there.
+pub fn sweep_keyframe_times(
+    times: &[f64],
+    bounds: &SweepBounds,
+) -> Result<Vec<f64>, video_error::Error> {
+    if let Some(start) = bounds.start
+        && !start.is_finite()
+    {
+        return Err(video_error::Error::Decode(format!(
+            "the sweep's window start {start} is not a finite time"
+        )));
+    }
+    if let Some(end) = bounds.end
+        && !end.is_finite()
+    {
+        return Err(video_error::Error::Decode(format!(
+            "the sweep's window end {end} is not a finite time"
+        )));
+    }
+    if let (Some(start), Some(end)) = (bounds.start, bounds.end)
+        && end < start
+    {
+        return Err(video_error::Error::Decode(format!(
+            "the sweep's window ends ({end}) before it starts ({start})"
+        )));
+    }
+    if !bounds.min_separation.is_finite() || bounds.min_separation < 0.0 {
+        return Err(video_error::Error::Decode(format!(
+            "the sweep's separation {} is not a finite, non-negative time",
+            bounds.min_separation
+        )));
+    }
+
+    let mut candidates: Vec<f64> = times
+        .iter()
+        .copied()
+        .filter(|time| time.is_finite() && *time >= 0.0)
+        .filter(|time| bounds.start.is_none_or(|start| *time >= start))
+        .filter(|time| bounds.end.is_none_or(|end| *time < end))
+        .collect();
+    candidates.sort_by(f64::total_cmp);
+
+    let cap = bounds.proposal_cap();
+    let mut proposals: Vec<f64> = Vec::new();
+    for time in candidates {
+        if proposals.len() >= cap {
+            break;
+        }
+        match proposals.last() {
+            Some(last) if time == *last => continue,
+            Some(last) if bounds.min_separation > 0.0 => {
+                // Both times are finite and non-negative, so the gap cannot
+                // overflow; it is still checked before it is trusted, so an
+                // extreme pair can never read as "separation satisfied" by
+                // accident.
+                let gap = time - *last;
+                if !gap.is_finite() || gap < bounds.min_separation {
+                    continue;
+                }
+                proposals.push(time);
+            }
+            _ => proposals.push(time),
+        }
+    }
+    Ok(proposals)
+}
+
 /// Whether two paths name the same file, so an extraction cannot overwrite
 /// its own source.
 fn same_file(left: &Path, right: &Path) -> bool {
@@ -834,6 +975,151 @@ mod tests {
         // erroring.
         let times = keyframe_times_with(&ffprobe(), &audio, None).expect("the listing answers");
         assert!(times.is_empty(), "{times:?}");
+    }
+
+    #[test]
+    fn a_keyframe_sweep_is_bounded_and_skips_malformed_times() {
+        let times = [
+            2.0,
+            f64::NAN,
+            -1.0,
+            0.5,
+            f64::INFINITY,
+            2.0,
+            1.0,
+            f64::NEG_INFINITY,
+        ];
+        let sweep =
+            sweep_keyframe_times(&times, &SweepBounds::default()).expect("the sweep answers");
+        assert_eq!(
+            sweep,
+            vec![0.5, 1.0, 2.0],
+            "sorted, deduplicated, malformed times dropped"
+        );
+
+        let many: Vec<f64> = (0..MAX_SWEEP_PROPOSALS as u64 * 4)
+            .map(|step| step as f64)
+            .collect();
+        let sweep =
+            sweep_keyframe_times(&many, &SweepBounds::default()).expect("the sweep answers");
+        assert_eq!(sweep.len(), MAX_SWEEP_PROPOSALS, "the cap holds");
+        assert_eq!(sweep.first(), Some(&0.0), "the earliest proposals are kept");
+        assert_eq!(sweep.last(), Some(&((MAX_SWEEP_PROPOSALS - 1) as f64)));
+
+        // A caller's own bound is honoured, but can only lower the cap.
+        let bounds = SweepBounds {
+            max_proposals: 3,
+            ..SweepBounds::default()
+        };
+        assert_eq!(
+            sweep_keyframe_times(&many, &bounds).expect("the sweep answers"),
+            vec![0.0, 1.0, 2.0]
+        );
+        let bounds = SweepBounds {
+            max_proposals: usize::MAX,
+            ..SweepBounds::default()
+        };
+        assert_eq!(
+            sweep_keyframe_times(&many, &bounds)
+                .expect("the sweep answers")
+                .len(),
+            MAX_SWEEP_PROPOSALS
+        );
+    }
+
+    #[test]
+    fn a_keyframe_sweep_respects_its_window_and_separation() {
+        let times = [0.0, 0.5, 1.0, 1.2, 2.0, 3.0, 9.0];
+        let bounds = SweepBounds {
+            start: Some(0.5),
+            end: Some(3.0),
+            ..SweepBounds::default()
+        };
+        assert_eq!(
+            sweep_keyframe_times(&times, &bounds).expect("the sweep answers"),
+            vec![0.5, 1.0, 1.2, 2.0],
+            "the window keeps its start and excludes its end"
+        );
+
+        let bounds = SweepBounds {
+            min_separation: 0.6,
+            ..SweepBounds::default()
+        };
+        assert_eq!(
+            sweep_keyframe_times(&times, &bounds).expect("the sweep answers"),
+            vec![0.0, 1.0, 2.0, 3.0, 9.0],
+            "each cluster keeps its earliest time"
+        );
+    }
+
+    #[test]
+    fn a_keyframe_sweep_refuses_unusable_bounds() {
+        let times = [0.0, 1.0];
+        for bounds in [
+            SweepBounds {
+                start: Some(f64::NAN),
+                ..SweepBounds::default()
+            },
+            SweepBounds {
+                end: Some(f64::INFINITY),
+                ..SweepBounds::default()
+            },
+            SweepBounds {
+                start: Some(2.0),
+                end: Some(1.0),
+                ..SweepBounds::default()
+            },
+            SweepBounds {
+                min_separation: -1.0,
+                ..SweepBounds::default()
+            },
+            SweepBounds {
+                min_separation: f64::NAN,
+                ..SweepBounds::default()
+            },
+        ] {
+            assert!(
+                sweep_keyframe_times(&times, &bounds).is_err(),
+                "{bounds:?} is unusable"
+            );
+        }
+
+        // An empty list and an empty window are answers, not errors.
+        assert!(
+            sweep_keyframe_times(&[], &SweepBounds::default())
+                .expect("the sweep answers")
+                .is_empty()
+        );
+        let empty_window = SweepBounds {
+            start: Some(1.0),
+            end: Some(1.0),
+            ..SweepBounds::default()
+        };
+        assert!(
+            sweep_keyframe_times(&times, &empty_window)
+                .expect("the sweep answers")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_keyframe_sweep_handles_extreme_times_without_panicking() {
+        let times = [f64::MAX, 0.0, f64::MIN_POSITIVE, 1e308];
+        let sweep =
+            sweep_keyframe_times(&times, &SweepBounds::default()).expect("the sweep answers");
+        assert_eq!(sweep.len(), 4);
+        assert_eq!(sweep.first(), Some(&0.0));
+        assert_eq!(sweep.last(), Some(&f64::MAX));
+
+        // Even a separation as large as the range cannot overflow the gap.
+        let bounds = SweepBounds {
+            min_separation: f64::MAX,
+            ..SweepBounds::default()
+        };
+        assert_eq!(
+            sweep_keyframe_times(&times, &bounds).expect("the sweep answers"),
+            vec![0.0, f64::MAX]
+        );
     }
 
     #[test]

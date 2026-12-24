@@ -333,6 +333,25 @@ impl MediaPipeline {
         self.subtitle
     }
 }
+
+mod player;
+
+pub use player::{PLAYBACK_SAMPLE_RATE, PlaybackEngine, PlaybackEngineError};
+
+/// Re-export playback types for convenience.
+pub mod playback {
+    pub use super::{PlaybackEngine, PlaybackEngineError};
+    pub use audio_engine::playback::{
+        AudioSink, FakeAudioSink, NullAudioSink, PcmQueue, PlaybackClock, PlaybackError,
+        PlaybackState, ProcessAudioSink, decode_pcm_stream, decode_pcm_stream_cancellable,
+        default_audio_sink,
+    };
+    pub use video_engine::playback::{
+        DecodedFrame, FakeFrameDecoder, FakeVideoSink, FrameQueue, LatestFrameSink, VideoSink,
+        VideoSinkError, decode_frame_stream, decode_frame_stream_cancellable,
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,6 +359,8 @@ mod tests {
     use ocr_engine::OcrRegion;
     use std::path::PathBuf;
     use std::process::{Command, Stdio};
+    use std::sync::Arc;
+    use video_engine::playback::VideoSink;
 
     fn subtitle() -> Subtitle {
         Subtitle::new(vec![
@@ -783,5 +804,75 @@ mod tests {
         assert_eq!(subtitle.paragraphs[0].end_time, TimeCode::new(1_200.0));
         assert_eq!(subtitle.paragraphs[1].start_time, TimeCode::new(1_500.0));
         assert_eq!(subtitle.paragraphs[1].end_time, TimeCode::new(2_500.0));
+    }
+
+    #[test]
+    fn a_real_video_decode_needs_a_video_sink() {
+        let engine = PlaybackEngine::new(Some(200.0));
+        let error = engine
+            .start_video_decode(Path::new("missing.mp4"), 160, 1_000.0, Cancel::new())
+            .expect_err("a sink is required");
+        assert!(
+            matches!(error, PlaybackEngineError::NoVideoStream),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn the_playback_engine_presents_real_decoded_frames() {
+        if !tool_available("ffmpeg") || !tool_available("ffprobe") {
+            test_support::external_tool_unavailable(
+                "playback real-decode test: ffmpeg/ffprobe are not installed",
+            );
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let clip = directory.path().join("two-frames.avi");
+        let status = Command::new(video_engine::ffmpeg_path())
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=160x120:rate=10:duration=0.2",
+                "-c:v",
+                "mpeg4",
+                "-y",
+            ])
+            .arg(&clip)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        if !status.is_ok_and(|status| status.success()) || !clip.is_file() {
+            test_support::external_tool_unavailable(
+                "playback real-decode test: this build cannot encode mpeg4",
+            );
+            return;
+        }
+
+        let mut engine = PlaybackEngine::new(Some(200.0));
+        let sink = Arc::new(video_engine::playback::FakeVideoSink::new());
+        engine.set_video_sink(Arc::clone(&sink) as Arc<dyn VideoSink>);
+        engine.play().expect("playback starts");
+        let cancel = Cancel::new();
+        engine
+            .start_video_decode(&clip, 80, 1_000.0, cancel.clone())
+            .expect("the real decoder starts");
+        engine
+            .start_video_presentation(cancel)
+            .expect("presentation starts");
+        engine.wait().expect("both threads finish cleanly");
+
+        let frames = sink.presented_frames();
+        assert_eq!(frames.len(), 2, "both decoded frames reach the sink");
+        assert!(
+            frames
+                .iter()
+                .all(|frame| frame.width == 80 && frame.height == 60 && frame.is_well_formed())
+        );
+        assert!(frames[0].pts_ms < frames[1].pts_ms);
     }
 }

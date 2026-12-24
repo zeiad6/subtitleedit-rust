@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
+use audio_engine::DriftAnalysis;
 use core::{Paragraph, Subtitle};
 use subtitle_engine::{merge_paragraphs, repair, split_paragraph};
 use subtitle_formats::text::decode_lines;
@@ -320,6 +321,35 @@ impl Document {
         changed.len()
     }
 
+    /// Replace the whole document with a generated subtitle, as one undo step.
+    ///
+    /// The incoming paragraphs are renumbered from one; their text and times
+    /// are kept as the producer wrote them. A replacement that would leave the
+    /// document unchanged takes no snapshot and returns zero. Returns the
+    /// number of paragraphs the document now holds.
+    pub fn replace_subtitle(&mut self, subtitle: Subtitle) -> usize {
+        let unchanged = subtitle.paragraphs.len() == self.subtitle.paragraphs.len()
+            && subtitle
+                .paragraphs
+                .iter()
+                .zip(&self.subtitle.paragraphs)
+                .all(|(next, current)| {
+                    next.text == current.text
+                        && next.start_time.total_milliseconds()
+                            == current.start_time.total_milliseconds()
+                        && next.end_time.total_milliseconds()
+                            == current.end_time.total_milliseconds()
+                });
+        if unchanged {
+            return 0;
+        }
+        self.snapshot();
+        self.subtitle = subtitle;
+        self.renumber();
+        self.dirty = true;
+        self.subtitle.paragraphs.len()
+    }
+
     /// Insert a paragraph after `index`.
     ///
     /// An empty document accepts its first paragraph at index 0; an index past
@@ -395,6 +425,46 @@ impl Document {
         self.renumber();
         self.dirty = true;
         first
+    }
+
+    /// The length given to the last swept cue, and to a cue whose next
+    /// proposal is missing.
+    ///
+    /// Two seconds is the usual reading length of one subtitle line, so an
+    /// accepted sweep produces rows a user can edit straight away.
+    const SWEPT_CUE_DEFAULT_MS: f64 = 2_000.0;
+
+    /// Insert one empty cue at each swept time as one undo step.
+    ///
+    /// The cues are boundaries a user fills in: each starts at its proposal
+    /// and ends at the next one, or [`Self::SWEPT_CUE_DEFAULT_MS`] after the
+    /// last. Times that are not finite or negative are skipped, the rest are
+    /// sorted and deduplicated first, and [`Self::insert_cues`] sanitises the
+    /// ranges it writes. Returns the index of the first inserted cue, or
+    /// `None` when nothing is proposed.
+    ///
+    /// This is the same one-snapshot path as the OCR batch: accepting a sweep
+    /// is one undo step no matter how many cues it creates.
+    pub fn insert_swept_cues(&mut self, after: Option<usize>, times_ms: &[f64]) -> Option<usize> {
+        let mut times: Vec<f64> = times_ms
+            .iter()
+            .copied()
+            .filter(|time| time.is_finite() && *time >= 0.0)
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times.dedup_by(|left, right| *left == *right);
+        let entries: Vec<(String, f64, f64)> = times
+            .iter()
+            .enumerate()
+            .map(|(index, start)| {
+                let end = times
+                    .get(index + 1)
+                    .copied()
+                    .unwrap_or(start + Self::SWEPT_CUE_DEFAULT_MS);
+                (String::new(), *start, end)
+            })
+            .collect();
+        self.insert_cues(after, &entries)
     }
 
     /// Delete the paragraph at `index`.
@@ -520,6 +590,70 @@ impl Document {
             paragraph.end_time =
                 core::TimeCode::new(paragraph.end_time.total_milliseconds() + milliseconds);
         }
+        self.dirty = true;
+        true
+    }
+
+    /// Apply a measured linear drift correction to every cue in one undo step.
+    ///
+    /// Each cue's start and end take the shift [`DriftAnalysis::offsets_for_span`]
+    /// interpolates at its own time. The correction is all-or-nothing: if any
+    /// cue would leave the supported range or end before it starts, nothing
+    /// changes and the reason is returned.
+    pub fn shift_drift(&mut self, analysis: &DriftAnalysis) -> Result<(), String> {
+        if self.subtitle.paragraphs.is_empty() {
+            return Err("there are no rows to shift".to_string());
+        }
+        let mut shifted = Vec::with_capacity(self.subtitle.paragraphs.len());
+        for paragraph in &self.subtitle.paragraphs {
+            let start_ms = paragraph.start_time.total_milliseconds();
+            let end_ms = paragraph.end_time.total_milliseconds();
+            if !start_ms.is_finite() || !end_ms.is_finite() {
+                return Err("the correction is not finite".to_string());
+            }
+            // Offsets are whole milliseconds; look them up at the nearest
+            // millisecond so fractional Timespans from frame rates still work.
+            let (start_offset, end_offset) =
+                analysis.offsets_for_span(start_ms.round() as i64, end_ms.round() as i64);
+            let new_start = start_ms + start_offset as f64;
+            let new_end = end_ms + end_offset as f64;
+            if !new_start.is_finite() || !new_end.is_finite() {
+                return Err("the correction is not finite".to_string());
+            }
+            if new_start < 0.0 || new_end > core::TimeCode::MAX_SUPPORTED_TOTAL_MILLIS {
+                return Err(
+                    "the correction would move a cue outside the supported time range".to_string(),
+                );
+            }
+            if new_end < new_start {
+                return Err("the correction would end a cue before it starts".to_string());
+            }
+            shifted.push((new_start, new_end));
+        }
+        self.snapshot();
+        for (paragraph, (new_start, new_end)) in self.subtitle.paragraphs.iter_mut().zip(shifted) {
+            paragraph.start_time = core::TimeCode::new(new_start);
+            paragraph.end_time = core::TimeCode::new(new_end);
+        }
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Sort the paragraphs and renumber them, as one undo step.
+    ///
+    /// The order is the C# `SubtitleSortCriteria` order; renumbering after the
+    /// sort mirrors the C# UI's `SortSubtitlesBy`
+    /// (`src/ui/Features/Main/MainViewModel.cs:16960-16968`). A sort that
+    /// leaves the order unchanged takes no snapshot and returns `false`.
+    pub fn sort(&mut self, criteria: subtitle_engine::sort::SubtitleSortCriteria) -> bool {
+        let mut sorted = self.subtitle.clone();
+        subtitle_engine::sort::sort_subtitle(&mut sorted, criteria);
+        if sorted.paragraphs == self.subtitle.paragraphs {
+            return false;
+        }
+        self.snapshot();
+        self.subtitle = sorted;
+        self.renumber();
         self.dirty = true;
         true
     }
@@ -695,7 +829,16 @@ impl Document {
     /// is the older name for the TTML document the same handler writes; the
     /// registry carries one handler per family, so both aliases resolve there.
     fn writer_for_extension(extension: &str) -> Result<DocumentWriter, DocumentError> {
-        if let Some(format) = Self::binary_writer(extension) {
+        // `.stl` resolves to the binary STL family (Avid STL is first in the
+        // binary registry). Other extensions shared with a text format — most
+        // visibly `.sub`, which IaiSub also claims — keep their first text
+        // writer, because C# lists the binary formats separately from the
+        // text formats the Save As extension lookup draws from.
+        const BINARY_FIRST: &[&str] = &["stl"];
+        let binary_first = BINARY_FIRST
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(extension));
+        if binary_first && let Some(format) = Self::binary_writer(extension) {
             return Ok(DocumentWriter::Binary(format));
         }
         let extension = if extension.eq_ignore_ascii_case("ssa") {
@@ -705,25 +848,68 @@ impl Document {
         } else {
             extension
         };
-        FormatRegistry::all()
+        if let Some(format) = FormatRegistry::all()
             .into_iter()
             .find(|format| format.extension().eq_ignore_ascii_case(extension))
-            .map(DocumentWriter::Text)
+        {
+            return Ok(DocumentWriter::Text(format));
+        }
+        Self::binary_writer(extension)
+            .map(DocumentWriter::Binary)
             .ok_or(DocumentError::NotDetected)
     }
 
-    /// Serialize with `writer` and replace `path` with the result.
-    fn write_with(&mut self, path: &Path, writer: &DocumentWriter) -> Result<(), DocumentError> {
-        let bytes = match writer {
+    /// Serialize the subtitle with `writer`, without writing anything.
+    fn serialize_with(
+        subtitle: &Subtitle,
+        writer: &DocumentWriter,
+    ) -> Result<Vec<u8>, DocumentError> {
+        match writer {
             DocumentWriter::Text(format) => format
-                .to_text(&self.subtitle, String::new())
+                .to_text(subtitle, String::new())
                 .map(String::into_bytes),
-            DocumentWriter::Binary(format) => format.to_bytes(&self.subtitle),
+            DocumentWriter::Binary(format) => format.to_bytes(subtitle),
         }
         .map_err(|message| DocumentError::Save {
             format: writer.name().to_string(),
             message: message.to_string(),
-        })?;
+        })
+    }
+
+    /// The writer a save to `path` would use.
+    ///
+    /// A document keeps its own format when the target shares its extension;
+    /// otherwise the extension decides. [`Self::save_as`] and the batch
+    /// converter both go through this, so a conversion writes what a Save-As
+    /// would.
+    fn writer_for_target(&self, path: &Path) -> Result<DocumentWriter, DocumentError> {
+        let target_extension = path
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .filter(|extension| !extension.is_empty())
+            .ok_or_else(|| {
+                DocumentError::Write("the file name has no extension to save as".to_string())
+            })?;
+        match &self.format {
+            DocumentFormat::Detected { extension, .. }
+                if extension.eq_ignore_ascii_case(target_extension) =>
+            {
+                self.writer()
+            }
+            _ => Self::writer_for_extension(target_extension),
+        }
+    }
+
+    /// Serialize the document for `path`, choosing the writer the way
+    /// [`Self::save_as`] does, without writing anything.
+    pub(crate) fn serialize_for(&self, path: &Path) -> Result<Vec<u8>, DocumentError> {
+        let writer = self.writer_for_target(path)?;
+        Self::serialize_with(&self.subtitle, &writer)
+    }
+
+    /// Serialize with `writer` and replace `path` with the result.
+    fn write_with(&mut self, path: &Path, writer: &DocumentWriter) -> Result<(), DocumentError> {
+        let bytes = Self::serialize_with(&self.subtitle, writer)?;
         std::fs::write(path, bytes).map_err(|error| DocumentError::Write(error.to_string()))?;
         self.dirty = false;
         Ok(())
@@ -741,25 +927,7 @@ impl Document {
     /// Write the document to a new path, choosing the format from its
     /// extension. The path and format change only after the write succeeds.
     pub fn save_as(&mut self, path: &Path) -> Result<(), DocumentError> {
-        let target_extension = path
-            .extension()
-            .and_then(std::ffi::OsStr::to_str)
-            .filter(|extension| !extension.is_empty())
-            .ok_or_else(|| {
-                DocumentError::Write("the file name has no extension to save as".to_string())
-            })?;
-        // A `.txt` file may be MPlayer2 or TMPlayer, and several formats share
-        // an extension. If the document's own extension is the one the user
-        // chose, keep the document's format instead of picking the registry's
-        // first handler for that extension.
-        let writer = match &self.format {
-            DocumentFormat::Detected { extension, .. }
-                if extension.eq_ignore_ascii_case(target_extension) =>
-            {
-                self.writer()?
-            }
-            _ => Self::writer_for_extension(target_extension)?,
-        };
+        let writer = self.writer_for_target(path)?;
         self.write_with(path, &writer)?;
         self.path = Some(path.to_path_buf());
         self.binary = writer.is_binary();
@@ -1367,6 +1535,107 @@ Testing SeConv subtitle converter.
         assert!(!Document::new().shift_all_timing(100.0));
     }
 
+    fn drift_fixture(
+        start_offset_ms: i64,
+        end_offset_ms: i64,
+        anchor_start_ms: i64,
+        anchor_end_ms: i64,
+    ) -> DriftAnalysis {
+        DriftAnalysis {
+            start_offset_ms,
+            end_offset_ms,
+            anchor_start_ms,
+            anchor_end_ms,
+            constant_offset_ms: 0,
+            coverage: 0.95,
+            constant_coverage: 0.6,
+            improvement: 0.35,
+            baseline: 0.2,
+            early_coverage: 0.95,
+            early_margin: 0.5,
+            late_coverage: 0.95,
+            late_margin: 0.5,
+            cues: 3,
+            ignored_cues: 0,
+            speech_ms: 9_000.0,
+            audio_ms: 14_000.0,
+            truncated: false,
+        }
+    }
+
+    fn timing_rows(document: &Document) -> Vec<(f64, f64)> {
+        (0..document.paragraph_count())
+            .map(|index| {
+                let paragraph = document.paragraph(index).expect("a row");
+                (
+                    paragraph.start_time.total_milliseconds(),
+                    paragraph.end_time.total_milliseconds(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_drift_correction_shifts_each_cue_by_its_own_offset_in_one_step() {
+        let mut document = Document::load(&write_fixture()).expect("the fixture loads");
+        let before = timing_rows(&document);
+        let analysis = drift_fixture(100, 300, 4_000, 10_000);
+
+        document
+            .shift_drift(&analysis)
+            .expect("the correction applies");
+
+        assert_eq!(
+            document.history_len(),
+            1,
+            "one undo step for the correction"
+        );
+        let expected: Vec<(f64, f64)> = before
+            .iter()
+            .map(|&(start, end)| {
+                let (start_offset, end_offset) =
+                    analysis.offsets_for_span(start as i64, end as i64);
+                (start + start_offset as f64, end + end_offset as f64)
+            })
+            .collect();
+        assert_eq!(timing_rows(&document), expected);
+        assert_ne!(timing_rows(&document), before);
+
+        document.undo().expect("the correction is undoable");
+        assert_eq!(timing_rows(&document), before);
+    }
+
+    #[test]
+    fn a_drift_correction_is_all_or_nothing() {
+        let mut document = Document::load(&write_fixture()).expect("the fixture loads");
+        let before = timing_rows(&document);
+
+        let out_of_range = drift_fixture(2_000, -2_000, 1_500, 3_500);
+        let error = document
+            .shift_drift(&out_of_range)
+            .expect_err("the first cue would end before it starts");
+        assert!(error.contains("before it starts"), "{error}");
+        assert_eq!(timing_rows(&document), before);
+        assert_eq!(
+            document.history_len(),
+            0,
+            "a refused correction takes no snapshot"
+        );
+
+        let negative = drift_fixture(-2_000, -2_000, 4_000, 10_000);
+        let error = document
+            .shift_drift(&negative)
+            .expect_err("the first cue would start before zero");
+        assert!(error.contains("supported time range"), "{error}");
+        assert_eq!(timing_rows(&document), before);
+        assert_eq!(document.history_len(), 0);
+
+        let error = Document::new()
+            .shift_drift(&negative)
+            .expect_err("an empty document has nothing to shift");
+        assert!(error.contains("no rows"), "{error}");
+    }
+
     #[test]
     fn save_as_with_a_shared_extension_keeps_the_documents_format() {
         let directory = tempfile::tempdir().expect("a temp directory");
@@ -1761,5 +2030,125 @@ Testing SeConv subtitle converter.
         assert_eq!(inverted.start_time.total_milliseconds(), 2000.0);
         assert_eq!(inverted.end_time.total_milliseconds(), 2000.0);
         assert!(document.insert_cues(None, &[]).is_none());
+    }
+
+    #[test]
+    fn a_swept_batch_inserts_as_one_undo_step() {
+        let mut document = Document::new();
+        document.insert_after(0);
+        let before = document.paragraph_count();
+        let snapshots = document.history_len();
+
+        let first = document
+            .insert_swept_cues(None, &[2_000.0, 500.0, f64::NAN, -1.0, 500.0])
+            .expect("the batch inserts");
+        assert_eq!(first, before, "the batch appends after the last cue");
+        assert_eq!(document.paragraph_count(), before + 2);
+        assert_eq!(document.history_len(), snapshots + 1, "one undo step");
+        let inserted: Vec<(f64, f64)> = (first..document.paragraph_count())
+            .map(|index| {
+                let paragraph = document.paragraph(index).expect("an inserted row");
+                (
+                    paragraph.start_time.total_milliseconds(),
+                    paragraph.end_time.total_milliseconds(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            inserted,
+            vec![(500.0, 2_000.0), (2_000.0, 4_000.0)],
+            "each cue runs to the next proposal, the last a default length"
+        );
+
+        document.undo().expect("the batch undoes in one step");
+        assert_eq!(document.paragraph_count(), before);
+
+        // Nothing proposed is nothing done: no snapshot, no rows.
+        let snapshots = document.history_len();
+        assert_eq!(document.insert_swept_cues(None, &[]), None);
+        assert_eq!(document.insert_swept_cues(None, &[f64::NAN, -5.0]), None);
+        assert_eq!(document.history_len(), snapshots);
+    }
+
+    #[test]
+    fn sorting_reorders_renumbers_and_is_one_undo_step() {
+        use subtitle_engine::sort::SubtitleSortCriteria;
+
+        let mut document = Document::new();
+        document.insert_after(0);
+        document.set_paragraph_text(0, "late");
+        document
+            .set_timing_ms(0, 5000.0, 6000.0)
+            .expect("the timing is valid");
+        document.insert_after(1);
+        document.set_paragraph_text(1, "early");
+        document
+            .set_timing_ms(1, 1000.0, 2000.0)
+            .expect("the timing is valid");
+        document.insert_after(2);
+        document.set_paragraph_text(2, "middle");
+        document
+            .set_timing_ms(2, 3000.0, 4000.0)
+            .expect("the timing is valid");
+        // Save the baseline so the sort leaves the document dirty and its
+        // history grows by exactly one snapshot.
+        document.dirty = false;
+        let history_before = document.history_len();
+
+        assert!(document.sort(SubtitleSortCriteria::StartTime));
+        let texts: Vec<&str> = document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(texts, vec!["early", "middle", "late"]);
+        assert_eq!(
+            document
+                .subtitle()
+                .paragraphs
+                .iter()
+                .map(|paragraph| paragraph.number)
+                .collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
+        assert!(document.is_dirty());
+        assert_eq!(document.history_len(), history_before + 1);
+
+        let after_sort = document.history_len();
+        assert!(
+            !document.sort(SubtitleSortCriteria::StartTime),
+            "an already sorted document is not a new edit"
+        );
+        assert_eq!(document.history_len(), after_sort);
+
+        document
+            .undo()
+            .expect("one undo restores the previous order");
+        let restored: Vec<&str> = document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.as_str())
+            .collect();
+        assert_eq!(restored, vec!["late", "early", "middle"]);
+    }
+
+    #[test]
+    fn sorting_an_empty_or_single_paragraph_document_is_a_no_op() {
+        use subtitle_engine::sort::SubtitleSortCriteria;
+
+        let mut empty = Document::new();
+        assert!(!empty.sort(SubtitleSortCriteria::StartTime));
+        assert!(!empty.is_dirty());
+
+        let mut single = Document::new();
+        single.insert_after(0);
+        single.set_paragraph_text(0, "only");
+        single.dirty = false;
+        let history = single.history_len();
+        assert!(!single.sort(SubtitleSortCriteria::StartTime));
+        assert!(!single.is_dirty());
+        assert_eq!(single.history_len(), history);
     }
 }

@@ -312,6 +312,53 @@ impl Invoker {
         .await
     }
 
+    /// Read text from an image through this entry's own OCR adapter.
+    ///
+    /// The gate runs before the adapter is resolved, exactly as it does for
+    /// translation: a denied request never builds an `OcrRequest` for the
+    /// provider.
+    pub async fn recognize(
+        &self,
+        entry: &RegistryEntry,
+        intent: &RequestIntent,
+        request: crate::providers::OcrRequest,
+    ) -> Result<crate::providers::OcrResult, ProviderError> {
+        let id = entry.profile.id.clone();
+        self.gated(entry, intent, move || {
+            let adapter =
+                entry
+                    .tasks
+                    .ocr
+                    .as_ref()
+                    .ok_or_else(|| ProviderError::CapabilityMismatch {
+                        requested: "ocr".to_string(),
+                        provider: id.clone(),
+                    })?;
+            Ok(adapter.recognize(request))
+        })
+        .await
+    }
+
+    /// Speak text through this entry's own TTS adapter.
+    pub async fn synthesize(
+        &self,
+        entry: &RegistryEntry,
+        intent: &RequestIntent,
+        request: crate::providers::SynthesisRequest,
+    ) -> Result<crate::providers::AudioArtifact, ProviderError> {
+        let id = entry.profile.id.clone();
+        self.gated(entry, intent, move || {
+            let adapter = entry.tasks.text_to_speech.as_ref().ok_or_else(|| {
+                ProviderError::CapabilityMismatch {
+                    requested: "text-to-speech".to_string(),
+                    provider: id.clone(),
+                }
+            })?;
+            Ok(adapter.synthesize(request))
+        })
+        .await
+    }
+
     /// Generate text through this entry's own generation adapter.
     pub async fn generate(
         &self,

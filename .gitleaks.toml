@@ -33,8 +33,13 @@ paths = [
     '''^fuzz/corpus/''',
     '''^fuzz/seeds/''',
     '''^fuzz/artifacts/''',
+    # Synthetic loopback-only TLS key generated for the HTTPS range test in
+    # crates/model-manager (valid only for the test CA on 127.0.0.1; never a
+    # real credential and never trusted outside the test).
+    '''^crates/model-manager/tests/fixtures/test-key\.pem$''',
     '''^AUDIT/results/''',
     '''(?i)^SECURITY\.md$''',    # this policy document quotes placeholder shapes
+    '''^crates/model-manager/tests/fixtures/test-key\.pem$''',  # synthetic 127.0.0.1 loopback TLS fixture; test-only, generated for tests
 ]
 
 # Explicitly NOT allowlisted (deliberate, per SEC-1):
