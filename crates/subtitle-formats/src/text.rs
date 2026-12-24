@@ -228,9 +228,9 @@ pub fn decode(bytes: &[u8]) -> (String, Encoding) {
         return (text.to_string(), Encoding::Utf8);
     }
 
-    let mut detector = chardetng::EncodingDetector::new();
+    let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Allow);
     detector.feed(bytes, true);
-    let encoding = detector.guess(None, true);
+    let encoding = detector.guess(None, chardetng::Utf8Detection::Allow);
     if encoding == encoding_rs::UTF_8 {
         return (decode_utf8(bytes), Encoding::Utf8);
     }
