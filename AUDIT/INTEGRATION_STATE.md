@@ -7,7 +7,7 @@
 - Wave 21 branch: `engineering/wave21-integration` @ `902424f` (PR #48 head;
   merged into `main` as `d811e41`)
 - Root checkout: `/root/Downloads/subtitleedit-rust` — synced to `main` @
-  `333714e` (`git fetch origin`, `git checkout main`, `git merge --ff-only
+  `2befea7` (`git fetch origin`, `git checkout main`, `git merge --ff-only
   origin/main`); untracked `.opencode/state/`, `@agent-templates`,
   `SubtitleEdit` preserved and not staged or committed
 
@@ -29,10 +29,14 @@
 | Wave 21 final docs heads | `9410129`, `902424f` | Docs-only audit refreshes through the CLI-wiring head; `902424f` was the PR #48 head (CI `52007674651` success 11/11, Arabic `52007674685` success) |
 | PR #48 merge | `d811e41e8fc3f252f4376bd5c8d54c904de95311` | `Merge pull request #48 from zeiad6/engineering/wave21-integration` at 2026-12-26T21:02:45Z |
 | Wave 21 CI macOS runner fix | `f301717` | PR #49 head: `.github/workflows/ci.yml` `macos` job pinned to `runs-on: macos-15-intel` (job id/name and commands unchanged); CI `52012493285` success 11/11 with `macos` acquired and passed |
-| PR #49 merge / current `main` | `333714e96113e5a4be31e8489e5a98c1e30cbab1` | `Merge pull request #49 from zeiad6/fix/ci-macos-intel-runner` at 2026-12-26T21:53:16Z; CI `52014124777` success 11/11 and Arabic `52014124719` success |
+| PR #49 merge | `333714e96113e5a4be31e8489e5a98c1e30cbab1` | `Merge pull request #49 from zeiad6/fix/ci-macos-intel-runner` at 2026-12-26T21:53:16Z; CI `52014124777` success 11/11 and Arabic `52014124719` success |
+| PR #51 merge | `49b8b1b` | `test(audio-engine): retry ETXTBSY when playback tests spawn script` (head `8ed0487`) merged 2026-12-26T23:00:48Z |
+| PR #47 merge | `38b3f0d` | `rustls` 0.23.49 (head `d49abe8`) merged 2026-12-26T23:10:40Z |
+| PR #46 merge | `305d59c` | `keyring` 4.2.0 (head `5069d02`) merged 2026-12-26T23:20:04Z |
+| PR #52 merge / current `main` | `2befea7` | `fix(media-pipeline): stop presenting and writing while paused` (head `4af0b6d`) merged 2026-12-26T23:28:55Z |
 | Branch on `origin` / PR #48 | `engineering/wave21-integration` @ `902424f` | PR #48 MERGED at 2026-12-26T21:02:45Z as `d811e41e8fc3f252f4376bd5c8d54c904de95311` (`base: main`); `902424f` ran CI `52007674651` success 11/11 and Arabic `52007674685` success |
 | PR #49 / `fix/ci-macos-intel-runner` | `f301717` | MERGED at 2026-12-26T21:53:16Z as `333714e96113e5a4be31e8489e5a98c1e30cbab1`; fixes macOS arm64 runner acquisition stalls by pinning CI's `macos` job to `macos-15-intel` |
-| Remote `origin/main` | `333714e` | PR #48 merge `d811e41` followed by PR #49 merge `333714e`; zero tags, releases or publications |
+| Remote `origin/main` | `2befea7` | PR #48 merge `d811e41`, PR #49 merge `333714e`, PR #50 merge `1c4d145`, PR #51 merge `49b8b1b`, PR #47 merge `38b3f0d`, PR #46 merge `305d59c`, PR #52 merge `2befea7`; zero tags, releases or publications |
 | Tags / releases | none | Zero tags, releases or publications created |
 
 Post-Wave-20 `main` commits before Wave 21: `5468733` (merge Wave 12–20,
@@ -172,6 +176,20 @@ Wave reports, `AUDIT/results/` Wave 19 reports). `README.md` and
 | `f301717` | Arabic ASR benchmark | `52012493310` | success | 21:41:46Z; `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'`; SonarCloud check passed on PR #49 |
 | `333714e` | CI | `52014124777` | success | PR #49 merge commit on `main`; 11/11 jobs success, `macos` on `macos-15-intel` 21:55:57Z–22:10:15Z (10 steps) |
 | `333714e` | Arabic ASR benchmark | `52014124719` | success | 21:56:23Z; `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
+| `8ed0487` (PR #51 head) | CI / Arabic ASR benchmark | `52020592843` / `52020592869` | success | PR #51 (`test(audio-engine): retry ETXTBSY when playback tests spawn script`) checks passed before merge |
+| `49b8b1b` | CI | `52021824398` | success | PR #51 merge commit on `main`; 11/11 jobs success (23:07:50Z) |
+| `49b8b1b` | Arabic ASR benchmark | `52021824412` | success | 23:04:48Z |
+| `d49abe8` (PR #47 head) | CI / Arabic ASR benchmark | `52021953256` / `52021953238` | success | PR #47 (`rustls` 0.23.49) checks passed before merge |
+| `38b3f0d` | CI | `52022963080` | success | PR #47 merge commit on `main`; 11/11 jobs success (23:17:31Z) |
+| `38b3f0d` | Arabic ASR benchmark | `52022963012` | success | 23:13:08Z |
+| `5069d02` (PR #46 head) | CI | `52023067840` | success | PR #46 (`keyring` 4.2.0) head after merging `main`; 11/11 jobs success including `macos` (8m2s); SonarCloud pass |
+| `5069d02` (PR #46 head) | Arabic ASR benchmark | `52023067822` | success | PR #46 benchmark passed |
+| `305d59c` | CI | `52024022712` | cancelled | PR #46 merge commit on `main`; 10/11 jobs success, `macos` cancelled 23:29:12Z when the newer `2befea7` `main` commit started (`ci-${{ github.ref }}` `cancel-in-progress: true`); no job failed |
+| `305d59c` | Arabic ASR benchmark | `52024022803` | success | 23:22:32Z |
+| `4af0b6d` (PR #52 head) | CI | `52024184510` | success | PR #52 (`fix(media-pipeline): stop presenting and writing while paused`) head after merging `main`; 11/11 jobs success, `macos` 6m44s; SonarCloud pass |
+| `4af0b6d` (PR #52 head) | Arabic ASR benchmark | `52024184531` | success | PR #52 benchmark passed (3m3s) |
+| `2befea7` | CI | `52025016273` | success | PR #52 merge commit on `main`; 11/11 jobs success (`macos` 23:29:15Z–23:36:33Z) |
+| `2befea7` | Arabic ASR benchmark | `52025016323` | success | 23:32:30Z; same 30-clip metrics |
 
 The first two Release dry runs lost only the `aarch64-apple-darwin` runner
 leg and on `dd30c0a` CodeQL was cancelled (hosted-runner availability). Run
@@ -513,6 +531,30 @@ merged as `d811e41`. The `main@d811e41` CI `macos` arm64 runner stall was
 fixed by PR #49 (`macos-15-intel`, ADR-W21-18, merged as `333714e`);
 `main@333714e` CI `52014124777` and Arabic benchmark `52014124719` both
 completed **success**.
+
+Post-Wave-21 maintenance merged PR #51 (`49b8b1b`, `8ed0487`), PR #47
+(`38b3f0d`, `d49abe8`), PR #46 (`305d59c`, `5069d02`) and PR #52 (`2befea7`,
+`4af0b6d`) and left zero open PRs. PR #51 retries `ETXTBSY` in playback
+tests that spawn scripts; PR #47 bumps `rustls` to 0.23.49; PR #46 bumps
+`keyring` to 4.2.0 (API unchanged, no source edit needed); PR #52 fixes the
+pause race in `media-pipeline`: `wait_until` no longer returned `Reached` for
+a `Paused` clock, so a presenter could present or write one more block after
+pause, and the pause test now waits for the supervisor to join its workers
+before sampling `presented_count()` and asserts `!engine.is_running()`. PR
+#46's merge commit CI `52024022712` ended `cancelled` (10/11 jobs success,
+`macos` cancelled) only because `main` moved to `2befea7` while it ran
+(workflow `cancel-in-progress`); no job failed. Error-memory row
+`465aa528-da57-47ca-b96d-b7e032968495` was updated with the pause-bug root
+cause and permanent fix (total 431 rows). The active worktree
+`/tmp/opencode/subtitleedit-wave21` was fast-forwarded to `main@2befea7`.
+`main@2befea7` CI `52025016273` and Arabic benchmark `52025016323` both
+completed **success**. SCC parity (`fix/scc-608-styles`, PR #31 closed
+2026-12-18) was verified as already integrated in `main`:
+`src/scc_html.rs`, `src/scc_letters.rs`, `src/scc_style.rs` and
+`tests/scc_csharp_parity.rs` are byte-identical to `b6fda92`, and `main`'s
+`src/scc.rs` additionally carries the roll-up loader; D-046 remains `PARTIAL`
+for the documented pop-on writer and fallback refusals. The older
+`scc-claim-*` worktrees hold obsolete scratch copies and need no merge.
 
 ## Next commands (when runners/approvals allow)
 

@@ -1544,3 +1544,51 @@ connectivity returned, the branch was pushed and hosted verification ran:
   model='ggml-base.bin'`).
 - **Audit refresh:** `AUDIT/{INTEGRATION_STATE,SESSION_CONTINUITY,WAVE21_FINAL_REPORT,ENGINEERING_DECISIONS,AGENT_EXECUTION_LOG,AGENT_TASK_REGISTRY}.md`
   and `CHANGELOG.md` updated; handoff refreshed atomically in both copies.
+
+## Post-Wave-21 maintenance — dependency PRs, paused-playback fix and SCC verification — 2026-12-26 (23:00Z–23:37Z)
+
+- **Merged PRs:** PR #51 (`8ed0487`, merged `49b8b1b` 23:00:48Z) retries
+  `ETXTBSY` in `audio-engine` playback tests that spawn scripts; PR #47
+  (`d49abe8`, merged `38b3f0d` 23:10:40Z) bumps `rustls` 0.23.48 → 0.23.49;
+  PR #46 (`5069d02`, merged `305d59c` 23:20:04Z) bumps `keyring`
+  3.6.3 → 4.2.0, whose default `v1` feature keeps `Entry::new` and
+  `keyring::Error` compatible (no source change); PR #52 (`4af0b6d`, merged
+  `2befea7` 23:28:55Z) fixes the media-pipeline pause race. Zero open PRs
+  remain. Each PR head passed CI 11/11, Arabic benchmark and SonarCloud:
+  #51 `52020592843`/`52020592869`, #47 `52021953256`/`52021953238`, #46
+  `52023067840`/`52023067822`, #52 `52024184510`/`52024184531`.
+- **Pause-race root fix (PR #52, code commit `49c410b`):**
+  `media-pipeline::player::wait_until` returned `WaitOutcome::Reached` when the
+  clock was `Paused`, so a video or audio presenter waiting for its next
+  timestamp could present or write one more block after pause. It now sleeps
+  and continues while paused, and maps `Stopped`/`EndOfStream` to
+  `Cancelled`; the pause test waits for `!engine.is_running()` before sampling
+  `presented_count()` and asserts the pause stops the workers. Local gate:
+  `cargo fmt --all -- --check` OK, clippy `-p media-pipeline --all-targets
+  --locked -- -D warnings` OK, `cargo test -p media-pipeline -p audio-engine
+  -p video-engine --locked` 83 + 28 + 63 passed. Error-memory row
+  `465aa528-da57-47ca-b96d-b7e032968495` updated with the root cause and
+  permanent fix (total 431 rows).
+- **Merge-commit runs:** PR #51 merge `49b8b1b` CI `52021824398` success
+  11/11, Arabic `52021824412` success; PR #47 merge `38b3f0d` CI
+  `52022963080` success 11/11, Arabic `52022963012` success; PR #46 merge
+  `305d59c` Arabic `52024022803` success and CI `52024022712` ended
+  `cancelled` with 10/11 jobs success (`macos` cancelled 23:29:12Z when
+  `main@2befea7` started, workflow `cancel-in-progress: true`; no job
+  failed); PR #52 merge `2befea7` CI `52025016273` **success 11/11**
+  (`macos` 23:29:15Z–23:36:33Z) and Arabic `52025016323` success 23:32:30Z.
+- **Sync and SCC verification:** root `/root/Downloads/subtitleedit-rust`
+  fast-forwarded to `main@2befea7`; active worktree
+  `/tmp/opencode/subtitleedit-wave21` fast-forwarded to `main@2befea7`;
+  root untracked `.opencode/state/`, `@agent-templates`, `SubtitleEdit`
+  preserved. SCC branch `fix/scc-608-styles` (`b6fda92`, `d85fbbb`) and PR #31
+  (closed 2026-12-18) were verified as already in `main`: `scc_html.rs`,
+  `scc_letters.rs`, `scc_style.rs` and `tests/scc_csharp_parity.rs` match
+  `b6fda92` byte-for-byte, and `main`'s `scc.rs` adds the roll-up loader;
+  D-046 stays `PARTIAL` for the documented pop-out writer and fallback
+  refusals. Old `/tmp/opencode/scc-claim-*` worktrees contain obsolete
+  scratch copies and were left untouched.
+- **Docs and handoff:** `CHANGELOG.md`,
+  `AUDIT/{INTEGRATION_STATE,SESSION_CONTINUITY,CURRENT_STATE,AGENT_TASK_REGISTRY,AGENT_EXECUTION_LOG}.md`
+  and both handoff copies updated. No tag, release, publication, force-push,
+  secret exposure or test disabling occurred.

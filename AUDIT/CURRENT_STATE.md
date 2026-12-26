@@ -54,6 +54,10 @@
   failed once under full-workspace load (`a pause stops the presenter`,
   left 3 vs right 2), then passed 3/3 in isolation and in the full gate rerun;
   error memory row 403 records it and the test was not weakened or changed.
+  Fixed later at its root in PR #52 (`49c410b`, merged `2befea7`):
+  `wait_until` waits while the clock is paused and the test waits for the
+  supervisor to join its workers before sampling; error-memory row
+  `465aa528-da57-47ca-b96d-b7e032968495` was updated with the fix.
 - **Localization**: English and Arabic catalogues gain 37 `workspace.*`,
   `view.workspace_panel`, `view.hide_workspace` and `toolbar.workspace` keys;
   key-set, placeholder-parity and unused-id tests in `ui-components` (43

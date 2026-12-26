@@ -117,6 +117,30 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   unchanged. `main@333714e` CI `52014124777` and Arabic benchmark
   `52014124719` both completed success.
 
+### Post-Wave-21 maintenance — dependency bumps and paused playback fix — 2026-12-26
+
+#### Changed
+
+- `rustls` 0.23.48 → 0.23.49 (PR #47, head `d49abe8`, merged `38b3f0d`) and
+  `keyring` 3.6.3 → 4.2.0 (PR #46, head `5069d02`, merged `305d59c`). Keyring
+  4.2.0 keeps `Entry::new` and `keyring::Error` compatible through its
+  default `v1` feature, so `crates/cloud-providers/src/keyring_source.rs`
+  needed no change.
+
+#### Fixed
+
+- `crates/audio-engine/src/playback.rs` test harness: playback tests that
+  spawn a script now retry while the script is `ETXTBSY` (PR #51, `8ed0487`,
+  merged `49b8b1b`), removing the `Text file busy` test flake.
+- `crates/media-pipeline/src/player.rs`: `wait_until` no longer treats a
+  paused clock as reached — it waits while paused and treats `Stopped`/
+  `EndOfStream` as cancelled — so video and audio presenters no longer
+  present or write one more block after pause. The pause test now waits for
+  the supervisor to cancel and join its workers before sampling
+  `presented_count()` and asserts `!engine.is_running()` (PR #52, `49c410b`,
+  merged `2befea7`). Error-memory row
+  `465aa528-da57-47ca-b96d-b7e032968495` updated with the root cause and fix.
+
 ### Wave 20 — Combined AI workspace panel and explicit keyboard focus ring — 2026-12-24
 
 #### Added
