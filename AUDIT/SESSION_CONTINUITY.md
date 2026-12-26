@@ -3,11 +3,12 @@
 - Saved: 2026-12-26 (UTC)
 - Repository: `zeiad6/subtitleedit-rust`
 - Active worktree: `/tmp/opencode/subtitleedit-wave21`
-- Active branch: `engineering/wave21-integration` (base `d412c9a`, pushed;
-  PR #48 https://github.com/zeiad6/subtitleedit-rust/pull/48, base `main`)
-- Root checkout: `/root/Downloads/subtitleedit-rust` (branch
-  `engineering/wave11-integration`, untouched; do not commit root
-  `.opencode/state/`, `@agent-templates`, `SubtitleEdit`)
+- Branch: `engineering/wave21-integration` @ `902424f` (PR #48 head; merged
+  into `main` as `d811e41` on 2026-12-26T21:02:45Z)
+- Root checkout: `/root/Downloads/subtitleedit-rust` — on `main` @ `333714e`
+  (synced via `git fetch origin`, `git checkout main`, `git merge --ff-only
+  origin/main`); untracked `.opencode/state/`, `@agent-templates`,
+  `SubtitleEdit` preserved; do not commit root untracked files
 - Handoff: `/root/Downloads/subtitleedit-rust/.opencode/state/handoff.md`
   and `/tmp/opencode/subtitleedit-wave21/.opencode/state/handoff.md`
   (updated atomically with pre-update backups; identical copies)
@@ -172,6 +173,14 @@
 | `5e8f408` | Arabic ASR benchmark | `52001463968` | success | passed 20:08:54Z |
 | `1892565` | Arabic ASR benchmark | `52005209072` | success | CLI-wiring head; passed 20:41:48Z: `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
 | `1892565` | CI | `52005209069` | failure (runner availability) | 10/11 jobs success by 20:39:07Z (fmt, check/clippy/test Ubuntu+Windows, desktop, benchmark, media-ocr); `macos` cancelled 20:51:33Z after 15m01s with zero steps ("not acquired by Runner of type hosted"; error memory `6e79cf9e-505b-4827-afab-3bcb38722890`, total 425) |
+| `902424f` | CI | `52007674651` | success | PR #48 final docs head; 11/11 jobs incl. `macos` 21:00:59Z |
+| `902424f` | Arabic ASR benchmark | `52007674685` | success | 21:01:40Z; `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
+| `d811e41` | Arabic ASR benchmark | `52008242064` | success | PR #48 merge commit on `main`; 21:07:06Z |
+| `d811e41` | CI | `52008242083` | failure (runner availability) | 10/11 jobs success; `macos` (arm64) cancelled 21:17:49Z after 15m01s with zero steps, rerun cancelled 21:35:59Z; arm64 capacity annotation; error memory `4af3f554-fd23-4958-b4c2-f721cebe8e04`, total 429 |
+| `f301717` | CI | `52012493285` | success | PR #49 head, `macos` pinned to `macos-15-intel`; 11/11 jobs, `macos` 21:39:12Z–21:52:03Z (10 steps) |
+| `f301717` | Arabic ASR benchmark | `52012493310` | success | 21:41:46Z; same 30-clip metrics; SonarCloud passed |
+| `333714e` | CI | `52014124777` | success | PR #49 merge commit on `main`; 11/11 jobs, `macos` 21:55:57Z–22:10:15Z |
+| `333714e` | Arabic ASR benchmark | `52014124719` | success | 21:56:23Z; same 30-clip metrics |
 
 SonarCloud external checks `160753306546` (`56ff2d6`) and `160762734105`
 (`dd30c0a`) concluded `cancelled` ("last analysis has failed"); not a
@@ -184,10 +193,19 @@ Fix head `5e8f408` ran CI `52001463964` **success 11/11** (including
 benchmark `52005209072` **success** 20:41:48Z and CI `52005209069` with
 10/11 jobs success by 20:39:07Z; `macos` was cancelled 20:51:33Z after
 15m01s with zero steps (runner not acquired; recorded in error memory as
-`ci-runner`, total 425 rows). The final docs-only commit on top triggers its
-own CI + Arabic benchmark run; record its observed state in the handoff
-without dispatching indefinitely, and rerun `--failed` only if a runner
-stall recurs.
+`ci-runner`, total 425 rows). Final docs-only head `902424f` ran CI `52007674651` **success 11/11**
+(`macos` 21:00:59Z) and Arabic benchmark `52007674685` **success**
+21:01:40Z; PR #48 merged into `main` as `d811e41` at 21:02:45Z. The
+`main@d811e41` Arabic benchmark `52008242064` passed 21:07:06Z; CI
+`52008242083` had 10/11 jobs success and `macos` cancelled 21:17:49Z
+(zero steps, arm64 capacity), and the `--failed` rerun was cancelled
+21:35:59Z (error memory `4af3f554-fd23-4958-b4c2-f721cebe8e04`, total
+429). PR #49 (`f301717`, ADR-W21-18) pinned CI's `macos` job to
+`macos-15-intel` keeping the job name and commands; CI `52012493285`
+passed 11/11 with `macos` 10 steps 21:39:12Z–21:52:03Z, Arabic benchmark
+`52012493310` passed, SonarCloud passed. PR #49 merged as `333714e` at
+21:53:16Z; `main@333714e` CI `52014124777` (11/11, `macos` 22:10:15Z) and
+Arabic benchmark `52014124719` passed. Root synced to `main@333714e`.
 
 ## Local verification (final)
 
@@ -275,24 +293,18 @@ stall recurs.
 
 ## Next action on resume
 
-1. Read `/root/Downloads/subtitleedit-rust/.opencode/state/handoff.md` and
-   `AUDIT/INTEGRATION_STATE.md`; verify local branch HEAD and status.
-2. Check the final docs-only head runs on `engineering/wave21-integration`:
-   `gh run list --branch engineering/wave21-integration --limit 10`; record
-   results in the handoff (and error memory if a new failure occurs).
-   `1892565` ran Arabic benchmark `52005209072` success 20:41:48Z and CI
-   `52005209069` with 10/11 jobs success and `macos` cancelled 20:51:33Z
-   (runner not acquired; error memory id
-   `6e79cf9e-505b-4827-afab-3bcb38722890`). The final docs-only head triggers
-   a fresh CI run; if its `macos` job stalls again with zero steps (~15m),
-   run `gh run rerun <run-id> --repo zeiad6/subtitleedit-rust --failed`;
-   do not change code/workflow for a runner stall.
-3. Merge PR #48 into `main` once the 10 required checks are green on the
-   final head (owner granted full authority to merge; `strict: true`,
-   `enforce_admins: false`). Then sync `/root/Downloads/subtitleedit-rust`
-   with merged `origin/main` without deleting `.opencode/state/`,
-   `@agent-templates` or `SubtitleEdit` and without destructive reset, and
-   refresh both handoff copies atomically with timestamped backups.
+1. Wave 21 is merged: `main` / `origin/main` = `333714e` (PR #48 `d811e41`,
+   PR #49 `333714e`); root `/root/Downloads/subtitleedit-rust` synced to
+   `main@333714e`; worktree `/tmp/opencode/subtitleedit-wave21` @ `902424f`.
+   `main@333714e` CI `52014124777` success 11/11 and Arabic benchmark
+   `52014124719` success; read the handoff and `AUDIT/INTEGRATION_STATE.md`
+   for the full run matrix.
+2. Observe later `main` runs only when new commits land. If the `macos` job
+   is ever moved back to an arm64 label and stalls with zero steps (~15m),
+   keep `macos-15-intel` (ADR-W21-18) instead of rerunning indefinitely, and
+   record any new failure in error memory.
+3. Keep D-030/D-055 evidence current when upstream fixed releases appear; do
+   not patch dependency resolution without review.
 4. Keep D-030/D-055 evidence current when upstream fixed releases appear; do
    not patch dependency resolution without review.
 5. Do not tag, publish, force-push, or request/reveal secrets without explicit

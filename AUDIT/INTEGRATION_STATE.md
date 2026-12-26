@@ -4,11 +4,12 @@
 - Repository: `zeiad6/subtitleedit-rust`, remote
   `https://github.com/zeiad6/subtitleedit-rust.git`
 - Active worktree: `/tmp/opencode/subtitleedit-wave21`
-- Active branch: `engineering/wave21-integration` (pushed; PR #48
-  https://github.com/zeiad6/subtitleedit-rust/pull/48, base `main`)
-- Root checkout: `/root/Downloads/subtitleedit-rust` (untouched; untracked
-  `.opencode/state/`, `@agent-templates`, `SubtitleEdit` not staged or
-  committed)
+- Wave 21 branch: `engineering/wave21-integration` @ `902424f` (PR #48 head;
+  merged into `main` as `d811e41`)
+- Root checkout: `/root/Downloads/subtitleedit-rust` — synced to `main` @
+  `333714e` (`git fetch origin`, `git checkout main`, `git merge --ff-only
+  origin/main`); untracked `.opencode/state/`, `@agent-templates`,
+  `SubtitleEdit` preserved and not staged or committed
 
 ## Heads and snapshots
 
@@ -25,8 +26,13 @@
 | Wave 21 docs-only final state | `322a63507afa0c2c333dd9bb5c52a719d347cf23` | Audit docs, README/CHANGELOG and hosted results (`9 files: 7 AUDIT + CHANGELOG + README`) |
 | Wave 21 test-race fix | `5e8f408a6bed3b281e1c88f2a55d4b63cc5ede4f` | Serialize fake-script translation tests with a `#[cfg(unix)]` mutex to remove hosted `ETXTBSY`; ADR-W21-16/final report updates |
 | Wave 21 CLI wiring | `1892565` | Wire local forced alignment (`align`) and local-first translation (`translate`) into `apps/cli` (5 files: `Cargo.lock`, `apps/cli/Cargo.toml`, `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`, `apps/cli/tests/cli.rs`; +1127/−6; +16 CLI tests → 2867 workspace tests) |
-| Branch on `origin` / PR | `engineering/wave21-integration` @ `1892565` (plus final docs-only commit on top) | PR #48 OPEN: https://github.com/zeiad6/subtitleedit-rust/pull/48 (`base: main`); merge authorized by owner, pending required checks on the final head |
-| Remote `origin/main` | `d412c9a` | Unchanged at recording; PR #48 merge pending required checks |
+| Wave 21 final docs heads | `9410129`, `902424f` | Docs-only audit refreshes through the CLI-wiring head; `902424f` was the PR #48 head (CI `52007674651` success 11/11, Arabic `52007674685` success) |
+| PR #48 merge | `d811e41e8fc3f252f4376bd5c8d54c904de95311` | `Merge pull request #48 from zeiad6/engineering/wave21-integration` at 2026-12-26T21:02:45Z |
+| Wave 21 CI macOS runner fix | `f301717` | PR #49 head: `.github/workflows/ci.yml` `macos` job pinned to `runs-on: macos-15-intel` (job id/name and commands unchanged); CI `52012493285` success 11/11 with `macos` acquired and passed |
+| PR #49 merge / current `main` | `333714e96113e5a4be31e8489e5a98c1e30cbab1` | `Merge pull request #49 from zeiad6/fix/ci-macos-intel-runner` at 2026-12-26T21:53:16Z; CI `52014124777` success 11/11 and Arabic `52014124719` success |
+| Branch on `origin` / PR #48 | `engineering/wave21-integration` @ `902424f` | PR #48 MERGED at 2026-12-26T21:02:45Z as `d811e41e8fc3f252f4376bd5c8d54c904de95311` (`base: main`); `902424f` ran CI `52007674651` success 11/11 and Arabic `52007674685` success |
+| PR #49 / `fix/ci-macos-intel-runner` | `f301717` | MERGED at 2026-12-26T21:53:16Z as `333714e96113e5a4be31e8489e5a98c1e30cbab1`; fixes macOS arm64 runner acquisition stalls by pinning CI's `macos` job to `macos-15-intel` |
+| Remote `origin/main` | `333714e` | PR #48 merge `d811e41` followed by PR #49 merge `333714e`; zero tags, releases or publications |
 | Tags / releases | none | Zero tags, releases or publications created |
 
 Post-Wave-20 `main` commits before Wave 21: `5468733` (merge Wave 12–20,
@@ -158,6 +164,14 @@ Wave reports, `AUDIT/results/` Wave 19 reports). `README.md` and
 | `5e8f408` | Arabic ASR benchmark | `52001463968` | success | hosted benchmark passed 20:08:54Z |
 | `1892565` | Arabic ASR benchmark | `52005209072` | success | CLI-wiring head; hosted benchmark passed 20:41:48Z: `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
 | `1892565` | CI | `52005209069` | failure (runner availability) | 10/11 jobs success by 20:39:07Z (fmt, check/clippy/test Ubuntu+Windows, desktop, benchmark, media-ocr); only `macos` cancelled 20:51:33Z after 15m01s with zero steps ("not acquired by Runner of type hosted even after multiple attempts"; error memory row `6e79cf9e-505b-4827-afab-3bcb38722890`, total 425) |
+| `902424f` | CI | `52007674651` | success | PR #48 final docs head; 11/11 jobs: `fmt` 20:58:23Z, Ubuntu check/clippy/test 20:58:39Z–20:59:10Z, Windows check/clippy/test 20:59:03Z–21:00:21Z, `benchmark` 20:59:18Z, `media-ocr` 20:59:27Z, `desktop` 21:00:30Z, `macos` (arm64) 21:00:59Z |
+| `902424f` | Arabic ASR benchmark | `52007674685` | success | 21:01:40Z; `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
+| `d811e41` | Arabic ASR benchmark | `52008242064` | success | PR #48 merge commit on `main`; passed 21:07:06Z |
+| `d811e41` | CI | `52008242083` | failure (runner availability) | 10/11 jobs success (fmt, Ubuntu/Windows check/clippy/test, desktop 21:05:32Z, media-ocr 21:04:35Z, benchmark 21:04:29Z); `macos` cancelled 21:17:49Z after 15m01s with zero steps (`steps: []`) — arm64 capacity ("not acquired by Runner of type hosted"; annotation "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times"); `gh run rerun --failed` attempt 2: `macos` cancelled 21:35:59Z after 15m00s with zero steps; error memory row `4af3f554-fd23-4958-b4c2-f721cebe8e04` (total 429) |
+| `f301717` | CI | `52012493285` | success | PR #49 head with `macos` pinned to `macos-15-intel`; 11/11 jobs success, `macos` acquired, 10 steps, 21:39:12Z–21:52:03Z (12m51s) |
+| `f301717` | Arabic ASR benchmark | `52012493310` | success | 21:41:46Z; `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'`; SonarCloud check passed on PR #49 |
+| `333714e` | CI | `52014124777` | success | PR #49 merge commit on `main`; 11/11 jobs success, `macos` on `macos-15-intel` 21:55:57Z–22:10:15Z (10 steps) |
+| `333714e` | Arabic ASR benchmark | `52014124719` | success | 21:56:23Z; `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
 
 The first two Release dry runs lost only the `aarch64-apple-darwin` runner
 leg and on `dd30c0a` CodeQL was cancelled (hosted-runner availability). Run
@@ -181,8 +195,21 @@ CLI-wiring commit `1892565` then ran Arabic benchmark `52005209072`
 strict_cer=0.1721 normalized_cer=0.1372`) and CI `52005209069`, which had
 10/11 jobs success by 20:39:07Z, with `macos` then cancelled 20:51:33Z after
 15m01s with zero steps (runner not acquired; recorded in error memory,
-total 425 rows). The final docs-only commit on top triggers its own CI and
-benchmark runs, whose results are recorded in the session handoff.
+total 425 rows). The final docs-only head `902424f` then ran CI `52007674651`
+**success 11/11** (including `macos` 21:00:59Z) and Arabic benchmark
+`52007674685` **success** 21:01:40Z; PR #48 was merged into `main` at
+21:02:45Z as `d811e41`. On that merge commit Arabic benchmark
+`52008242064` passed 21:07:06Z, while CI `52008242083` was `failure` only
+because `macos` was cancelled 21:17:49Z after 15m01s with zero steps and
+its `--failed` rerun was cancelled again 21:35:59Z (arm64 capacity
+annotation; error memory `4af3f554-fd23-4958-b4c2-f721cebe8e04`, total
+429). Fix PR #49 (`f301717`) pinned the `macos` job to `macos-15-intel`
+(ADR-W21-18); its CI `52012493285` passed 11/11 with `macos` acquired
+(21:39:12Z–21:52:03Z, 10 steps) and Arabic benchmark `52012493310` passed,
+then merged as `333714e` at 21:53:16Z. The `main@333714e` runs then passed:
+CI `52014124777` **success 11/11** (`macos` 22:10:15Z) and Arabic benchmark
+`52014124719` **success** 21:56:23Z. Root checkout
+`/root/Downloads/subtitleedit-rust` synced to `main@333714e`.
 
 SonarCloud external check: `160753306546` on `56ff2d6` (cancelled, "last
 analysis has failed"; annotations: 2 path-traversal findings in
@@ -480,8 +507,12 @@ Security 5/5, Release 6/6). The docs-only head `322a635` benchmark
 `52000536118` succeeded; CI `52000536122` was cancelled after `media-ocr`
 failed on an `ETXTBSY` test race and `macos` never ran. Fix commit `5e8f408`
 then completed CI `52001463964` success 11/11 (including `media-ocr` and
-`macos`) and Arabic benchmark `52001463968` success; the final docs-only head
-results are recorded in the session handoff.
+`macos`) and Arabic benchmark `52001463968` success; `902424f` completed CI
+`52007674651` success 11/11 and Arabic benchmark `52007674685` success; PR #48
+merged as `d811e41`. The `main@d811e41` CI `macos` arm64 runner stall was
+fixed by PR #49 (`macos-15-intel`, ADR-W21-18, merged as `333714e`);
+`main@333714e` CI `52014124777` and Arabic benchmark `52014124719` both
+completed **success**.
 
 ## Next commands (when runners/approvals allow)
 

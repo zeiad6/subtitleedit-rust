@@ -3,8 +3,10 @@
 - Date: 2026-12-26 (UTC)
 - Repository: `https://github.com/zeiad6/subtitleedit-rust`
 - Worktree: `/tmp/opencode/subtitleedit-wave21`
-- Branch: `engineering/wave21-integration`, pushed to `origin`; PR #48 OPEN
-  (https://github.com/zeiad6/subtitleedit-rust/pull/48, base `main`)
+- Branch: `engineering/wave21-integration` @ `902424f`; PR #48 MERGED into
+  `main` as `d811e41` at 2026-12-26T21:02:45Z
+  (https://github.com/zeiad6/subtitleedit-rust/pull/48, base `main`);
+  follow-up PR #49 (`f301717`) MERGED as `333714e` at 21:53:16Z
 - Base / pre-Wave-21 `main`: `d412c9a1b3123a8b862d513dd4f1bd9131cc2398`
 - Wave 20 historical audit snapshot: `9ad5efa` (tracked audit documents
   unchanged)
@@ -32,10 +34,16 @@
     the CLI as `align` and `translate` subcommands (5 files: `Cargo.lock`,
     `apps/cli/Cargo.toml`, `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`,
     `apps/cli/tests/cli.rs`; +16 CLI tests → 2867 workspace tests)
-  - final docs-only commit: HEAD of `engineering/wave21-integration` after
-    this audit refresh (exact hash in git log and session handoff; docs only)
-- Remote `origin/main`: still `d412c9a` (PR #48 merge authorized by the
-  owner and pending required checks on the final head)
+  - `9410129`, `902424f` — docs-only audit state commits; `902424f` was the
+    PR #48 head (CI `52007674651` success 11/11, Arabic benchmark
+    `52007674685` success)
+  - `f301717` — CI fix: pin the `macos` job to `macos-15-intel` (PR #49, job
+    name/commands unchanged; ADR-W21-18)
+  - `d811e41e8fc3f252f4376bd5c8d54c904de95311` — merge commit of PR #48 on
+    `main` (21:02:45Z)
+  - `333714e96113e5a4be31e8489e5a98c1e30cbab1` — merge commit of PR #49 on
+    `main` (21:53:16Z)
+- Remote `origin/main`: `333714e` (current; root checkout synced to it)
 - Historical Wave 20 reports: `AUDIT/FINAL_ENGINEERING_REPORT.md`,
   `AUDIT/WAVE1_*` .. Wave 20 entries in `AUDIT/AGENT_EXECUTION_LOG.md`,
   `AUDIT/DEFECT_REGISTER.md`, `AUDIT/UPDATED_ROADMAP.md`,
@@ -135,6 +143,14 @@ audible playback.
 | `5e8f408` | Arabic ASR benchmark | `52001463968` | success | hosted benchmark passed 20:08:54Z |
 | `1892565` | Arabic ASR benchmark | `52005209072` | success | CLI-wiring head; benchmark passed 20:41:48Z, `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
 | `1892565` | CI | `52005209069` | failure (runner availability) | 10/11 jobs success by 20:39:07Z (incl. `benchmark`, `desktop`, `media-ocr`, Windows/Linux fmt/check/clippy/test); only `macos` cancelled 20:51:33Z after 15m01s with zero steps ("not acquired by Runner of type hosted even after multiple attempts"; runner availability, recorded in error memory) |
+| `902424f` | CI | `52007674651` | success | PR #48 final docs head; 11/11 jobs (incl. `macos` 21:00:59Z) |
+| `902424f` | Arabic ASR benchmark | `52007674685` | success | 21:01:40Z; `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
+| `d811e41` | Arabic ASR benchmark | `52008242064` | success | PR #48 merge commit on `main`; passed 21:07:06Z |
+| `d811e41` | CI | `52008242083` | failure (runner availability) | 10/11 jobs success; `macos` (arm64) cancelled 21:17:49Z after 15m01s with zero steps (`steps: []`, capacity annotation), `--failed` rerun cancelled 21:35:59Z; error memory `4af3f554-fd23-4958-b4c2-f721cebe8e04`, total 429 |
+| `f301717` | CI | `52012493285` | success | PR #49 head with `macos` pinned to `macos-15-intel`; 11/11 jobs, `macos` 10 steps 21:39:12Z–21:52:03Z (12m51s) |
+| `f301717` | Arabic ASR benchmark | `52012493310` | success | 21:41:46Z; same 30-clip metrics; SonarCloud passed |
+| `333714e` | CI | `52014124777` | success | PR #49 merge commit on `main`; 11/11 jobs, `macos` 21:55:57Z–22:10:15Z |
+| `333714e` | Arabic ASR benchmark | `52014124719` | success | 21:56:23Z; same 30-clip metrics |
 
 The `56ff2d6` failures were real code/CI defects and were fixed in `dd30c0a`
 (Unix cfg helpers, stdout-cap ordering, strict `ci.yml` exclusion, JSON
@@ -159,8 +175,24 @@ strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721
 normalized_cer=0.1372`); its CI run `52005209069` had 10/11 jobs success by
 20:39:07Z, and `macos` was then cancelled 20:51:33Z after 15m01s with zero
 steps ("not acquired by Runner of type hosted"; recorded in error memory as
-runner availability). The final docs-only commit on top triggers its own
-CI/benchmark runs; their observed state is recorded in the session handoff.
+runner availability). The final docs-only head `902424f` then completed CI
+`52007674651` **success 11/11** (including `macos` 21:00:59Z) and Arabic
+benchmark `52007674685` **success** 21:01:40Z; PR #48 merged into `main` as
+`d811e41` at 21:02:45Z. On that merge commit Arabic benchmark
+`52008242064` passed 21:07:06Z; CI `52008242083` had 10/11 jobs success
+with `macos` (arm64) cancelled 21:17:49Z after 15m01s with zero steps
+(arm64 capacity annotation) and its `--failed` rerun cancelled again
+21:35:59Z; error memory row `4af3f554-fd23-4958-b4c2-f721cebe8e04`
+(total 429). PR #49 (`f301717`, ADR-W21-18) pinned CI's `macos` job to
+`macos-15-intel` while keeping the job id/name and exact commands; its CI
+`52012493285` succeeded 11/11 with `macos` acquired for 10 steps
+(21:39:12Z–21:52:03Z, 12m51s) and Arabic benchmark `52012493310` succeeded
+(21:41:46Z; SonarCloud passed). PR #49 merged as `333714e` at 21:53:16Z;
+`main@333714e` runs CI `52014124777` **success 11/11** (`macos`
+21:55:57Z–22:10:15Z) and Arabic benchmark `52014124719` **success**
+21:56:23Z (`clips=30 strict_wer=0.5390 normalized_wer=0.4433
+strict_cer=0.1721 normalized_cer=0.1372 language='ar'
+model='ggml-base.bin'`).
 
 ## 3. Blocker resolutions (per D-ID)
 
@@ -957,6 +989,18 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
     `media-ocr`), and `macos` cancelled 20:51:33Z after 15m01s with zero
     steps (runner not acquired; error memory row added); local gate 2,867
     passed and real-tool CLI smoke passed.
+  - `902424f` (PR #48 head, docs-only): CI `52007674651` success 11/11
+    (incl. `macos` 21:00:59Z); Arabic benchmark `52007674685` success
+    21:01:40Z; PR #48 merged as `d811e41` 21:02:45Z.
+  - `d811e41` (`main` merge commit): Arabic benchmark `52008242064` success
+    21:07:06Z; CI `52008242083` failure only due to `macos` (arm64)
+    cancelled 21:17:49Z (zero steps, capacity) and rerun cancelled
+    21:35:59Z; error memory `4af3f554-fd23-4958-b4c2-f721cebe8e04`.
+  - `f301717` (PR #49 CI fix): CI `52012493285` success 11/11 (`macos`
+    on `macos-15-intel`, 10 steps, 12m51s); Arabic benchmark `52012493310`
+    success; SonarCloud pass; merged as `333714e` 21:53:16Z.
+  - `333714e` (`main`): CI `52014124777` success 11/11 (`macos`
+    21:55:57Z–22:10:15Z); Arabic benchmark `52014124719` success 21:56:23Z.
 - Online supply-chain checks PASSED: `cargo audit --file Cargo.lock` exit 0
   (`/tmp/opencode/wave21-audit-online.log`; advisory DB commit `bc59f0e1…`,
   2026-12-24, 1,691 advisories, 451 dependencies); `cargo deny check` exit 0
@@ -978,16 +1022,11 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
 
 ## 10. Next actions when authorized/runners available
 
-1. Hosted runs at `cd4bfdf` completed green (CI 11/11, Arabic benchmark,
-   Security 5/5, Release 6/6), fix head `5e8f408` completed CI
-   `52001463964` success 11/11 (including `media-ocr`) and Arabic benchmark
-   `52001463968` success, and CLI-wiring head `1892565` completed Arabic
-   benchmark `52005209072` success 20:41:48Z with CI `52005209069` 10/11
-   jobs success (only `macos` cancelled 20:51:33Z, runner not acquired).
-   The final docs-only commit on top triggers CI and the Arabic benchmark;
-   record its runs in the handoff when observed. PR #48 merge into `main`
-   is authorized by the owner and pending required checks green on the
-   final head.
+1. Wave 21 is merged and green on `main@333714e`: PR #48 merged `d811e41`,
+   PR #49 merged `333714e`; CI `52014124777` success 11/11 and Arabic
+   benchmark `52014124719` success; root checkout synced to `main@333714e`.
+   The macOS arm64 runner acquisition stall is mitigated by pinning CI's
+   `macos` job to `macos-15-intel` (ADR-W21-18).
 2. Owner decisions still needed: D-033 tag/publication approval; D-024 paid
    inference budget/credentials and GPU hardware; D-019 code-signing certs
    and Windows/macOS installers; D-015 upstream credential rotation; D-032
