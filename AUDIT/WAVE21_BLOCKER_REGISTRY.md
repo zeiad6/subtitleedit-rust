@@ -67,30 +67,44 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   desktop panels), while forced alignment and local translation still lacked
   executable engines and desktop/CLI wiring.
 - **Evidence:** Wave 21 adds the forced-alignment engine and local translation
-  adapter (see D-094 and the local-translation entry below); existing OCR/TTS/
-  ASR panels remain. No Wave 21 desktop or CLI caller wires forced alignment
-  or `LlamaCompletion` into the editing workflow (verified by repository-wide
-  grep: no callers outside the adapter/tests/example).
+  adapter (see D-094 and the local-translation entry below), and commit
+  `1892565` wires both into the CLI as `align` and `translate` subcommands
+  (local-only: `align` calls installed `whisper-cli`, `translate` calls
+  installed `llama-completion` through a `NoCloud` provider and refuses
+  cloud fallback; 35 CLI library tests + 20 `apps/cli/tests/cli.rs` tests;
+  real local smoke passed for one cue each). Existing OCR/TTS/ASR panels
+  remain. No Wave 21 desktop caller wires forced alignment or
+  `LlamaCompletion` into the desktop editing workflow (verified by grep: the
+  only product callers are the CLI commands).
 - **Dependencies:** Desktop UI state, cancellation and undo integration for
   forced alignment and local translation; local model discovery in the app.
 - **Alternatives considered:** (a) Wire both features into the desktop in Wave
   21 — not selected: needs new panels, localized strings, state machines and
   GUI verification, which would expand scope beyond the blocker-resolution
-  mission's safe diff. (b) Keep engine-level only and document the gap — chosen.
+  mission's safe diff. (b) Keep engine-level only and document the gap —
+  superseded: CLI wiring was added in `1892565` and verified with tests and
+  a real-tool smoke; desktop panels remain out of scope.
 - **Selected solution:** Implement and verify the engine-level forced-alignment
-  and local-translation capabilities, expose an executable example, and record
-  the remaining desktop/CLI wiring explicitly rather than claiming full wiring.
+  and local-translation capabilities, expose an executable example, wire the
+  CLI `align`/`translate` subcommands (`1892565`), and record the remaining
+  desktop wiring explicitly rather than claiming full wiring.
 - **Implementation:** `crates/forced-alignment/src/lib.rs`,
   `crates/local-providers/src/translation.rs`,
   `crates/translation-engine/src/lib.rs`,
-  `crates/local-providers/examples/translate_local.rs`; no desktop app edit
-  for these two features.
+  `crates/local-providers/examples/translate_local.rs`, `apps/cli/Cargo.toml`,
+  `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`, `apps/cli/tests/cli.rs`,
+  `Cargo.lock`; no desktop app edit for these two features.
 - **Tests:** Forced-alignment 15 crate tests plus real whisper Arabic test;
   local translation 13 unit tests, 7 translation-engine tests, and the
-  `translate_local` example probe against a real llama.cpp runtime and GGUF.
-- **Remaining limitation:** Desktop/CLI wiring for forced alignment and local
-  translation is absent; local ASR still requires a user-supplied runtime/
-  model; no runtime or model ships with the app.
+  `translate_local` example probe against a real llama.cpp runtime and GGUF;
+  CLI 35 library tests + 20 end-to-end tests; workspace total 2867 passed
+  (`1892565`); real-tool CLI smoke passed (`align` with whisper.cpp v1.9.6 +
+  `ggml-base.bin`; `translate` with `llama-completion` + Qwen2.5-1.5B
+  Instruct Q4_K_M).
+- **Remaining limitation:** Desktop wiring for forced alignment and local
+  translation is absent (CLI wired only); local ASR/alignment/translation
+  still require a user-supplied runtime/model; no runtime or model ships
+  with the app.
 - **Final status:** `PARTIALLY_RESOLVED`.
 
 ---
@@ -509,9 +523,16 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   (`real_whisper_cli_aligns_an_arabic_transcript`, 1 passed in ~7 s).
   Fixture `crates/forced-alignment/tests/fixtures/arabic.wav` is 99,884
   bytes, SHA-256 `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`.
-  No runtime/model ships with the app; no desktop/CLI forced-alignment caller
-  exists. Existing real whisper test `real_whisper_cli_transcribes_speech_into_aligned_words`
-  passes locally.
+  Commit `1892565` wires the CLI `align` subcommand (`<AUDIO> <TRANSCRIPT>
+  --language <LANG>`, paired `--whisper-cli`/`--whisper-model` or
+  env/PATH discovery, default `<audio stem>.aligned.srt`, keeps transcript
+  wording and takes only timings from whisper.cpp, refuses a blank transcript
+  before running, exit 0/2; 35 CLI library + 20 end-to-end tests; real local
+  smoke with whisper.cpp v1.9.6 + `ggml-base.bin` wrote `aligned.srt` 85 bytes
+  SHA-256 `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b`).
+  No runtime/model ships with the app; no desktop forced-alignment caller
+  exists. Existing real whisper test
+  `real_whisper_cli_transcribes_speech_into_aligned_words` passes locally.
 - **Dependencies:** Desktop wiring, user-supplied whisper.cpp runtime/model,
   hosted real-whisper job (PASSES in `arabic-benchmark.yml` on GitHub).
 - **Alternatives considered:** (a) Naive global word spread across the clip —
@@ -519,23 +540,29 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   confidence and interpolates only between measured anchors; (b) bundle a
   model/runtime — rejected: licensing/size and no download in Wave 21;
   (c) wire into desktop — deferred to keep the Wave 21 diff bounded and avoid
-  unverified UI claims.
+  unverified UI claims; (d) wire into the CLI — selected in `1892565`
+  (local-only subcommand, tested and smoke-verified).
 - **Selected solution:** Implement language-aware alignment with Arabic
-  normalization and real whisper.cpp proof at library level; classify the
-  remaining runtime bundling/desktop wiring gap.
+  normalization and real whisper.cpp proof at library level, wire the CLI
+  `align` subcommand (`1892565`), and classify the remaining runtime
+  bundling/desktop wiring gap.
 - **Implementation:** `crates/forced-alignment/src/lib.rs`,
-  `crates/forced-alignment/Cargo.toml`, `crates/forced-alignment/tests/real_whisper_arabic.rs`,
-  `crates/forced-alignment/tests/fixtures/arabic.wav`.
+  `crates/forced-alignment/Cargo.toml`,
+  `crates/forced-alignment/tests/real_whisper_arabic.rs`,
+  `crates/forced-alignment/tests/fixtures/arabic.wav`, `apps/cli/Cargo.toml`,
+  `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`, `apps/cli/tests/cli.rs`.
 - **Tests:** 15 forced-alignment crate tests; real whisper Arabic integration
   (strict mode ready; passed locally with whisper.cpp v1.9.6 `ggml-base.bin`,
   and PASSED on hosted runners in the Arabic benchmark workflow at `56ff2d6`,
-  `dd30c0a` and `6c9bd4c`); existing real whisper ASR test passed locally and
-  hosted with the same binary/model.
+  `dd30c0a`, `6c9bd4c`, `cd4bfdf` and `1892565`); existing real whisper ASR
+  test passed locally and hosted with the same binary/model; CLI 35 library +
+  20 end-to-end tests and real local CLI smoke passed at `1892565`.
 - **Remaining limitation:** No bundled runtime/model; forced alignment is not
-  wired into desktop/CLI; hosted real-whisper job now PASSES (30 FLEURS
-  `ar_eg` clips, pinned whisper.cpp v1.9.6 + `ggml-base.bin`).
-- **Final status:** `PARTIALLY_RESOLVED` (library-level engine
-  `RESOLVED_VERIFIED`; product wiring/bundling unresolved).
+  wired into desktop (CLI `align` wired in `1892565`); hosted real-whisper
+  job now PASSES (30 FLEURS `ar_eg` clips, pinned whisper.cpp v1.9.6 +
+  `ggml-base.bin`).
+- **Final status:** `PARTIALLY_RESOLVED` (library-level engine and CLI
+  `align` `RESOLVED_VERIFIED`; desktop wiring/bundling unresolved).
 
 ---
 
@@ -566,23 +593,37 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   `/tmp/opencode/models/qwen2.5-1.5b-instruct-q4_k_m.gguf` (1,117,320,736
   bytes, SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`)
   returned `مرحبا، صديقي.` for "Hello, my friend." with `ar` in 8 s including
-  compilation (~5 s inference). No desktop/CLI wiring exists.
+  compilation (~5 s inference). Commit `1892565` wires the CLI `translate`
+  subcommand (`<FILE> --to <LANG>`, `-o/--output` default in place, `--format`
+  requires `--output`, `--llama-completion`/`--llama-model` overrides and
+  env/PATH discovery, `--force`; local `NoCloud` provider only so a missing
+  local runtime/model is an explicit usage error and cloud fallback is
+  refused; exit 0/2; 35 CLI library + 20 end-to-end tests). Real local CLI
+  smoke with `/usr/bin/llama-completion` + Qwen2.5-1.5B-Instruct Q4_K_M
+  wrote `translated.srt` 58 bytes SHA-256
+  `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb`
+  (cue `00:00:00,500 --> 00:00:02,000`, `مرحبا، صديقي.`, ~7.4 s). No desktop
+  caller yet.
 - **Alternatives considered:** cloud-first with local fallback — rejected by
   the privacy gate (`LOCAL DATA NEVER LEAVES THIS DEVICE`); bundling a model —
-  rejected (size/licensing); wiring UI — deferred.
+  rejected (size/licensing); wiring desktop UI — deferred; wiring CLI
+  `translate` — selected in `1892565`.
 - **Selected solution:** Local-only adapter with explicit `NotAvailable`
   fallback only before a local run starts; `Operation` errors never fall back
-  to cloud; library-level exposure plus example.
-- **Remaining limitation:** No desktop/CLI caller, no model/runtime bundled,
-  no hosted real-model CI (large model download/CPU time).
-- **Final status:** `RESOLVED_VERIFIED` at library level; end-to-end product
-  integration `PARTIALLY_RESOLVED`.
+  to cloud; library-level exposure plus example; CLI `translate` subcommand
+  with no cloud provider configured.
+- **Remaining limitation:** No desktop caller (CLI wired in `1892565`), no
+  model/runtime bundled, no hosted real-model CI (large model download/CPU
+  time).
+- **Final status:** `RESOLVED_VERIFIED` at library level and CLI `translate`;
+  end-to-end desktop integration `PARTIALLY_RESOLVED`.
 
 ### Forced-alignment engine (standalone)
 
 - **Implementation / tests / limitations:** As in D-094 above.
-- **Final status:** `RESOLVED_VERIFIED` at library level against real
-  whisper.cpp Arabic locally; desktop wiring `PARTIALLY_RESOLVED` (D-094).
+- **Final status:** `RESOLVED_VERIFIED` at library level and CLI `align`
+  (`1892565`) against real whisper.cpp Arabic locally; desktop wiring
+  `PARTIALLY_RESOLVED` (D-094).
 
 ### Hosted Whisper/Arabic benchmark workflow
 
@@ -602,13 +643,16 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
 - **Evidence:** Local validator passed on both Wave 19 reports
   (`AUDIT/results/fleurs-ar_eg-whisper-cpp-30/{base,tiny}/report.json`) and
   rejected an edited 29-clip report with exit 1; workflow YAML parsed
-  locally. The workflow **ran and PASSED on GitHub** at four heads:
+  locally. The workflow **ran and PASSED on GitHub** at five heads:
   `51992279769` (`56ff2d6`), `51995257163` (`dd30c0a`),
-  `51996018626` (`6c9bd4c`) and `51998569771` (`cd4bfdf`), each completing
-  the pinned build/hash/real-test/30-clip evaluation/validation chain. The
-  validator was changed in `dd30c0a` to read JSON from stdin
-  (`< arabic-benchmark-report.json`) after SonarCloud flagged the direct
-  path argument, and hosted passed again at `dd30c0a`/`6c9bd4c`/`cd4bfdf`.
+  `51996018626` (`6c9bd4c`), `51998569771` (`cd4bfdf`) and `52005209072`
+  (`1892565`, 20:41:48Z, `clips=30 strict_wer=0.5390 normalized_wer=0.4433
+  strict_cer=0.1721 normalized_cer=0.1372 language='ar'
+  model='ggml-base.bin'`), each completing the pinned build/hash/real-test/
+  30-clip evaluation/validation chain. The validator was changed in `dd30c0a`
+  to read JSON from stdin (`< arabic-benchmark-report.json`) after SonarCloud
+  flagged the direct path argument, and hosted passed again at
+  `dd30c0a`/`6c9bd4c`/`cd4bfdf`/`1892565`.
 - **Remaining limitation:** Workflow does not use a GPU; only 30 clips/one
   dialect (`ar_eg`).
 - **Final status:** `RESOLVED_VERIFIED` for the hosted Arabic benchmark

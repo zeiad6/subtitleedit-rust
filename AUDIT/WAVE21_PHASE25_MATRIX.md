@@ -54,7 +54,10 @@
   PASSED
 - `cargo test --workspace --locked` — PASSED: **2851 passed, 0 failed,
   0 ignored** over 68 result lines (`/tmp/opencode/wave21-final-gates.log`);
-  `subtitle-edit-desktop` 301 passed, 0 failed.
+  `subtitle-edit-desktop` 301 passed, 0 failed. Later CLI-wiring head
+  `1892565` passed the same workspace gate with **2867 passed, 0 failed,
+  0 ignored** over 68 result lines (CLI 35 library + 20 end-to-end tests;
+  `/tmp/opencode/wave21-cli-workspace-test.log`).
 - Desktop launch smoke — `scripts/verify_linux_deb.sh` extracted the unsigned
   `.deb` and `xvfb-run` kept the desktop process alive for 15 s (no WM; this is
   a launch smoke, not a keyboard/screen-reader session).

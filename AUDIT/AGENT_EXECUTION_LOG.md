@@ -1455,3 +1455,55 @@ connectivity returned, the branch was pushed and hosted verification ran:
   handoff with these results; its own triggered CI/benchmark runs are noted
   in the handoff. No tag, release, publication, force-push, secret exposure
   or test disabling occurred.
+
+### Wave 21 — CLI wiring for forced alignment and local-first translation (2026-12-26, 20:10Z–20:53Z)
+
+- **Trigger:** owner granted full authority to finish remaining Wave 21
+  tasks, merge ready changes (PR #48) and sync repositories.
+- **Commit `1892565`** (`feat(cli): wire local forced alignment and
+  local-first translation`, 5 files: `Cargo.lock`, `apps/cli/Cargo.toml`,
+  `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`, `apps/cli/tests/cli.rs`,
+  +1127/−6): `align` subcommand (local whisper.cpp forced alignment; keeps
+  transcript wording, takes only timings; blank transcript refused; paired
+  runtime/model overrides with env/`PATH` fallback; default
+  `<audio stem>.aligned.srt`; exit 0/2) and `translate` subcommand
+  (local-first translation through `NoCloud` provider wrapper that refuses
+  cloud fallback; in-place default; `--format` requires `--output`; explicit
+  error when local runtime/model missing; exit 0/2). ADR-W21-17.
+- **Local verification at `1892565`:** `cargo fmt --all -- --check`,
+  workspace clippy `--all-targets --locked -- -D warnings`, `cargo check
+  --workspace --all-targets --locked`, `RUSTDOCFLAGS='-D warnings' cargo doc
+  --workspace --no-deps --locked` PASSED; `cargo test --workspace --locked`
+  PASSED **2867 passed, 0 failed, 0 ignored, 68 result lines**
+  (`/tmp/opencode/wave21-cli-workspace-test.log`); CLI library 35 tests and
+  `apps/cli/tests/cli.rs` 20 end-to-end tests (+16 net new). One clippy
+  `redundant closure` error in the `retry_text_busy` test helper was fixed
+  before the gate and recorded in error memory id
+  `51db8196-0297-4a1c-a975-7411313216ee` (category `cli-tests`).
+- **Real-tool CLI smoke PASSED** (`/tmp/opencode/wave21-cli-smoke/`, binary
+  `/tmp/opencode/w13-integration-target/debug/subtitle-edit-cli`): `align`
+  with whisper.cpp v1.9.6 `whisper-cli` + `ggml-base.bin` (~4 s) wrote
+  `aligned.srt` 85 bytes SHA-256
+  `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b`, cue
+  `00:00:00,040 --> 00:00:02,000`, text `كَيْفَ حَالُكَ يَا صَدِيقِي`;
+  `translate` with `/usr/bin/llama-completion` 8681 + Qwen2.5-1.5B-Instruct
+  Q4_K_M (~7.4 s) wrote `translated.srt` 58 bytes SHA-256
+  `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb`, cue
+  `00:00:00,500 --> 00:00:02,000`, text `مرحبا، صديقي.`.
+- **Hosted at `1892565`:** Arabic benchmark `52005209072` **success**
+  20:41:48Z (`clips=30 strict_wer=0.5390 normalized_wer=0.4433
+  strict_cer=0.1721 normalized_cer=0.1372 language='ar'
+  model='ggml-base.bin'`). CI `52005209069`: 10/11 jobs success by
+  20:39:07Z; `macos` job cancelled 20:51:33Z after 15m01s with zero steps
+  ("The job was not acquired by Runner of type hosted even after multiple
+  attempts"; macOS arm64 capacity notice). Recorded in error memory id
+  `6e79cf9e-505b-4827-afab-3bcb38722890` (type `deployment`, category
+  `ci-runner`, explicit columns, SELECT-verified; total **425** rows). No
+  code or workflow edit for the runner stall; fix path is fresh head CI or
+  `gh run rerun --failed`.
+- **Audit refresh:** README, CHANGELOG, `docs/USER_GUIDE.md` and
+  `AUDIT/{WAVE21_FINAL_REPORT,WAVE21_BLOCKER_REGISTRY,WAVE21_PHASE25_MATRIX,INTEGRATION_STATE,ENGINEERING_DECISIONS,AGENT_EXECUTION_LOG,AGENT_TASK_REGISTRY,SESSION_CONTINUITY}.md`
+  updated for `1892565`, 2867 tests, smoke evidence and hosted runs.
+- **Decisions:** D-017/D-094 remain `PARTIALLY_RESOLVED` (CLI wired;
+  desktop not wired; runtime/model unbundled). No tag, release, publication,
+  force-push, secret exposure or test disabling.

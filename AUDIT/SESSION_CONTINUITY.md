@@ -44,8 +44,8 @@
    `crates/local-providers/examples/translate_local.rs`.
    `crates/translation-engine/src/lib.rs`: `translate_subtitle_local_first`
    (local-first, blank cues preserved, no cloud fallback on operation errors,
-   `Error::Local`, 7 new tests). Both library-level only; no desktop/CLI call
-   sites.
+   `Error::Local`, 7 new tests). Both were library-level only at this step;
+   CLI callers were added later in `1892565` (item 8).
 3. Real local probe PASSED with `/usr/bin/llama-completion` 8681 (SHA-256
    `dd30f101203140135b3e6845966ecc3ed46f32f67950c5ba854f826bb562d31d`) and
    Qwen2.5-1.5B-Instruct Q4_K_M GGUF (1,117,320,736 bytes, SHA-256
@@ -92,7 +92,30 @@
    workflow **executed and PASSED** in runs `51992279769` (`56ff2d6`),
    `51995257163` (`dd30c0a`), `51996018626` (`6c9bd4c`) and `51998569771`
    (`cd4bfdf`).
-8. Audit documents updated: `AUDIT/WAVE21_FINAL_REPORT.md`,
+8. CLI wiring in `1892565` (`feat(cli): wire local forced alignment and
+   local-first translation`; 5 files: `Cargo.lock`, `apps/cli/Cargo.toml`,
+   `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`, `apps/cli/tests/cli.rs`;
+   +1127/−6): `align <AUDIO> <TRANSCRIPT> --language <LANG>` (local
+   whisper.cpp forced alignment, keeps transcript wording, takes only
+   timings, default `<audio stem>.aligned.srt`, paired
+   `--whisper-cli`/`--whisper-model` with env/`PATH` fallback, blank
+   transcript refused, exit 0/2) and `translate <FILE> --to <LANG>`
+   (local-first through a `NoCloud` wrapper that refuses cloud fallback,
+   in-place default, `--format` requires `--output`, explicit error when
+   local runtime/model missing, exit 0/2). Local gate PASSED: fmt, workspace
+   clippy `-D warnings`, check, rustdoc `-D warnings`,
+   `cargo test --workspace --locked` **2867 passed, 0 failed, 0 ignored, 68
+   result lines** (`/tmp/opencode/wave21-cli-workspace-test.log`; CLI library
+   35 + `apps/cli/tests/cli.rs` 20, +16 net new). Real-tool smoke PASSED
+   (`/tmp/opencode/wave21-cli-smoke/`): `align` with whisper.cpp v1.9.6 +
+   `ggml-base.bin` wrote `aligned.srt` 85 bytes SHA-256
+   `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b` (cue
+   `00:00:00,040 --> 00:00:02,000`, `كَيْفَ حَالُكَ يَا صَدِيقِي`); `translate`
+   with `/usr/bin/llama-completion` + Qwen2.5-1.5B-Instruct Q4_K_M wrote
+   `translated.srt` 58 bytes SHA-256
+   `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb` (cue
+   `00:00:00,500 --> 00:00:02,000`, `مرحبا، صديقي.`). ADR-W21-17.
+9. Audit documents updated: `AUDIT/WAVE21_FINAL_REPORT.md`,
    `AUDIT/WAVE21_BLOCKER_REGISTRY.md`, `AUDIT/WAVE21_PHASE25_MATRIX.md`,
    `AUDIT/INTEGRATION_STATE.md`, `AUDIT/ENGINEERING_DECISIONS.md`,
    `AUDIT/SESSION_CONTINUITY.md`; `AUDIT/AGENT_EXECUTION_LOG.md` and
@@ -118,6 +141,8 @@
 - `5e8f408` test(local-providers): serialize fake-script tests to prevent
   ETXTBSY (`#[cfg(unix)]` mutex around 10 script tests; ADR-W21-16/final
   report updated)
+- `1892565` feat(cli): wire local forced alignment and local-first
+  translation (`align`/`translate` subcommands; 5 files, +1127/−6; ADR-W21-17)
 - final docs-only commit: refreshed Wave 21 audit docs and handoff (HEAD of
   branch after push; exact hash in git log and session handoff)
 
@@ -145,6 +170,8 @@
 | `322a635` | CI | `52000536122` | cancelled | 9 jobs success; `media-ocr` failed 19:59:07Z on flaky `ETXTBSY` script-test race (`translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt`); `macos` never ran, cancelled 20:05:14Z |
 | `5e8f408` | CI | `52001463964` | success | 11/11 jobs; `media-ocr` success 20:06:48Z, `macos` 20:07:31Z |
 | `5e8f408` | Arabic ASR benchmark | `52001463968` | success | passed 20:08:54Z |
+| `1892565` | Arabic ASR benchmark | `52005209072` | success | CLI-wiring head; passed 20:41:48Z: `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
+| `1892565` | CI | `52005209069` | failure (runner availability) | 10/11 jobs success by 20:39:07Z (fmt, check/clippy/test Ubuntu+Windows, desktop, benchmark, media-ocr); `macos` cancelled 20:51:33Z after 15m01s with zero steps ("not acquired by Runner of type hosted"; error memory `6e79cf9e-505b-4827-afab-3bcb38722890`, total 425) |
 
 SonarCloud external checks `160753306546` (`56ff2d6`) and `160762734105`
 (`dd30c0a`) concluded `cancelled` ("last analysis has failed"); not a
@@ -153,9 +180,14 @@ warnings) were fixed in `dd30c0a`.
 
 Fix head `5e8f408` ran CI `52001463964` **success 11/11** (including
 `media-ocr` 20:06:48Z and `macos` 20:07:31Z) and Arabic benchmark
-`52001463968` **success** 20:08:54Z. The final docs-only commit on top
-triggers its own CI + Arabic benchmark run; record its observed state in the
-handoff without dispatching indefinitely.
+`52001463968` **success** 20:08:54Z. CLI-wiring head `1892565` ran Arabic
+benchmark `52005209072` **success** 20:41:48Z and CI `52005209069` with
+10/11 jobs success by 20:39:07Z; `macos` was cancelled 20:51:33Z after
+15m01s with zero steps (runner not acquired; recorded in error memory as
+`ci-runner`, total 425 rows). The final docs-only commit on top triggers its
+own CI + Arabic benchmark run; record its observed state in the handoff
+without dispatching indefinitely, and rerun `--failed` only if a runner
+stall recurs.
 
 ## Local verification (final)
 
@@ -199,10 +231,17 @@ handoff without dispatching indefinitely.
   ok`; `/tmp/opencode/wave21-deny-online.log`, 112,867 bytes, SHA-256
   `bfe47a141f58866d6e03402e32ef848f13266cf2457106cfb5c7349ebb1ea8df`).
   Offline cached runs also passed against the 2026-12-23 DB.
-- Error memory `$HOME/.local/share/opencode/errors.db`: total **423** rows
+- Error memory `$HOME/.local/share/opencode/errors.db`: total **425** rows
   (earlier Wave 21 rows plus Windows clippy unused `File`, foreign-arch
-  hosted `.deb` verification, release validation SIGPIPE and flaky
-  translation script-test `ETXTBSY` rows).
+  hosted `.deb` verification, release validation SIGPIPE, flaky
+  translation script-test `ETXTBSY` and CLI-wiring rows: clippy
+  `redundant closure` `51db8196-0297-4a1c-a975-7411313216ee` and `macos`
+  runner stall `6e79cf9e-505b-4827-afab-3bcb38722890`).
+- CLI-wiring local gate at `1892565`:
+  `cargo test --workspace --locked` PASSED **2867 passed, 0 failed,
+  0 ignored, 68 result lines** (`/tmp/opencode/wave21-cli-workspace-test.log`);
+  fmt, workspace clippy `-D warnings`, check, rustdoc `-D warnings` PASSED;
+  real-tool CLI smoke PASSED (`/tmp/opencode/wave21-cli-smoke/`).
 
 ## Blockers and unverified items
 
@@ -227,7 +266,8 @@ handoff without dispatching indefinitely.
   binaries not executable on this arm64 host. Aggregate release validation
   first executed in `51996055721` and failed on the SIGPIPE `.deb`-check bug
   fixed in `cd4bfdf`; patched dry run `51998580954` completed success 6/6.
-- Forced alignment and local translation not wired into desktop/CLI;
+- Forced alignment and local translation are wired into the CLI only
+  (`align`/`translate`, `1892565`) and still absent from the desktop;
   runtime/model not bundled.
 - Flaky timing test
   `media-pipeline::player::tests::a_pause_freezes_presentation_and_a_resume_continues_it`
@@ -237,19 +277,26 @@ handoff without dispatching indefinitely.
 
 1. Read `/root/Downloads/subtitleedit-rust/.opencode/state/handoff.md` and
    `AUDIT/INTEGRATION_STATE.md`; verify local branch HEAD and status.
-2. Check the final docs-only head runs: `gh run list --branch
-   engineering/wave21-integration --limit 10`; record results in handoff
-   (and error memory if a new failure occurs). `cd4bfdf` runs completed green
-   (CI 11/11, Arabic benchmark, Security 5/5, Release 6/6); `5e8f408` CI
-   `52001463964` success 11/11 (including `media-ocr`) and benchmark
-   `52001463968` success. If a `codeql` or macOS job on a later head stays
-   cancelled/queued due runner scarcity, record that as external; optionally
-   re-dispatch Security and a tagless Release dry run only when runners are
-   available.
-3. Keep D-030/D-055 evidence current when upstream fixed releases appear; do
+2. Check the final docs-only head runs on `engineering/wave21-integration`:
+   `gh run list --branch engineering/wave21-integration --limit 10`; record
+   results in the handoff (and error memory if a new failure occurs).
+   `1892565` ran Arabic benchmark `52005209072` success 20:41:48Z and CI
+   `52005209069` with 10/11 jobs success and `macos` cancelled 20:51:33Z
+   (runner not acquired; error memory id
+   `6e79cf9e-505b-4827-afab-3bcb38722890`). The final docs-only head triggers
+   a fresh CI run; if its `macos` job stalls again with zero steps (~15m),
+   run `gh run rerun <run-id> --repo zeiad6/subtitleedit-rust --failed`;
+   do not change code/workflow for a runner stall.
+3. Merge PR #48 into `main` once the 10 required checks are green on the
+   final head (owner granted full authority to merge; `strict: true`,
+   `enforce_admins: false`). Then sync `/root/Downloads/subtitleedit-rust`
+   with merged `origin/main` without deleting `.opencode/state/`,
+   `@agent-templates` or `SubtitleEdit` and without destructive reset, and
+   refresh both handoff copies atomically with timestamped backups.
+4. Keep D-030/D-055 evidence current when upstream fixed releases appear; do
    not patch dependency resolution without review.
-4. Do not tag, publish, force-push, or request/reveal secrets without explicit
+5. Do not tag, publish, force-push, or request/reveal secrets without explicit
    owner approval. Do not commit `.opencode/state/`, `@agent-templates`,
    `SubtitleEdit`, `scripts/__pycache__`, or target artifacts.
-5. Keep local and root handoff synchronized atomically with timestamped
+6. Keep local and root handoff synchronized atomically with timestamped
    backups; redact secrets; never rewrite historical Wave 20 audits.

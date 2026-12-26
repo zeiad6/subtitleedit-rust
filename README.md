@@ -15,25 +15,26 @@ the format and editing behaviour it shows is still current.*
 
 The workspace builds, its tests pass, and the desktop shell performs real
 editing. It is not a finished product: local forced alignment and local
-translation are library-level adapters not yet wired into the desktop, signed
-platform installers are absent (an unsigned Linux `.deb` is built), audible
-playback is unverified on a host without an audio device, and the pages under
-`AUDIT/` name every gap rather than rounding it up.
+translation run from the CLI (`align`, `translate`) but are not yet wired into
+the desktop, signed platform installers are absent (an unsigned Linux `.deb`
+is built), audible playback is unverified on a host without an audio device,
+and the pages under `AUDIT/` name every gap rather than rounding it up.
 
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
   edition 2024, toolchain 1.100.0. The Wave 21 branch
   `engineering/wave21-integration` passes the local workspace gate with
-  **2851 tests** (0 failed, 0 ignored; 68 result lines), `cargo fmt --check`,
+  **2867 tests** (0 failed, 0 ignored; 68 result lines), `cargo fmt --check`,
   `cargo check`, workspace clippy (`-D warnings`) and rustdoc clean; it
   rewrites forced alignment with language-aware Arabic normalization and a
   real whisper.cpp Arabic test, adds a `llama-completion` local translation
-  adapter (library-level; verified locally on a real Qwen2.5-1.5B GGUF) and a
-  local-first translation helper, an unsigned Linux `.deb` build in the
-  release workflow, application-level focus restoration around native file
-  dialogs, a real-player PCM loopback test, and the hosted Arabic benchmark
-  workflow. `AUDIT/WAVE21_FINAL_REPORT.md` records evidence and limits. The
+  adapter (verified locally on a real Qwen2.5-1.5B GGUF) and a local-first
+  translation helper wired into the CLI `align` and `translate` subcommands,
+  an unsigned Linux `.deb` build in the release workflow, application-level
+  focus restoration around native file dialogs, a real-player PCM loopback
+  test, and the hosted Arabic benchmark workflow.
+  `AUDIT/WAVE21_FINAL_REPORT.md` records evidence and limits. The
   latest Wave 20 head `50a15d0` passes
   the local workspace gate with **2817 tests** (0 failed, 0 ignored; 67 result
   lines), `cargo fmt --check`, `cargo check`, workspace clippy (`-D warnings`)
@@ -251,8 +252,11 @@ What exists today:
   in the `forced-alignment` crate (language-aware alignment, Arabic
   normalization over diacritics, alef variants and punctuation, confidence
   refusal and interpolation between measured anchors; 15 crate tests plus a
-  real `whisper-cli` Arabic integration test) but is not yet wired into a
-  desktop panel; keyframe-based cue discovery is the bounded proposal sweep in
+  real `whisper-cli` Arabic integration test) and runs from the CLI `align`
+  subcommand (keeps the transcript wording, writes whisper.cpp timings; a
+  local smoke with whisper.cpp v1.9.6 and `ggml-base.bin` passed), but is not
+  yet wired into a desktop panel; keyframe-based cue discovery is the bounded
+  proposal sweep in
   the media panel, which extracts no frames; the local TTS adapter is verified
   against espeak-ng 1.52.0 (valid RIFF/WAVE output for English and Arabic
   input text, with Arabic passed through unchanged) by a real-binary test
@@ -285,10 +289,12 @@ What exists today:
   `espeak-ng` in the hosted media-ocr job (valid WAV output for English and
   Arabic input text);
   local translation executes an installed `llama-completion` with a local GGUF
-  at library level (`local-providers` adapter, 13 unit tests with a fake
-  script, and the `translate_local` example; a local probe with Qwen2.5-1.5B
-  Instruct Q4_K_M returned an Arabic translation in about 5 s of inference),
-  but is not yet wired into the desktop or CLI; the token can come from the OS
+  (`local-providers` adapter, 13 unit tests with a fake script, and the
+  `translate_local` example) and runs from the CLI `translate` subcommand
+  (local only: the CLI configures no cloud provider, so a missing local
+  runtime/model is an explicit error; a local smoke with Qwen2.5-1.5B
+  Instruct Q4_K_M translated a cue in about 7 s including model load), but is
+  not yet wired into the desktop; the token can come from the OS
   keyring or a named environment variable (D-058 is fixed), and no commercial
   endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable
@@ -369,6 +375,20 @@ cargo run -p subtitle-edit-cli -- edit movie.srt --casing upper -o upper.srt
 cargo run -p subtitle-edit-cli -- edit movie.srt --shift-ms -500 -o shifted.srt
 cargo run -p subtitle-edit-cli -- repair movie.srt --check
 ```
+
+Local forced alignment and local-first translation need an installed
+whisper.cpp or llama.cpp runtime and a local model; the CLI bundles neither
+and configures no cloud translation provider:
+
+```sh
+cargo run -p subtitle-edit-cli -- align speech.wav transcript.txt --language ar -o aligned.srt
+cargo run -p subtitle-edit-cli -- translate movie.srt --to ar -o translated.srt
+```
+
+`align` needs `--whisper-cli` and `--whisper-model` together (or neither, to
+use `SUBTITLE_RUST_WHISPER_CLI`/`SUBTITLE_RUST_WHISPER_MODEL`/`PATH`) and
+defaults to `<audio stem>.aligned.srt` beside the audio; `translate` defaults
+to editing in place, and `--format` requires `--output`.
 
 A batch needs a directory, and its outputs are named after each input stem.
 `--to` accepts an exact writer name or an extension; the name wins when

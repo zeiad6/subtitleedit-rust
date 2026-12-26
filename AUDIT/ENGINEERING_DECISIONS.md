@@ -402,3 +402,59 @@ audit files.
   strictness is unchanged. The docs-only `322a635` CI run `52000536122`
   remains recorded as `cancelled` (10th job `media-ocr` failed on the flaky
   test; `macos` never ran) and is not claimed green.
+
+## ADR-W21-17 — CLI `align`/`translate` subcommands wired local-only; desktop stays out of scope
+
+- **Context:** D-017 and D-094 remained `PARTIALLY_RESOLVED` because the
+  forced-alignment engine and the `LlamaCompletion` local translation adapter
+  had no product caller. The Wave 21 diff was kept bounded; desktop panels
+  would need new UI state, localized strings, cancellation/undo and GUI
+  verification that cannot be exercised on this headless arm64 host.
+- **Decision:** wire both capabilities into `apps/cli` as new subcommands in
+  commit `1892565` (`feat(cli): wire local forced alignment and local-first
+  translation`; 5 files, +1127/−6):
+  - `align <AUDIO> <TRANSCRIPT> --language <LANG>` with optional
+    `-o/--output` (default `<audio stem>.aligned.srt` beside the audio),
+    `--to` (default `srt`), paired `--whisper-cli`/`--whisper-model`
+    (falling back to `SUBTITLE_RUST_WHISPER_CLI`/`SUBTITLE_RUST_WHISPER_MODEL`
+    and `PATH`), `--force`. The transcript wording is kept and only timings
+    come from `whisper-cli`; a blank transcript is refused before running;
+    exit 0 written, 2 nothing written.
+  - `translate <FILE> --to <LANG>` with optional `-o/--output` (default
+    in-place), `--format` (requires `--output`), `--llama-completion`,
+    `--llama-model` (env/`PATH` discovery), `--force`. The CLI configures no
+    cloud provider — a `NoCloud` wrapper refuses cloud fallback, so a
+    missing local runtime/model is an explicit error; exit 0 written, 2
+    nothing written.
+- **Rejected alternatives:** cloud fallback for `translate` (violates the
+  `LOCAL DATA NEVER LEAVES THIS DEVICE` gate); adding desktop panels without
+  GUI verification; bundling a runtime or model (size/licensing).
+- **Verification:** local gate at `1892565`: `cargo fmt --all -- --check`,
+  workspace clippy `--all-targets --locked -- -D warnings`, `cargo check
+  --workspace --all-targets --locked`, `RUSTDOCFLAGS='-D warnings' cargo doc
+  --workspace --no-deps --locked` PASSED; `cargo test --workspace --locked`
+  PASSED **2867 passed, 0 failed, 0 ignored, 68 result lines**
+  (`/tmp/opencode/wave21-cli-workspace-test.log`) — CLI library 35 tests and
+  `apps/cli/tests/cli.rs` 20 end-to-end tests (+16 net new; fake
+  `whisper-cli`/`llama-completion` scripts staged with `write_script` and
+  serialized via `test_support::retry_while_text_busy` for hosted `ETXTBSY`).
+  Real-tool CLI smoke PASSED locally (`/tmp/opencode/wave21-cli-smoke/`):
+  `align` with whisper.cpp v1.9.6 `whisper-cli` + `ggml-base.bin` wrote
+  `aligned.srt` (85 bytes, SHA-256
+  `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b`, cue
+  `00:00:00,040 --> 00:00:02,000`, `كَيْفَ حَالُكَ يَا صَدِيقِي`); `translate`
+  with `/usr/bin/llama-completion` + Qwen2.5-1.5B-Instruct Q4_K_M wrote
+  `translated.srt` (58 bytes, SHA-256
+  `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb`, cue
+  `00:00:00,500 --> 00:00:02,000`, `مرحبا، صديقي.`).
+- **Hosted results:** Arabic benchmark `52005209072` **success** 20:41:48Z
+  (`clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721
+  normalized_cer=0.1372`). CI `52005209069`: 10/11 jobs success by 20:39:07Z;
+  `macos` cancelled 20:51:33Z after 15m01s with zero steps ("not acquired by
+  Runner of type hosted"; runner availability, recorded in error memory
+  `6e79cf9e-505b-4827-afab-3bcb38722890`, total 425). No code/workflow
+  change was made for the runner stall; a new docs-only head triggers fresh
+  runs and `gh run rerun --failed` is the fallback.
+- **Consequences:** D-017 and D-094 remain `PARTIALLY_RESOLVED`: engine and
+  CLI `align`/`translate` verified; desktop wiring and runtime/model bundling
+  remain open. No cloud provider is reachable from the CLI `translate` path.

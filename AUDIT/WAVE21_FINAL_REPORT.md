@@ -8,7 +8,7 @@
 - Base / pre-Wave-21 `main`: `d412c9a1b3123a8b862d513dd4f1bd9131cc2398`
 - Wave 20 historical audit snapshot: `9ad5efa` (tracked audit documents
   unchanged)
-- Wave 21 commits on the branch (`d412c9a` → pushed head `5e8f408`, plus
+- Wave 21 commits on the branch (`d412c9a` → pushed head `1892565`, plus
   final docs-only head):
   - `358fd2bc44d5ff4729385eb4a92c1407a20377df` — Wave 21 content, tests,
     scripts, workflows, README/CHANGELOG and new audit documents
@@ -28,9 +28,14 @@
   - `5e8f408a6bed3b281e1c88f2a55d4b63cc5ede4f` — serialize the 10
     fake-script translation tests with a `#[cfg(unix)]` mutex to remove the
     hosted `ETXTBSY` race (and update ADR-W21-16/final report)
+  - `1892565` — wire local forced alignment and local-first translation into
+    the CLI as `align` and `translate` subcommands (5 files: `Cargo.lock`,
+    `apps/cli/Cargo.toml`, `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`,
+    `apps/cli/tests/cli.rs`; +16 CLI tests → 2867 workspace tests)
   - final docs-only commit: HEAD of `engineering/wave21-integration` after
     this audit refresh (exact hash in git log and session handoff; docs only)
-- Remote `origin/main`: still `d412c9a` (PR #48 not merged)
+- Remote `origin/main`: still `d412c9a` (PR #48 merge authorized by the
+  owner and pending required checks on the final head)
 - Historical Wave 20 reports: `AUDIT/FINAL_ENGINEERING_REPORT.md`,
   `AUDIT/WAVE1_*` .. Wave 20 entries in `AUDIT/AGENT_EXECUTION_LOG.md`,
   `AUDIT/DEFECT_REGISTER.md`, `AUDIT/UPDATED_ROADMAP.md`,
@@ -53,7 +58,7 @@ Test-result vocabulary: `PASSED`, `FAILED`, `BLOCKED`, `SKIPPED`,
 | ID | Meaning preserved from original register | Wave 21 final status | One-line evidence / limit |
 | --- | --- | --- | --- |
 | D-015 | Upstream Google Lens credential published in upstream C# repository (not visual search) | `BLOCKED_EXTERNAL_AUTHORIZATION` | Rust tracked history and worktree scans clean; upstream rotation owned upstream; no secret values reproduced; hosted `gitleaks` passed on Wave 21 Security runs |
-| D-017 | Local OCR/ASR/TTS execution not fully wired to editor | `PARTIALLY_RESOLVED` | Engine-level forced alignment + local translation added and tested locally and in hosted CI; no desktop/CLI caller for either |
+| D-017 | Local OCR/ASR/TTS execution not fully wired to editor | `PARTIALLY_RESOLVED` | Engine-level forced alignment + local translation added and tested locally and in hosted CI; CLI `align`/`translate` subcommands wired in `1892565` with real local smoke; no desktop caller |
 | D-018 | Desktop shell had no video preview, waveform, timeline or AI panel (Wave 20 row was `FIXED` for media panel/transport) | `RESOLVED_VERIFIED` (panel/transport; hardware audibility unverified residual) | 301 desktop tests pass incl. real ffmpeg→player-child PCM loopback, locally and in hosted `desktop`/`media-ocr` CI; no `/dev/snd` on host, so audible output not claimed |
 | D-019 | No platform installers or code-signed artifacts | `PARTIALLY_RESOLVED` | Unsigned Linux `.deb` built/verified locally; hosted Release dry runs built/uploaded `subtitle-edit_0.1.0_amd64.deb`; `51996055721` exposed a SIGPIPE `.deb`-check bug fixed in `cd4bfdf`, and patched dry run `51998580954` completed **success** (4 builds + `sbom` + validation); no signing certs; no Windows/macOS installers; hosted amd64 binary execution unverified on arm64 host |
 | D-022 | Windows and macOS desktop behaviour unmeasured | `BLOCKED_EXTERNAL_RESOURCE` | Only Linux desktop tests + Xvfb smoke executed; hosted Windows/macOS CI compiles/tests but no Windows/macOS GUI session available |
@@ -63,7 +68,7 @@ Test-result vocabulary: `PASSED`, `FAILED`, `BLOCKED`, `SKIPPED`,
 | D-032 | SonarCloud external check failed on complexity | `PARTIALLY_RESOLVED` | Code-side refactors complete from earlier waves and `56ff2d6` SonarCloud annotations fixed in `dd30c0a`; external SonarCloud check still reports "last analysis has failed" (cancelled), no token/API access; not a required gate |
 | D-033 | Tag-gated release publication (`SHA256SUMS`, provenance) never run | `BLOCKED_EXTERNAL_AUTHORIZATION` | No tag/release/publication created; tagless Release dry runs dispatched at `56ff2d6`, `dd30c0a`, `6c9bd4c` and `cd4bfdf`: first two lost a macOS runner leg, the third exposed the validation SIGPIPE bug fixed in `cd4bfdf`, and patched `51998580954` passed all jobs incl. validation; owner approval still required |
 | D-055 | `lru 0.16.4` unsound (RUSTSEC-2026-0253) via optional `iced_wgpu`/`cryoglyph` | `BLOCKED_EXTERNAL_RESOURCE` | Default resolved `tiny-skia` graph excludes the optional branch; no patched compatible upstream release; no dependency change; offline and online `cargo audit`/`cargo deny` exit 0 with allowed warnings |
-| D-094 | Local ASR/TTS/diarization execution gap; forced alignment absent | `PARTIALLY_RESOLVED` | Library-level language-aware alignment + real whisper.cpp Arabic test pass locally and in hosted Arabic benchmark; runtime/model not bundled; desktop not wired |
+| D-094 | Local ASR/TTS/diarization execution gap; forced alignment absent | `PARTIALLY_RESOLVED` | Language-aware alignment + real whisper.cpp Arabic test pass locally and in hosted Arabic benchmark; CLI `align` wired in `1892565` (real local smoke passed); runtime/model not bundled; desktop not wired |
 | APP-01 | Bypass blocks / focus order | `IMPLEMENTED_UNVERIFIED` | Explicit focus ring + F6 SkipToEditor tests; no keyboard-only GUI/AT session |
 | APP-02 | Side-panel focus entry/return | `PARTIALLY_RESOLVED` | Application-level focus return; Iced 0.14 buttons unfocusable |
 | APP-03 | RTL focus traversal | `IMPLEMENTED_UNVERIFIED` | RTL ring reversal unit-tested; no GUI observation |
@@ -128,6 +133,8 @@ audible playback.
 | `322a635` | CI | `52000536122` | cancelled | docs-only head; 9 jobs success (incl. benchmark, desktop, Windows clippy/check/test), `media-ocr` failed 19:59:07Z on flaky `translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt` (`Text file busy`, ETXTBSY; fixed by serializing script tests), `macos` cancelled 20:05:14Z after never acquiring a runner |
 | `5e8f408` | CI | `52001463964` | success | 11/11 jobs; `media-ocr` success 20:06:48Z (serialized script tests), `macos` 20:07:31Z, Windows clippy/check/test and Linux jobs all success |
 | `5e8f408` | Arabic ASR benchmark | `52001463968` | success | hosted benchmark passed 20:08:54Z |
+| `1892565` | Arabic ASR benchmark | `52005209072` | success | CLI-wiring head; benchmark passed 20:41:48Z, `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
+| `1892565` | CI | `52005209069` | failure (runner availability) | 10/11 jobs success by 20:39:07Z (incl. `benchmark`, `desktop`, `media-ocr`, Windows/Linux fmt/check/clippy/test); only `macos` cancelled 20:51:33Z after 15m01s with zero steps ("not acquired by Runner of type hosted even after multiple attempts"; runner availability, recorded in error memory) |
 
 The `56ff2d6` failures were real code/CI defects and were fixed in `dd30c0a`
 (Unix cfg helpers, stdout-cap ordering, strict `ci.yml` exclusion, JSON
@@ -146,7 +153,14 @@ the CI state for `322a635` (run concluded `cancelled`: nine jobs success,
 recorded above; the fix commit `5e8f408` then completed hosted CI
 `52001463964` **success 11/11** including `media-ocr` and `macos`, and Arabic
 benchmark `52001463968` **success** 20:08:54Z (also recorded in the session
-handoff and `AUDIT/INTEGRATION_STATE.md`).
+handoff and `AUDIT/INTEGRATION_STATE.md`). The CLI-wiring commit `1892565`
+then ran Arabic benchmark `52005209072` **success** 20:41:48Z (`clips=30
+strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721
+normalized_cer=0.1372`); its CI run `52005209069` had 10/11 jobs success by
+20:39:07Z, and `macos` was then cancelled 20:51:33Z after 15m01s with zero
+steps ("not acquired by Runner of type hosted"; recorded in error memory as
+runner availability). The final docs-only commit on top triggers its own
+CI/benchmark runs; their observed state is recorded in the session handoff.
 
 ## 3. Blocker resolutions (per D-ID)
 
@@ -193,16 +207,21 @@ files, commits, test commands/results, CI links, limitations, status.
 - **Issue:** local OCR/ASR/TTS execution is not fully wired to the editor.
 - **Root cause:** engine crates existed for OCR/TTS/ASR, but forced alignment
   and local translation lacked executable engines, and neither new capability
-  has a desktop or CLI caller.
+  had a desktop or CLI caller; the CLI wiring in `1892565` closed the CLI
+  side only.
 - **Research:** inspected desktop media/AI panels, `ai-orchestrator`,
   `translation-engine`, `local-providers`, `forced-alignment`, and CLI
   commands; confirmed no existing UI state/undo/cancellation integration point
   for the new steps, so GUI wiring would need new panels, localized strings,
-  state machines and GUI verification.
-- **Solution / alternatives:** implement and verify engine-level forced
-  alignment and local translation (library + example) and record the wiring
-  gap; rejected adding unverified desktop panels/CLI commands in this safe
-  diff.
+  state machines and GUI verification; CLI wiring needed only local option
+  validation, local-only provider configuration and exit-code mapping.
+- **Solution / alternatives:** implemented and verified engine-level forced
+  alignment and local translation (library + example), then wired both into
+  the CLI as `align` and `translate` (`1892565`): local whisper.cpp forced
+  alignment keeping the transcript wording and timings from `whisper-cli`,
+  and local-first `llama-completion` translation with no cloud provider
+  configured (a missing local runtime/model is an explicit error); rejected
+  adding unverified desktop panels in this safe diff.
 - **Files:** `crates/forced-alignment/src/lib.rs`,
   `crates/forced-alignment/Cargo.toml`,
   `crates/forced-alignment/tests/real_whisper_arabic.rs`,
@@ -210,27 +229,45 @@ files, commits, test commands/results, CI links, limitations, status.
   `crates/local-providers/src/translation.rs`,
   `crates/local-providers/src/lib.rs`,
   `crates/local-providers/examples/translate_local.rs`,
-  `crates/translation-engine/src/lib.rs`.
-- **Commits:** `358fd2b` (content); fixes `dd30c0a`, `6c9bd4c`, `cd4bfdf`.
-- **Test commands / results:** post-fix `cargo test --workspace --locked` —
-  PASSED 2851 passed, 0 failed, 0 ignored, 68 result lines
-  (`/tmp/opencode/wave21-postfix-gate.log`,
-  `/tmp/opencode/wave21-postfix-tests.log`), including forced-alignment 15
-  crate tests, `real_whisper_arabic` 1 passed in 7.73 s,
-  `real_whisper_integration` 1 passed in 3.05 s, local-providers 15 (13
-  translation tests), translation-engine 19 (7 new). Repository-wide grep
-  confirms no desktop/CLI caller for forced alignment or `LlamaCompletion`.
+  `crates/translation-engine/src/lib.rs`, `apps/cli/Cargo.toml`,
+  `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`, `apps/cli/tests/cli.rs`,
+  `Cargo.lock`.
+- **Commits:** `358fd2b` (engine content); fixes `dd30c0a`, `6c9bd4c`,
+  `cd4bfdf`; CLI wiring `1892565` (5 files, +1127/−6).
+- **Test commands / results:** at `1892565`, `cargo test --workspace
+  --locked` PASSED — **2867 passed, 0 failed, 0 ignored, 68 result lines**
+  (`/tmp/opencode/wave21-cli-workspace-test.log`), including CLI library 35
+  tests and `apps/cli/tests/cli.rs` 20 tests (fake whisper/llama scripts,
+  paired-option validation, blank-transcript refusal, exit codes, atomic
+  outputs), forced-alignment 15 crate tests, `real_whisper_arabic` 1 passed
+  in 7.73 s, `real_whisper_integration` 1 passed in 3.05 s, local-providers
+  15 (13 translation tests), translation-engine 19 (7 new). Repository-wide
+  grep confirms no desktop caller for forced alignment or `LlamaCompletion`;
+  the CLI has no cloud translation provider. Real-tool CLI smoke PASSED
+  locally: `align` on `arabic.wav` + transcript with whisper.cpp v1.9.6
+  `whisper-cli` + `ggml-base.bin` wrote 85 bytes (`aligned.srt`, SHA-256
+  `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b`);
+  `translate` on an SRT with `/usr/bin/llama-completion` + Qwen2.5-1.5B
+  Instruct Q4_K_M wrote 58 bytes (`translated.srt`, SHA-256
+  `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb`) in
+  ~7.4 s. Also `cargo fmt --all -- --check`, workspace clippy `--all-targets
+  --locked -- -D warnings`, `cargo check --workspace --all-targets --locked`
+  and `RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked`
+  PASSED at `1892565`.
 - **CI links:** hosted CI runs `51995257243` (`dd30c0a`),
   `51996018694` (`6c9bd4c`) and `51998569786` (`cd4bfdf`) passed
   `test (ubuntu-latest)`, `desktop`, `media-ocr`, `benchmark`,
   `test (windows-latest)`, Windows clippy/check and all other Linux/Windows
   jobs; `cd4bfdf` CI passed 11/11 including `macos` 19:42:25Z, while the
   `6c9bd4c` CI `macos` job was cancelled 19:34:09Z (runner availability).
-  Hosted Arabic benchmark `51996018626` (`6c9bd4c`) and `51998569771`
-  (`cd4bfdf`) passed.
-- **Limitations:** desktop/CLI wiring for forced alignment and local
-  translation absent; local ASR still needs user-supplied whisper.cpp runtime
-  and model; no model/runtime bundled.
+  Hosted Arabic benchmark `51996018626` (`6c9bd4c`), `51998569771`
+  (`cd4bfdf`) and `52005209072` (`1892565`, 20:41:48Z) passed. CI
+  `52005209069` at `1892565` had 10/11 jobs success (incl. `benchmark`,
+  `desktop`, `media-ocr`) with `macos` cancelled 20:51:33Z after 15m01s
+  with zero steps (runner not acquired).
+- **Limitations:** desktop wiring for forced alignment and local translation
+  absent; local ASR/alignment/translation still need user-supplied runtime
+  and model; no model/runtime bundled; CLI smoke covered one cue each.
 - **Status:** `PARTIALLY_RESOLVED`.
 
 ### D-018 — Desktop media panel, timeline, playback transport
@@ -523,7 +560,8 @@ files, commits, test commands/results, CI links, limitations, status.
   visible; rejected forced patches/unsupported dependency overrides.
 - **Files:** none (no dependency change).
 - **Commits:** Wave 21 audit commits only.
-- **Test commands / results:** default workspace tests PASSED (2851);
+- **Test commands / results:** default workspace tests PASSED (2851 when
+  recorded; 2867 at CLI-wiring head `1892565`);
   offline `cargo audit --file Cargo.lock --no-fetch` PASSED (exit 0) with
   `lru 0.16.4` RUSTSEC-2026-0253 as an allowed unsound warning against the
   2026-12-23 cached DB; online refreshed `cargo audit --file Cargo.lock` and
@@ -548,36 +586,57 @@ files, commits, test commands/results, CI links, limitations, status.
 - **Issue:** local ASR/TTS/diarization execution gap; word-level forced
   alignment absent; runtime/model not bundled; desktop not wired.
 - **Root cause:** no accuracy-safe forced-alignment implementation existed;
-  runtime/model are user-supplied; desktop has no alignment workflow.
+  runtime/model are user-supplied; desktop has no alignment workflow; CLI had
+  no `align` subcommand until `1892565`.
 - **Research:** inspected whisper.cpp `whisper-cli` timing/word output schema,
   existing forced-alignment module and fixtures; designed language-aware
   normalization for Arabic (diacritics, alef variants, punctuation), refusal
   on low-confidence/unrelated recognition, and interpolation only between
-  measured anchors; inspected real Arabic audio fixture and model requirements.
+  measured anchors; inspected real Arabic audio fixture and model requirements;
+  inspected CLI command structure for a local-only `align` subcommand.
 - **Solution / alternatives:** rewrite forced alignment at library level,
-  add real whisper.cpp Arabic integration test, keep accuracy-safe refusal;
-  rejected naive global word spreading and rejected bundling a large model
-  or adding unverified desktop UI.
+  add real whisper.cpp Arabic integration test, keep accuracy-safe refusal,
+  and wire the CLI `align` subcommand (`1892565`, requires `AUDIO TRANSCRIPT`
+  and `--language`, accepts paired `--whisper-cli`/`--whisper-model` or
+  environment/PATH discovery, defaults to `<audio stem>.aligned.srt`, keeps
+  transcript wording and takes only timings from whisper.cpp, refuses a blank
+  transcript before running, exits 0 on write and 2 on failure); rejected
+  naive global word spreading, bundling a large model, or adding unverified
+  desktop UI.
 - **Files:** `crates/forced-alignment/src/lib.rs`,
   `crates/forced-alignment/Cargo.toml`,
   `crates/forced-alignment/tests/real_whisper_arabic.rs`,
-  `crates/forced-alignment/tests/fixtures/arabic.wav`.
-- **Commits:** `358fd2b`.
-- **Test commands / results:** local post-fix `cargo test --workspace --locked`
-  PASSED; forced-alignment crate 15 passed;
-  `real_whisper_cli_aligns_an_arabic_transcript` PASSED in 7.73 s with
-  whisper.cpp v1.9.6 `ggml-base.bin`; existing
+  `crates/forced-alignment/tests/fixtures/arabic.wav`,
+  `apps/cli/Cargo.toml`, `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`,
+  `apps/cli/tests/cli.rs`.
+- **Commits:** `358fd2b` (alignment engine), `1892565` (CLI wiring).
+- **Test commands / results:** at `1892565`, local `cargo test --workspace
+  --locked` PASSED **2867 passed, 0 failed, 0 ignored, 68 result lines**
+  (`/tmp/opencode/wave21-cli-workspace-test.log`); forced-alignment crate 15
+  tests passed; `real_whisper_cli_aligns_an_arabic_transcript` PASSED in
+  7.73 s with whisper.cpp v1.9.6 `ggml-base.bin`; existing
   `real_whisper_cli_transcribes_speech_into_aligned_words` PASSED in 3.05 s;
   fixture 99,884 bytes SHA-256
-  `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`.
+  `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`;
+  CLI library 35 tests and `apps/cli/tests/cli.rs` 20 tests passed. Real CLI
+  smoke PASSED locally: `align` on `arabic.wav` + transcript with whisper.cpp
+  v1.9.6 `whisper-cli` and `ggml-base.bin` (~4 s) wrote 85 bytes
+  `/tmp/opencode/wave21-cli-smoke/aligned.srt`, SHA-256
+  `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b`,
+  cue `00:00:00,040 --> 00:00:02,000`, text `كَيْفَ حَالُكَ يَا صَدِيقِي`.
 - **CI links:** `.github/workflows/arabic-benchmark.yml` executed hosted runs
-  `51992279769` (`56ff2d6`), `51995257163` (`dd30c0a`) and `51996018626`
-  (`6c9bd4c`) — all success; each run builds pinned whisper.cpp v1.9.6,
-  verifies pinned FLEURS `ar_eg` and `ggml-base.bin` hashes, runs the strict
-  real-whisper tests, evaluates 30 clips and validates the report.
-- **Limitations:** library-level only; no bundled runtime/model; no
-  desktop/CLI wiring; single dialect / limited benchmark.
-- **Status:** `PARTIALLY_RESOLVED` (library-level `RESOLVED_VERIFIED`).
+  `51992279769` (`56ff2d6`), `51995257163` (`dd30c0a`), `51996018626`
+  (`6c9bd4c`), `51998569771` (`cd4bfdf`) and `52005209072` (`1892565`) — all
+  success; each run builds pinned whisper.cpp v1.9.6, verifies pinned FLEURS
+  `ar_eg` and `ggml-base.bin` hashes, runs the strict real-whisper tests,
+  evaluates 30 clips and validates the report. The last run reported
+  `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721
+  normalized_cer=0.1372 language='ar' model='ggml-base.bin'` (20:41:48Z).
+- **Limitations:** no bundled runtime/model; desktop wiring absent; CLI
+  `align` relies on user-supplied `whisper-cli` and model; single dialect /
+  limited benchmark; smoke covered one cue.
+- **Status:** `PARTIALLY_RESOLVED` (library-level and CLI `align`
+  `RESOLVED_VERIFIED`; desktop wiring/model bundling unresolved).
 
 ## 4. Forced alignment and local translation (new capability detail)
 
@@ -616,8 +675,9 @@ files, commits, test commands/results, CI links, limitations, status.
   timings, falls back to cloud only on `NotAvailable`, returns `Error::Local`
   on operation errors/blank answers without cloud fallback, and preserves the
   existing cloud path when no local provider is supplied. 7 new tests PASSED.
-- Repo-wide no desktop/CLI caller for `LlamaCompletion` or
-  `translate_subtitle_local_first` (library-level only).
+- Repo-wide no desktop caller for `LlamaCompletion` or
+  `translate_subtitle_local_first`; the CLI `translate` subcommand is the
+  caller added in `1892565` (see below).
 - Real local probe PASSED with `/usr/bin/llama-completion` 8681 (SHA-256
   `dd30f101203140135b3e6845966ecc3ed46f32f67950c5ba854f826bb562d31d`) and
   Qwen2.5-1.5B-Instruct Q4_K_M GGUF 1,117,320,736 bytes (SHA-256
@@ -627,6 +687,46 @@ files, commits, test commands/results, CI links, limitations, status.
   (`/tmp/opencode/wave21-llama-probe.{stdout,stderr}`,
   `/tmp/opencode/wave21-llama-probe-time.log`).
 - No paid inference, no cloud call, no model bundled/committed.
+
+### CLI wiring (`apps/cli`, commit `1892565`)
+
+- `align` requires `<AUDIO> <TRANSCRIPT> --language <LANG>`; optional
+  `-o/--output` (default `<audio stem>.aligned.srt` beside the audio),
+  `--to FORMAT` (default `srt`), paired `--whisper-cli`/`--whisper-model`
+  (environment `SUBTITLE_RUST_WHISPER_CLI`/`SUBTITLE_RUST_WHISPER_MODEL` and
+  `PATH` fallback), `--force`. It keeps the transcript wording and takes
+  only timings from whisper.cpp; a blank transcript is refused before running
+  (`the transcript is empty; there is nothing to align`); exit 0 written,
+  2 nothing written.
+- `translate` requires `<FILE> --to <LANG>`; optional `-o/--output` (default
+  in-place), `--format FORMAT` (requires `--output`, defaults to detected
+  input format), `--llama-completion PATH` (overrides
+  `SUBTITLE_RUST_LLAMA_COMPLETION` and `PATH`), `--llama-model PATH`
+  (overrides `SUBTITLE_RUST_LLAMA_MODEL`), `--force`. It configures only the
+  local provider through a `NoCloud` wrapper (cloud fallback is refused), so
+  a missing local runtime/model is an explicit error; exit 0 written, 2
+  nothing written.
+- Tests: CLI library 35 tests and `apps/cli/tests/cli.rs` 20 end-to-end
+  tests (16 net new; fake whisper/llama scripts with `test-support`
+  retry-serialization for hosted `ETXTBSY`); workspace total **2867 passed,
+  0 failed, 0 ignored, 68 result lines** (`/tmp/opencode/wave21-cli-workspace-test.log`).
+- Real-tool local smoke PASSED (`/tmp/opencode/wave21-cli-smoke/`):
+  - `align` with whisper.cpp v1.9.6 `whisper-cli` + `ggml-base.bin` (~4 s):
+    `input.srt` 50 bytes SHA-256
+    `823ae80af33c04b062e282de372bc6457f31e9bf28e6387c294c334c8b396d12`,
+    `transcript.txt` 51 bytes SHA-256
+    `a7a750538e71e6aea95bf4eabdc0067eddbb7ca3366b7349ac799a7ff4952330`,
+    `arabic.wav` SHA-256
+    `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`
+    → `aligned.srt` 85 bytes SHA-256
+    `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b`
+    with cue `00:00:00,040 --> 00:00:02,000`, text
+    `كَيْفَ حَالُكَ يَا صَدِيقِي`.
+  - `translate` with `/usr/bin/llama-completion` + Qwen2.5-1.5B-Instruct
+    Q4_K_M (~7.4 s): `translated.srt` 58 bytes SHA-256
+    `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb`,
+    cue `00:00:00,500 --> 00:00:02,000`, text `مرحبا، صديقي.`.
+- No desktop caller; no runtime/model bundled; smoke covered one cue each.
 
 ## 5. Arabic benchmark (reproducible hosted workflow)
 
@@ -807,6 +907,20 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   After `5e8f408`, the same focused checks passed five times and full
   `cargo test --workspace --locked` PASSED 2,851 tests / 68 result lines
   (`/tmp/opencode/wave21-5e8f408-tests.log`).
+- Local gate at CLI-wiring head `1892565` PASSED:
+  `cargo fmt --all -- --check`; workspace clippy
+  `--all-targets --locked -- -D warnings`; `cargo check --workspace
+  --all-targets --locked`; `RUSTDOCFLAGS='-D warnings' cargo doc --workspace
+  --no-deps --locked`; `cargo test --workspace --locked` — **2867 passed,
+  0 failed, 0 ignored, 68 result lines** (`/tmp/opencode/wave21-cli-workspace-test.log`),
+  adding CLI library 35 tests and `apps/cli/tests/cli.rs` 20 end-to-end
+  tests (16 net new). Real-tool CLI smoke PASSED: `align` (whisper.cpp v1.9.6
+  `whisper-cli` + `ggml-base.bin`) wrote `aligned.srt` 85 bytes SHA-256
+  `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b`;
+  `translate` (`/usr/bin/llama-completion` + Qwen2.5-1.5B-Instruct Q4_K_M)
+  wrote `translated.srt` 58 bytes SHA-256
+  `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb`
+  (`/tmp/opencode/wave21-cli-smoke/`).
 - Script/static checks PASSED
   (`/tmp/opencode/wave21-validator-final.log`): `bash -n` both scripts,
   `py_compile`, YAML parse for `arabic-benchmark.yml` (1 job), `release.yml`
@@ -836,6 +950,13 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
     20:06:48Z and `macos` at 20:07:31Z; Arabic benchmark `52001463968`
     success 20:08:54Z; local `fmt`, `clippy` and workspace tests (2,851
     passed, 68 result lines) passed.
+  - `1892565` (CLI wiring): Arabic benchmark `52005209072` success 20:41:48Z
+    (`clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721
+    normalized_cer=0.1372 model='ggml-base.bin'`); CI `52005209069` had
+    10/11 jobs success by 20:39:07Z (incl. `benchmark`, `desktop`,
+    `media-ocr`), and `macos` cancelled 20:51:33Z after 15m01s with zero
+    steps (runner not acquired; error memory row added); local gate 2,867
+    passed and real-tool CLI smoke passed.
 - Online supply-chain checks PASSED: `cargo audit --file Cargo.lock` exit 0
   (`/tmp/opencode/wave21-audit-online.log`; advisory DB commit `bc59f0e1…`,
   2026-12-24, 1,691 advisories, 451 dependencies); `cargo deny check` exit 0
@@ -848,9 +969,9 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   desktop behavior (D-022); GPU and live paid-provider calls (D-024);
   scroll latency/Slint comparison (D-023); tag-gated publication (D-033);
   hosted amd64 `.deb` binary execution; signed artifacts and Windows/macOS
-  installers (D-019); external SonarCloud status (D-032); desktop/CLI wiring
-  for forced alignment and local translation; upstream credential rotation
-  (D-015).
+  installers (D-019); external SonarCloud status (D-032); desktop wiring for
+  forced alignment and local translation (CLI wired in `1892565`); upstream
+  credential rotation (D-015).
 - Owner-approval blockers: D-033 tag/publication; D-024 paid inference
   budget/credentials and GPU hardware; D-019 code-signing certificates and
   Windows/macOS installers; D-015 upstream rotation (owned upstream).
@@ -858,17 +979,22 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
 ## 10. Next actions when authorized/runners available
 
 1. Hosted runs at `cd4bfdf` completed green (CI 11/11, Arabic benchmark,
-   Security 5/5, Release 6/6), and fix head `5e8f408` completed CI
+   Security 5/5, Release 6/6), fix head `5e8f408` completed CI
    `52001463964` success 11/11 (including `media-ocr`) and Arabic benchmark
-   `52001463968` success; no re-dispatch needed. The final docs-only commit
-   on top triggers CI and the Arabic benchmark; record its runs in the
-   handoff when observed.
+   `52001463968` success, and CLI-wiring head `1892565` completed Arabic
+   benchmark `52005209072` success 20:41:48Z with CI `52005209069` 10/11
+   jobs success (only `macos` cancelled 20:51:33Z, runner not acquired).
+   The final docs-only commit on top triggers CI and the Arabic benchmark;
+   record its runs in the handoff when observed. PR #48 merge into `main`
+   is authorized by the owner and pending required checks green on the
+   final head.
 2. Owner decisions still needed: D-033 tag/publication approval; D-024 paid
    inference budget/credentials and GPU hardware; D-019 code-signing certs
    and Windows/macOS installers; D-015 upstream credential rotation; D-032
    SonarCloud token/scan; GUI/AT/screen-reader and Windows/macOS test
-   sessions; desktop/CLI wiring for forced alignment and local translation;
-   execution of the hosted amd64 `.deb` on an amd64 system.
+   sessions; desktop wiring for forced alignment and local translation
+   (CLI `align`/`translate` wired in `1892565`); execution of the hosted
+   amd64 `.deb` on an amd64 system.
 3. After any new push, watch CI and the `Arabic ASR benchmark` workflow;
    record run URLs and any failures in `$HOME/.local/share/opencode/errors.db`
    and `AUDIT/INTEGRATION_STATE.md`.
