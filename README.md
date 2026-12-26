@@ -14,15 +14,28 @@ the format and editing behaviour it shows is still current.*
 ## Status: engineering in progress
 
 The workspace builds, its tests pass, and the desktop shell performs real
-editing. It is not a finished product: local ASR, forced alignment, local
-translation and installers are incomplete, audible playback is unverified on a
-host without an audio device, and the pages under `AUDIT/` name every gap
-rather than rounding it up.
+editing. It is not a finished product: local forced alignment and local
+translation run from the CLI (`align`, `translate`) but are not yet wired into
+the desktop, signed platform installers are absent (an unsigned Linux `.deb`
+is built), audible playback is unverified on a host without an audio device,
+and the pages under `AUDIT/` name every gap rather than rounding it up.
 
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The latest Wave 20 head `50a15d0` passes
+  edition 2024, toolchain 1.100.0. The Wave 21 branch
+  `engineering/wave21-integration` passes the local workspace gate with
+  **2867 tests** (0 failed, 0 ignored; 68 result lines), `cargo fmt --check`,
+  `cargo check`, workspace clippy (`-D warnings`) and rustdoc clean; it
+  rewrites forced alignment with language-aware Arabic normalization and a
+  real whisper.cpp Arabic test, adds a `llama-completion` local translation
+  adapter (verified locally on a real Qwen2.5-1.5B GGUF) and a local-first
+  translation helper wired into the CLI `align` and `translate` subcommands,
+  an unsigned Linux `.deb` build in the release workflow, application-level
+  focus restoration around native file dialogs, a real-player PCM loopback
+  test, and the hosted Arabic benchmark workflow.
+  `AUDIT/WAVE21_FINAL_REPORT.md` records evidence and limits. The
+  latest Wave 20 head `50a15d0` passes
   the local workspace gate with **2817 tests** (0 failed, 0 ignored; 67 result
   lines), `cargo fmt --check`, `cargo check`, workspace clippy (`-D warnings`)
   and rustdoc clean; it adds the combined AI workspace panel (Document/
@@ -216,8 +229,10 @@ What exists today:
   play/pause/stop and seek controls: it decodes audio into a bounded PCM
   queue and streams it to the first installed player process (`aplay`,
   `paplay` or `pw-play`), presents video frames to the panel, and falls back
-  to a null sink when no player is on `PATH`. Tests use a fake sink; nothing
-  audible is verified on a host without an audio device (D-018).
+  to a null sink when no player is on `PATH`. Tests use a fake sink plus a
+  real ffmpeg-decode-to-player-child PCM loopback test added in Wave 21
+  (`ProcessAudioSink` streams whole f32 samples to a shell player script);
+  nothing audible is verified on a host without an audio device (D-018).
 - **Local OCR** — `ocr-engine` runs a locally installed Tesseract through its
   command line, sends image bytes over stdin, parses TSV word rows into
   line-level regions. The desktop has an OCR panel: choose an image, set a
@@ -233,9 +248,16 @@ What exists today:
   document or media file cancels the pass. The integration tests OCR a
   committed PNG and burn two cues into a real video, then read them back with
   Tesseract 5.5.4. Languages must already be installed; no model is downloaded
-  and no image leaves the machine. Word-level forced alignment is still
-  absent (keyframe-based cue discovery is the bounded proposal sweep in the
-  media panel, which extracts no frames); the local TTS adapter is verified
+  and no image leaves the machine. Word-level forced alignment is implemented
+  in the `forced-alignment` crate (language-aware alignment, Arabic
+  normalization over diacritics, alef variants and punctuation, confidence
+  refusal and interpolation between measured anchors; 15 crate tests plus a
+  real `whisper-cli` Arabic integration test) and runs from the CLI `align`
+  subcommand (keeps the transcript wording, writes whisper.cpp timings; a
+  local smoke with whisper.cpp v1.9.6 and `ggml-base.bin` passed), but is not
+  yet wired into a desktop panel; keyframe-based cue discovery is the bounded
+  proposal sweep in
+  the media panel, which extracts no frames; the local TTS adapter is verified
   against espeak-ng 1.52.0 (valid RIFF/WAVE output for English and Arabic
   input text, with Arabic passed through unchanged) by a real-binary test
   that the hosted media-ocr job runs. The whisper.cpp ASR adapter matches
@@ -266,16 +288,30 @@ What exists today:
   `whisper-cli` is not installable there); the TTS adapter runs a real
   `espeak-ng` in the hosted media-ocr job (valid WAV output for English and
   Arabic input text);
-  local translation does not execute yet, the token can come from the OS
+  local translation executes an installed `llama-completion` with a local GGUF
+  (`local-providers` adapter, 13 unit tests with a fake script, and the
+  `translate_local` example) and runs from the CLI `translate` subcommand
+  (local only: the CLI configures no cloud provider, so a missing local
+  runtime/model is an explicit error; a local smoke with Qwen2.5-1.5B
+  Instruct Q4_K_M translated a cue in about 7 s including model load), but is
+  not yet wired into the desktop; the token can come from the OS
   keyring or a named environment variable (D-058 is fixed), and no commercial
   endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable
   archives for Linux x86_64, Windows x86_64, macOS arm64 and macOS x64 on
   GitHub-hosted runners, each with both binaries, plus 28 per-package
-  CycloneDX SBOMs. The tag-gated publication step that adds `SHA256SUMS` and
-  build provenance has not run; publication and signing remain unproven. There
-  are no platform installers. Artifact SHA-256 values are recorded in
-  `AUDIT/FINAL_ENGINEERING_REPORT.md`.
+  CycloneDX SBOMs. The Linux job also builds and validates an unsigned
+  `.deb` (desktop and CLI binaries, icons, desktop entry, README and LICENSE);
+  it was built and validated locally with `dpkg-deb` plus a 15 s Xvfb launch
+  smoke; hosted Release dry runs built and uploaded `subtitle-edit_0.1.0_amd64.deb`
+  (9,352,316 bytes at `6c9bd4c`), and a pipe-SIGPIPE bug in the `.deb` content
+  check exposed by dry run `51996055721` was fixed in `cd4bfdf`; patched dry
+  run `51998580954` completed success 6/6 including aggregate validation. The
+  tag-gated publication step that adds `SHA256SUMS` and build provenance has
+  not run; publication and
+  signing remain unproven. There are no signed installers and no Windows or
+  macOS installers. Artifact SHA-256 values are recorded in
+  `AUDIT/FINAL_ENGINEERING_REPORT.md` and the Wave 21 audit files.
 - **Branding** — original icon and wordmark sources, raster exports, the
   embedded window-icon pixels, and a guide in `assets/branding/BRAND.md`.
 - `src/` — the original C# implementation, kept as the read-only functional
@@ -339,6 +375,20 @@ cargo run -p subtitle-edit-cli -- edit movie.srt --casing upper -o upper.srt
 cargo run -p subtitle-edit-cli -- edit movie.srt --shift-ms -500 -o shifted.srt
 cargo run -p subtitle-edit-cli -- repair movie.srt --check
 ```
+
+Local forced alignment and local-first translation need an installed
+whisper.cpp or llama.cpp runtime and a local model; the CLI bundles neither
+and configures no cloud translation provider:
+
+```sh
+cargo run -p subtitle-edit-cli -- align speech.wav transcript.txt --language ar -o aligned.srt
+cargo run -p subtitle-edit-cli -- translate movie.srt --to ar -o translated.srt
+```
+
+`align` needs `--whisper-cli` and `--whisper-model` together (or neither, to
+use `SUBTITLE_RUST_WHISPER_CLI`/`SUBTITLE_RUST_WHISPER_MODEL`/`PATH`) and
+defaults to `<audio stem>.aligned.srt` beside the audio; `translate` defaults
+to editing in place, and `--format` requires `--output`.
 
 A batch needs a directory, and its outputs are named after each input stem.
 `--to` accepts an exact writer name or an extension; the name wins when

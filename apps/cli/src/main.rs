@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, ArgGroup, Command, value_parser};
 use subtitle_edit_cli::{
-    EditOptions, compare_files, convert, edit_file, extract_subtitle_track, format_time, inspect,
-    plan_jobs, repair_file, stream_list, writer_for,
+    AlignOptions, EditOptions, TranslateOptions, align_audio, compare_files, convert, edit_file,
+    extract_subtitle_track, format_time, inspect, plan_jobs, repair_file, stream_list,
+    translate_file, writer_for,
 };
 use subtitle_engine::Casing;
 use subtitle_engine::compare::{CompareOptions, CompareVisual};
@@ -25,7 +26,9 @@ fn main() {
 fn run() -> i32 {
     let matches = Command::new("subtitle-edit-cli")
         .version(env!("CARGO_PKG_VERSION"))
-        .about("Convert, inspect, edit and repair subtitle files; list and extract media tracks")
+        .about(
+            "Convert, inspect, edit, translate, align and repair subtitle files; list and extract media tracks",
+        )
         .arg_required_else_help(true)
         .subcommand_required(true)
         .subcommand(Command::new("formats").about("List registered subtitle formats"))
@@ -280,6 +283,124 @@ fn run() -> i32 {
                     "Examples:\n  subtitle-edit-cli repair movie.srt -o fixed.srt\n  subtitle-edit-cli repair movie.srt --check\n\nExit codes: 0 done (or --check clean), 1 --check found findings, 2 nothing written.",
                 ),
         )
+        .subcommand(
+            Command::new("align")
+                .about("Align a transcript to an audio file with whisper.cpp word timings")
+                .arg(
+                    Arg::new("audio")
+                        .value_name("AUDIO")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("transcript")
+                        .value_name("TRANSCRIPT")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf))
+                        .help("UTF-8 text file holding the reference transcript"),
+                )
+                .arg(
+                    Arg::new("language")
+                        .long("language")
+                        .value_name("LANG")
+                        .required(true)
+                        .help("BCP-47 language of the transcript (for example en or ar)"),
+                )
+                .arg(
+                    Arg::new("output")
+                        .short('o')
+                        .long("output")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("Output file or directory; defaults to <audio stem>.aligned.srt beside the audio"),
+                )
+                .arg(
+                    Arg::new("to")
+                        .long("to")
+                        .value_name("FORMAT")
+                        .help("Writer name or extension for the output; defaults to srt"),
+                )
+                .arg(
+                    Arg::new("whisper-cli")
+                        .long("whisper-cli")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .requires("whisper-model")
+                        .help("whisper.cpp whisper-cli executable; overrides SUBTITLE_RUST_WHISPER_CLI and PATH"),
+                )
+                .arg(
+                    Arg::new("whisper-model")
+                        .long("whisper-model")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .requires("whisper-cli")
+                        .help("whisper.cpp GGML/GGUF model file; overrides SUBTITLE_RUST_WHISPER_MODEL"),
+                )
+                .arg(
+                    Arg::new("force")
+                        .long("force")
+                        .action(ArgAction::SetTrue)
+                        .help("Replace an existing output file"),
+                )
+                .after_help(
+                    "The transcript's wording is kept; only the timings come from whisper.cpp.\n\nExamples:\n  subtitle-edit-cli align speech.wav transcript.txt --language en\n  subtitle-edit-cli align speech.wav transcript.txt --language ar -o timed.srt --whisper-cli whisper-cli --whisper-model ggml-base.bin\n\nExit codes: 0 written, 2 nothing written.",
+                ),
+        )
+        .subcommand(
+            Command::new("translate")
+                .about("Translate a subtitle with a local llama.cpp model (local only)")
+                .arg(
+                    Arg::new("input")
+                        .value_name("FILE")
+                        .required(true)
+                        .value_parser(value_parser!(PathBuf)),
+                )
+                .arg(
+                    Arg::new("to")
+                        .long("to")
+                        .value_name("LANG")
+                        .required(true)
+                        .help("Target language BCP-47 code (for example ar, ar-EG or en)"),
+                )
+                .arg(
+                    Arg::new("output")
+                        .short('o')
+                        .long("output")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("Output file or directory; defaults to translating the input in place"),
+                )
+                .arg(
+                    Arg::new("format")
+                        .long("format")
+                        .value_name("FORMAT")
+                        .requires("output")
+                        .help("Writer name or extension; defaults to the detected input format"),
+                )
+                .arg(
+                    Arg::new("llama-completion")
+                        .long("llama-completion")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("llama.cpp llama-completion executable; overrides SUBTITLE_RUST_LLAMA_COMPLETION and PATH"),
+                )
+                .arg(
+                    Arg::new("llama-model")
+                        .long("llama-model")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("GGUF model file; overrides SUBTITLE_RUST_LLAMA_MODEL"),
+                )
+                .arg(
+                    Arg::new("force")
+                        .long("force")
+                        .action(ArgAction::SetTrue)
+                        .help("Replace an existing output file"),
+                )
+                .after_help(
+                    "Each non-blank cue is sent to the local model one at a time; no text leaves the machine.\nThe CLI configures no cloud provider, so a missing local model is an error.\n\nExamples:\n  subtitle-edit-cli translate movie.srt --to ar\n  subtitle-edit-cli translate movie.srt --to ar -o translated.srt --llama-completion llama-completion --llama-model qwen2.5-1.5b.gguf\n\nExit codes: 0 written, 2 nothing written.",
+                ),
+        )
         .get_matches();
 
     match matches.subcommand() {
@@ -491,6 +612,78 @@ fn run() -> i32 {
                 Ok(outcome) => {
                     print!("{}", outcome.render());
                     i32::from(check && outcome.had_findings())
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    2
+                }
+            }
+        }
+        Some(("align", submatches)) => {
+            let audio = submatches
+                .get_one::<PathBuf>("audio")
+                .expect("clap requires the audio");
+            let transcript = submatches
+                .get_one::<PathBuf>("transcript")
+                .expect("clap requires the transcript");
+            let options = AlignOptions {
+                language: submatches
+                    .get_one::<String>("language")
+                    .expect("clap requires --language"),
+                whisper_cli: submatches
+                    .get_one::<PathBuf>("whisper-cli")
+                    .map(PathBuf::as_path),
+                whisper_model: submatches
+                    .get_one::<PathBuf>("whisper-model")
+                    .map(PathBuf::as_path),
+            };
+            match align_audio(
+                audio,
+                transcript,
+                submatches
+                    .get_one::<PathBuf>("output")
+                    .map(PathBuf::as_path),
+                submatches.get_one::<String>("to").map(String::as_str),
+                &options,
+                submatches.get_flag("force"),
+            ) {
+                Ok(outcome) => {
+                    print!("{}", outcome.render());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    2
+                }
+            }
+        }
+        Some(("translate", submatches)) => {
+            let input = submatches
+                .get_one::<PathBuf>("input")
+                .expect("clap requires the input");
+            let options = TranslateOptions {
+                target_language: submatches
+                    .get_one::<String>("to")
+                    .expect("clap requires --to"),
+                llama_completion: submatches
+                    .get_one::<PathBuf>("llama-completion")
+                    .map(PathBuf::as_path),
+                llama_model: submatches
+                    .get_one::<PathBuf>("llama-model")
+                    .map(PathBuf::as_path),
+            };
+            match translate_file(
+                input,
+                submatches
+                    .get_one::<PathBuf>("output")
+                    .map(PathBuf::as_path),
+                submatches.get_one::<String>("format").map(String::as_str),
+                &options,
+                submatches.get_flag("force"),
+            ) {
+                Ok(outcome) => {
+                    print!("{}", outcome.render());
+                    0
                 }
                 Err(error) => {
                     eprintln!("error: {error}");

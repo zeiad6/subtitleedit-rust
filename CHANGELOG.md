@@ -5,6 +5,110 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 21 — Forced alignment, local translation adapter, unsigned Linux package and Arabic benchmark — 2026-12-26
+
+#### Added
+
+- `crates/forced-alignment/src/lib.rs`: rewritten language-aware alignment
+  (`align`, `align_with`, `align_segments`, `paragraphs_from_segments`) with
+  Arabic normalization over diacritics, alef variants and punctuation,
+  confidence-based refusal and interpolation between measured anchors; 15
+  crate tests including `arabic_diacritics_and_alef_variants_match_unvocalized_recognition`,
+  `unrelated_recognition_is_refused_rather_than_guessed` and
+  `fake_whisper_interpolates_a_missed_word_between_measured_anchors`.
+- `crates/forced-alignment/tests/real_whisper_arabic.rs` plus fixture
+  `tests/fixtures/arabic.wav` (99,884 bytes): real `whisper-cli` Arabic
+  alignment test (passed locally against whisper.cpp v1.9.6 `ggml-base.bin`).
+- `crates/local-providers/src/translation.rs`: `LlamaCompletion`, a
+  process-backed `LocalTranslation` adapter for `llama-completion` with 4 KiB
+  input / 64 KiB stdout / 8 KiB stderr caps, 120 s timeout, process-group
+  cancellation, deterministic flags and strict error classification; 13 unit
+  tests. `crates/local-providers/examples/translate_local.rs` runs one cue
+  through the adapter; a local probe with `/usr/bin/llama-completion` and
+  Qwen2.5-1.5B-Instruct Q4_K_M translated "Hello, my friend." to
+  `مرحبا، صديقي.` (8 s including compilation).
+- `crates/translation-engine/src/lib.rs`: `translate_subtitle_local_first`
+  prefers the local provider, keeps blank cues, and does not fall back to the
+  cloud after a local operation error; 7 new tests covering local-first
+  success, blank-cue preservation, `NotAvailable` fallback, refusal to fall
+  back on operation errors or blank answers, missing-provider cloud use,
+  blank-only subtitles and empty/missing-target validation. No desktop
+  caller; wired into the CLI in `1892565`.
+- `apps/cli/src/lib.rs` and `apps/cli/src/main.rs`: `align` and `translate`
+  subcommands (`1892565`). `align` runs local whisper.cpp forced alignment
+  (`--language` required, paired `--whisper-cli`/`--whisper-model` or
+  environment discovery, default `<audio stem>.aligned.srt`, transcript
+  wording kept, blank transcript refused before running); `translate` runs
+  `translate_subtitle_local_first` with a local `llama-completion` only
+  (in-place by default, `-o/--output`, `--format` requires `--output`, an
+  explicit `NoCloud` provider refuses cloud fallback, missing local
+  runtime/model is a usage error). 35 CLI library tests and 20 end-to-end CLI
+  tests (including new fake-script and retry-serialized cases). Real local
+  smoke PASSED: `align` on `arabic.wav` + transcript with whisper.cpp v1.9.6
+  `whisper-cli` and `ggml-base.bin` wrote one cue (85 bytes), and `translate`
+  on an SRT with `/usr/bin/llama-completion` and Qwen2.5-1.5B-Instruct
+  Q4_K_M wrote one Arabic cue (58 bytes, ~7.4 s).
+- `.github/workflows/arabic-benchmark.yml` and
+  `scripts/verify_arabic_benchmark.py`: hosted workflow pins whisper.cpp
+  v1.9.6 (`96ec4d9823e9d0211944172da35f9f29134af990`), verifies FLEURS
+  `ar_eg` audio/TSV and model SHA-256 hashes, runs real Arabic/English tests
+  strictly and evaluates 30 FLEURS clips with `ggml-base.bin`; the validator
+  enforces 30 clips and WER/CER ceilings. Validated locally against the Wave
+  19 reports and against an invalid report (exit 1); the hosted workflow
+  executed and passed in runs `51992279769`, `51995257163`, `51996018626` and
+  `51998569771` (30 clips, strict WER 0.5390, normalized WER 0.4433, strict
+  CER 0.1721, normalized CER 0.1372, `ggml-base.bin`).
+- `scripts/build_linux_deb.sh`, `scripts/verify_linux_deb.sh` and
+  `packaging/linux/subtitle-edit.desktop`: unsigned Linux `.deb` containing the
+  desktop and CLI binaries, icons, desktop entry, README and LICENSE;
+  integrated into `.github/workflows/release.yml` build and artifact
+  validation. Locally built at 57,425,608 bytes with SHA-256
+  `5d23bc68d24219af6887873bdff47621e86597d1666aecd0249d428e9c5de5ad` and
+  verified with `dpkg-deb`, `desktop-file-validate`, the extracted CLI
+  `--version` and a 15 s Xvfb launch smoke. Hosted Release dry runs built and
+  uploaded `subtitle-edit-linux-deb` (`subtitle-edit_0.1.0_amd64.deb`); the
+  aggregate validation step first ran on run `51996055721` and exposed a
+  pipe-SIGPIPE bug in the `.deb` content check, fixed in `cd4bfdf` (capture
+  `dpkg-deb --contents` once, then grep a here-string); patched dry run
+  `51998580954` completed success 6/6 including aggregate validation.
+- `apps/desktop/src/a11y.rs` and `app.rs`: `dialog_return_target` and
+  `focus_after_dialog` restore focus after the nine blocking `rfd` dialog call
+  sites (to the saved target when still visible, otherwise the cue editor);
+  two new tests. Per-platform native dialog behaviour remains unverified.
+- `apps/desktop/src/media.rs` and `crates/audio-engine/src/playback.rs`: real
+  ffmpeg-decode-to-player-child PCM loopback test plus process-sink
+  pause/resume/sample-order tests; audible hardware output remains unverified.
+
+#### Changed
+
+- `crates/forced-alignment/Cargo.toml`: dev-dependencies `tempfile` and
+  `test-support` for the real Whisper integration test.
+- `README.md` and `CHANGELOG.md` updated for Wave 21 state; Wave 20 audit
+  documents remain the historical snapshot and Wave 21 audit documents record
+  the current state.
+- Local workspace gate before CLI wiring: **2851 passed, 0 failed, 0 ignored
+  over 68 result lines**, `cargo fmt --check`, `cargo check`, workspace clippy
+  `--all-targets -D warnings`, rustdoc `-D warnings` and the real whisper.cpp
+  tests clean.
+- CLI wiring commit `1892565` gate: `cargo fmt --all -- --check`, workspace
+  clippy `--all-targets --locked -- -D warnings`, `cargo check --workspace
+  --all-targets --locked`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace
+  --no-deps --locked` and `cargo test --workspace --locked` PASSED — **2867
+  passed, 0 failed, 0 ignored, 68 result lines** (+16 CLI tests: 35 library +
+  20 end-to-end; `/tmp/opencode/wave21-cli-workspace-test.log`). Hosted
+  Arabic benchmark `52005209072` at `1892565` success (30 clips, strict WER
+  0.5390, normalized WER 0.4433, strict CER 0.1721, normalized CER 0.1372).
+- Hosted-fix commits: `dd30c0a` repaired the first hosted CI failures and
+  SonarCloud annotations (Unix `cfg` helpers, stdout-cap ordering, strict
+  `ci.yml` media-ocr exclusion, stdin JSON validator, HTTPS-pinned workflow
+  downloads, USER_GUIDE); `6c9bd4c` dropped the Windows-unused `File` import
+  in the translation test; `cd4bfdf` fixed the release validation `.deb`
+  content check SIGPIPE. Hosted CI then passed 11/11 at `cd4bfdf` (run
+  `51998569786`), Security passed 5/5 at `6c9bd4c` (run `51996064890`),
+  Release dry run `51998580954` at `cd4bfdf` passed 6/6 including aggregate
+  validation, and the Arabic benchmark passed in all four heads
+  (`51992279769`, `51995257163`, `51996018626`, `51998569771`).
+
 ### Wave 20 — Combined AI workspace panel and explicit keyboard focus ring — 2026-12-24
 
 #### Added

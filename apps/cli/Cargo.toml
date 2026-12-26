@@ -15,13 +15,19 @@ name = "subtitle-edit-cli"
 path = "src/main.rs"
 
 [dependencies]
+asr-engine = { path = "../../crates/asr-engine" }
 clap = { workspace = true }
+cloud-providers = { path = "../../crates/cloud-providers" }
+forced-alignment = { path = "../../crates/forced-alignment" }
+local-providers = { path = "../../crates/local-providers" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 subtitle-engine = { path = "../../crates/subtitle-engine" }
 subtitle-formats = { path = "../../crates/subtitle-formats" }
 thiserror = { workspace = true }
+translation-engine = { path = "../../crates/translation-engine" }
 video-engine = { path = "../../crates/video-engine" }
 
 [dev-dependencies]
 tempfile = "3.27.0"
+test-support = { path = "../../crates/test-support" }

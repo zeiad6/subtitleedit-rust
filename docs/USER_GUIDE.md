@@ -5,7 +5,7 @@ architecture: an iced desktop shell (`subtitle-edit-desktop`) and a batch CLI
 (`subtitle-edit-cli`), built from one format registry. This is an independent
 Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 
-> **Status.** This tree is engineering in progress (Wave 13). The workspace
+> **Status.** This tree is engineering in progress (Wave 21). The workspace
 > builds, its tests pass and the shell performs real editing, but the format
 > catalogue, local ASR/TTS/translation, media playback and installers are
 > incomplete. `AUDIT/` names every gap; this guide describes only what exists
@@ -13,7 +13,11 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > fields, RTL layout wiring, a bounded keyframe sweep and this guide; Wave 13
 > adds SCC roll-up caption loading, AWS Transcribe JSON and CCExtractor Timed
 > Transcript formats, CLI `edit`/`repair` commands and playback RGBA frame
-> streaming.
+> streaming. Wave 21 adds the CLI `align` (local whisper.cpp forced
+> alignment) and `translate` (local `llama-completion` only, no cloud
+> provider) commands, an unsigned Linux `.deb` build and a hosted Arabic
+> benchmark workflow; forced alignment and local translation are not yet
+> wired into a desktop panel.
 
 ## Requirements
 
@@ -258,6 +262,8 @@ cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --show diffe
 cargo run -p subtitle-edit-cli -- compare current.srt reference.srt --json
 cargo run -p subtitle-edit-cli -- edit movie.srt --casing upper -o upper.srt
 cargo run -p subtitle-edit-cli -- repair movie.srt --check
+cargo run -p subtitle-edit-cli -- align speech.wav transcript.txt --language ar -o aligned.srt
+cargo run -p subtitle-edit-cli -- translate movie.srt --to ar -o translated.srt
 ```
 
 | Command | Arguments and flags |
@@ -270,6 +276,8 @@ cargo run -p subtitle-edit-cli -- repair movie.srt --check
 | `convert` | `FILE...` required; `--to FORMAT` required (writer name such as `"SubRip"`, or an extension — the name wins for shared `.sub`/`.txt`/`.stl`); `-o/--output PATH` required (a file for one input, a directory for a batch); `--force` to replace an existing output |
 | `edit` | `FILE` required; at least one of `--casing normal\|upper\|lower\|title` or `--shift-ms MS` (negative moves cues earlier, positive later); `-o/--output PATH` optional (defaults to editing in place); `--to FORMAT`; `--force` to replace an existing output. Exit codes: 0 written, 2 nothing written |
 | `repair` | `FILE` required; `-o/--output PATH` optional (defaults to repairing in place); `--to FORMAT`; `--force` to replace an existing output; `--check` reports findings and would-be repairs without writing. Exit codes: 0 done (or `--check` clean), 1 `--check` found findings, 2 nothing written |
+| `align` | `AUDIO TRANSCRIPT` required; `--language LANG` required (BCP-47, e.g. `en`, `ar`); `-o/--output PATH` optional (defaults to `<audio stem>.aligned.srt` beside the audio); `--to FORMAT` writer (default `srt`); `--whisper-cli PATH` and `--whisper-model PATH` must be given together or neither (neither uses `SUBTITLE_RUST_WHISPER_CLI`, `SUBTITLE_RUST_WHISPER_MODEL` and `PATH`); `--force` replaces an existing output. A blank transcript is refused before running or writing. Exit codes: 0 written, 2 nothing written |
+| `translate` | `FILE` required; `--to LANG` required (target BCP-47, e.g. `ar`, `ar-EG`, `en`); `-o/--output PATH` optional (defaults to translating in place); `--format FORMAT` requires `--output` (defaults to the detected input format); `--llama-completion PATH` overrides `SUBTITLE_RUST_LLAMA_COMPLETION` and `PATH`; `--llama-model PATH` overrides `SUBTITLE_RUST_LLAMA_MODEL`; `--force` replaces an existing output other than the input. Local only: the CLI configures no cloud provider, so a missing local runtime/model is an error. Exit codes: 0 written, 2 nothing written |
 
 Batch conversion plans the whole run first: with several inputs the output
 must be an existing directory, two inputs may not map to the same output path,
@@ -279,6 +287,15 @@ after its input stem, writes are atomic, and every file is reported with its
 cue and byte counts plus a final total. Existing outputs are kept unless
 `--force` is passed. Exit codes: `0` success, `1` some files failed, `2` a
 usage or planning error.
+
+`align` and `translate` execute local models only. `align` calls an installed
+`whisper-cli` with the given GGML/GGUF model, keeps the transcript's wording
+and takes only timings from whisper.cpp; a blank transcript, low-confidence
+recognition or a run that measures no words is refused and writes nothing.
+`translate` calls an installed `llama-completion` with a local GGUF model one
+cue at a time, keeps blank cues and timings, and never falls back to a cloud
+provider from the CLI; runtime and model are not bundled, and no paid
+inference is used. Both commands exit `2` without writing on errors.
 
 ## Supported formats
 
@@ -323,11 +340,11 @@ named in `crates/testing/tests/registry_round_trip.rs`.
 | The desktop will not start on Linux | Install the X11/Wayland development packages and fonts listed under Requirements; winit's X11 backend needs `libxkbcommon-x11` at run time, not just the `-dev` package. |
 | No sound during playback | The desktop play/pause/stop/seek transport drives the media playback engine with a discovered `aplay`, `paplay` or `pw-play` process sink and falls back to a silent null sink when none is installed. Audible output on real hardware is not verified in CI (the hosted and development hosts are headless).
 | I want to convert a folder of files on the desktop | Use the desktop **Batch** screen (toolbar button or `Cmd/Ctrl+B`, or **View → Batch converter**): add files, set an output directory and optional target format, then run; the output directory, target and overwrite choice are saved in `preferences.json`. The CLI's `convert` command accepts several inputs and an output directory as well. |
-| Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists. Local translation does not execute yet. |
-| ASR / TTS / forced alignment / word timings | TTS runs locally through a discovered `piper` or `espeak-ng`; the English and Arabic WAV test passes with `espeak-ng 1.52.0` locally and in hosted CI (`media-ocr` installs it), while `piper` is unverified. The ASR adapter matches real `whisper-cli` v1.9.6 (sidecar name, word-split flags and `transcription[]` offsets) and an env-gated integration test passes locally with a model; it skips loudly in hosted CI because `whisper-cli` is not installable there. Arabic ASR quality is measured on 30 FLEURS `ar_eg` clips through the adapter with `ggml-base.bin` (normalized WER 44.33%) and `ggml-tiny.bin` (57.02%); these two smallest whisper models are well behind the CrispASR baselines on the same subset (best 14.12%), so expect to bring a stronger model. Word-level forced alignment, larger-model measurements and models shipped with the app remain absent or unmeasured (roadmap Phase 5). |
+| Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists for cloud endpoints. Local translation runs from the CLI `translate` command through an installed `llama-completion` and a local GGUF model (local only, no cloud fallback, in place by default; a real smoke with Qwen2.5-1.5B-Instruct Q4_K_M passed), but it is not wired into the desktop, runtime and model are not bundled, and the desktop AI panel still calls only its configured cloud provider. |
+| ASR / TTS / forced alignment / word timings | TTS runs locally through a discovered `piper` or `espeak-ng`; the English and Arabic WAV test passes with `espeak-ng 1.52.0` locally and in hosted CI (`media-ocr` installs it), while `piper` is unverified. The ASR adapter matches real `whisper-cli` v1.9.6 (sidecar name, word-split flags and `transcription[]` offsets) and an env-gated integration test passes locally with a model; it skips loudly in hosted CI because `whisper-cli` is not installable there. Arabic ASR quality is measured on 30 FLEURS `ar_eg` clips through the adapter with `ggml-base.bin` (normalized WER 44.33%) and `ggml-tiny.bin` (57.02%); these two smallest whisper models are well behind the CrispASR baselines on the same subset (best 14.12%), so expect to bring a stronger model. Word-level forced alignment runs from the CLI `align` command with an installed `whisper-cli` and model (language-aware with Arabic normalization, a real `whisper-cli` v1.9.6 Arabic integration test and a hosted Arabic benchmark workflow; a local smoke aligned an Arabic transcript with `ggml-base.bin`), but is not wired into the desktop and runtime/model are not bundled; larger-model measurements and models shipped with the app remain absent or unmeasured (roadmap Phase 5). |
 | A `.stl`, `.dvbttx` or other read-only file | The matrix and `crates/testing/tests/registry_round_trip.rs` list all 47 registrations that are read-only by design — formats whose C# writer refuses or omits the data, or which are load-only (for example Adobe Premiere PrProj Xml, Final Cut Pro Image, ELRStudio Closed Caption, HBO GO, the JSON type-only loads, `spt`/`sptx`, NCI Caption, EZTitles binary, TED Caption 2.0, TSB4 and Wincaps W32). Those readers load the data; saving them is refused so a file that looks right and holds no cues cannot replace the source. |
 | Windows/macOS behaves differently | Both targets compile and test in CI, but no window is launched there; platform behaviour is unmeasured (roadmap P1.4). |
-| An installable, signed program | There are no platform installers, and tag-gated publication/signing has not run; release artifacts are portable archives only. |
+| An installable, signed program | There are no signed installers and no Windows or macOS installers; an unsigned Linux `.deb` build/validation script and release-workflow step exist, but tag-gated publication and signing have not run. Portable archives remain the published artifacts. |
 | Recent list or preferences look empty | A missing, corrupt or oversized sidecar is treated as empty/default on purpose. |
 
 ## Security notes

@@ -1,0 +1,146 @@
+name: Arabic ASR benchmark
+
+# Hosted proof for the whisper.cpp adapter and Arabic forced alignment.
+# GitHub-hosted images do not ship whisper-cli, so this job builds the pinned
+# whisper.cpp release from source, verifies the FLEURS and model hashes, runs
+# the real executable tests strictly, and measures the first 30 clips of the
+# pinned FLEURS ar_eg test split with ggml-base.bin. The report and logs are
+# attached to the run; no model audio or weights are committed to git.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arabic-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  WHISPER_TAG: v1.9.6
+  # Peeled commit for annotated tag v1.9.6 (tag object 00c1630c14fc8fc187aa4c5ae3975d81ac2e6517).
+  WHISPER_COMMIT: 96ec4d9823e9d0211944172da35f9f29134af990
+  FLEURS_REVISION: 70bb2e84b976b7e960aa89f1c648e09c59f894dd
+  FLEURS_TSV_SHA256: af9b9aa3f99c39f90e7f8417f10f2f45a7f783441c6a27abfc2c1bededed4af1
+  FLEURS_AUDIO_SHA256: 787dc348725c0924ff58c8e379d4ef41a7e488dc2ab2990a0eba4a063856edb1
+  WHISPER_BASE_SHA256: 60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe
+
+jobs:
+  arabic-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, pinned 2026-12-11
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            build-essential cmake curl ca-certificates git
+      - name: Build pinned whisper.cpp and prove the source commit
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$WHISPER_TAG" \
+            https://github.com/ggml-org/whisper.cpp.git third_party/whisper.cpp
+          actual="$(git -C third_party/whisper.cpp rev-parse HEAD)"
+          if [ "$actual" != "$WHISPER_COMMIT" ]; then
+            echo "whisper.cpp commit mismatch: $actual != $WHISPER_COMMIT"
+            exit 1
+          fi
+          cmake -S third_party/whisper.cpp -B third_party/whisper.cpp/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWHISPER_BUILD_TESTS=OFF \
+            -DWHISPER_BUILD_EXAMPLES=ON \
+            -DWHISPER_BUILD_SERVER=OFF \
+            -DGGML_NATIVE=OFF
+          cmake --build third_party/whisper.cpp/build --target whisper-cli -j "$(nproc)"
+          echo "WHISPER_CLI=$PWD/third_party/whisper.cpp/build/bin/whisper-cli" >> "$GITHUB_ENV"
+          third_party/whisper.cpp/build/bin/whisper-cli --version
+      - name: Fetch and verify the pinned FLEURS ar_eg test subset
+        run: |
+          set -euo pipefail
+          mkdir -p data/ar_eg/audio
+          curl -fL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
+            -o data/ar_eg/test.tsv \
+            "https://huggingface.co/datasets/google/fleurs/resolve/$FLEURS_REVISION/data/ar_eg/test.tsv"
+          printf '%s  %s\n' "$FLEURS_TSV_SHA256" data/ar_eg/test.tsv | sha256sum -c -
+          curl -fL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
+            -o data/ar_eg/test.tar.gz \
+            "https://huggingface.co/datasets/google/fleurs/resolve/$FLEURS_REVISION/data/ar_eg/audio/test.tar.gz"
+          printf '%s  %s\n' "$FLEURS_AUDIO_SHA256" data/ar_eg/test.tar.gz | sha256sum -c -
+          tar -xzf data/ar_eg/test.tar.gz -C data/ar_eg/audio
+          test -d data/ar_eg/audio/test
+          echo "extracted $(find data/ar_eg/audio/test -name '*.wav' | wc -l) FLEURS wav files"
+      - name: Fetch and verify ggml-base.bin
+        run: |
+          set -euo pipefail
+          curl -fL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
+            -o /tmp/ggml-base.bin \
+            https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+          printf '%s  %s\n' "$WHISPER_BASE_SHA256" /tmp/ggml-base.bin | sha256sum -c -
+      - name: Run real whisper.cpp tests strictly
+        env:
+          SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS: "1"
+          SUBTITLE_RUST_WHISPER_MODEL: /tmp/ggml-base.bin
+        run: |
+          set -o pipefail
+          export SUBTITLE_RUST_WHISPER_CLI="$WHISPER_CLI"
+          cargo test --locked -p forced-alignment --test real_whisper_arabic -- --nocapture 2>&1 \
+            | tee forced-alignment-arabic.log
+          cargo test --locked -p asr-engine --test real_whisper_integration -- --nocapture 2>&1 \
+            | tee asr-real.log
+          for log in forced-alignment-arabic.log asr-real.log; do
+            if grep -q "skipping the" "$log"; then
+              echo "a required real whisper.cpp test skipped ($log)"
+              grep "skipping the" "$log"
+              exit 1
+            fi
+          done
+      - name: Measure the first 30 FLEURS ar_eg clips with ggml-base.bin
+        run: |
+          set -euo pipefail
+          cargo run --release --locked -p asr-engine --example evaluate_arabic -- \
+            --tsv data/ar_eg/test.tsv \
+            --audio-dir data/ar_eg/audio/test \
+            --model /tmp/ggml-base.bin \
+            --binary "$WHISPER_CLI" \
+            --clips 30 \
+            --output arabic-benchmark-report.json 2>&1 | tee arabic-benchmark.log
+      - name: Validate the report and publish the summary
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_arabic_benchmark.py \
+            --expected-clips 30 \
+            --max-strict-wer 0.70 \
+            --max-normalized-wer 0.60 \
+            --max-normalized-cer 0.25 < arabic-benchmark-report.json 2>&1 \
+            | tee benchmark-verify.log
+          {
+            echo "### Hosted Arabic ASR benchmark (whisper.cpp $WHISPER_TAG, ggml-base.bin)"
+            echo '```'
+            cat benchmark-verify.log
+            echo '```'
+            echo "FLEURS revision: $FLEURS_REVISION (first 30 ar_eg test clips, CC-BY-4.0)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the report and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arabic-benchmark-report
+          if-no-files-found: ignore
+          path: |
+            arabic-benchmark-report.json
+            benchmark-verify.log
+            arabic-benchmark.log
+            forced-alignment-arabic.log
+            asr-real.log

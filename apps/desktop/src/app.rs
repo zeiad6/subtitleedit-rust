@@ -1079,6 +1079,17 @@ impl DesktopApp {
         }
     }
 
+    /// Restore application focus after a blocking native file dialog closes.
+    ///
+    /// `rfd` runs a platform modal picker outside Iced's focus tree. Once it
+    /// returns, the field that held focus before the dialog gets Iced focus
+    /// again when it is still visible; otherwise focus lands in the cue editor.
+    /// `saved` is captured before the picker blocks.
+    fn focus_after_dialog(&mut self, saved: Option<FocusTarget>) -> Task<Message> {
+        let open = dismissal_target(self.panel_states());
+        self.focus_target(a11y::dialog_return_target(saved, open))
+    }
+
     /// Move along the explicit focus ring for Tab (`backwards` false) or
     /// Shift-Tab. The ring follows RTL reading order in Arabic.
     fn move_focus(&mut self, backwards: bool) -> Task<Message> {
@@ -1408,18 +1419,12 @@ impl DesktopApp {
     /// no background work returns [`Task::none`].
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Open => {
-                self.open();
-                Task::none()
-            }
+            Message::Open => self.open(),
             Message::Save => {
                 self.save();
                 Task::none()
             }
-            Message::SaveAs => {
-                self.save_as();
-                Task::none()
-            }
+            Message::SaveAs => self.save_as(),
             Message::New => {
                 self.new_document();
                 Task::none()
@@ -1927,10 +1932,7 @@ impl DesktopApp {
                 }
                 self.focus_after_close(target)
             }
-            Message::BatchAddFiles => {
-                self.batch_add_files();
-                Task::none()
-            }
+            Message::BatchAddFiles => self.batch_add_files(),
             Message::BatchRemoveInput(index) => {
                 if index < self.batch_inputs.len() {
                     self.batch_inputs.remove(index);
@@ -1945,10 +1947,7 @@ impl DesktopApp {
                 self.batch_output_dir = value;
                 Task::none()
             }
-            Message::BatchChooseOutputDir => {
-                self.batch_choose_output_dir();
-                Task::none()
-            }
+            Message::BatchChooseOutputDir => self.batch_choose_output_dir(),
             Message::BatchTargetChanged(value) => {
                 self.batch_target = value;
                 Task::none()
@@ -2086,12 +2085,14 @@ impl DesktopApp {
 
     /// A native modal picker. It blocks until the user answers, which is what
     /// a modal dialog does.
-    fn open(&mut self) {
+    fn open(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
         let picked = rfd::FileDialog::new()
             .add_filter(self.t("filter.subtitles"), DIALOG_SUBTITLE_EXTENSIONS)
             .set_title(self.t("dialog.open_subtitle"))
             .pick_file();
         self.apply_opened(picked);
+        self.focus_after_dialog(saved)
     }
 
     fn save(&mut self) {
@@ -2108,7 +2109,8 @@ impl DesktopApp {
         }
     }
 
-    fn save_as(&mut self) {
+    fn save_as(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
         let picked = rfd::FileDialog::new()
             .add_filter(self.t("filter.subtitles"), DIALOG_SUBTITLE_EXTENSIONS)
             .set_title(self.t("dialog.save_as"))
@@ -2116,6 +2118,7 @@ impl DesktopApp {
         if let Some(path) = picked {
             self.apply_save_as(path);
         }
+        self.focus_after_dialog(saved)
     }
 
     fn new_document(&mut self) {
@@ -2679,24 +2682,27 @@ impl DesktopApp {
     }
 
     /// Add the files the native dialog returns, keeping the queue unique.
-    fn batch_add_files(&mut self) {
+    fn batch_add_files(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
         let picked = rfd::FileDialog::new()
             .add_filter(self.t("filter.subtitles"), DIALOG_SUBTITLE_EXTENSIONS)
             .set_title(self.t("dialog.batch_inputs"))
             .pick_files();
         let Some(paths) = picked else {
             self.status = self.t("batch.cancelled");
-            return;
+            return self.focus_after_dialog(saved);
         };
         for path in paths {
             if !self.batch_inputs.contains(&path) {
                 self.batch_inputs.push(path);
             }
         }
+        self.focus_after_dialog(saved)
     }
 
     /// Pick the folder batch outputs go into.
-    fn batch_choose_output_dir(&mut self) {
+    fn batch_choose_output_dir(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
         match rfd::FileDialog::new()
             .set_title(self.t("dialog.batch_output"))
             .pick_folder()
@@ -2704,6 +2710,7 @@ impl DesktopApp {
             Some(path) => self.batch_output_dir = path.display().to_string(),
             None => self.status = self.t("batch.cancelled"),
         }
+        self.focus_after_dialog(saved)
     }
 
     /// Validate the panel, persist its defaults, and start the background run.
@@ -3352,6 +3359,7 @@ impl DesktopApp {
 
     /// Ask for a media file, then analyse it off the render thread.
     fn open_media(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
         let picked = rfd::FileDialog::new()
             .add_filter(
                 self.t("filter.media"),
@@ -3364,9 +3372,10 @@ impl DesktopApp {
             .pick_file();
         let Some(path) = picked else {
             self.status = self.t("error.media_cancelled");
-            return Task::none();
+            return self.focus_after_dialog(saved);
         };
-        self.analyse_media(path)
+        let restore = self.focus_after_dialog(saved);
+        Task::batch(vec![restore, self.analyse_media(path)])
     }
 
     /// Cancel the tool task running in this slot and arm a fresh flag.
@@ -3809,6 +3818,7 @@ impl DesktopApp {
     /// Pick one image for OCR. A run already in flight is invalidated, so its
     /// result cannot land under the newly chosen file.
     fn open_ocr_image(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
         let picked = rfd::FileDialog::new()
             .add_filter(
                 self.t("filter.images"),
@@ -3818,10 +3828,10 @@ impl DesktopApp {
             .pick_file();
         let Some(path) = picked else {
             self.status = self.t("error.ocr_image_cancelled");
-            return Task::none();
+            return self.focus_after_dialog(saved);
         };
         self.set_ocr_image(path);
-        Task::none()
+        self.focus_after_dialog(saved)
     }
 
     /// Record the chosen OCR image and invalidate a run for the old one.
@@ -4021,6 +4031,7 @@ impl DesktopApp {
 
     /// Pick one audio or video file to transcribe.
     fn open_speech_audio(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
         let picked = rfd::FileDialog::new()
             .add_filter(
                 self.t("filter.media"),
@@ -4032,10 +4043,10 @@ impl DesktopApp {
             .pick_file();
         let Some(path) = picked else {
             self.status = self.t("error.speech_audio_cancelled");
-            return Task::none();
+            return self.focus_after_dialog(saved);
         };
         self.set_speech_audio(path);
-        Task::none()
+        self.focus_after_dialog(saved)
     }
 
     /// Record the chosen audio file and invalidate a run for the old one.
@@ -4244,6 +4255,7 @@ impl DesktopApp {
 
     /// Pick the WAV file the next synthesis writes.
     fn choose_tts_output(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
         let picked = rfd::FileDialog::new()
             .add_filter(self.t("filter.wav"), &["wav"])
             .set_title(self.t("dialog.save_speech"))
@@ -4251,11 +4263,11 @@ impl DesktopApp {
             .save_file();
         let Some(path) = picked else {
             self.status = self.t("error.speech_output_cancelled");
-            return Task::none();
+            return self.focus_after_dialog(saved);
         };
         self.tts_output = path.display().to_string();
         self.tts_error.clear();
-        Task::none()
+        self.focus_after_dialog(saved)
     }
 
     /// Copy the selected cue's text into the synthesis field.
@@ -4780,6 +4792,7 @@ impl DesktopApp {
             .file_stem()
             .map(|stem| stem.to_string_lossy().to_string())
             .unwrap_or_else(|| "video".to_string());
+        let saved = self.focused_target;
         let picked = rfd::FileDialog::new()
             .add_filter(self.t("filter.video"), &["mp4", "mkv", "mov", "webm"])
             .set_file_name(format!("{stem}-subtitled.mp4"))
@@ -4787,7 +4800,7 @@ impl DesktopApp {
             .save_file();
         let Some(mut output) = picked else {
             self.status = self.t("burn.cancelled");
-            return Task::none();
+            return self.focus_after_dialog(saved);
         };
         if output.extension().is_none() {
             output.set_extension("mp4");
@@ -4805,7 +4818,7 @@ impl DesktopApp {
             "burn.exporting_path",
             &[("path", &output.display().to_string())],
         );
-        Task::perform(
+        let export = Task::perform(
             async move {
                 // ffmpeg is an external process; see the analysis path.
                 tokio::task::spawn_blocking(move || burn::burn(&subtitle, &input, &output, &cancel))
@@ -4813,7 +4826,9 @@ impl DesktopApp {
                     .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
             },
             move |result| Message::BurnFinished(generation, result),
-        )
+        );
+        let restore = self.focus_after_dialog(saved);
+        Task::batch(vec![restore, export])
     }
 
     fn burn_finished(&mut self, generation: u64, result: Result<BurnReport, String>) {
@@ -10838,5 +10853,30 @@ mod tests {
         assert_eq!(app.focused_target, Some(FocusTarget::Editor));
         let _ = app.update(Message::FocusNext);
         assert_eq!(app.focused_target, Some(FocusTarget::TimingStart));
+    }
+
+    #[test]
+    fn closing_a_native_dialog_restores_visible_focus_or_lands_in_the_editor() {
+        let mut app = DesktopApp::new();
+        app.focused_target = Some(FocusTarget::Search);
+        let _ = app.focus_after_dialog(Some(FocusTarget::Search));
+        assert_eq!(app.focused_target, Some(FocusTarget::Search));
+
+        app.focused_target = Some(FocusTarget::AiEndpoint);
+        let _ = app.focus_after_dialog(Some(FocusTarget::AiEndpoint));
+        assert_eq!(
+            app.focused_target,
+            Some(FocusTarget::Editor),
+            "a field of a closed panel cannot keep focus"
+        );
+
+        app.show_ai = true;
+        app.focused_target = Some(FocusTarget::Search);
+        let _ = app.focus_after_dialog(Some(FocusTarget::AiEndpoint));
+        assert_eq!(app.focused_target, Some(FocusTarget::AiEndpoint));
+
+        app.focused_target = None;
+        let _ = app.focus_after_dialog(None);
+        assert_eq!(app.focused_target, Some(FocusTarget::Editor));
     }
 }

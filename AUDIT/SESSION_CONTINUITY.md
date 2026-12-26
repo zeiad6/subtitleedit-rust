@@ -1,0 +1,302 @@
+# Wave 21 — Session Continuity
+
+- Saved: 2026-12-26 (UTC)
+- Repository: `zeiad6/subtitleedit-rust`
+- Active worktree: `/tmp/opencode/subtitleedit-wave21`
+- Active branch: `engineering/wave21-integration` (base `d412c9a`, pushed;
+  PR #48 https://github.com/zeiad6/subtitleedit-rust/pull/48, base `main`)
+- Root checkout: `/root/Downloads/subtitleedit-rust` (branch
+  `engineering/wave11-integration`, untouched; do not commit root
+  `.opencode/state/`, `@agent-templates`, `SubtitleEdit`)
+- Handoff: `/root/Downloads/subtitleedit-rust/.opencode/state/handoff.md`
+  and `/tmp/opencode/subtitleedit-wave21/.opencode/state/handoff.md`
+  (updated atomically with pre-update backups; identical copies)
+
+## State at Wave 21 start (from Wave 20 closeout)
+
+- `main` and `origin/main` at
+  `d412c9a1b3123a8b862d513dd4f1bd9131cc2398` (PR #44 chardetng 1.0.0).
+- Wave 20 historical snapshot: `9ad5efa` (kept unchanged as historical audit
+  snapshot; merged to main by squash `5468733`).
+- Post-Wave-20 `main` commits: `5468733` (PR #43 merge), `728b747`,
+  `92640aa`, `fda93be`, `cafe907`, `f3ad590`, `d412c9a` (dependency updates).
+- Open PRs: 0. Hosted CI `51496071423` on `d412c9a`: 11/11 success; Security
+  `51496177818`: 5/5 success.
+- Wave 20 local gate at `50a15d0`: 2817 tests (67 result lines); desktop 298.
+
+## Wave 21 work completed in this session
+
+1. Forced-alignment rewrite in `crates/forced-alignment/src/lib.rs`:
+   language-aware `align`, `align_with`, `align_segments`,
+   `paragraphs_from_segments`; Arabic normalization (diacritics, alef
+   variants, punctuation); confidence refusal; interpolation between measured
+   anchors; 15 crate tests (8 new). Added real whisper.cpp Arabic integration
+   test `tests/real_whisper_arabic.rs` + fixture `tests/fixtures/arabic.wav`
+   (99,884 bytes, SHA-256
+   `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`);
+   dev-deps `tempfile` and `test-support` (Cargo.lock +2 lines).
+2. Local translation adapter in `crates/local-providers/src/translation.rs`
+   (1,037 lines after fixes, 13 tests): `LlamaCompletion` process adapter
+   with strict caps (4 KiB input / 64 KiB stdout / 8 KiB stderr), 120 s
+   timeout, process-group cancellation, deterministic flags, strict
+   UTF-8/non-empty output, `NotAvailable`/`Operation` errors; exported from
+   `crates/local-providers/src/lib.rs`. Added example
+   `crates/local-providers/examples/translate_local.rs`.
+   `crates/translation-engine/src/lib.rs`: `translate_subtitle_local_first`
+   (local-first, blank cues preserved, no cloud fallback on operation errors,
+   `Error::Local`, 7 new tests). Both were library-level only at this step;
+   CLI callers were added later in `1892565` (item 8).
+3. Real local probe PASSED with `/usr/bin/llama-completion` 8681 (SHA-256
+   `dd30f101203140135b3e6845966ecc3ed46f32f67950c5ba854f826bb562d31d`) and
+   Qwen2.5-1.5B-Instruct Q4_K_M GGUF (1,117,320,736 bytes, SHA-256
+   `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`):
+   `translate_local 'Hello, my friend.' ar` → `مرحبا، صديقي.`, elapsed 8 s
+   including 3.07 s cargo build step
+   (`/tmp/opencode/wave21-llama-probe.{stdout,stderr}`,
+   `/tmp/opencode/wave21-llama-probe-time.log`). CPU-only; no paid inference.
+4. Unsigned Linux `.deb` packaging: `scripts/build_linux_deb.sh`,
+   `scripts/verify_linux_deb.sh`, `packaging/linux/subtitle-edit.desktop`,
+   integrated into `.github/workflows/release.yml` (build, upload artifact
+   `subtitle-edit-linux-deb`, validation: single `.deb`, `dpkg-deb` info,
+   desktop+CLI binaries, version match). Local arm64 artifact
+   `/tmp/opencode/wave21-deb/subtitle-edit_0.1.0_arm64.deb` 57,425,608 bytes
+   SHA-256 `5d23bc68d24219af6887873bdff47621e86597d1666aecd0249d428e9c5de5ad`;
+   `dpkg-deb` metadata/contents, `desktop-file-validate`, extracted CLI
+   `0.1.0`, 15 s Xvfb launch smoke PASSED. Hosted Release dry runs built and
+   uploaded `subtitle-edit_0.1.0_amd64.deb` (9,352,350 bytes, SHA-256
+   `c027b56d179621bffbf76729b19f93e7e3b57242938beb7f8a400ed45e57bd16`);
+   metadata/content checks PASSED on this arm64 host, execution fails with
+   `cannot execute: required file not found` (no x86_64 loader). No signing
+   certs; no Windows/macOS installers.
+5. APP-04 dialog focus restoration: `apps/desktop/src/a11y.rs`
+   (`dialog_return_target`) and `apps/desktop/src/app.rs`
+   (`focus_after_dialog`), applied at all 9 blocking `rfd` dialog sites; 2 new
+   tests. APP-05 remains blocked (no live-region/AccessKit in Iced 0.14, no
+   screen reader/AT-SPI on host). Phase 2.5 matrix created at
+   `AUDIT/WAVE21_PHASE25_MATRIX.md` (overall `PARTIAL`).
+6. Real playback loopback in `apps/desktop/src/media.rs`
+   (`the_playback_transport_streams_decoded_pcm_to_a_real_player_child`:
+   ffmpeg decode → `ProcessAudioSink` → shell player child script) plus
+   audio-engine playback tests
+   (`the_default_sink_selects_the_first_installed_player_or_none`,
+   `a_started_process_sink_pauses_and_resumes_its_child`). Desktop 301 tests.
+   No `/dev/snd` on host, so hardware audibility unverified.
+7. Hosted Arabic benchmark workflow `.github/workflows/arabic-benchmark.yml`
+   + validator `scripts/verify_arabic_benchmark.py`: builds pinned whisper.cpp
+   v1.9.6 (peeled commit `96ec4d9823e9d0211944172da35f9f29134af990`), verifies
+   FLEURS `ar_eg` TSV/audio hashes and `ggml-base.bin` hash, runs real
+   whisper tests strictly, evaluates 30 clips, validates report
+   (`30 clips`, ceilings strict WER ≤ 0.70 / normalized WER ≤ 0.60 /
+   normalized CER ≤ 0.25), uploads report/logs. Validator passed locally on
+   Wave 19 base/tiny reports and rejected a 29-clip report (exit 1). Hosted
+   workflow **executed and PASSED** in runs `51992279769` (`56ff2d6`),
+   `51995257163` (`dd30c0a`), `51996018626` (`6c9bd4c`) and `51998569771`
+   (`cd4bfdf`).
+8. CLI wiring in `1892565` (`feat(cli): wire local forced alignment and
+   local-first translation`; 5 files: `Cargo.lock`, `apps/cli/Cargo.toml`,
+   `apps/cli/src/lib.rs`, `apps/cli/src/main.rs`, `apps/cli/tests/cli.rs`;
+   +1127/−6): `align <AUDIO> <TRANSCRIPT> --language <LANG>` (local
+   whisper.cpp forced alignment, keeps transcript wording, takes only
+   timings, default `<audio stem>.aligned.srt`, paired
+   `--whisper-cli`/`--whisper-model` with env/`PATH` fallback, blank
+   transcript refused, exit 0/2) and `translate <FILE> --to <LANG>`
+   (local-first through a `NoCloud` wrapper that refuses cloud fallback,
+   in-place default, `--format` requires `--output`, explicit error when
+   local runtime/model missing, exit 0/2). Local gate PASSED: fmt, workspace
+   clippy `-D warnings`, check, rustdoc `-D warnings`,
+   `cargo test --workspace --locked` **2867 passed, 0 failed, 0 ignored, 68
+   result lines** (`/tmp/opencode/wave21-cli-workspace-test.log`; CLI library
+   35 + `apps/cli/tests/cli.rs` 20, +16 net new). Real-tool smoke PASSED
+   (`/tmp/opencode/wave21-cli-smoke/`): `align` with whisper.cpp v1.9.6 +
+   `ggml-base.bin` wrote `aligned.srt` 85 bytes SHA-256
+   `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b` (cue
+   `00:00:00,040 --> 00:00:02,000`, `كَيْفَ حَالُكَ يَا صَدِيقِي`); `translate`
+   with `/usr/bin/llama-completion` + Qwen2.5-1.5B-Instruct Q4_K_M wrote
+   `translated.srt` 58 bytes SHA-256
+   `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb` (cue
+   `00:00:00,500 --> 00:00:02,000`, `مرحبا، صديقي.`). ADR-W21-17.
+9. Audit documents updated: `AUDIT/WAVE21_FINAL_REPORT.md`,
+   `AUDIT/WAVE21_BLOCKER_REGISTRY.md`, `AUDIT/WAVE21_PHASE25_MATRIX.md`,
+   `AUDIT/INTEGRATION_STATE.md`, `AUDIT/ENGINEERING_DECISIONS.md`,
+   `AUDIT/SESSION_CONTINUITY.md`; `AUDIT/AGENT_EXECUTION_LOG.md` and
+   `AUDIT/AGENT_TASK_REGISTRY.md` appended; README.md, CHANGELOG.md and
+   docs/USER_GUIDE.md updated. Wave 20 audit files remain unchanged.
+
+## Wave 21 commits (all pushed on `engineering/wave21-integration`)
+
+- `358fd2b` feat(wave21): content — alignment, local translation, `.deb`,
+  a11y, Arabic benchmark, docs
+- `4a6b46b`, `70f81be`, `56ff2d6`: docs-only state records (integration state,
+  offline supply-chain evidence, error memory)
+- `dd30c0a` fix(wave21): repair hosted CI failures, SonarCloud findings and
+  user guide (6 files: `arabic-benchmark.yml`, `ci.yml`,
+  `forced-alignment/src/lib.rs`, `translation.rs`, `docs/USER_GUIDE.md`,
+  `verify_arabic_benchmark.py`)
+- `6c9bd4c` fix(local-providers): drop Windows-unused `File` import in
+  translation test
+- `cd4bfdf` fix(release): avoid SIGPIPE when checking `.deb` contents in
+  validation
+- `322a635` docs(wave21): finalize audit records, hosted results and error
+  memory state (9 files: 7 `AUDIT/*.md`, `CHANGELOG.md`, `README.md`)
+- `5e8f408` test(local-providers): serialize fake-script tests to prevent
+  ETXTBSY (`#[cfg(unix)]` mutex around 10 script tests; ADR-W21-16/final
+  report updated)
+- `1892565` feat(cli): wire local forced alignment and local-first
+  translation (`align`/`translate` subcommands; 5 files, +1127/−6; ADR-W21-17)
+- final docs-only commit: refreshed Wave 21 audit docs and handoff (HEAD of
+  branch after push; exact hash in git log and session handoff)
+
+## Hosted runs observed (GitHub API, 2026-12-26)
+
+| Head | Workflow | Run | Conclusion | Key facts |
+| --- | --- | --- | --- | --- |
+| `56ff2d6` | CI | `51992279664` | failure | 6 failed jobs: clippy/check/test Windows, test Ubuntu, `macos`, `media-ocr` |
+| `56ff2d6` | Arabic ASR benchmark | `51992279769` | success | `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 model='ggml-base.bin'` |
+| `56ff2d6` | Security | `51992502957` | success | 5/5 jobs |
+| `56ff2d6` | Release | `51992493492` | failure | only `build (aarch64-apple-darwin)` cancelled; `sbom`/`release` skipped |
+| `dd30c0a` | CI | `51995257243` | failure | 10/11 success; only `clippy (windows-latest)` (unused `File` import); `macos` passed |
+| `dd30c0a` | Arabic ASR benchmark | `51995257163` | success | passed |
+| `dd30c0a` | Security | `51995280103` | cancelled | `audit`/`deny`/`gitleaks`/`sbom` success; `codeql` cancelled |
+| `dd30c0a` | Release | `51995270477` | failure | 3 builds success; `build (aarch64-apple-darwin)` cancelled 19:27:52Z; `sbom`/`release` skipped; uploaded amd64 `.deb` |
+| `6c9bd4c` | Arabic ASR benchmark | `51996018626` | success | passed |
+| `6c9bd4c` | CI | `51996018694` | failure | 10/11 success incl. Windows clippy; only `macos` cancelled 19:34:09Z |
+| `6c9bd4c` | Security | `51996064890` | success | 5/5 jobs (`codeql` finished 19:38:20Z) |
+| `6c9bd4c` | Release | `51996055721` | failure | all four builds + `sbom` success; `release` validation failed 19:36:13Z on `.deb` content-check SIGPIPE bug (fixed `cd4bfdf`) |
+| `cd4bfdf` | CI | `51998569786` | success | 11/11 incl. `macos` 19:42:25Z and Windows clippy/check/test |
+| `cd4bfdf` | Arabic ASR benchmark | `51998569771` | success | passed |
+| `cd4bfdf` | Security | `51998589677` | success | 5/5 jobs (`codeql` finished 19:53:33Z) |
+| `cd4bfdf` | Release | `51998580954` | success | 6/6 jobs: all four builds + `sbom` + `release` validation (19:49:49Z) |
+| `322a635` | Arabic ASR benchmark | `52000536118` | success | docs-only head; passed 20:00:59Z |
+| `322a635` | CI | `52000536122` | cancelled | 9 jobs success; `media-ocr` failed 19:59:07Z on flaky `ETXTBSY` script-test race (`translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt`); `macos` never ran, cancelled 20:05:14Z |
+| `5e8f408` | CI | `52001463964` | success | 11/11 jobs; `media-ocr` success 20:06:48Z, `macos` 20:07:31Z |
+| `5e8f408` | Arabic ASR benchmark | `52001463968` | success | passed 20:08:54Z |
+| `1892565` | Arabic ASR benchmark | `52005209072` | success | CLI-wiring head; passed 20:41:48Z: `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372 language='ar' model='ggml-base.bin'` |
+| `1892565` | CI | `52005209069` | failure (runner availability) | 10/11 jobs success by 20:39:07Z (fmt, check/clippy/test Ubuntu+Windows, desktop, benchmark, media-ocr); `macos` cancelled 20:51:33Z after 15m01s with zero steps ("not acquired by Runner of type hosted"; error memory `6e79cf9e-505b-4827-afab-3bcb38722890`, total 425) |
+
+SonarCloud external checks `160753306546` (`56ff2d6`) and `160762734105`
+(`dd30c0a`) concluded `cancelled` ("last analysis has failed"); not a
+required gate; no token. The `56ff2d6` annotations (2 path-traversal + 3 curl
+warnings) were fixed in `dd30c0a`.
+
+Fix head `5e8f408` ran CI `52001463964` **success 11/11** (including
+`media-ocr` 20:06:48Z and `macos` 20:07:31Z) and Arabic benchmark
+`52001463968` **success** 20:08:54Z. CLI-wiring head `1892565` ran Arabic
+benchmark `52005209072` **success** 20:41:48Z and CI `52005209069` with
+10/11 jobs success by 20:39:07Z; `macos` was cancelled 20:51:33Z after
+15m01s with zero steps (runner not acquired; recorded in error memory as
+`ci-runner`, total 425 rows). The final docs-only commit on top triggers its
+own CI + Arabic benchmark run; record its observed state in the handoff
+without dispatching indefinitely, and rerun `--failed` only if a runner
+stall recurs.
+
+## Local verification (final)
+
+- Post-fix full gate command (serialized with flock, env
+  `SUBTITLE_RUST_WHISPER_CLI` and `SUBTITLE_RUST_WHISPER_MODEL`) PASSED exit 0
+  (`/tmp/opencode/wave21-postfix-gate.log`, `gate_tests_exit=0`;
+  `/tmp/opencode/wave21-postfix-tests.log`): fmt, workspace clippy
+  `-D warnings`, `cargo check`, rustdoc `-D warnings`, debug build of
+  CLI+desktop, `.deb` build + verify, `cargo test --workspace --locked`.
+- Tests: **2851 passed, 0 failed, 0 ignored, 68 result lines** (+34 over Wave
+  20's 2817: forced-alignment +8, real Arabic integration +1, translation
+  adapter +13, translation-engine +7, desktop +3, audio-engine playback +2).
+  Desktop 301; forced-alignment 15 + real Arabic 1 (7.73 s); asr-engine real
+  whisper 1 (3.05 s); local-providers 15 (13 translation); translation-engine
+  19 (11 tests + 8 migration; 7 new).
+- After `6c9bd4c`: `cargo fmt --all -- --check` PASSED; `cargo clippy -p
+  local-providers --all-targets --locked -- -D warnings` PASSED; `cargo test
+  -p local-providers --lib --locked` 15 passed.
+- After `5e8f408`: `cargo fmt --all -- --check` PASSED; `cargo clippy -p
+  local-providers --all-targets --locked -- -D warnings` PASSED; `cargo test
+  -p local-providers --lib --locked -- --test-threads=16` 15 passed five
+  consecutive times; full `cargo test --workspace --locked` PASSED exit 0
+  with **2851 passed, 0 failed, 0 ignored, 68 result lines**
+  (`/tmp/opencode/wave21-local-providers-lock-tests.log`,
+  `/tmp/opencode/wave21-5e8f408-tests.log`).
+- Script checks PASSED (`/tmp/opencode/wave21-validator-final.log`):
+  `bash -n` both scripts, `py_compile`, YAML parse (`arabic-benchmark.yml` 1
+  job, `release.yml` 3 jobs, `ci.yml` 8 jobs), `desktop-file-validate`,
+  benchmark validator base/tiny PASS + negative 29-clip exit 1,
+  `git diff --check`.
+- Gitleaks: git 505 commits / 20.57 MB no leaks; dir 11.31 MB no leaks
+  (`/tmp/opencode/wave21-gitleaks-{git,dir}-final.log`); earlier runs git 503
+  commits / 20.33 MB, dir 11.19 MB no leaks.
+- Online supply-chain checks PASSED: `cargo audit --file Cargo.lock` exit 0
+  against advisory DB commit `bc59f0e1…` dated 2026-12-24 (1,691 advisories,
+  451 dependencies; allowed warnings `ttf-parser 0.25.1` RUSTSEC-2026-0192,
+  `lru 0.16.4` RUSTSEC-2026-0253;
+  `/tmp/opencode/wave21-audit-online.log`, 831 bytes, SHA-256
+  `aa5935b1f01f41ec2a6bf481ab182deba4331a1e321074374302d66767cdb7e1`);
+  `cargo deny check` exit 0 (`advisories ok, bans ok, licenses ok, sources
+  ok`; `/tmp/opencode/wave21-deny-online.log`, 112,867 bytes, SHA-256
+  `bfe47a141f58866d6e03402e32ef848f13266cf2457106cfb5c7349ebb1ea8df`).
+  Offline cached runs also passed against the 2026-12-23 DB.
+- Error memory `$HOME/.local/share/opencode/errors.db`: total **425** rows
+  (earlier Wave 21 rows plus Windows clippy unused `File`, foreign-arch
+  hosted `.deb` verification, release validation SIGPIPE, flaky
+  translation script-test `ETXTBSY` and CLI-wiring rows: clippy
+  `redundant closure` `51db8196-0297-4a1c-a975-7411313216ee` and `macos`
+  runner stall `6e79cf9e-505b-4827-afab-3bcb38722890`).
+- CLI-wiring local gate at `1892565`:
+  `cargo test --workspace --locked` PASSED **2867 passed, 0 failed,
+  0 ignored, 68 result lines** (`/tmp/opencode/wave21-cli-workspace-test.log`);
+  fmt, workspace clippy `-D warnings`, check, rustdoc `-D warnings` PASSED;
+  real-tool CLI smoke PASSED (`/tmp/opencode/wave21-cli-smoke/`).
+
+## Blockers and unverified items
+
+- Hosted runner availability caused cancellations before `cd4bfdf`: earlier
+  Release dry runs lost `build (aarch64-apple-darwin)`, `6c9bd4c` CI `macos`
+  was cancelled 19:34:09Z, and `dd30c0a` `codeql` was cancelled. All
+  `cd4bfdf` runs (CI 11/11, benchmark, Security 5/5, Release 6/6) completed
+  green; report earlier cancellations as external runner limits.
+- No audio device (`/dev/snd` denied) → audible playback not verified.
+- No screen reader/AT-SPI (`pyatspi` absent) and no AccessKit/live-region in
+  Iced 0.14 → APP-05 blocked; APP-04 native per-platform dialog behavior
+  unverified; no real WM/keyboard-only GUI session (only 15 s Xvfb smoke).
+- No Windows/macOS runner/GUI → D-022 blocked; Linux-only desktop tests.
+- No Slint toolchain/no WM → D-023 blocked.
+- No GPU / paid inference prohibited → D-024 blocked.
+- D-015 upstream credential rotation requires upstream owner.
+- D-030 (`ttf-parser`), D-055 (`lru` optional branch) require upstream fixed
+  releases; online audit/deny passed with allowed warnings.
+- D-032 SonarCloud analysis failed/cancelled externally (not required gate).
+- D-033 tag/publication requires explicit owner approval; no tag/release made.
+- D-019 signing certs, Windows/macOS installers absent; hosted amd64 `.deb`
+  binaries not executable on this arm64 host. Aggregate release validation
+  first executed in `51996055721` and failed on the SIGPIPE `.deb`-check bug
+  fixed in `cd4bfdf`; patched dry run `51998580954` completed success 6/6.
+- Forced alignment and local translation are wired into the CLI only
+  (`align`/`translate`, `1892565`) and still absent from the desktop;
+  runtime/model not bundled.
+- Flaky timing test
+  `media-pipeline::player::tests::a_pause_freezes_presentation_and_a_resume_continues_it`
+  can fail under load; if it recurs rerun isolated.
+
+## Next action on resume
+
+1. Read `/root/Downloads/subtitleedit-rust/.opencode/state/handoff.md` and
+   `AUDIT/INTEGRATION_STATE.md`; verify local branch HEAD and status.
+2. Check the final docs-only head runs on `engineering/wave21-integration`:
+   `gh run list --branch engineering/wave21-integration --limit 10`; record
+   results in the handoff (and error memory if a new failure occurs).
+   `1892565` ran Arabic benchmark `52005209072` success 20:41:48Z and CI
+   `52005209069` with 10/11 jobs success and `macos` cancelled 20:51:33Z
+   (runner not acquired; error memory id
+   `6e79cf9e-505b-4827-afab-3bcb38722890`). The final docs-only head triggers
+   a fresh CI run; if its `macos` job stalls again with zero steps (~15m),
+   run `gh run rerun <run-id> --repo zeiad6/subtitleedit-rust --failed`;
+   do not change code/workflow for a runner stall.
+3. Merge PR #48 into `main` once the 10 required checks are green on the
+   final head (owner granted full authority to merge; `strict: true`,
+   `enforce_admins: false`). Then sync `/root/Downloads/subtitleedit-rust`
+   with merged `origin/main` without deleting `.opencode/state/`,
+   `@agent-templates` or `SubtitleEdit` and without destructive reset, and
+   refresh both handoff copies atomically with timestamped backups.
+4. Keep D-030/D-055 evidence current when upstream fixed releases appear; do
+   not patch dependency resolution without review.
+5. Do not tag, publish, force-push, or request/reveal secrets without explicit
+   owner approval. Do not commit `.opencode/state/`, `@agent-templates`,
+   `SubtitleEdit`, `scripts/__pycache__`, or target artifacts.
+6. Keep local and root handoff synchronized atomically with timestamped
+   backups; redact secrets; never rewrite historical Wave 20 audits.

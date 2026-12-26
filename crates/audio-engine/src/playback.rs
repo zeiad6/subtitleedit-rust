@@ -2185,6 +2185,80 @@ mod tests {
     }
 
     #[test]
+    fn the_default_sink_selects_the_first_installed_player_or_none() {
+        let rate = 44_100;
+        let expected = ["aplay", "paplay", "pw-play"]
+            .iter()
+            .find_map(|name| find_in_path(name).map(|program| (*name, program)));
+        match (ProcessAudioSink::discover(rate), expected) {
+            (Some(sink), Some((name, program))) => {
+                assert_eq!(sink.program(), program);
+                assert_eq!(sink.sample_rate(), rate);
+                assert_eq!(sink.args, player_args(name, rate));
+            }
+            (None, None) => {}
+            (Some(sink), None) => panic!(
+                "discovered {} with no supported player on PATH",
+                sink.program().display()
+            ),
+            (None, Some((name, program))) => {
+                panic!("missed {name} at {}", program.display())
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_started_process_sink_pauses_and_resumes_its_child() {
+        let directory = tempfile::tempdir().expect("a temp dir");
+        let output = directory.path().join("played.raw");
+        let script = directory.path().join("player.sh");
+        write_script(&script, "#!/bin/sh\ncat > \"$1\"\n");
+        let sink =
+            ProcessAudioSink::with_command(&script, vec![output.display().to_string()], 8000);
+
+        assert_eq!(sink.write(&[0.25, -0.5]).unwrap(), 2);
+        sink.pause().unwrap();
+        assert_eq!(
+            sink.write(&[9.0]).unwrap(),
+            0,
+            "a paused started sink takes nothing"
+        );
+        sink.resume().unwrap();
+        assert_eq!(sink.write(&[0.75, 0.0]).unwrap(), 2);
+        sink.flush(None).expect("the child drains");
+
+        let expected = 16u64;
+        let started = std::time::Instant::now();
+        while std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0) < expected
+            && started.elapsed() < Duration::from_secs(5)
+        {
+            thread::sleep(Duration::from_millis(5));
+        }
+        sink.reset().unwrap();
+
+        let mut bytes = Vec::new();
+        let mut reader = std::fs::File::open(&output)
+            .expect("the child wrote its input")
+            .take(expected + 1);
+        let mut chunk = [0u8; 64];
+        loop {
+            let read = std::io::Read::read(&mut reader, &mut chunk).expect("the output reads");
+            if read == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&chunk[..read]);
+        }
+        assert_eq!(bytes.len(), expected as usize);
+        let (chunks, _) = bytes.as_chunks::<4>();
+        let decoded: Vec<f32> = chunks
+            .iter()
+            .map(|chunk| f32::from_le_bytes(*chunk))
+            .collect();
+        assert_eq!(decoded, [0.25, -0.5, 0.75, 0.0]);
+    }
+
+    #[test]
     fn decode_pcm_stream_range_starts_at_the_requested_position() {
         if !crate::ffmpeg_available() {
             test_support::external_tool_unavailable("ffmpeg range test: ffmpeg is not installed");

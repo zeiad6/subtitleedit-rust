@@ -360,3 +360,220 @@ fn repair_of_an_undetected_input_exits_two() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("not detected"), "{stderr}");
 }
+
+#[cfg(unix)]
+fn write_script(path: &Path, contents: &str) {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let staged = path.with_extension("staged");
+    let mut file = std::fs::File::create(&staged).expect("the fake script stages");
+    file.write_all(contents.as_bytes())
+        .expect("the fake script writes");
+    file.sync_all().expect("the fake script reaches storage");
+    drop(file);
+    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
+        .expect("the fake script is executable");
+    std::fs::rename(&staged, path).expect("the fake script publishes");
+}
+
+/// Run the CLI, retrying only when a fake script was refused with the hosted
+/// filesystem's text-busy transient (`ADR-W21-16`).
+#[cfg(unix)]
+fn run_retrying(arguments: &[&str]) -> Output {
+    test_support::retry_while_text_busy(
+        || {
+            let output = run(arguments);
+            if !output.status.success()
+                && String::from_utf8_lossy(&output.stderr).contains("Text file busy")
+            {
+                Err(output)
+            } else {
+                Ok(output)
+            }
+        },
+        |_| true,
+    )
+    .unwrap_or_else(|output| output)
+}
+
+#[cfg(unix)]
+#[test]
+fn align_writes_a_timed_vtt_beside_the_audio_with_a_fake_whisper_cli() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let audio = directory.path().join("speech.wav");
+    let transcript = directory.path().join("script.txt");
+    let model = directory.path().join("ggml-base.bin");
+    let tool = directory.path().join("whisper-cli");
+    write(&audio, "audio");
+    write(&transcript, "Hello world");
+    write(&model, "a model");
+    write_script(
+        &tool,
+        r#"#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -f) shift; out="$1.json"; printf '%s\n' '{"transcription":[{"offsets":{"from":0,"to":600},"text":" hello"},{"offsets":{"from":600,"to":1200},"text":" world"}]}' > "$out";;
+  esac
+  shift
+done
+exit 0
+"#,
+    );
+
+    let output = run_retrying(&[
+        "align",
+        audio.to_str().expect("a UTF-8 path"),
+        transcript.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en",
+        "--to",
+        "vtt",
+        "--whisper-cli",
+        tool.to_str().expect("a UTF-8 path"),
+        "--whisper-model",
+        model.to_str().expect("a UTF-8 path"),
+    ]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("language: en"), "{stdout}");
+    assert!(stdout.contains("cues: 1"), "{stdout}");
+    let aligned = text(&directory.path().join("speech.aligned.vtt"));
+    assert!(aligned.starts_with("WEBVTT"), "{aligned}");
+    assert!(aligned.contains("Hello world"), "{aligned}");
+    assert!(aligned.contains("-->"), "{aligned}");
+}
+
+#[cfg(unix)]
+#[test]
+fn align_requires_whisper_cli_and_model_together() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let audio = directory.path().join("speech.wav");
+    let transcript = directory.path().join("script.txt");
+    let tool = directory.path().join("whisper-cli");
+    write(&audio, "audio");
+    write(&transcript, "Hello world");
+
+    let output = run(&[
+        "align",
+        audio.to_str().expect("a UTF-8 path"),
+        transcript.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en",
+        "--whisper-cli",
+        tool.to_str().expect("a UTF-8 path"),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("--whisper-model"), "{stderr}");
+    assert!(!directory.path().join("speech.aligned.srt").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn align_with_a_missing_whisper_cli_exits_two_and_writes_nothing() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let audio = directory.path().join("speech.wav");
+    let transcript = directory.path().join("script.txt");
+    let model = directory.path().join("ggml-base.bin");
+    write(&audio, "audio");
+    write(&transcript, "Hello world");
+    write(&model, "a model");
+
+    let output = run(&[
+        "align",
+        audio.to_str().expect("a UTF-8 path"),
+        transcript.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en",
+        "--whisper-cli",
+        directory
+            .path()
+            .join("missing-whisper-cli")
+            .to_str()
+            .expect("a UTF-8 path"),
+        "--whisper-model",
+        model.to_str().expect("a UTF-8 path"),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("alignment failed"), "{stderr}");
+    assert!(!directory.path().join("speech.aligned.srt").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_in_place_writes_arabic_through_a_fake_llama_completion() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("movie.srt");
+    let model = directory.path().join("model.gguf");
+    let tool = directory.path().join("llama-completion");
+    write(&input, SRT);
+    write(&model, "GGUF");
+    write_script(&tool, "#!/bin/sh\nprintf 'مرحبا [end of text]\\n\\n\\n'\n");
+
+    let result = run_retrying(&[
+        "translate",
+        input.to_str().expect("a UTF-8 path"),
+        "--to",
+        "ar",
+        "--llama-completion",
+        tool.to_str().expect("a UTF-8 path"),
+        "--llama-model",
+        model.to_str().expect("a UTF-8 path"),
+    ]);
+    assert!(
+        result.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        stdout.contains("target: ar via llama-completion"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("cues: 1 (1 translated)"), "{stdout}");
+    let translated = text(&input);
+    assert!(translated.contains("مرحبا"), "{translated}");
+    assert!(!translated.contains("[end of text]"), "{translated}");
+    assert!(
+        translated.contains("00:00:00,500 --> 00:00:02,000"),
+        "{translated}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn translate_with_a_missing_local_runtime_exits_two_and_keeps_the_input() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("movie.srt");
+    let model = directory.path().join("model.gguf");
+    write(&input, SRT);
+    write(&model, "GGUF");
+
+    let output = run(&[
+        "translate",
+        input.to_str().expect("a UTF-8 path"),
+        "--to",
+        "ar",
+        "--llama-completion",
+        directory
+            .path()
+            .join("missing-llama-completion")
+            .to_str()
+            .expect("a UTF-8 path"),
+        "--llama-model",
+        model.to_str().expect("a UTF-8 path"),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("no cloud provider is configured"),
+        "{stderr}"
+    );
+    assert_eq!(text(&input), SRT, "the input is unchanged");
+}
