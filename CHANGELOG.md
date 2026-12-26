@@ -40,7 +40,10 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   `ar_eg` audio/TSV and model SHA-256 hashes, runs real Arabic/English tests
   strictly and evaluates 30 FLEURS clips with `ggml-base.bin`; the validator
   enforces 30 clips and WER/CER ceilings. Validated locally against the Wave
-  19 reports and against an invalid report (exit 1); the hosted run is pending.
+  19 reports and against an invalid report (exit 1); the hosted workflow
+  executed and passed in runs `51992279769`, `51995257163`, `51996018626` and
+  `51998569771` (30 clips, strict WER 0.5390, normalized WER 0.4433, strict
+  CER 0.1721, normalized CER 0.1372, `ggml-base.bin`).
 - `scripts/build_linux_deb.sh`, `scripts/verify_linux_deb.sh` and
   `packaging/linux/subtitle-edit.desktop`: unsigned Linux `.deb` containing the
   desktop and CLI binaries, icons, desktop entry, README and LICENSE;
@@ -48,7 +51,12 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   validation. Locally built at 57,425,608 bytes with SHA-256
   `5d23bc68d24219af6887873bdff47621e86597d1666aecd0249d428e9c5de5ad` and
   verified with `dpkg-deb`, `desktop-file-validate`, the extracted CLI
-  `--version` and a 15 s Xvfb launch smoke.
+  `--version` and a 15 s Xvfb launch smoke. Hosted Release dry runs built and
+  uploaded `subtitle-edit-linux-deb` (`subtitle-edit_0.1.0_amd64.deb`); the
+  aggregate validation step first ran on run `51996055721` and exposed a
+  pipe-SIGPIPE bug in the `.deb` content check, fixed in `cd4bfdf` (capture
+  `dpkg-deb --contents` once, then grep a here-string); patched dry run
+  `51998580954` completed success 6/6 including aggregate validation.
 - `apps/desktop/src/a11y.rs` and `app.rs`: `dialog_return_target` and
   `focus_after_dialog` restore focus after the nine blocking `rfd` dialog call
   sites (to the saved target when still visible, otherwise the cue editor);
@@ -68,6 +76,16 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   0 ignored over 68 result lines**, `cargo fmt --check`, `cargo check`,
   workspace clippy `--all-targets -D warnings`, rustdoc `-D warnings` and the
   real whisper.cpp tests clean.
+- Hosted-fix commits: `dd30c0a` repaired the first hosted CI failures and
+  SonarCloud annotations (Unix `cfg` helpers, stdout-cap ordering, strict
+  `ci.yml` media-ocr exclusion, stdin JSON validator, HTTPS-pinned workflow
+  downloads, USER_GUIDE); `6c9bd4c` dropped the Windows-unused `File` import
+  in the translation test; `cd4bfdf` fixed the release validation `.deb`
+  content check SIGPIPE. Hosted CI then passed 11/11 at `cd4bfdf` (run
+  `51998569786`), Security passed 5/5 at `6c9bd4c` (run `51996064890`),
+  Release dry run `51998580954` at `cd4bfdf` passed 6/6 including aggregate
+  validation, and the Arabic benchmark passed in all four heads
+  (`51992279769`, `51995257163`, `51996018626`, `51998569771`).
 
 ### Wave 20 — Combined AI workspace panel and explicit keyboard focus ring — 2026-12-24
 

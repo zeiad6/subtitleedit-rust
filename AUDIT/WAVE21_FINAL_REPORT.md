@@ -3,15 +3,29 @@
 - Date: 2026-12-26 (UTC)
 - Repository: `https://github.com/zeiad6/subtitleedit-rust`
 - Worktree: `/tmp/opencode/subtitleedit-wave21`
-- Branch: `engineering/wave21-integration`
+- Branch: `engineering/wave21-integration`, pushed to `origin`; PR #48 OPEN
+  (https://github.com/zeiad6/subtitleedit-rust/pull/48, base `main`)
 - Base / pre-Wave-21 `main`: `d412c9a1b3123a8b862d513dd4f1bd9131cc2398`
 - Wave 20 historical audit snapshot: `9ad5efa` (tracked audit documents
   unchanged)
-- Local Wave 21 commit: content + audit commit
-  `358fd2bc44d5ff4729385eb4a92c1407a20377df` on
-  `engineering/wave21-integration` (base `d412c9a`), plus a docs-only
-  follow-up recording the hash; final HEAD is in the session handoff and
-  `AUDIT/INTEGRATION_STATE.md`
+- Wave 21 commits on the branch (`d412c9a` → pushed head `cd4bfdf` plus this
+  docs-only head):
+  - `358fd2bc44d5ff4729385eb4a92c1407a20377df` — Wave 21 content, tests,
+    scripts, workflows, README/CHANGELOG and new audit documents
+  - `4a6b46b7d272c825d573ccc3f01741c87b28b0d8`, `70f81be4e9e0feedb333f4ca4fb829c255cc8884` — state-recording docs
+  - `56ff2d6e9265b921b24c25a979e6ed3489e0dba8` — offline supply-chain
+    evidence and error-memory record (pre-dispatch head)
+  - `dd30c0abfd3db6651a8ce07a4b013d64dd9ba6b1` — fixes for the first hosted CI
+    failures, SonarCloud annotations, strict `ci.yml` exclusion, validator and
+    HTTPS-pinned workflow downloads, USER_GUIDE
+  - `6c9bd4cfe46666d68ba2070818961acb5219e961` — drop the Windows-unused
+    `File` import in the `local-providers` translation test (fixes hosted
+    `clippy (windows-latest)`)
+  - `cd4bfdf17b638d206fba19dd98adbe04d1941dc4` — fix the release validation
+    `.deb` content check SIGPIPE bug (capture listing once, grep a here-string)
+  - final docs-only commit: HEAD of `engineering/wave21-integration` after
+    this audit refresh (exact hash in git log and session handoff; docs only)
+- Remote `origin/main`: still `d412c9a` (PR #48 not merged)
 - Historical Wave 20 reports: `AUDIT/FINAL_ENGINEERING_REPORT.md`,
   `AUDIT/WAVE1_*` .. Wave 20 entries in `AUDIT/AGENT_EXECUTION_LOG.md`,
   `AUDIT/DEFECT_REGISTER.md`, `AUDIT/UPDATED_ROADMAP.md`,
@@ -19,7 +33,7 @@
 - Wave 21 companion records:
   `AUDIT/WAVE21_BLOCKER_REGISTRY.md` (full blocker registry),
   `AUDIT/WAVE21_PHASE25_MATRIX.md` (APP-01..APP-06),
-  `AUDIT/INTEGRATION_STATE.md` (commands/results/hashes),
+  `AUDIT/INTEGRATION_STATE.md` (commands/results/hashes/run matrices),
   `AUDIT/SESSION_CONTINUITY.md`, `AUDIT/ENGINEERING_DECISIONS.md`.
 
 Status vocabulary: `RESOLVED_VERIFIED`, `RESOLVED_WITH_ALTERNATIVE`,
@@ -33,18 +47,18 @@ Test-result vocabulary: `PASSED`, `FAILED`, `BLOCKED`, `SKIPPED`,
 
 | ID | Meaning preserved from original register | Wave 21 final status | One-line evidence / limit |
 | --- | --- | --- | --- |
-| D-015 | Upstream Google Lens credential published in upstream C# repository (not visual search) | `BLOCKED_EXTERNAL_AUTHORIZATION` | Rust tracked history and worktree scans clean; upstream rotation owned upstream; no secret values reproduced |
-| D-017 | Local OCR/ASR/TTS execution not fully wired to editor | `PARTIALLY_RESOLVED` | Engine-level forced alignment + local translation added and tested; no desktop/CLI caller for either |
-| D-018 | Desktop shell had no video preview, waveform, timeline or AI panel (Wave 20 row was `FIXED` for media panel/transport) | `RESOLVED_VERIFIED` (panel/transport; hardware audibility unverified residual) | 301 desktop tests pass incl. real ffmpeg→player-child PCM loopback; no `/dev/snd` on host, so audible output not claimed |
-| D-019 | No platform installers or code-signed artifacts | `PARTIALLY_RESOLVED` | Unsigned Linux `.deb` built/verified locally and wired into release workflow; no signing certs; no Windows/macOS installers; hosted job not run |
-| D-022 | Windows and macOS desktop behaviour unmeasured | `BLOCKED_EXTERNAL_RESOURCE` | Only Linux desktop tests + Xvfb smoke executed; no Windows/macOS GUI run available |
+| D-015 | Upstream Google Lens credential published in upstream C# repository (not visual search) | `BLOCKED_EXTERNAL_AUTHORIZATION` | Rust tracked history and worktree scans clean; upstream rotation owned upstream; no secret values reproduced; hosted `gitleaks` passed on Wave 21 Security runs |
+| D-017 | Local OCR/ASR/TTS execution not fully wired to editor | `PARTIALLY_RESOLVED` | Engine-level forced alignment + local translation added and tested locally and in hosted CI; no desktop/CLI caller for either |
+| D-018 | Desktop shell had no video preview, waveform, timeline or AI panel (Wave 20 row was `FIXED` for media panel/transport) | `RESOLVED_VERIFIED` (panel/transport; hardware audibility unverified residual) | 301 desktop tests pass incl. real ffmpeg→player-child PCM loopback, locally and in hosted `desktop`/`media-ocr` CI; no `/dev/snd` on host, so audible output not claimed |
+| D-019 | No platform installers or code-signed artifacts | `PARTIALLY_RESOLVED` | Unsigned Linux `.deb` built/verified locally; hosted Release dry runs built/uploaded `subtitle-edit_0.1.0_amd64.deb`; `51996055721` exposed a SIGPIPE `.deb`-check bug fixed in `cd4bfdf`, and patched dry run `51998580954` completed **success** (4 builds + `sbom` + validation); no signing certs; no Windows/macOS installers; hosted amd64 binary execution unverified on arm64 host |
+| D-022 | Windows and macOS desktop behaviour unmeasured | `BLOCKED_EXTERNAL_RESOURCE` | Only Linux desktop tests + Xvfb smoke executed; hosted Windows/macOS CI compiles/tests but no Windows/macOS GUI session available |
 | D-023 | iced scroll latency and Slint alternative unmeasured | `BLOCKED_TECHNICAL` | No WM/latency harness or verified Slint toolchain; no latency claim |
 | D-024 | Live paid-provider calls and GPU inference untested | `BLOCKED_EXTERNAL_AUTHORIZATION` (secondary `BLOCKED_EXTERNAL_RESOURCE`) | Paid inference prohibited; no GPU; CPU-only local `llama-completion` probe is separate and does not satisfy live paid/GPU claims |
-| D-030 | `ttf-parser 0.25.1` unmaintained (RUSTSEC-2026-0192), no fixed release | `BLOCKED_EXTERNAL_RESOURCE` | No dependency change; offline cached `cargo audit` exit 0 with allowed advisory warning and `cargo deny --offline check` exit 0; online refresh blocked by GitHub network outage |
-| D-032 | SonarCloud external check failed on complexity | `PARTIALLY_RESOLVED` | Code-side refactors complete from earlier waves; no fresh SonarCloud scan (external service unreachable, not a required gate) |
-| D-033 | Tag-gated release publication (`SHA256SUMS`, provenance) never run | `BLOCKED_EXTERNAL_AUTHORIZATION` | No tag/release/publication created; release workflow `.deb` build/validation added; dry run not dispatched due network |
-| D-055 | `lru 0.16.4` unsound (RUSTSEC-2026-0253) via optional `iced_wgpu`/`cryoglyph` | `BLOCKED_EXTERNAL_RESOURCE` | Default resolved `tiny-skia` graph excludes the optional branch; no patched compatible upstream; no dependency change; offline cached `cargo audit` allows warning and `cargo deny --offline` passes; online refresh blocked |
-| D-094 | Local ASR/TTS/diarization execution gap; forced alignment absent | `PARTIALLY_RESOLVED` | Library-level language-aware alignment + real whisper.cpp Arabic test pass locally; runtime/model not bundled; desktop not wired |
+| D-030 | `ttf-parser 0.25.1` unmaintained (RUSTSEC-2026-0192), no fixed release | `BLOCKED_EXTERNAL_RESOURCE` | No dependency change; offline cached and online refreshed `cargo audit`/`cargo deny` exit 0 with the advisory as an allowed warning (online advisory DB dated 2026-12-24); hosted `audit`/`deny` green; upstream has no fixed release |
+| D-032 | SonarCloud external check failed on complexity | `PARTIALLY_RESOLVED` | Code-side refactors complete from earlier waves and `56ff2d6` SonarCloud annotations fixed in `dd30c0a`; external SonarCloud check still reports "last analysis has failed" (cancelled), no token/API access; not a required gate |
+| D-033 | Tag-gated release publication (`SHA256SUMS`, provenance) never run | `BLOCKED_EXTERNAL_AUTHORIZATION` | No tag/release/publication created; tagless Release dry runs dispatched at `56ff2d6`, `dd30c0a`, `6c9bd4c` and `cd4bfdf`: first two lost a macOS runner leg, the third exposed the validation SIGPIPE bug fixed in `cd4bfdf`, and patched `51998580954` passed all jobs incl. validation; owner approval still required |
+| D-055 | `lru 0.16.4` unsound (RUSTSEC-2026-0253) via optional `iced_wgpu`/`cryoglyph` | `BLOCKED_EXTERNAL_RESOURCE` | Default resolved `tiny-skia` graph excludes the optional branch; no patched compatible upstream release; no dependency change; offline and online `cargo audit`/`cargo deny` exit 0 with allowed warnings |
+| D-094 | Local ASR/TTS/diarization execution gap; forced alignment absent | `PARTIALLY_RESOLVED` | Library-level language-aware alignment + real whisper.cpp Arabic test pass locally and in hosted Arabic benchmark; runtime/model not bundled; desktop not wired |
 | APP-01 | Bypass blocks / focus order | `IMPLEMENTED_UNVERIFIED` | Explicit focus ring + F6 SkipToEditor tests; no keyboard-only GUI/AT session |
 | APP-02 | Side-panel focus entry/return | `PARTIALLY_RESOLVED` | Application-level focus return; Iced 0.14 buttons unfocusable |
 | APP-03 | RTL focus traversal | `IMPLEMENTED_UNVERIFIED` | RTL ring reversal unit-tested; no GUI observation |
@@ -81,9 +95,40 @@ audible playback.
     succeeded).
   - Security run `51496177818` — completed/success, 5/5 jobs (`audit`,
     `codeql`, `deny`, `gitleaks`, `sbom`).
-- Wave 21 local branch `engineering/wave21-integration` starts at `d412c9a`.
-  Wave 21 commits are local to the worktree; push, PR, and hosted CI/benchmark
-  runs are blocked by a GitHub network outage during this session (see §9).
+- Wave 21 branch `engineering/wave21-integration` starts at `d412c9a`,
+  pushed to `origin`; PR #48 open (base `main`, head branch); zero tags,
+  releases or publications created.
+
+### Hosted Wave 21 runs (observed; GitHub API, 2026-12-26)
+
+| Head | Workflow | Run | Conclusion | Job detail |
+| --- | --- | --- | --- | --- |
+| `56ff2d6` | CI | `51992279664` | failure | 5 success / 6 failed: `clippy (windows-latest)`, `check (windows-latest)`, `test (windows-latest)`, `test (ubuntu-latest)`, `macos`, `media-ocr` |
+| `56ff2d6` | Arabic ASR benchmark | `51992279769` | success | 30 clips, strict WER 0.5390, normalized WER 0.4433, strict CER 0.1721, normalized CER 0.1372, `ggml-base.bin` |
+| `56ff2d6` | Security | `51992502957` | success | 5/5 (`audit`, `codeql`, `deny`, `gitleaks`, `sbom`) |
+| `56ff2d6` | Release | `51992493492` | failure | only `build (aarch64-apple-darwin)` cancelled; `sbom` and `release` validation skipped |
+| `dd30c0a` | CI | `51995257243` | failure | 10/11 success; only `clippy (windows-latest)` failed (unused `File` import `crates/local-providers/src/translation.rs:707`); `macos` and `media-ocr` passed |
+| `dd30c0a` | Arabic ASR benchmark | `51995257163` | success | hosted benchmark passed |
+| `dd30c0a` | Security | `51995280103` | cancelled | `audit`, `deny`, `gitleaks`, `sbom` success; `codeql` cancelled |
+| `dd30c0a` | Release | `51995270477` | failure | Linux/Windows/x86_64 macOS builds success; `build (aarch64-apple-darwin)` cancelled 19:27:52Z; `sbom` and `release` skipped |
+| `6c9bd4c` | Arabic ASR benchmark | `51996018626` | success | hosted benchmark passed |
+| `6c9bd4c` | CI | `51996018694` | failure | 10/11 jobs success incl. `clippy (windows-latest)`; only `macos` cancelled 19:34:09Z (runner availability) |
+| `6c9bd4c` | Security | `51996064890` | success | 5/5 jobs (`codeql` finished 19:38:20Z) |
+| `6c9bd4c` | Release | `51996055721` | failure | all four builds success (`aarch64-apple-darwin` 19:30:50Z, Linux 19:30:12Z, Windows 19:31:29Z, `x86_64-apple-darwin` 19:35:30Z) and `sbom` 19:35:55Z; `release` validation failed 19:36:13Z on the `.deb` content check SIGPIPE bug, fixed in `cd4bfdf` |
+| `cd4bfdf` | CI | `51998569786` | success | 11/11 jobs, including `macos` 19:42:25Z and Windows clippy/check/test |
+| `cd4bfdf` | Arabic ASR benchmark | `51998569771` | success | hosted benchmark passed |
+| `cd4bfdf` | Security | `51998589677` | success | 5/5 jobs (`codeql` finished 19:53:33Z) |
+| `cd4bfdf` | Release | `51998580954` | success | 6/6 jobs: Linux 19:42:36Z, `aarch64-apple-darwin` 19:42:55Z, Windows 19:43:49Z, `x86_64-apple-darwin` 19:49:06Z builds; `sbom` 19:49:33Z; `release` validation 19:49:49Z |
+
+The `56ff2d6` failures were real code/CI defects and were fixed in `dd30c0a`
+(Unix cfg helpers, stdout-cap ordering, strict `ci.yml` exclusion, JSON
+validator, HTTPS-pinned downloads, USER_GUIDE, clippy/rustdoc) and `6c9bd4c`
+(Windows-unused `File` import); the `6c9bd4c` CI `macos` cancellation was
+runner availability. The `51996055721` Release failure was the workflow
+`.deb` content-check SIGPIPE bug, fixed in `cd4bfdf` (see ADR-W21-15). The
+final docs-only commit after this report triggers CI and Arabic benchmark
+for that head; those results are recorded in the session handoff and are not
+retroactively claimed here.
 
 ## 3. Blocker resolutions (per D-ID)
 
@@ -110,15 +155,17 @@ files, commits, test commands/results, CI links, limitations, status.
   evidence.
 - **Files:** audit documents only (`AUDIT/WAVE21_BLOCKER_REGISTRY.md`,
   `AUDIT/INTEGRATION_STATE.md`); no credential values copied.
-- **Commits:** Wave 21 audit commit (local; see `AUDIT/INTEGRATION_STATE.md`).
+- **Commits:** Wave 21 audit commits (`358fd2b` content+audit; docs refreshes
+  `4a6b46b`, `70f81be`, `56ff2d6`, final docs commit).
 - **Test commands / results:** `gitleaks git --no-banner --redact .` —
   PASSED (503 commits, 20,332,507 bytes, no leaks; log
   `/tmp/opencode/wave21-gitleaks-git.log`); `gitleaks dir --no-banner --redact .`
   — PASSED (11,185,325 bytes, no leaks; log
   `/tmp/opencode/wave21-gitleaks-dir.log`; re-run after docs finalization in
   `AUDIT/INTEGRATION_STATE.md`).
-- **CI links:** hosted gitleaks was green on prior Wave 20 Security runs;
-  Wave 21 hosted CI not run (network outage).
+- **CI links:** hosted `gitleaks` job passed in Wave 21 Security runs
+  `51992502957` (`56ff2d6`), `51995280103` (`dd30c0a`, job success before
+  overall run cancellation) and `51996064890` (`6c9bd4c`, job success).
 - **Limitations:** upstream credential remains exposed; only upstream owner
   can rotate/revoke it.
 - **Status:** `BLOCKED_EXTERNAL_AUTHORIZATION`.
@@ -146,16 +193,23 @@ files, commits, test commands/results, CI links, limitations, status.
   `crates/local-providers/src/lib.rs`,
   `crates/local-providers/examples/translate_local.rs`,
   `crates/translation-engine/src/lib.rs`.
-- **Commits:** Wave 21 content commit (local; see `AUDIT/INTEGRATION_STATE.md`).
-- **Test commands / results:** `cargo test --workspace --locked` — PASSED
-  2851 passed, 0 failed, 0 ignored, 68 result lines
-  (`/tmp/opencode/wave21-final-gates.log`), including forced-alignment 15
+- **Commits:** `358fd2b` (content); fixes `dd30c0a`, `6c9bd4c`, `cd4bfdf`.
+- **Test commands / results:** post-fix `cargo test --workspace --locked` —
+  PASSED 2851 passed, 0 failed, 0 ignored, 68 result lines
+  (`/tmp/opencode/wave21-postfix-gate.log`,
+  `/tmp/opencode/wave21-postfix-tests.log`), including forced-alignment 15
   crate tests, `real_whisper_arabic` 1 passed in 7.73 s,
-  `real_whisper_integration` 1 passed in 3.05 s, local-providers translation
-  13 tests, translation-engine 7 new tests. Repository-wide grep confirms no
-  desktop/CLI caller for forced alignment or `LlamaCompletion`.
-- **CI links:** hosted Wave 21 CI not run; new `arabic-benchmark` workflow
-  implemented but unverified.
+  `real_whisper_integration` 1 passed in 3.05 s, local-providers 15 (13
+  translation tests), translation-engine 19 (7 new). Repository-wide grep
+  confirms no desktop/CLI caller for forced alignment or `LlamaCompletion`.
+- **CI links:** hosted CI runs `51995257243` (`dd30c0a`),
+  `51996018694` (`6c9bd4c`) and `51998569786` (`cd4bfdf`) passed
+  `test (ubuntu-latest)`, `desktop`, `media-ocr`, `benchmark`,
+  `test (windows-latest)`, Windows clippy/check and all other Linux/Windows
+  jobs; `cd4bfdf` CI passed 11/11 including `macos` 19:42:25Z, while the
+  `6c9bd4c` CI `macos` job was cancelled 19:34:09Z (runner availability).
+  Hosted Arabic benchmark `51996018626` (`6c9bd4c`) and `51998569771`
+  (`cd4bfdf`) passed.
 - **Limitations:** desktop/CLI wiring for forced alignment and local
   translation absent; local ASR still needs user-supplied whisper.cpp runtime
   and model; no model/runtime bundled.
@@ -180,17 +234,19 @@ files, commits, test commands/results, CI links, limitations, status.
   decode success alone and rejected a null-sink-only test as insufficient.
 - **Files:** `apps/desktop/src/media.rs`,
   `crates/audio-engine/src/playback.rs`.
-- **Commits:** Wave 21 content commit (local).
-- **Test commands / results:** `cargo test --workspace --locked` — PASSED;
-  desktop suite 301 passed, 0 failed; `media::tests::the_playback_transport_streams_decoded_pcm_to_a_real_player_child`
+- **Commits:** `358fd2b` (content).
+- **Test commands / results:** post-fix `cargo test --workspace --locked` —
+  PASSED; desktop suite 301 passed, 0 failed;
+  `media::tests::the_playback_transport_streams_decoded_pcm_to_a_real_player_child`
   PASSED (real ffmpeg decode of generated WAV, `ProcessAudioSink` streaming
   whole f32 samples to a shell player child, ≥90% of 57,600 expected bytes
   delivered, finite non-silent samples);
   `playback::tests::the_default_sink_selects_the_first_installed_player_or_none`
   and `playback::tests::a_started_process_sink_pauses_and_resumes_its_child`
-  PASSED.
-- **CI links:** hosted CI not run for Wave 21; media-ocr job requires
-  external tools when run.
+  PASSED. Hosted CI `desktop` and `media-ocr` jobs passed on `dd30c0a` and
+  `6c9bd4c`.
+- **CI links:** hosted CI `51995257243` (`desktop`, `media-ocr` success) and
+  `51996018694` (`desktop`, `media-ocr` success).
 - **Limitations:** no audio device on host (`/dev/snd` denied), so audible
   playback on real hardware is unverified and not claimed.
 - **Status:** `RESOLVED_VERIFIED` for the original media panel/playback
@@ -214,7 +270,8 @@ files, commits, test commands/results, CI links, limitations, status.
   `scripts/verify_linux_deb.sh`,
   `packaging/linux/subtitle-edit.desktop`,
   `.github/workflows/release.yml`.
-- **Commits:** Wave 21 content commit (local).
+- **Commits:** `358fd2b` (content); release validation `.deb`-check fix
+  `cd4bfdf`.
 - **Test commands / results:** `bash -n` both scripts PASSED;
   `desktop-file-validate packaging/linux/subtitle-edit.desktop` PASSED;
   `scripts/build_linux_deb.sh --binary-dir "$CARGO_TARGET_DIR/debug" --output-dir /tmp/opencode/wave21-deb`
@@ -224,13 +281,32 @@ files, commits, test commands/results, CI links, limitations, status.
   `dpkg-deb --info`/`--contents`, extracted CLI `subtitle-edit-cli 0.1.0`,
   `desktop-file-validate`, 15 s Xvfb launch survived the smoke window;
   workflow YAML parse PASSED (3 jobs in release.yml); logs
-  `/tmp/opencode/wave21-final-gates.log`,
+  `/tmp/opencode/wave21-postfix-gate.log`,
   `/tmp/opencode/wave21-validator-final.log`.
-- **CI links:** release workflow tagless dry run not dispatched (GitHub
-  unreachable); hosted Linux job not verified.
+  Hosted Release dry runs `51992493492` (`56ff2d6`), `51995270477`
+  (`dd30c0a`) and `51996055721` (`6c9bd4c`) built and uploaded the Linux
+  artifact `subtitle-edit-linux-deb` (`subtitle-edit_0.1.0_amd64.deb`,
+  9,352,350 bytes, SHA-256
+  `c027b56d179621bffbf76729b19f93e7e3b57242938beb7f8a400ed45e57bd16`);
+  downloaded artifact passed `dpkg-deb --info/--contents` and required-field
+  checks; executing its x86_64 binaries on this arm64 host fails
+  (`cannot execute: required file not found`, no x86_64 loader;
+  `/tmp/opencode/wave21-hosted-deb-verify.log`). On `51996055721` all four
+  builds and `sbom` succeeded, then the aggregate validation job failed at
+  the `.deb` content check because `dpkg-deb --contents "$DEB" | grep -q`
+  triggered SIGPIPE under `set -euo pipefail`; fixed in `cd4bfdf` (capture
+  contents once, grep a here-string; local YAML parse, `bash -n` and patched
+  check re-run on the hosted `.deb` PASSED) and re-dispatched as
+  `51998580954`, which completed success 6/6 (all four builds, `sbom`, and
+  `release` validation 19:49:49Z).
+- **CI links:** Release `51992493492`, `51995270477` (both concluded failure
+  only because the macOS aarch64 leg was cancelled; validation skipped);
+  Release `51996055721` (`6c9bd4c`) built all four targets and ran
+  validation, failing only on the SIGPIPE check; Release `51998580954`
+  (`cd4bfdf`) completed success 6/6 with the patched validation.
 - **Limitations:** package is unsigned; no Windows or macOS installers; no
-  signing certificates; hosted release build/validation not executed; real
-  system installation not tested.
+  signing certificates; hosted amd64 package execution on an amd64 system
+  not verified; real system installation not tested.
 - **Status:** `PARTIALLY_RESOLVED`.
 
 ### D-022 — Windows and macOS desktop behaviour unmeasured
@@ -249,11 +325,14 @@ files, commits, test commands/results, CI links, limitations, status.
   rejected adding unexecuted platform tests.
 - **Files:** none specific to D-022; related evidence in
   `apps/desktop/src/a11y.rs`, `apps/desktop/src/app.rs`.
-- **Commits:** none specific; Wave 21 content commit carries related tests.
+- **Commits:** none specific; `358fd2b` carries related tests.
 - **Test commands / results:** Linux desktop suite — PASSED (301 passed);
   `.deb` 15 s Xvfb smoke — PASSED; Windows/macOS desktop behaviour — NOT RUN.
-- **CI links:** Wave 21 hosted CI not run; historical CI compiled/tested on
-  macOS/Windows but does not measure interactive desktop behaviour.
+- **CI links:** hosted CI compiles/tests Windows and (when a runner is
+  available) macOS: `51995257243` passed Windows jobs and `macos`;
+  `51996018694` passed Windows jobs while `macos` was cancelled 19:34:09Z;
+  `51998569786` (`cd4bfdf`) passed 11/11 incl. `macos` 19:42:25Z.
+  Hosted compilation/unit tests do not measure interactive GUI behaviour.
 - **Limitations:** real Windows/macOS launch, native dialogs and screen-reader
   behavior unmeasured.
 - **Status:** `BLOCKED_EXTERNAL_RESOURCE`.
@@ -296,7 +375,7 @@ files, commits, test commands/results, CI links, limitations, status.
 - **Files:** `crates/local-providers/src/translation.rs`,
   `crates/local-providers/examples/translate_local.rs` (CPU-only local proof,
   not a D-024 resolution).
-- **Commits:** Wave 21 content commit (local).
+- **Commits:** `358fd2b`.
 - **Test commands / results:** local CPU `translate_local` probe PASSED
   (`elapsed_seconds=8`, stdout `مرحبا، صديقي.`, `/usr/bin/llama-completion`
   version 8681, model Qwen2.5-1.5B-Instruct Q4_K_M); live paid provider —
@@ -320,24 +399,27 @@ files, commits, test commands/results, CI links, limitations, status.
   hide or patch it; rejected unsupported fork/removal and rejected removing
   font parsing.
 - **Files:** none (no dependency change in Wave 21).
-- **Commits:** none for D-030; Wave 21 audit records state.
-- **Test commands / results:** `cargo audit --file Cargo.lock --no-fetch` —
-  PASSED (exit 0) against the cached advisory DB (1,689 advisories, 451
-  dependencies, `/root/.cargo/advisory-db` commit
-  `6c06395c4661f1b5e775137d274fe4a5b7bab578`, 2026-12-23), with
-  `ttf-parser 0.25.1` RUSTSEC-2026-0192 as an allowed warning ("No fixed
-  upgrade is available!") plus D-055's `lru` warning
-  (`/tmp/opencode/wave21-audit-offline-final.log`). `cargo deny --offline
-  check` — PASSED (exit 0, `advisories ok, bans ok, licenses ok, sources ok`;
-  `/tmp/opencode/wave21-deny-offline-final.log`). No functional test can clear
-  an unmaintained advisory. Online `cargo audit --file Cargo.lock` (exit 1)
-  and `cargo deny check` (exit 124 timeout) remain BLOCKED by GitHub network
-  outage (`/tmp/opencode/wave21-audit.log`, `/tmp/opencode/wave21-deny.log`).
-- **CI links:** hosted Security workflow previously ran `audit`/`deny`;
-  Wave 21 hosted run not available (network outage).
-- **Limitations:** advisory open until upstream release; offline audit/deny
-  evidence uses the 2026-12-23 cached advisory DB, so online freshness remains
-  unverified until GitHub is reachable.
+- **Commits:** none for D-030; Wave 21 audit records state (`358fd2b` .. final docs commit).
+- **Test commands / results:** offline `cargo audit --file Cargo.lock
+  --no-fetch` — PASSED (exit 0) against the cached 2026-12-23 advisory DB
+  (1,689 advisories, 451 dependencies, `/tmp/opencode/wave21-audit-offline-final.log`);
+  online refreshed `cargo audit --file Cargo.lock` — PASSED (exit 0;
+  `/tmp/opencode/wave21-audit-online.log`, 831 bytes, SHA-256
+  `aa5935b1…`; advisory DB commit `bc59f0e1…` dated 2026-12-24); online
+  `cargo deny check` — PASSED (exit 0;
+  `/tmp/opencode/wave21-deny-online.log`, 112,867 bytes, SHA-256
+  `bfe47a14…`, matching the offline log). Both check runs report
+  `ttf-parser 0.25.1` RUSTSEC-2026-0192 as an allowed warning
+  ("No fixed upgrade is available!") alongside D-055's `lru` warning.
+  Hosted Security `audit` and `deny` jobs passed on `51992502957`,
+  `51995280103` (job success), `51996064890` and `51998589677` (both full
+  runs 5/5 success).
+- **CI links:** hosted Security `51992502957` and `51996064890` success 5/5
+  (`51996064890` `codeql` 19:38:20Z); `51998589677` success 5/5 (`codeql`
+  19:53:33Z).
+- **Limitations:** advisory stays open until upstream publishes a fixed
+  release; freshness is verified against the 2026-12-24 advisory DB snapshot,
+  not a live future database.
 - **Status:** `BLOCKED_EXTERNAL_RESOURCE`.
 
 ### D-032 — SonarCloud external quality check
@@ -345,22 +427,34 @@ files, commits, test commands/results, CI links, limitations, status.
 - **Issue:** SonarCloud external check failed on cognitive complexity 35 and
   50 against a 30 threshold in `lrc.rs` and `app.rs`.
 - **Root cause:** earlier waves refactored the functions; the hosted
-  SonarCloud check is an external service and no fresh scan/token action was
-  possible; the check is not a required branch-protection gate.
+  SonarCloud check is an external service with an existing "last analysis has
+  failed" state and is not a required branch-protection gate.
 - **Research:** inspected `lrc.rs` (unchanged in Wave 21), reviewed Wave 21
-  `app.rs` diff (small focus helpers and nine dialog sites), and confirmed
-  local clippy/rustfmt gates pass.
-- **Solution / alternatives:** keep local static gates green and mark
-  external check partial/pending; rejected adding an unverifiable Sonar
-  workflow without token/hosted verification.
-- **Files:** `apps/desktop/src/app.rs` (Wave 21 additions), no Sonar-specific
-  file.
-- **Commits:** Wave 21 content commit (local).
-- **Test commands / results:** `cargo clippy --workspace --all-targets --locked -- -D warnings`
-  PASSED; hosted SonarCloud scan — NOT RUN.
-- **CI links:** historical PR SonarCloud checks green; Wave 21 hosted checks
-  unavailable (network outage).
-- **Limitations:** external SonarCloud status not re-observed.
+  `app.rs` diff (small focus helpers and nine dialog sites), confirmed local
+  clippy/rustfmt gates pass. Hosted SonarCloud check runs are visible:
+  - on `56ff2d6` check `160753306546` concluded `cancelled` ("last analysis
+    has failed"); annotations flagged 2 path-traversal findings in
+    `scripts/verify_arabic_benchmark.py` (direct CLI file path) and 3 HTTP
+    curl warnings in `.github/workflows/arabic-benchmark.yml`; all were
+    addressed in `dd30c0a` (read JSON report from stdin, HTTPS-pinned curl,
+    `--fail-with-body`/retry flags);
+  - on `dd30c0a` check `160762734105` concluded `cancelled` at 19:13:17Z;
+  no public API issue list was readable without a token.
+- **Solution / alternatives:** keep local static gates green, apply the code
+  fixes for the annotations, and mark external SonarCloud status
+  partial/unresolved; rejected claiming a green SonarCloud scan without a
+  successful analysis or adding an unverifiable tokenless workflow.
+- **Files:** `apps/desktop/src/app.rs` (Wave 21 additions),
+  `scripts/verify_arabic_benchmark.py`, `.github/workflows/arabic-benchmark.yml`
+  (annotation fixes in `dd30c0a`), no Sonar-specific file.
+- **Commits:** `358fd2b` (content), `dd30c0a` (annotation fixes).
+- **Test commands / results:** local workspace clippy
+  `--all-targets --locked -- -D warnings` PASSED; hosted SonarCloud scan —
+  still failed/cancelled externally.
+- **CI links:** SonarCloud check runs `160753306546` (`56ff2d6`, cancelled),
+  `160762734105` (`dd30c0a`, cancelled).
+- **Limitations:** external SonarCloud analysis remains failed/cancelled; no
+  token/API access to issues; not a required gate.
 - **Status:** `PARTIALLY_RESOLVED`.
 
 ### D-033 — Tag-gated release publication never run
@@ -378,13 +472,22 @@ files, commits, test commands/results, CI links, limitations, status.
   owner approval; rejected creating a tag/draft release without approval.
 - **Files:** `.github/workflows/release.yml`,
   `scripts/build_linux_deb.sh`, `scripts/verify_linux_deb.sh`.
-- **Commits:** Wave 21 content commit (local).
+- **Commits:** `358fd2b` (content); `cd4bfdf` (release validation `.deb`
+  content-check SIGPIPE fix).
 - **Test commands / results:** YAML parse PASSED (3 jobs); local `.deb`
-  build/verify PASSED; release workflow dispatch dry run — NOT RUN (network
-  outage). No tag, release or publication exists.
-- **CI links:** none from Wave 21.
+  build/verify PASSED; tagless hosted release dry runs dispatched and
+  executed: `51992493492` (`56ff2d6`) and `51995270477` (`dd30c0a`) built
+  Linux/Windows/macOS artifacts but each concluded failure solely at a
+  cancelled `build (aarch64-apple-darwin)` job, so `sbom` and `release`
+  validation were skipped; `51996055721` (`6c9bd4c`) built all four target
+  builds and `sbom`, then its `release` validation job failed 19:36:13Z on
+  the `.deb` content-check SIGPIPE bug, fixed in `cd4bfdf`; patched re-run
+  `51998580954` completed **success** 6/6 (validation 19:49:49Z). No tag,
+  release or publication exists.
+- **CI links:** Release `51992493492`, `51995270477`, `51996055721`,
+  `51998580954` (dry runs, `dry_run=true`; never published).
 - **Limitations:** tag-gated publication, `SHA256SUMS` publication path and
-  provenance on a real tag remain unproven; hosted dry run not verified.
+  provenance on a real tag remain unproven; no tag exists.
 - **Status:** `BLOCKED_EXTERNAL_AUTHORIZATION`.
 
 ### D-055 — `lru 0.16.4` unsound via optional `iced_wgpu`/`cryoglyph`
@@ -401,20 +504,25 @@ files, commits, test commands/results, CI links, limitations, status.
   the optional feature, wait for upstream patched release, keep advisory
   visible; rejected forced patches/unsupported dependency overrides.
 - **Files:** none (no dependency change).
-- **Commits:** Wave 21 audit docs only.
+- **Commits:** Wave 21 audit commits only.
 - **Test commands / results:** default workspace tests PASSED (2851);
   offline `cargo audit --file Cargo.lock --no-fetch` PASSED (exit 0) with
   `lru 0.16.4` RUSTSEC-2026-0253 as an allowed unsound warning against the
-  2026-12-23 cached DB; `cargo deny --offline check` PASSED (exit 0), offline
-  advisories run gathered 340 crates with 0 errors/warnings/notes and
-  filtered the optional `iced_wgpu`/`cryoglyph`/`lru` branch from the checked
-  graph (`/tmp/opencode/wave21-deny-offline2.log`,
-  `/tmp/opencode/wave21-deny-offline-final.log`). Online refresh BLOCKED by
-  network timeout (see D-030). No patched upstream release known.
-- **CI links:** prior hosted Security runs green with documented advisories;
-  Wave 21 hosted run unavailable.
+  2026-12-23 cached DB; online refreshed `cargo audit --file Cargo.lock` and
+  online `cargo deny check` PASSED (exit 0; advisory DB commit `bc59f0e1…`
+  dated 2026-12-24, 1,691 advisories); offline `cargo deny --offline check`
+  PASSED (exit 0), offline advisories run gathered 340 crates with 0
+  errors/warnings/notes and filtered the optional
+  `iced_wgpu`/`cryoglyph`/`lru` branch from the checked graph
+  (`/tmp/opencode/wave21-deny-offline2.log`,
+  `/tmp/opencode/wave21-deny-offline-final.log`). No patched upstream
+  release known.
+- **CI links:** hosted Security `audit`/`deny` passed in `51992502957`,
+  `51995280103` and `51996064890` (job success; runs' overall statuses as in
+  the table above).
 - **Limitations:** advisory remains in `Cargo.lock`'s optional graph until
-  upstream fixes it; offline evidence uses the 2026-12-23 cached advisory DB.
+  upstream fixes it; the default graph excludes it; only the optional
+  `iced_wgpu` feature would pull it in.
 - **Status:** `BLOCKED_EXTERNAL_RESOURCE`.
 
 ### D-094 — Local ASR/TTS/diarization gap; forced alignment absent
@@ -436,18 +544,21 @@ files, commits, test commands/results, CI links, limitations, status.
   `crates/forced-alignment/Cargo.toml`,
   `crates/forced-alignment/tests/real_whisper_arabic.rs`,
   `crates/forced-alignment/tests/fixtures/arabic.wav`.
-- **Commits:** Wave 21 content commit (local).
-- **Test commands / results:** `cargo test --workspace --locked` PASSED;
-  forced-alignment crate 15 passed; `real_whisper_cli_aligns_an_arabic_transcript`
-  PASSED in 7.73 s with whisper.cpp v1.9.6 `ggml-base.bin`; existing
+- **Commits:** `358fd2b`.
+- **Test commands / results:** local post-fix `cargo test --workspace --locked`
+  PASSED; forced-alignment crate 15 passed;
+  `real_whisper_cli_aligns_an_arabic_transcript` PASSED in 7.73 s with
+  whisper.cpp v1.9.6 `ggml-base.bin`; existing
   `real_whisper_cli_transcribes_speech_into_aligned_words` PASSED in 3.05 s;
   fixture 99,884 bytes SHA-256
   `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`.
-- **CI links:** new `.github/workflows/arabic-benchmark.yml` implements hosted
-  real-whisper + Arabic benchmark proof; workflow NOT RUN (GitHub outage).
+- **CI links:** `.github/workflows/arabic-benchmark.yml` executed hosted runs
+  `51992279769` (`56ff2d6`), `51995257163` (`dd30c0a`) and `51996018626`
+  (`6c9bd4c`) — all success; each run builds pinned whisper.cpp v1.9.6,
+  verifies pinned FLEURS `ar_eg` and `ggml-base.bin` hashes, runs the strict
+  real-whisper tests, evaluates 30 clips and validates the report.
 - **Limitations:** library-level only; no bundled runtime/model; no
-  desktop/CLI wiring; hosted Arabic workflow unverified; single dialect /
-  limited benchmark.
+  desktop/CLI wiring; single dialect / limited benchmark.
 - **Status:** `PARTIALLY_RESOLVED` (library-level `RESOLVED_VERIFIED`).
 
 ## 4. Forced alignment and local translation (new capability detail)
@@ -468,7 +579,7 @@ files, commits, test commands/results, CI links, limitations, status.
   (SHA-256 `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`);
   fixture `arabic.wav` 99,884 bytes SHA-256
   `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`.
-- Commit: Wave 21 content commit (local).
+- Commit: `358fd2b`.
 
 ### Local translation (`local-providers`, `translation-engine`)
 
@@ -480,7 +591,8 @@ files, commits, test commands/results, CI links, limitations, status.
   --no-display-prompt --no-escape --temp 0 --seed 1`), 4 KiB input cap,
   64 KiB stdout cap, 8 KiB stderr cap, 120 s timeout, process-group
   cancellation, strict UTF-8/non-empty output and typed
-  `NotAvailable`/`Operation` errors.
+  `NotAvailable`/`Operation` errors. The `File` import used only in a
+  `cfg(unix)` test branch was removed in `6c9bd4c` to satisfy Windows clippy.
 - `translate_subtitle_local_first` in `crates/translation-engine/src/lib.rs`:
   prefers local translation per non-blank cue, preserves blank cues and
   timings, falls back to cloud only on `NotAvailable`, returns `Error::Local`
@@ -539,9 +651,15 @@ files, commits, test commands/results, CI links, limitations, status.
   - `ggml-base.bin`: strict WER 53.8983%, normalized WER 44.3316%, strict CER
     17.2120%, normalized CER 13.7168% (30 clips).
   - `ggml-tiny.bin`: 64.4068%, 57.0220%, 23.3312%, 19.6052% (30 clips).
-- Hosted Arabic benchmark workflow: **NOT RUN** during Wave 21 due GitHub
-  network outage → `IMPLEMENTED_UNVERIFIED`; hosted verification is
-  `BLOCKED_EXTERNAL_RESOURCE` until a push/PR run completes.
+- Hosted Arabic benchmark workflow: **executed and PASSED** in runs
+  `51992279769` (`56ff2d6`), `51995257163` (`dd30c0a`, after validator fixes),
+  `51996018626` (`6c9bd4c`) and `51998569771` (`cd4bfdf`); hosted report
+  output (`clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721
+  normalized_cer=0.1372 model='ggml-base.bin'`). The validator, strict
+  real-whisper tests and evaluation execute end-to-end on the hosted runner.
+  Status: `RESOLVED_VERIFIED` for the hosted benchmark job; the benchmark
+  itself remains one dialect / 30 clips and is not a general Arabic accuracy
+  certification.
 
 ## 6. Accessibility and Phase 2.5 evidence (APP-01..APP-06)
 
@@ -587,23 +705,33 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   translation.
 - **Security / supply chain:** gitleaks git and directory scans PASSED with no
   leaks (`/tmp/opencode/wave21-gitleaks-git-final.log`,
-  `/tmp/opencode/wave21-gitleaks-dir-final.log`; earlier runs also in
-  `AUDIT/INTEGRATION_STATE.md`). Offline `cargo audit --file Cargo.lock
-  --no-fetch` PASSED (exit 0) against the 2026-12-23 cached advisory DB
-  (commit `6c06395c4661f1b5e775137d274fe4a5b7bab578`, 1,689 advisories, 451
-  dependencies) with 2 allowed warnings (`ttf-parser 0.25.1` RUSTSEC-2026-0192,
-  `lru 0.16.4` RUSTSEC-2026-0253); offline `cargo deny check` PASSED (exit 0,
-  `advisories ok, bans ok, licenses ok, sources ok`; offline advisories run
-  340 crates with 0 findings and 21 duplicate / 2 unmatched-license warnings
-  across full check). Logs: `/tmp/opencode/wave21-audit-offline-final.log`,
-  `/tmp/opencode/wave21-deny-offline-final.log`. Online `cargo audit --file
-  Cargo.lock` (exit 1, RustSec fetch timeout) and `cargo deny check` (exit
-  124, 90 s timeout) remain BLOCKED by GitHub network outage. Error memory
-  (`$HOME/.local/share/opencode/errors.db`) total **415** rows after Wave 21
-  additions (including the offline cargo-deny flag/offline-mode failures).
-  No secrets were printed or committed; no tests/gates were disabled.
-- **Approvals:** owner authorized Wave 21 blocker resolution, local commits
-  and (when network permits) push/PR per the mission. No approval for tags,
+  `/tmp/opencode/wave21-gitleaks-dir-final.log`, `/tmp/opencode/wave21-gitleaks-{git,dir}.log`),
+  and hosted `gitleaks` passed on all four Wave 21 Security runs. Offline
+  `cargo audit --file Cargo.lock --no-fetch` PASSED (exit 0; 2026-12-23
+  cached DB, commit `6c06395c4661f1b5e775137d274fe4a5b7bab578`, 1,689
+  advisories, 451 dependencies) and offline `cargo deny --offline check`
+  PASSED (exit 0; 340 crates, 0 advisories findings). Online refreshed
+  `cargo audit --file Cargo.lock` PASSED (exit 0; advisory DB commit
+  `bc59f0e1…` dated 2026-12-24, 1,691 advisories, 451 dependencies;
+  `/tmp/opencode/wave21-audit-online.log`) and online `cargo deny check`
+  PASSED (exit 0; `/tmp/opencode/wave21-deny-online.log`, matching the
+  offline log SHA-256 `bfe47a14…`), with 2 allowed warnings:
+  `ttf-parser 0.25.1` RUSTSEC-2026-0192 and `lru 0.16.4` RUSTSEC-2026-0253.
+  Hosted Security `audit`/`deny`/`gitleaks`/`sbom` jobs passed on `51996064890`
+  (`6c9bd4c`) and `51998589677` (`cd4bfdf`; both full runs 5/5 success), while
+  the `dd30c0a` Security run was cancelled at `codeql`
+  after those four jobs passed. Error memory
+  (`$HOME/.local/share/opencode/errors.db`) total **422** rows after Wave 21
+  additions (new rows for Windows clippy unused `File`, foreign-arch hosted
+  `.deb` verification limitation and the release validation SIGPIPE bug, plus
+  the prior Wave 21 rows). No secrets were printed or committed; no
+  tests/gates were disabled.
+- **SonarCloud (external):** check runs `160753306546` (`56ff2d6`) and
+  `160762734105` (`dd30c0a`) concluded `cancelled` with "last analysis has
+  failed"; not a required gate; no token; code fixes for the `56ff2d6`
+  annotations landed in `dd30c0a`.
+- **Approvals:** owner authorized Wave 21 blocker resolution, local commits,
+  push, PR and hosted verification per the mission. No approval for tags,
   releases, publication, paid inference, force-push, destructive git, or
   credential disclosure; none performed.
 
@@ -620,64 +748,93 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   Architecture `arm64`, Maintainer `ZeidexSoft`, Depends/Recommends recorded
   in metadata; `desktop-file-validate` PASSED; extracted CLI prints
   `subtitle-edit-cli 0.1.0`; 15 s Xvfb smoke kept desktop alive).
+- Hosted Release workflow artifact: `subtitle-edit_0.1.0_amd64.deb`
+  9,352,350 bytes SHA-256
+  `c027b56d179621bffbf76729b19f93e7e3b57242938beb7f8a400ed45e57bd16`
+  downloaded from dry run `51995270477` (`dd30c0a`); `dpkg-deb --info` /
+  `--contents` and required-field checks PASSED; execution of its x86_64
+  binaries on this arm64 host fails (`cannot execute: required file not
+  found`, no `/lib64/ld-linux-x86-64.so.2`;
+  `/tmp/opencode/wave21-hosted-deb-verify.log`).
 - Release workflow integration: build `.deb` on `ubuntu-latest`, upload
   artifact `subtitle-edit-linux-deb`, and validate in the release validation
   job (exactly one `.deb`, `dpkg-deb --info`, both binaries listed, version
-  matches workspace version). Hosted run NOT RUN.
-- Limitations: unsigned; no Windows/macOS installers; no hosted proof yet.
+  matches workspace version). Hosted dry runs `51992493492` (`56ff2d6`),
+  `51995270477` (`dd30c0a`), `51996055721` (`6c9bd4c`) and `51998580954`
+  (`cd4bfdf`) executed the Linux `.deb` build/upload leg; validation was
+  skipped in the first two because a macOS runner job was cancelled, failed
+  on the `51996055721` SIGPIPE `.deb`-check bug (fixed `cd4bfdf`), and the
+  patched re-run `51998580954` completed **success** 6/6 including the
+  `release` validation job (19:49:49Z).
+- Limitations: unsigned; no Windows/macOS installers; hosted amd64 `.deb`
+  execution not verified on an amd64 host; real system installation not
+  tested.
 
 ## 9. Verification, local vs hosted, and blockers
 
-- Local final gate PASSED (`/tmp/opencode/wave21-final-gates.log`):
-  `cargo fmt --all -- --check`; workspace clippy `--all-targets --locked -- -D warnings`;
-  `cargo check --workspace --locked`;
+- Local final gate PASSED (`/tmp/opencode/wave21-postfix-gate.log`,
+  `/tmp/opencode/wave21-postfix-tests.log`, `gate_tests_exit=0`):
+  `cargo fmt --all -- --check`; workspace clippy
+  `--all-targets --locked -- -D warnings`; `cargo check --workspace --locked`;
   `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`;
   `cargo build --locked -p subtitle-edit-cli -p subtitle-edit-desktop`;
   `.deb` build + verification; `cargo test --workspace --locked` — 2851
   passed, 0 failed, 0 ignored, 68 result lines. Desktop 301,
   forced-alignment 15 (+ real Arabic 1), asr-engine real whisper 1,
-  local-providers 15 (13 translation), translation-engine 19 (7 new).
+  local-providers 15 (13 translation), translation-engine 19 (7 new). After
+  `6c9bd4c` locally: `cargo fmt --all -- --check`, `cargo clippy -p
+  local-providers --all-targets --locked -- -D warnings` and
+  `cargo test -p local-providers --lib --locked` (15 passed) all passed.
 - Script/static checks PASSED
   (`/tmp/opencode/wave21-validator-final.log`): `bash -n` both scripts,
   `py_compile`, YAML parse for `arabic-benchmark.yml` (1 job), `release.yml`
   (3 jobs), `ci.yml` (8 jobs), `desktop-file-validate`, benchmark validator
   base/tiny/negative cases, `git diff --check`.
-- Hosted CI/PR/release/Arabic benchmark: **NOT RUN / BLOCKED** by GitHub
-  network outage. Latest re-probe 2026-12-26T18:30:04Z: `curl -m 12
-  https://api.github.com` exit 28 (`http=000`); `git ls-remote origin HEAD`
-  exit 124; `gh auth status` printed login timeout. Earlier 18:21Z and 18:24Z
-  probes matched. Consequently branch `engineering/wave21-integration` is not
-  pushed; no PR created; no hosted run URLs exist for Wave 21; remote
-  `origin/main` remains `d412c9a`. Recorded in error memory (row category
-  `network-outage`) and `AUDIT/INTEGRATION_STATE.md`.
-- Offline supply-chain checks PASSED (cached 2026-12-23 advisory DB):
-  `cargo audit --file Cargo.lock --no-fetch` exit 0 with 2 allowed warnings
-  (D-030/D-055); `cargo deny --offline check` exit 0 (`advisories ok, bans ok,
-  licenses ok, sources ok`). Online `cargo audit --file Cargo.lock` and
-  `cargo deny check` remain BLOCKED by the network outage; local gitleaks
-  scans PASSED; hosted Security workflow not run for Wave 21.
-- Local vs remote state: local branch HEAD = Wave 21 commit (recorded in
-  `AUDIT/INTEGRATION_STATE.md` after commit); remote `origin/main` `d412c9a`;
-  local `main` `d412c9a`; no remote branch push possible as of final check.
-- Unverified residuals: audible hardware playback, native dialog behavior per
-  platform, screen-reader announcements, Windows/macOS desktop behavior, GPU
-  and live paid-provider calls, hosted `.deb`/release dry run, hosted Arabic
-  benchmark, signed artifacts, scroll latency/Slint comparison.
+- Hosted matrix: see §2. Summary of substantive outcomes:
+  - `56ff2d6`: CI failed with 6 failing jobs (fixed in `dd30c0a`);
+    Arabic benchmark success; Security success 5/5; Release failure from
+    cancelled `build (aarch64-apple-darwin)`.
+  - `dd30c0a`: CI 10/11 success (only Windows clippy unused `File`, fixed in
+    `6c9bd4c`); Arabic benchmark success; Security cancelled at `codeql`
+    after `audit`/`deny`/`gitleaks`/`sbom` success; Release failure from
+    cancelled `build (aarch64-apple-darwin)`.
+  - `6c9bd4c`: Arabic benchmark success; CI 10/11 success (Windows clippy
+    now success; `macos` cancelled 19:34:09Z); Security 5/5 success (`codeql`
+    19:38:20Z); Release built all four targets + `sbom`, then validation
+    failed only on the SIGPIPE `.deb`-check bug fixed in `cd4bfdf`.
+  - `cd4bfdf`: CI 11/11 success; Arabic benchmark success; Release
+    `51998580954` success 6/6 (all builds + `sbom` + validation, 19:49:49Z);
+    Security `51998589677` success 5/5 (`codeql` 19:53:33Z).
+- Online supply-chain checks PASSED: `cargo audit --file Cargo.lock` exit 0
+  (`/tmp/opencode/wave21-audit-online.log`; advisory DB commit `bc59f0e1…`,
+  2026-12-24, 1,691 advisories, 451 dependencies); `cargo deny check` exit 0
+  (`/tmp/opencode/wave21-deny-online.log`; allowed warnings `ttf-parser
+  0.25.1` RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253). D-030/D-055
+  remain `BLOCKED_EXTERNAL_RESOURCE` pending upstream fixed releases, not
+  because of tooling/network.
+- Unverified residuals: audible hardware playback; native dialog behavior on
+  Windows/macOS/Linux; screen-reader announcements (APP-05); Windows/macOS
+  desktop behavior (D-022); GPU and live paid-provider calls (D-024);
+  scroll latency/Slint comparison (D-023); tag-gated publication (D-033);
+  hosted amd64 `.deb` binary execution; signed artifacts and Windows/macOS
+  installers (D-019); external SonarCloud status (D-032); desktop/CLI wiring
+  for forced alignment and local translation; upstream credential rotation
+  (D-015).
+- Owner-approval blockers: D-033 tag/publication; D-024 paid inference
+  budget/credentials and GPU hardware; D-019 code-signing certificates and
+  Windows/macOS installers; D-015 upstream rotation (owned upstream).
 
-## 10. Next actions when authorized/network available
+## 10. Next actions when authorized/runners available
 
-1. `git push -u origin engineering/wave21-integration`, open PR to `main`
-   (`gh pr create --base main --head engineering/wave21-integration`), watch
-   CI, the new `Arabic ASR benchmark` workflow, and rerun any cancelled macOS
-   jobs (`gh run rerun <id> --failed`); record run URLs and any failures in
-   `$HOME/.local/share/opencode/errors.db`.
-2. Dispatch release `dry_run=true` (never a tag/publication) to verify the
-   unsigned Linux `.deb` job and validation; raise D-019 hosted evidence.
-3. Re-run `cargo audit --file Cargo.lock` and `cargo deny check` once GitHub
-   is reachable to refresh the 2026-12-23 cached advisory DB; verify
-   D-030/D-055 advisories remain as recorded and update evidence/logs.
-4. Owner decisions still needed: D-033 tag/publication approval; D-024 paid
+1. All `cd4bfdf` hosted runs completed green (CI 11/11, Arabic benchmark,
+   Security 5/5, Release 6/6); no re-dispatch needed. The final docs-only
+   commit pushed on top triggers CI and the Arabic benchmark for its head.
+2. Owner decisions still needed: D-033 tag/publication approval; D-024 paid
    inference budget/credentials and GPU hardware; D-019 code-signing certs
    and Windows/macOS installers; D-015 upstream credential rotation; D-032
    SonarCloud token/scan; GUI/AT/screen-reader and Windows/macOS test
-   sessions; desktop/CLI wiring for forced alignment and local translation.
+   sessions; desktop/CLI wiring for forced alignment and local translation;
+   execution of the hosted amd64 `.deb` on an amd64 system.
+3. After any new push, watch CI and the `Arabic ASR benchmark` workflow;
+   record run URLs and any failures in `$HOME/.local/share/opencode/errors.db`
+   and `AUDIT/INTEGRATION_STATE.md`.

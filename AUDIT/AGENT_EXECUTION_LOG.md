@@ -1363,3 +1363,54 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `AUDIT/INTEGRATION_STATE.md`; README/CHANGELOG updated; this log and
   `AGENT_TASK_REGISTRY.md` appended. Wave 20 audits unchanged. No tag, release,
   force-push, paid inference, secret exposure or test disabling.
+
+### Wave 21 — hosted verification, fixes and final state (2026-12-26, 18:48Z–19:51Z)
+
+The earlier entries above record the state while GitHub was unreachable. After
+connectivity returned, the branch was pushed and hosted verification ran:
+
+- **Pushed:** `engineering/wave21-integration` (`358fd2b`, `4a6b46b`,
+  `70f81be`, `56ff2d6`, `dd30c0a`, `6c9bd4c`, `cd4bfdf`) to `origin`; PR #48
+  opened (base `main@d412c9a`). No tag, release or publication.
+- **Hosted-fix commits:** `dd30c0a` fixed the first hosted CI failures and
+  SonarCloud annotations (Unix `cfg` helpers, stdout-cap ordering, strict
+  `ci.yml` media-ocr exclusion, stdin JSON validator, HTTPS-pinned workflow
+  downloads, USER_GUIDE); `6c9bd4c` dropped the Windows-unused `File` import
+  in the translation test; `cd4bfdf` fixed the release validation `.deb`
+  content check SIGPIPE (capture `dpkg-deb --contents` once, grep a
+  here-string). Each new hosted failure was recorded in
+  `$HOME/.local/share/opencode/errors.db` with explicit column names
+  (`ci-windows-clippy`, `verification-host-arch`, `ci-validation`); total
+  **422** rows.
+- **Hosted outcomes:** CI `51992279664` failure (6 jobs, fixed `dd30c0a`);
+  `51995257243` failure (Windows clippy, fixed `6c9bd4c`); `51996018694`
+  failure (10/11, only `macos` cancelled 19:34:09Z); `51998569786` (`cd4bfdf`)
+  **success 11/11**. Arabic benchmark **success** in `51992279769`,
+  `51995257163`, `51996018626`, `51998569771`. Security: `51992502957`
+  success 5/5; `51995280103` cancelled at `codeql`; `51996064890` **success
+  5/5** (`codeql` 19:38:20Z); `51998589677` (`cd4bfdf`) **success 5/5**
+  (`codeql` 19:53:33Z). Release dry runs (`dry_run=true`):
+  `51992493492` and `51995270477` failure only at cancelled
+  `build (aarch64-apple-darwin)` (validation skipped); `51996055721`
+  (`6c9bd4c`) failure only at the validation SIGPIPE `.deb` check;
+  `51998580954` (`cd4bfdf`) **success 6/6** (Linux 19:42:36Z,
+  `aarch64-apple-darwin` 19:42:55Z, Windows 19:43:49Z, `x86_64-apple-darwin`
+  19:49:06Z, `sbom` 19:49:33Z, `release` validation 19:49:49Z).
+- **Offline/online supply-chain:** online `cargo audit --file Cargo.lock`
+  exit 0 (`bc59f0e1…`, 2026-12-24 DB, 1,691 advisories, 451 dependencies) and
+  online `cargo deny check` exit 0 with allowed warnings `ttf-parser 0.25.1`
+  RUSTSEC-2026-0192 and `lru 0.16.4` RUSTSEC-2026-0253; D-030/D-055 remain
+  `BLOCKED_EXTERNAL_RESOURCE`.
+- **Hosted artifact note:** hosted amd64 `.deb` from `51995270477` is
+  9,352,350 bytes SHA-256 `c027b56d…`; the `51996055721` build is 9,352,316
+  bytes SHA-256 `30a92b06…` (package timestamps differ between builds); both
+  pass `dpkg-deb` metadata/content checks. The amd64 binaries cannot execute
+  on this arm64 host (no x86_64 loader).
+- **Final state:** all audit files and README/CHANGELOG refreshed; local
+  final gate PASSED (2851 tests, 68 result lines); handoff files updated
+  atomically; remaining blockers are external authorization/resource items
+  (D-015 upstream rotation, D-019 signing + Windows/macOS installers, D-030/
+  D-055 upstream fixed releases, D-032 SonarCloud external analysis, D-033
+  tag/publication approval) and unverified residuals (audio hardware, GUI/
+  screen reader, Windows/macOS GUI, GPU/paid inference, desktop/CLI wiring
+  for forced alignment/local translation, amd64 `.deb` execution).

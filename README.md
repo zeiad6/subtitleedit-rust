@@ -297,11 +297,15 @@ What exists today:
   CycloneDX SBOMs. The Linux job also builds and validates an unsigned
   `.deb` (desktop and CLI binaries, icons, desktop entry, README and LICENSE);
   it was built and validated locally with `dpkg-deb` plus a 15 s Xvfb launch
-  smoke but has not yet run on a hosted runner. The tag-gated publication step
-  that adds `SHA256SUMS` and build provenance has not run; publication and
+  smoke; hosted Release dry runs built and uploaded `subtitle-edit_0.1.0_amd64.deb`
+  (9,352,316 bytes at `6c9bd4c`), and a pipe-SIGPIPE bug in the `.deb` content
+  check exposed by dry run `51996055721` was fixed in `cd4bfdf`; patched dry
+  run `51998580954` completed success 6/6 including aggregate validation. The
+  tag-gated publication step that adds `SHA256SUMS` and build provenance has
+  not run; publication and
   signing remain unproven. There are no signed installers and no Windows or
   macOS installers. Artifact SHA-256 values are recorded in
-  `AUDIT/FINAL_ENGINEERING_REPORT.md`.
+  `AUDIT/FINAL_ENGINEERING_REPORT.md` and the Wave 21 audit files.
 - **Branding** — original icon and wordmark sources, raster exports, the
   embedded window-icon pixels, and a guide in `assets/branding/BRAND.md`.
 - `src/` — the original C# implementation, kept as the read-only functional

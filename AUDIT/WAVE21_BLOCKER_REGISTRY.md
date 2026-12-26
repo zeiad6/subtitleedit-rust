@@ -32,7 +32,8 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   and working-directory scans found only the upstream refs / ignored `src/`
   checkout. Wave 21 re-scans are recorded in `AUDIT/INTEGRATION_STATE.md`
   (gitleaks git and directory, with no Wave 21 tracked findings); hosted
-  gitleaks has passed on prior runs. The upstream credential remains exposed
+  gitleaks passed on prior runs and in Wave 21 Security runs at `56ff2d6`,
+  `dd30c0a`, `6c9bd4c` and `cd4bfdf`. The upstream credential remains exposed
   upstream.
 - **Dependencies:** Upstream project owner must rotate/revoke the credential at
   the upstream provider; this repository cannot revoke a leaked credential.
@@ -148,12 +149,28 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   package was built and verified with `dpkg-deb --info/--contents`,
   `desktop-file-validate`, extracted CLI `--version` and a 15 s Xvfb launch
   smoke (`/tmp/opencode/wave21-deb/`; hash recorded in
-  `AUDIT/INTEGRATION_STATE.md`). No signing key exists and no Windows/macOS
-  installer is built.
+  `AUDIT/INTEGRATION_STATE.md`). Hosted Release dry runs `51992493492`
+  (`56ff2d6`) and `51995270477` (`dd30c0a`) built and uploaded the unsigned
+  Linux artifact `subtitle-edit-linux-deb` (`subtitle-edit_0.1.0_amd64.deb`,
+  9,352,350 bytes, SHA-256
+  `c027b56d179621bffbf76729b19f93e7e3b57242938beb7f8a400ed45e57bd16`);
+  metadata/content checks pass on this host, while executing the amd64
+  binaries is not possible on the arm64 host (no x86_64 dynamic loader; the
+  local arm64 package passed CLI + Xvfb execution). The first two dry runs
+  (`51992493492`, `51995270477`) skipped aggregate validation because
+  `build (aarch64-apple-darwin)` was cancelled (runner scarcity). Dry run
+  `51996055721` at `6c9bd4c` built all four targets, generated the SBOM and
+  ran aggregate validation, which failed only at the `.deb` content check
+  because `dpkg-deb --contents "$DEB" | grep -q` closed the pipe early under
+  `set -euo pipefail` (SIGPIPE; log
+  `/tmp/opencode/w21-logs/release-6c9bd4c-failed.log`); the check was fixed in
+  `cd4bfdf` (capture contents once, grep a here-string) and re-run as
+  `51998580954`, which completed **success** 6/6 (all four builds, `sbom`,
+  and aggregate `release` validation 19:49:49Z). No signing key exists and no
+  Windows/macOS installer is built.
 - **Dependencies:** Code-signing certificates/keys and release secrets;
-  Windows/macOS installer toolchains; hosted runner verification of the new
-  Linux job (currently unreachable from this host due GitHub network
-  timeouts).
+  Windows/macOS installer toolchains; hosted aarch64 Apple runner availability
+  for the aggregate release validation.
 - **Alternatives considered:** (a) Sign with a self-signed certificate —
   rejected: not a trusted code-signed artifact and would misrepresent trust;
   (b) add Windows MSI/macOS `.dmg` scripts without a toolchain to verify them
@@ -172,10 +189,18 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
 - **Tests:** `bash -n` on both scripts, `desktop-file-validate`,
   `dpkg-deb --info/--contents`, extracted CLI `--version` contains `0.1.0`,
   15 s `xvfb-run` launch smoke stayed alive, artifact size/hash recorded;
-  workflow YAML parsed locally; hosted release dry run not executed.
+  workflow YAML parsed locally. Hosted Release dry runs built/uploaded the
+  Linux `.deb` artifact (`51992493492`, `51995270477`, `51996055721`); the
+  first two skipped aggregate `release` validation because
+  `build (aarch64-apple-darwin)` was cancelled; on `51996055721` validation
+  ran and failed at the `.deb` content check, caused by the pipeline SIGPIPE
+  bug fixed in `cd4bfdf`, and patched validation was re-run as `51998580954`
+  and passed.
 - **Remaining limitation:** No code signing; no Windows or macOS installers;
-  the new hosted release job is unverified until GitHub is reachable and a
-  dispatch dry run completes; installation into a real system was not tested.
+  aggregate release validation passed in dry run `51998580954` after the
+  SIGPIPE bug fix, but tag-gated publication/SBOM publication remains unrun;
+  the hosted amd64 `.deb` binaries could not execute on this arm64 host; real
+  system installation was not tested.
 - **Final status:** `PARTIALLY_RESOLVED`.
 
 ---
@@ -189,9 +214,11 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   desktop launch/interaction is unmeasured.
 - **Evidence:** Wave 21 ran desktop tests only on Linux (301 passed) and the
   `.deb` launch smoke under Xvfb on Linux; no Windows/macOS GUI test was run.
-  Wave 21 did not add a platform GUI harness. The existing CI matrix still
-  compiles/tests the desktop on hosted platforms, but GitHub API/connection
-  timed out during this session, so no fresh hosted confirmation exists.
+  Wave 21 did not add a platform GUI harness. Hosted CI compiled and ran
+  tests on macOS and Windows at `56ff2d6` (Windows compilation failed on Unix
+  test helpers until fixed), and at `dd30c0a`/`6c9bd4c` the Windows and macOS
+  jobs compile/test (Windows `check`, `test`, `clippy`; macOS job) pass, which
+  is compilation/unit-test evidence only — not GUI behaviour.
 - **Dependencies:** Hosted Windows/macOS GUI runners or real machines;
   platform-specific automation/screenshot tooling.
 - **Alternatives considered:** (a) Treat hosted compilation/tests as behaviour
@@ -293,8 +320,14 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   ("No fixed upgrade is available!") alongside D-055's allowed `lru` warning
   (`/tmp/opencode/wave21-audit-offline-final.log`). `cargo deny --offline
   check` exit 0 (`advisories ok, bans ok, licenses ok, sources ok`;
-  `/tmp/opencode/wave21-deny-offline-final.log`). Online refresh remains
-  blocked by the GitHub network outage (18:30Z probe); details in
+  `/tmp/opencode/wave21-deny-offline-final.log`). Once GitHub connectivity
+  returned, the **online refreshed** run at 2026-12-26T18:48:46Z also passed:
+  `cargo audit --file Cargo.lock` exit 0 (online advisory DB commit
+  `bc59f0e1a3b483937cc168f612e1fee83e0216ec` dated 2026-12-24T13:07:25+01:00,
+  1,691 advisories, 451 dependencies, same 2 allowed warnings;
+  `/tmp/opencode/wave21-audit-online.log`) and `cargo deny check` exit 0
+  (`/tmp/opencode/wave21-deny-online.log`; 0 errors). Hosted Security `audit`
+  and `deny` jobs passed at `56ff2d6`, `dd30c0a` and `6c9bd4c`; details in
   `AUDIT/INTEGRATION_STATE.md`.
 - **Dependencies:** Upstream `ttf-parser` maintainer release; font stack
   consumers accepting a replacement version.
@@ -309,11 +342,13 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
 - **Implementation:** None (no dependency change in Wave 21).
 - **Tests:** Offline `cargo audit --file Cargo.lock --no-fetch` and
   `cargo deny --offline check` PASSED (exit 0) with the advisory documented
-  as an allowed warning; no functional test can clear an
-  unmaintained-crate advisory. Online advisory refresh NOT RUN (network).
+  as an allowed warning; the online refreshed run at 18:48:46Z also PASSED
+  (exit 0) against the 2026-12-24 advisory DB (see
+  `AUDIT/INTEGRATION_STATE.md`); no functional test can clear an
+  unmaintained-crate advisory.
 - **Remaining limitation:** Advisory remains open until upstream publishes a
-  fixed release; offline evidence uses the 2026-12-23 advisory DB, so online
-  freshness is unverified until GitHub is reachable.
+  fixed release; online freshness is now verified, but the advisory itself
+  stays (allowed warning) in the dependency graph.
 - **Final status:** `BLOCKED_EXTERNAL_RESOURCE`.
 
 ---
@@ -325,24 +360,38 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   `app.rs`.
 - **Root cause:** The refactors that reduced the two functions' complexity
   were completed in earlier waves; the hosted SonarCloud check is an external
-  service that has not been rerun and no Sonar workflow exists in the repo.
+  service and is not a required branch-protection gate.
 - **Evidence:** Wave 21 did not change `lrc.rs`; `app.rs` additions in Wave 21
   are small (`dialog_return_target`/`focus_after_dialog` and dialog call-site
-  restoration) and covered by clippy/rustfmt/tests. No SonarCloud scan was
-  executed from this host (GitHub/external network unreachable; SonarCloud is
-  not a required branch-protection gate).
-- **Dependencies:** External SonarCloud project/token and hosted scan.
+  restoration) and covered by clippy/rustfmt/tests. Hosted SonarCloud
+  analysis on the PR did run:
+  - at `56ff2d6` annotations flagged 2 path-traversal findings in
+    `scripts/verify_arabic_benchmark.py` (direct CLI file path) and 3 HTTP
+    curl warnings in `.github/workflows/arabic-benchmark.yml`; all were
+    addressed in `dd30c0a` by reading the report JSON from stdin and pinning
+    `--proto '=https' --proto-redir '=https'`;
+  - check runs on `dd30c0a` (`160762734105`) and `56ff2d6`
+    (`160753306546`) completed with "The last analysis has failed" /
+    `cancelled`; no token is available to inspect the external gate, and the
+    issues API reports no readable open issues through the public endpoint.
+- **Dependencies:** External SonarCloud project/token and a successful hosted
+  scan.
 - **Alternatives considered:** (a) Add a Sonar workflow without token/
   verification — rejected as unverifiable; (b) treat complexity refactors as
-  full closure — rejected until external scan reports; (c) classify partial
-  with code-side work done — chosen.
-- **Selected solution:** Keep local complexity/clippy gates green, do not add
-  an unverified Sonar workflow, and record hosted check as pending external
-  service.
-- **Implementation:** No Wave 21 Sonar-specific change.
+  full closure — rejected while the external check reports failure;
+  (c) classify partial with code-side work done and annotations addressed —
+  chosen.
+- **Selected solution:** Keep local complexity/clippy gates green, address
+  every readable SonarCloud annotation (stdin validator, HTTPS curls), do not
+  add an unverified Sonar workflow, and record hosted check as failed
+  external service.
+- **Implementation:** `scripts/verify_arabic_benchmark.py` and
+  `.github/workflows/arabic-benchmark.yml` in `dd30c0a`; no Sonar-specific
+  config.
 - **Tests:** Local clippy `-D warnings` passes; hosted SonarCloud check:
-  `NOT RUN` in Wave 21.
-- **Remaining limitation:** External SonarCloud status not re-observed; D-032
+  FAILED external (`cancelled`, "last analysis has failed") on `56ff2d6`,
+  `dd30c0a` (external service state; no token to inspect or re-trigger).
+- **Remaining limitation:** External SonarCloud status is red/unreadable; D-032
   is low severity and not a required gate.
 - **Final status:** `PARTIALLY_RESOLVED`.
 
@@ -360,10 +409,20 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   `ncipollo/release-action`, and a dispatch `dry_run=true` path that builds,
   generates SBOMs, validates artifacts and uploads `release-validation`
   without publishing. Wave 21 extends build/validation for the `.deb`; local
-  scripts/YAML validated, release workflow not dispatched in this session
-  (GitHub unreachable). No tag, release or publication exists from Wave 21.
-- **Dependencies:** Explicit owner approval to tag and publish; hosted release
-  workflow execution (GitHub network/runners); signing still separate (D-019).
+  scripts/YAML validated. Tagless hosted dry runs were dispatched and executed
+  (`51992493492` at `56ff2d6`, `51995270477` at `dd30c0a`, `51996055721` at
+  `6c9bd4c`, `51998580954` at `cd4bfdf`): the first two built
+  Linux/Windows/macOS artifacts but skipped `sbom` and `release` because
+  `build (aarch64-apple-darwin)` was cancelled by runner unavailability;
+  `51996055721` built all four targets (including `aarch64-apple-darwin`) and
+  its `sbom`, then failed only in `release` validation at the SIGPIPE `.deb`
+  content check (fixed in `cd4bfdf`); `51998580954` re-ran the full matrix
+  with the patched workflow and completed **success** 6/6 (all builds, `sbom`
+  and `release` validation 19:49:49Z). No tag, release or publication exists
+  from Wave 21.
+- **Dependencies:** Explicit owner approval to tag and publish; available
+  `aarch64-apple-darwin` runner for the completed dry-run matrix; signing
+  still separate (D-019).
 - **Alternatives considered:** (a) Create a tag and publish without approval —
   prohibited; (b) publish a draft release — still requires approval and was
   not authorized; (c) keep tag/publication blocked and verify the pipeline
@@ -373,10 +432,16 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   blocked on explicit owner authorization.
 - **Implementation:** `.github/workflows/release.yml` edits only for `.deb`
   build/upload/validation; no tag or publication command executed.
-- **Tests:** Local `.deb` build/verify passed; YAML parse passed; release
-  dispatch dry run: `NOT RUN` (network outage).
+- **Tests:** Local `.deb` build/verify passed; YAML parse passed; tagless
+  hosted release dispatch `dry_run=true` executed four times (`51992493492`,
+  `51995270477`, `51996055721`, `51998580954`); the first two failed at the
+  cancelled `build (aarch64-apple-darwin)` job (validation skipped), the third
+  at the SIGPIPE `.deb` content check (fixed in `cd4bfdf`), the fourth re-ran
+  the full matrix with the patch and completed success 6/6; no tag or
+  publication.
 - **Remaining limitation:** Tag-gated publication, `SHA256SUMS` publication
-  path and build provenance on a real tag remain unproven; no tag exists.
+  path and build provenance on a real tag remain unproven; the tagless dry-run
+  validation passed in `51998580954`; no tag exists.
 - **Final status:** `BLOCKED_EXTERNAL_AUTHORIZATION`.
 
 ---
@@ -398,8 +463,10 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   the 2026-12-23 cached DB; `cargo deny --offline check` exit 0 and the
   offline advisories run gathered 340 crates with 0 errors/warnings/notes
   (optional `iced_wgpu 0.14.0`, `cryoglyph 0.1.0`, `lru 0.16.4` filtered from
-  the checked graph; details in `AUDIT/INTEGRATION_STATE.md`). Online refresh
-  remains blocked by the GitHub network outage (18:30Z probe).
+  the checked graph; details in `AUDIT/INTEGRATION_STATE.md`). The online
+  refreshed audit/deny at 18:48:46Z also PASSED (exit 0) against advisory DB
+  commit `bc59f0e1a3b483937cc168f612e1fee83e0216ec` dated 2026-12-24, with
+  `lru 0.16.4` RUSTSEC-2026-0253 still an allowed unsound warning.
 - **Dependencies:** Upstream `cryoglyph` release compatible with patched
   `lru`, or removal/replacement of the optional `iced_wgpu` branch.
 - **Alternatives considered:** (a) Force `lru >=0.18.2` via patch/override —
@@ -414,11 +481,11 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
 - **Implementation:** None (no dependency change in Wave 21).
 - **Tests:** Offline `cargo audit --file Cargo.lock --no-fetch` and
   `cargo deny --offline check` PASSED (exit 0) with the advisory as an allowed
-  warning; default workspace checks/tests pass without the optional branch.
-  Online refresh NOT RUN (network).
+  warning; the online refreshed run at 18:48:46Z also PASSED (exit 0);
+  default workspace checks/tests pass without the optional branch.
 - **Remaining limitation:** Advisory remains in `Cargo.lock`'s optional graph
-  until upstream publishes a patched compatible release; offline evidence
-  uses the 2026-12-23 advisory DB.
+  until upstream publishes a patched compatible release; online freshness is
+  verified, but no fixed compatible upstream release exists.
 - **Final status:** `BLOCKED_EXTERNAL_RESOURCE`.
 
 ---
@@ -446,8 +513,7 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   exists. Existing real whisper test `real_whisper_cli_transcribes_speech_into_aligned_words`
   passes locally.
 - **Dependencies:** Desktop wiring, user-supplied whisper.cpp runtime/model,
-  hosted real-whisper job (implemented in `arabic-benchmark.yml`, not yet run
-  due network outage).
+  hosted real-whisper job (PASSES in `arabic-benchmark.yml` on GitHub).
 - **Alternatives considered:** (a) Naive global word spread across the clip —
   rejected: guesses when recognition is poor; new implementation refuses low
   confidence and interpolates only between measured anchors; (b) bundle a
@@ -461,10 +527,13 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   `crates/forced-alignment/Cargo.toml`, `crates/forced-alignment/tests/real_whisper_arabic.rs`,
   `crates/forced-alignment/tests/fixtures/arabic.wav`.
 - **Tests:** 15 forced-alignment crate tests; real whisper Arabic integration
-  (strict mode ready; passed locally with whisper.cpp v1.9.6 `ggml-base.bin`);
-  existing real whisper ASR test passed locally with same binary/model.
+  (strict mode ready; passed locally with whisper.cpp v1.9.6 `ggml-base.bin`,
+  and PASSED on hosted runners in the Arabic benchmark workflow at `56ff2d6`,
+  `dd30c0a` and `6c9bd4c`); existing real whisper ASR test passed locally and
+  hosted with the same binary/model.
 - **Remaining limitation:** No bundled runtime/model; forced alignment is not
-  wired into desktop/CLI; hosted real-whisper job execution still unverified.
+  wired into desktop/CLI; hosted real-whisper job now PASSES (30 FLEURS
+  `ar_eg` clips, pinned whisper.cpp v1.9.6 + `ggml-base.bin`).
 - **Final status:** `PARTIALLY_RESOLVED` (library-level engine
   `RESOLVED_VERIFIED`; product wiring/bundling unresolved).
 
@@ -533,12 +602,17 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
 - **Evidence:** Local validator passed on both Wave 19 reports
   (`AUDIT/results/fleurs-ar_eg-whisper-cpp-30/{base,tiny}/report.json`) and
   rejected an edited 29-clip report with exit 1; workflow YAML parsed
-  locally. The workflow itself has **not run on GitHub** (GitHub network
-  timeouts during this session).
-- **Remaining limitation:** Hosted reproducibility unverified until a PR/push
-  run completes; workflow does not use a GPU; only 30 clips/one dialect.
-- **Final status:** `IMPLEMENTED_UNVERIFIED` (hosted run
-  `BLOCKED_EXTERNAL_RESOURCE` at this time).
+  locally. The workflow **ran and PASSED on GitHub** at four heads:
+  `51992279769` (`56ff2d6`), `51995257163` (`dd30c0a`),
+  `51996018626` (`6c9bd4c`) and `51998569771` (`cd4bfdf`), each completing
+  the pinned build/hash/real-test/30-clip evaluation/validation chain. The
+  validator was changed in `dd30c0a` to read JSON from stdin
+  (`< arabic-benchmark-report.json`) after SonarCloud flagged the direct
+  path argument, and hosted passed again at `dd30c0a`/`6c9bd4c`/`cd4bfdf`.
+- **Remaining limitation:** Workflow does not use a GPU; only 30 clips/one
+  dialect (`ar_eg`).
+- **Final status:** `RESOLVED_VERIFIED` for the hosted Arabic benchmark
+  workflow (pinned whisper.cpp v1.9.6 + FLEURS `ar_eg` + base model).
 
 ### APP-04 / APP-05 and Phase 2.5
 
@@ -553,6 +627,13 @@ Phase 2.5 overall remains `PARTIAL`.
 ### Packaging / release pipeline
 
 See D-019 and D-033. Unsigned Linux `.deb` build/validation added and proven
-locally (`PARTIALLY_RESOLVED`); hosted run not executed; signing, Windows and
-macOS installers absent; publication/tag blocked on explicit owner approval
+locally (`PARTIALLY_RESOLVED`); hosted release dry runs were dispatched
+(`51992493492` at `56ff2d6`, `51995270477` at `dd30c0a`, `51996055721` at
+`6c9bd4c`, `51998580954` at `cd4bfdf`): every Linux build job (including
+`scripts/build_linux_deb.sh`) succeeded and uploaded `subtitle-edit-linux-deb`;
+`51996055721` lifted the aarch64 Apple runner block and reached aggregate
+validation, exposing the SIGPIPE `.deb` content-check bug fixed in `cd4bfdf`;
+patched dry run `51998580954` completed **success** 6/6 (all four builds,
+`sbom`, `release` validation 19:49:49Z). Signing, Windows and macOS installers
+absent; publication/tag remains blocked on explicit owner approval
 (`BLOCKED_EXTERNAL_AUTHORIZATION`).
