@@ -909,8 +909,18 @@ fn wait_until(target_ms: f64, clock: &Mutex<PlaybackClock>, cancel: &Cancel) -> 
             let clock = clock.lock().unwrap();
             (clock.position_ms(), clock.state())
         };
-        if matches!(state, PlaybackState::Paused | PlaybackState::Stopped) {
-            return WaitOutcome::Reached;
+        match state {
+            // A paused clock waits until playback resumes or the run is
+            // cancelled; returning "reached" here would present or write one
+            // more block while the transport is already paused.
+            PlaybackState::Paused => {
+                thread::sleep(PACING_STEP);
+                continue;
+            }
+            PlaybackState::Stopped | PlaybackState::EndOfStream => {
+                return WaitOutcome::Cancelled;
+            }
+            PlaybackState::Playing => {}
         }
         let remaining = target_ms - now;
         if remaining <= 0.0 {
@@ -1258,6 +1268,14 @@ mod tests {
         engine.pause().unwrap();
         assert_eq!(engine.state(), PlaybackState::Paused);
         let paused_at = engine.position_ms();
+        // `pause` freezes the clock before the supervisor cancels and joins
+        // the workers; wait for that to finish so a frame already being
+        // presented can land before the count is sampled.
+        let settling = Instant::now();
+        while engine.is_running() && settling.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!engine.is_running(), "a pause stops the workers");
         let after_pause = sink.presented_count();
         thread::sleep(Duration::from_millis(120));
         assert_eq!(
