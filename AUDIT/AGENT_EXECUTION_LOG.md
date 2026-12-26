@@ -1414,3 +1414,44 @@ connectivity returned, the branch was pushed and hosted verification ran:
   tag/publication approval) and unverified residuals (audio hardware, GUI/
   screen reader, Windows/macOS GUI, GPU/paid inference, desktop/CLI wiring
   for forced alignment/local translation, amd64 `.deb` execution).
+
+### Wave 21 — docs-head observations, flaky-test repair and final hosted runs (2026-12-26, 20:00Z–20:09Z)
+
+- **Docs-only head `322a635`:** Arabic ASR benchmark `52000536118` completed
+  **success** 20:00:59Z. CI `52000536122` ended **cancelled**: 9 jobs success
+  (fmt, check/clippy/test Ubuntu+Windows, desktop, benchmark), `media-ocr`
+  failed 19:59:07Z, and `macos` never acquired a runner (cancelled 20:05:14Z).
+- **Failure root cause:** `media-ocr` job `160779496734` failed
+  `local-providers` 14 passed / 1 failed at
+  `crates/local-providers/src/translation.rs:833`:
+  `translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt`
+  panicked because the fake `llama-completion` script could not start:
+  `Text file busy (os error 26)`. Test helper `fake_binary` writes an
+  executable `#!/bin/sh` script with `fs::write`; parallel test threads fork
+  while another test still holds the write fd, the child inherits it until
+  `exec`, and `execve` returns `ETXTBSY`. The same test passed on five prior
+  hosted runs; this was a real test race, not a product defect or outage.
+  Log saved at `/tmp/opencode/w21-logs/ci-322a635-media-ocr-job.log`.
+- **Error memory:** row `86ae963b-7d26-4da7-80ad-82bef8a1fe4e`, type `test`,
+  category `ci-flaky-test`, explicit columns and SELECT-verified; total
+  **423** rows.
+- **Fix commit `5e8f408`:** added a `#[cfg(unix)]` module-level
+  `static SCRIPT_TEST_LOCK: Mutex<()>` and poison-tolerant guard acquired at
+  the start of all 10 tests that create or execute fake scripts (imports and
+  lock also `#[cfg(unix)]` so Windows builds see no dead code). No production
+  code changed, no test skipped/weakened, strict CI unchanged.
+- **Local verification at `5e8f408`:** `cargo fmt --all -- --check` PASSED;
+  `cargo clippy -p local-providers --all-targets --locked -- -D warnings`
+  PASSED; `cargo test -p local-providers --lib --locked --
+  --test-threads=16` 15 passed five times in a row
+  (`/tmp/opencode/wave21-local-providers-lock-tests.log`, exit 0); full
+  `cargo test --workspace --locked` PASSED exit 0, **2851 passed, 0 failed,
+  0 ignored, 68 result lines** (`/tmp/opencode/wave21-5e8f408-tests.log`).
+- **Hosted runs at `5e8f408`:** CI `52001463964` **success 11/11** at
+  20:07:49Z (`media-ocr` success 20:06:48Z, `macos` success 20:07:31Z,
+  Linux/Windows jobs all success); Arabic ASR benchmark `52001463968`
+  **success** 20:08:54Z.
+- **State:** final docs-only commit refreshes the Wave 21 audit files and
+  handoff with these results; its own triggered CI/benchmark runs are noted
+  in the handoff. No tag, release, publication, force-push, secret exposure
+  or test disabling occurred.

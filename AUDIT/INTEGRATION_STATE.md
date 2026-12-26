@@ -22,7 +22,9 @@
 | Wave 21 hosted-fix commit | `dd30c0abfd3db6651a8ce07a4b013d64dd9ba6b1` | Fixes for first hosted CI failures and SonarCloud annotations (6 files) |
 | Wave 21 Windows-clippy fix | `6c9bd4cfe46666d68ba2070818961acb5219e961` | Drop Windows-unused `File` import in `translation.rs` test |
 | Wave 21 release-validation fix | `cd4bfdf17b638d206fba19dd98adbe04d1941dc4` | Fix `.deb` content check SIGPIPE in `release.yml` validation (capture contents once, grep a here-string) |
-| Branch on `origin` / PR | `engineering/wave21-integration` @ `cd4bfdf` (plus final docs-only commit on top) | PR #48 OPEN: https://github.com/zeiad6/subtitleedit-rust/pull/48 (`base: main`) |
+| Wave 21 docs-only final state | `322a63507afa0c2c333dd9bb5c52a719d347cf23` | Audit docs, README/CHANGELOG and hosted results (`9 files: 7 AUDIT + CHANGELOG + README`) |
+| Wave 21 test-race fix | `5e8f408a6bed3b281e1c88f2a55d4b63cc5ede4f` | Serialize fake-script translation tests with a `#[cfg(unix)]` mutex to remove hosted `ETXTBSY`; ADR-W21-16/final report updates |
+| Branch on `origin` / PR | `engineering/wave21-integration` @ `5e8f408` (plus final docs-only commit on top) | PR #48 OPEN: https://github.com/zeiad6/subtitleedit-rust/pull/48 (`base: main`) |
 | Remote `origin/main` | `d412c9a` | Unchanged; PR #48 not merged |
 | Tags / releases | none | Zero tags, releases or publications created |
 
@@ -136,6 +138,10 @@ Wave reports, `AUDIT/results/` Wave 19 reports). `README.md` and
 | `cd4bfdf` | Arabic ASR benchmark | `51998569771` | success | hosted benchmark passed |
 | `cd4bfdf` | Security | `51998589677` | success | 5/5 jobs (`codeql` finished 19:53:33Z) |
 | `cd4bfdf` | Release | `51998580954` | success | 6/6 jobs: Linux 19:42:36Z, `aarch64-apple-darwin` 19:42:55Z, Windows 19:43:49Z, `x86_64-apple-darwin` 19:49:06Z builds; `sbom` 19:49:33Z; `release` validation 19:49:49Z |
+| `322a635` | Arabic ASR benchmark | `52000536118` | success | docs-only head; hosted benchmark passed 20:00:59Z |
+| `322a635` | CI | `52000536122` | cancelled | docs-only head; 9 jobs success (including benchmark, desktop, Windows clippy/check/test); `media-ocr` failed 19:59:07Z on flaky `translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt` (`Text file busy`, ETXTBSY); `macos` never ran and was cancelled 20:05:14Z |
+| `5e8f408` | CI | `52001463964` | success | 11/11 jobs: `media-ocr` success 20:06:48Z, `macos` 20:07:31Z, all Linux/Windows fmt/check/clippy/test/desktop/benchmark jobs success |
+| `5e8f408` | Arabic ASR benchmark | `52001463968` | success | hosted benchmark passed 20:08:54Z |
 
 The first two Release dry runs lost only the `aarch64-apple-darwin` runner
 leg and on `dd30c0a` CodeQL was cancelled (hosted-runner availability). Run
@@ -145,9 +151,17 @@ time, failing only because `dpkg-deb --contents "$DEB" | grep -q` caused a
 SIGPIPE under `set -euo pipefail`; `cd4bfdf` fixed the check (capture
 listing once, grep a here-string) and re-dispatched the dry run as
 `51998580954`, which completed **success** 6/6 (all four builds, `sbom`,
-`release` validation 19:49:49Z). The final docs-only commit pushed on top of
-`cd4bfdf` triggers CI and the Arabic benchmark for that head; its results
-are recorded in the session handoff and error memory as observed.
+`release` validation 19:49:49Z). The docs-only head `322a635` exposed a real
+test race: Arabic benchmark `52000536118` succeeded 20:00:59Z, while CI
+`52000536122` ended `cancelled` with nine jobs success, `media-ocr` failed on
+`translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt`
+(`ETXTBSY` from parallel script writes/forks) and `macos` cancelled 20:05:14Z
+without running. Fix commit `5e8f408` serializes the 10 script tests with a
+`#[cfg(unix)]` mutex (ADR-W21-16); its CI run `52001463964` completed
+**success 11/11** including `media-ocr` (20:06:48Z) and `macos` (20:07:31Z);
+its Arabic benchmark run `52001463968` completed **success** 20:08:54Z. The
+final docs-only commit on top triggers its own CI and benchmark runs, whose
+results are recorded in the session handoff.
 
 SonarCloud external check: `160753306546` on `56ff2d6` (cancelled, "last
 analysis has failed"; annotations: 2 path-traversal findings in
@@ -201,6 +215,13 @@ All local cargo commands serialized with
   `CARGO_TARGET_DIR=/tmp/opencode/w13-integration-target cargo clippy -p
   local-providers --all-targets --locked -- -D warnings` PASSED;
   `cargo test -p local-providers --lib --locked` — 15 passed.
+- **Checks after `5e8f408`:** `cargo fmt --all -- --check` PASSED; `cargo
+  clippy -p local-providers --all-targets --locked -- -D warnings` PASSED;
+  `cargo test -p local-providers --lib --locked -- --test-threads=16` 15
+  passed five consecutive times (`/tmp/opencode/wave21-local-providers-lock-tests.log`);
+  full `cargo test --workspace --locked` with whisper env PASSED exit 0 —
+  **2851 passed, 0 failed, 0 ignored, 68 result lines**
+  (`/tmp/opencode/wave21-5e8f408-tests.log`).
 - **Scripts/static checks** (`/tmp/opencode/wave21-validator-final.log`):
   - `bash -n scripts/build_linux_deb.sh scripts/verify_linux_deb.sh` — PASSED
   - `python3 -m py_compile scripts/verify_arabic_benchmark.py` — PASSED
@@ -252,8 +273,11 @@ All local cargo commands serialized with
     same allowed warnings.
   - D-030/D-055 remain `BLOCKED_EXTERNAL_RESOURCE` pending upstream fixed
     releases; no dependency change was made.
-- **Error memory:** total **422** rows after Wave 21 additions
+- **Error memory:** total **423** rows after Wave 21 additions
   (`$HOME/.local/share/opencode/errors.db`, verified by `SELECT COUNT(*)`):
+  latest row `ci-flaky-test` for the hosted `ETXTBSY` script-test race:
+  id `86ae963b-7d26-4da7-80ad-82bef8a1fe4e` (`2026-12-26`,
+  `crates/local-providers/src/translation.rs`);
   - earlier Wave 21 dev/check rows: 3 clippy/rustdoc fixes
     (`unwrap_or_default`, `std::fs::read`, private intra-doc link),
     `cargo audit` network failure, `cargo deny` timeout, GitHub network
@@ -389,9 +413,13 @@ Pinned hosted-workflow inputs:
   analysis failed/cancelled; not a required gate).
 - Desktop/CLI wiring for forced alignment and local translation; model and
   runtime not bundled.
-All hosted runs at `cd4bfdf` completed green (CI 11/11, Arabic benchmark,
-Security 5/5, Release 6/6); the final docs-only head results are recorded in
-the session handoff.
+Hosted runs at `cd4bfdf` completed green (CI 11/11, Arabic benchmark,
+Security 5/5, Release 6/6). The docs-only head `322a635` benchmark
+`52000536118` succeeded; CI `52000536122` was cancelled after `media-ocr`
+failed on an `ETXTBSY` test race and `macos` never ran. Fix commit `5e8f408`
+then completed CI `52001463964` success 11/11 (including `media-ocr` and
+`macos`) and Arabic benchmark `52001463968` success; the final docs-only head
+results are recorded in the session handoff.
 
 ## Next commands (when runners/approvals allow)
 

@@ -113,6 +113,11 @@
   translation test
 - `cd4bfdf` fix(release): avoid SIGPIPE when checking `.deb` contents in
   validation
+- `322a635` docs(wave21): finalize audit records, hosted results and error
+  memory state (9 files: 7 `AUDIT/*.md`, `CHANGELOG.md`, `README.md`)
+- `5e8f408` test(local-providers): serialize fake-script tests to prevent
+  ETXTBSY (`#[cfg(unix)]` mutex around 10 script tests; ADR-W21-16/final
+  report updated)
 - final docs-only commit: refreshed Wave 21 audit docs and handoff (HEAD of
   branch after push; exact hash in git log and session handoff)
 
@@ -136,16 +141,21 @@
 | `cd4bfdf` | Arabic ASR benchmark | `51998569771` | success | passed |
 | `cd4bfdf` | Security | `51998589677` | success | 5/5 jobs (`codeql` finished 19:53:33Z) |
 | `cd4bfdf` | Release | `51998580954` | success | 6/6 jobs: all four builds + `sbom` + `release` validation (19:49:49Z) |
+| `322a635` | Arabic ASR benchmark | `52000536118` | success | docs-only head; passed 20:00:59Z |
+| `322a635` | CI | `52000536122` | cancelled | 9 jobs success; `media-ocr` failed 19:59:07Z on flaky `ETXTBSY` script-test race (`translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt`); `macos` never ran, cancelled 20:05:14Z |
+| `5e8f408` | CI | `52001463964` | success | 11/11 jobs; `media-ocr` success 20:06:48Z, `macos` 20:07:31Z |
+| `5e8f408` | Arabic ASR benchmark | `52001463968` | success | passed 20:08:54Z |
 
 SonarCloud external checks `160753306546` (`56ff2d6`) and `160762734105`
 (`dd30c0a`) concluded `cancelled` ("last analysis has failed"); not a
 required gate; no token. The `56ff2d6` annotations (2 path-traversal + 3 curl
 warnings) were fixed in `dd30c0a`.
 
-The final docs-only commit after this refresh triggers CI + Arabic benchmark
-for that head; its results are not yet known at write time and must be
-recorded after observation (handoff + error memory if any new failure).
-Do not dispatch indefinitely; record exact states.
+Fix head `5e8f408` ran CI `52001463964` **success 11/11** (including
+`media-ocr` 20:06:48Z and `macos` 20:07:31Z) and Arabic benchmark
+`52001463968` **success** 20:08:54Z. The final docs-only commit on top
+triggers its own CI + Arabic benchmark run; record its observed state in the
+handoff without dispatching indefinitely.
 
 ## Local verification (final)
 
@@ -164,6 +174,13 @@ Do not dispatch indefinitely; record exact states.
 - After `6c9bd4c`: `cargo fmt --all -- --check` PASSED; `cargo clippy -p
   local-providers --all-targets --locked -- -D warnings` PASSED; `cargo test
   -p local-providers --lib --locked` 15 passed.
+- After `5e8f408`: `cargo fmt --all -- --check` PASSED; `cargo clippy -p
+  local-providers --all-targets --locked -- -D warnings` PASSED; `cargo test
+  -p local-providers --lib --locked -- --test-threads=16` 15 passed five
+  consecutive times; full `cargo test --workspace --locked` PASSED exit 0
+  with **2851 passed, 0 failed, 0 ignored, 68 result lines**
+  (`/tmp/opencode/wave21-local-providers-lock-tests.log`,
+  `/tmp/opencode/wave21-5e8f408-tests.log`).
 - Script checks PASSED (`/tmp/opencode/wave21-validator-final.log`):
   `bash -n` both scripts, `py_compile`, YAML parse (`arabic-benchmark.yml` 1
   job, `release.yml` 3 jobs, `ci.yml` 8 jobs), `desktop-file-validate`,
@@ -182,9 +199,10 @@ Do not dispatch indefinitely; record exact states.
   ok`; `/tmp/opencode/wave21-deny-online.log`, 112,867 bytes, SHA-256
   `bfe47a141f58866d6e03402e32ef848f13266cf2457106cfb5c7349ebb1ea8df`).
   Offline cached runs also passed against the 2026-12-23 DB.
-- Error memory `$HOME/.local/share/opencode/errors.db`: total **422** rows
+- Error memory `$HOME/.local/share/opencode/errors.db`: total **423** rows
   (earlier Wave 21 rows plus Windows clippy unused `File`, foreign-arch
-  hosted `.deb` verification and release validation SIGPIPE rows).
+  hosted `.deb` verification, release validation SIGPIPE and flaky
+  translation script-test `ETXTBSY` rows).
 
 ## Blockers and unverified items
 
@@ -220,12 +238,14 @@ Do not dispatch indefinitely; record exact states.
 1. Read `/root/Downloads/subtitleedit-rust/.opencode/state/handoff.md` and
    `AUDIT/INTEGRATION_STATE.md`; verify local branch HEAD and status.
 2. Check the final docs-only head runs: `gh run list --branch
-   engineering/wave21-integration --limit 10`; record results in error memory
-   and handoff. All `cd4bfdf` runs completed green (CI 11/11, Arabic
-   benchmark, Security 5/5, Release 6/6). If a `codeql` or macOS job on a
-   later head stays cancelled/queued due runner scarcity, record that as
-   external; optionally re-dispatch Security and a tagless Release dry run only
-   when runners are available.
+   engineering/wave21-integration --limit 10`; record results in handoff
+   (and error memory if a new failure occurs). `cd4bfdf` runs completed green
+   (CI 11/11, Arabic benchmark, Security 5/5, Release 6/6); `5e8f408` CI
+   `52001463964` success 11/11 (including `media-ocr`) and benchmark
+   `52001463968` success. If a `codeql` or macOS job on a later head stays
+   cancelled/queued due runner scarcity, record that as external; optionally
+   re-dispatch Security and a tagless Release dry run only when runners are
+   available.
 3. Keep D-030/D-055 evidence current when upstream fixed releases appear; do
    not patch dependency resolution without review.
 4. Do not tag, publish, force-push, or request/reveal secrets without explicit

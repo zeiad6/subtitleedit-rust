@@ -359,7 +359,8 @@ audit files.
   benchmark `52000536118`. Arabic benchmark `52000536118` completed
   **success** 20:00:59Z. CI `52000536122` at 20:02:26Z had 9 jobs success,
   `media-ocr` failed 19:59:07Z, and `macos` stayed queued (runner
-  availability). Job `media-ocr` (job `160779496734`, log saved at
+  availability); the run later concluded **cancelled** because `macos` never
+  ran. Job `media-ocr` (job `160779496734`, log saved at
   `/tmp/opencode/w21-logs/ci-322a635-media-ocr-job.log`) failed
   `local-providers` 14 passed / 1 failed:
   `translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt`
@@ -379,18 +380,25 @@ audit files.
   script creation and spawning never overlap within the test process; the
   lock, guard function and `Mutex`/`MutexGuard` imports are `#[cfg(unix)]` so
   Windows builds do not see dead-code or unused-import warnings. Commit as a
-  fix commit on top of `322a635` with audit-doc updates; do not weaken the
-  test, skip it, or disable strict CI.
+  fix commit `5e8f408a6bed3b281e1c88f2a55d4b63cc5ede4f` on top of `322a635`
+  with audit-doc updates; do not weaken the test, skip it, or disable strict
+  CI.
 - **Results:** `cargo fmt --all -- --check` PASSED; `cargo clippy -p
   local-providers --all-targets --locked -- -D warnings` PASSED; `cargo test
   -p local-providers --lib --locked -- --test-threads=16` PASSED 15/15 five
   times in a row (each ~0.44 s; `/tmp/opencode/wave21-local-providers-lock-tests.log`,
-  exit 0); 2,851 workspace tests unchanged (no new test and no production
+  exit 0); `cargo test --workspace --locked` at `5e8f408` PASSED exit 0
+  with 2,851 tests passed, 0 failed, 0 ignored over 68 result lines
+  (`/tmp/opencode/wave21-5e8f408-tests.log`; no new test and no production
   code change). Error-memory row category `ci-flaky-test`, total **423**
-  rows. Hosted CI/benchmark results for the fix commit are recorded in the
-  session handoff and `AUDIT/INTEGRATION_STATE.md`.
+  rows. Hosted CI run `52001463964` at `5e8f408` completed **success 11/11**
+  at 20:07:49Z (`media-ocr` 20:06:48Z, `macos` 20:07:31Z) and Arabic
+  benchmark `52001463968` completed **success** 20:08:54Z. These results and
+  the final docs-only head runs are recorded in the session handoff and
+  `AUDIT/INTEGRATION_STATE.md`.
 - **Consequences:** the `ETXTBSY` race is removed deterministically for the
   translation test module without changing production adapter behavior
   (spawn failure still maps to `NotAvailable` with the OS error text). CI
-  strictness is unchanged. The docs-only `322a635` CI run remains recorded as
-  a failure (flaky test) and is not claimed green.
+  strictness is unchanged. The docs-only `322a635` CI run `52000536122`
+  remains recorded as `cancelled` (10th job `media-ocr` failed on the flaky
+  test; `macos` never ran) and is not claimed green.

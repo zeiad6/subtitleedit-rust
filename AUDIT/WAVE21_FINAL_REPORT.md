@@ -8,8 +8,8 @@
 - Base / pre-Wave-21 `main`: `d412c9a1b3123a8b862d513dd4f1bd9131cc2398`
 - Wave 20 historical audit snapshot: `9ad5efa` (tracked audit documents
   unchanged)
-- Wave 21 commits on the branch (`d412c9a` → pushed head `cd4bfdf` plus this
-  docs-only head):
+- Wave 21 commits on the branch (`d412c9a` → pushed head `5e8f408`, plus
+  final docs-only head):
   - `358fd2bc44d5ff4729385eb4a92c1407a20377df` — Wave 21 content, tests,
     scripts, workflows, README/CHANGELOG and new audit documents
   - `4a6b46b7d272c825d573ccc3f01741c87b28b0d8`, `70f81be4e9e0feedb333f4ca4fb829c255cc8884` — state-recording docs
@@ -23,6 +23,11 @@
     `clippy (windows-latest)`)
   - `cd4bfdf17b638d206fba19dd98adbe04d1941dc4` — fix the release validation
     `.deb` content check SIGPIPE bug (capture listing once, grep a here-string)
+  - `322a63507afa0c2c333dd9bb5c52a719d347cf23` — docs-only final audit state
+    after hosted verification
+  - `5e8f408a6bed3b281e1c88f2a55d4b63cc5ede4f` — serialize the 10
+    fake-script translation tests with a `#[cfg(unix)]` mutex to remove the
+    hosted `ETXTBSY` race (and update ADR-W21-16/final report)
   - final docs-only commit: HEAD of `engineering/wave21-integration` after
     this audit refresh (exact hash in git log and session handoff; docs only)
 - Remote `origin/main`: still `d412c9a` (PR #48 not merged)
@@ -120,7 +125,9 @@ audible playback.
 | `cd4bfdf` | Security | `51998589677` | success | 5/5 jobs (`codeql` finished 19:53:33Z) |
 | `cd4bfdf` | Release | `51998580954` | success | 6/6 jobs: Linux 19:42:36Z, `aarch64-apple-darwin` 19:42:55Z, Windows 19:43:49Z, `x86_64-apple-darwin` 19:49:06Z builds; `sbom` 19:49:33Z; `release` validation 19:49:49Z |
 | `322a635` | Arabic ASR benchmark | `52000536118` | success | docs-only head; hosted benchmark passed 20:00:59Z |
-| `322a635` | CI | `52000536122` | failure | docs-only head; 9 jobs success (incl. benchmark, desktop, Windows clippy/check/test), `media-ocr` failed 19:59:07Z on flaky `translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt` (`Text file busy`, ETXTBSY; fixed by serializing script tests), `macos` still queued at 20:02:26Z (runner availability) |
+| `322a635` | CI | `52000536122` | cancelled | docs-only head; 9 jobs success (incl. benchmark, desktop, Windows clippy/check/test), `media-ocr` failed 19:59:07Z on flaky `translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt` (`Text file busy`, ETXTBSY; fixed by serializing script tests), `macos` cancelled 20:05:14Z after never acquiring a runner |
+| `5e8f408` | CI | `52001463964` | success | 11/11 jobs; `media-ocr` success 20:06:48Z (serialized script tests), `macos` 20:07:31Z, Windows clippy/check/test and Linux jobs all success |
+| `5e8f408` | Arabic ASR benchmark | `52001463968` | success | hosted benchmark passed 20:08:54Z |
 
 The `56ff2d6` failures were real code/CI defects and were fixed in `dd30c0a`
 (Unix cfg helpers, stdout-cap ordering, strict `ci.yml` exclusion, JSON
@@ -134,8 +141,12 @@ docs-only `322a635` head then exposed a real flaky test race in hosted
 inheriting the write descriptor makes `execve` return `ETXTBSY` ("Text file
 busy"); the fix commit on top of `322a635` serializes the 10 script tests
 with a module-level `Mutex` (ADR-W21-16). The 20:00:59Z Arabic benchmark and
-the CI state at 20:02:26Z are recorded above; results for the fix commit are
-recorded in the session handoff and `AUDIT/INTEGRATION_STATE.md`.
+the CI state for `322a635` (run concluded `cancelled`: nine jobs success,
+`media-ocr` failure, `macos` cancelled 20:05:14Z without running) are
+recorded above; the fix commit `5e8f408` then completed hosted CI
+`52001463964` **success 11/11** including `media-ocr` and `macos`, and Arabic
+benchmark `52001463968` **success** 20:08:54Z (also recorded in the session
+handoff and `AUDIT/INTEGRATION_STATE.md`).
 
 ## 3. Blocker resolutions (per D-ID)
 
@@ -793,6 +804,9 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   `6c9bd4c` locally: `cargo fmt --all -- --check`, `cargo clippy -p
   local-providers --all-targets --locked -- -D warnings` and
   `cargo test -p local-providers --lib --locked` (15 passed) all passed.
+  After `5e8f408`, the same focused checks passed five times and full
+  `cargo test --workspace --locked` PASSED 2,851 tests / 68 result lines
+  (`/tmp/opencode/wave21-5e8f408-tests.log`).
 - Script/static checks PASSED
   (`/tmp/opencode/wave21-validator-final.log`): `bash -n` both scripts,
   `py_compile`, YAML parse for `arabic-benchmark.yml` (1 job), `release.yml`
@@ -814,11 +828,14 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
     `51998580954` success 6/6 (all builds + `sbom` + validation, 19:49:49Z);
     Security `51998589677` success 5/5 (`codeql` 19:53:33Z).
   - `322a635` (docs-only): Arabic benchmark `52000536118` success 20:00:59Z;
-    CI `52000536122` had 9 jobs success and `media-ocr` failed 19:59:07Z on
-    the flaky translation script-test ETXTBSY race (fixed in the follow-up
-    commit serializing the 10 script tests, ADR-W21-16), `macos` still
-    queued at 20:02:26Z; the follow-up head's runs are recorded in the
-    session handoff.
+    CI `52000536122` concluded `cancelled` with 9 jobs success, `media-ocr`
+    failed 19:59:07Z on the flaky translation script-test ETXTBSY race
+    (fixed in `5e8f408` serializing the 10 script tests, ADR-W21-16), and
+    `macos` cancelled 20:05:14Z without running.
+  - `5e8f408`: CI `52001463964` success 11/11 including `media-ocr` at
+    20:06:48Z and `macos` at 20:07:31Z; Arabic benchmark `52001463968`
+    success 20:08:54Z; local `fmt`, `clippy` and workspace tests (2,851
+    passed, 68 result lines) passed.
 - Online supply-chain checks PASSED: `cargo audit --file Cargo.lock` exit 0
   (`/tmp/opencode/wave21-audit-online.log`; advisory DB commit `bc59f0e1…`,
   2026-12-24, 1,691 advisories, 451 dependencies); `cargo deny check` exit 0
@@ -840,9 +857,12 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
 
 ## 10. Next actions when authorized/runners available
 
-1. All `cd4bfdf` hosted runs completed green (CI 11/11, Arabic benchmark,
-   Security 5/5, Release 6/6); no re-dispatch needed. The final docs-only
-   commit pushed on top triggers CI and the Arabic benchmark for its head.
+1. Hosted runs at `cd4bfdf` completed green (CI 11/11, Arabic benchmark,
+   Security 5/5, Release 6/6), and fix head `5e8f408` completed CI
+   `52001463964` success 11/11 (including `media-ocr`) and Arabic benchmark
+   `52001463968` success; no re-dispatch needed. The final docs-only commit
+   on top triggers CI and the Arabic benchmark; record its runs in the
+   handoff when observed.
 2. Owner decisions still needed: D-033 tag/publication approval; D-024 paid
    inference budget/credentials and GPU hardware; D-019 code-signing certs
    and Windows/macOS installers; D-015 upstream credential rotation; D-032
