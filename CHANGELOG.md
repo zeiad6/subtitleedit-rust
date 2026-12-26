@@ -108,6 +108,14 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   Release dry run `51998580954` at `cd4bfdf` passed 6/6 including aggregate
   validation, and the Arabic benchmark passed in all four heads
   (`51992279769`, `51995257163`, `51996018626`, `51998569771`).
+- CI macOS job runner fix (PR #49, `f301717`, merged as `333714e`):
+  `.github/workflows/ci.yml` now pins the `macos` job to
+  `runs-on: macos-15-intel` instead of `macos-latest` (macOS arm64). On
+  `main@d811e41` (PR #48 merge) the arm64 job was cancelled after 15m01s with
+  zero steps under capacity constraints and the `--failed` rerun was
+  cancelled again after 15m00s; job name and clippy/check/test commands are
+  unchanged. `main@333714e` CI `52014124777` and Arabic benchmark
+  `52014124719` both completed success.
 
 ### Wave 20 — Combined AI workspace panel and explicit keyboard focus ring — 2026-12-24
 

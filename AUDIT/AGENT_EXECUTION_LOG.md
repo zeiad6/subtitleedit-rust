@@ -1507,3 +1507,40 @@ connectivity returned, the branch was pushed and hosted verification ran:
 - **Decisions:** D-017/D-094 remain `PARTIALLY_RESOLVED` (CLI wired;
   desktop not wired; runtime/model unbundled). No tag, release, publication,
   force-push, secret exposure or test disabling.
+
+## Wave 21 — PR #48 merge, root sync and CI macOS runner fix — 2026-12-26 (21:02Z–22:10Z)
+
+- **PR #48 merge:** final docs-only PR head `902424f` passed CI
+  `52007674651` **success 11/11** (including `macos` 21:00:59Z) and Arabic
+  benchmark `52007674685` **success** 21:01:40Z. PR #48 merged at
+  21:02:45Z via `gh pr merge 48 --merge --match-head-commit 902424f...` as
+  `d811e41e8fc3f252f4376bd5c8d54c904de95311`.
+- **Root sync:** `/root/Downloads/subtitleedit-rust` ran `git fetch origin`,
+  `git checkout main`, `git merge --ff-only origin/main` to `main@d811e41`,
+  preserving untracked `.opencode/state/`, `@agent-templates`,
+  `SubtitleEdit`.
+- **Main merge-commit runs:** Arabic benchmark `52008242064` **success**
+  21:07:06Z; CI `52008242083` **failure (runner availability)** — 10/11 jobs
+  success, `macos` (arm64) cancelled 21:17:49Z after 15m01s with zero steps
+  (`steps: []`), annotation "not acquired by Runner of type hosted" +
+  "Due to capacity constraints, jobs targeting macOS arm64 runners may
+  experience longer queue times"; `gh run rerun 52008242083 --failed` exit
+  0, `macos` attempt 2 cancelled 21:35:59Z after 15m00s with zero steps.
+  Recorded in error memory row `4af3f554-fd23-4958-b4c2-f721cebe8e04`
+  (type `deployment`, category `ci-runner`, explicit columns,
+  SELECT-verified; total 429 rows).
+- **CI fix PR #49:** branch `fix/ci-macos-intel-runner` from `main`, commit
+  `f301717` pinned `.github/workflows/ci.yml` `macos` job to
+  `runs-on: macos-15-intel` (comment updated; job id/name and commands
+  unchanged; ADR-W21-18). PR #49 checks all green: CI `52012493285`
+  **success 11/11** with `macos` acquired (10 steps, 21:39:12Z–21:52:03Z,
+  12m51s), Arabic benchmark `52012493310` success 21:41:46Z, SonarCloud
+  pass. Merged at 21:53:16Z as `333714e96113e5a4be31e8489e5a98c1e30cbab1`.
+  Root synced to `main@333714e`.
+- **Main@333714e verification:** CI `52014124777` **success 11/11**
+  (`macos` 21:55:57Z–22:10:15Z, 10 steps); Arabic benchmark `52014124719`
+  **success** 21:56:23Z (`clips=30 strict_wer=0.5390 normalized_wer=0.4433
+  strict_cer=0.1721 normalized_cer=0.1372 language='ar'
+  model='ggml-base.bin'`).
+- **Audit refresh:** `AUDIT/{INTEGRATION_STATE,SESSION_CONTINUITY,WAVE21_FINAL_REPORT,ENGINEERING_DECISIONS,AGENT_EXECUTION_LOG,AGENT_TASK_REGISTRY}.md`
+  and `CHANGELOG.md` updated; handoff refreshed atomically in both copies.
