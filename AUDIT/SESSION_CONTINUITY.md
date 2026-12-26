@@ -5,7 +5,7 @@
 - Active worktree: `/tmp/opencode/subtitleedit-wave21`
 - Branch: `engineering/wave21-integration` @ `902424f` (PR #48 head; merged
   into `main` as `d811e41` on 2026-12-26T21:02:45Z)
-- Root checkout: `/root/Downloads/subtitleedit-rust` — on `main` @ `333714e`
+- Root checkout: `/root/Downloads/subtitleedit-rust` — on `main` @ `2befea7`
   (synced via `git fetch origin`, `git checkout main`, `git merge --ff-only
   origin/main`); untracked `.opencode/state/`, `@agent-templates`,
   `SubtitleEdit` preserved; do not commit root untracked files
@@ -181,6 +181,20 @@
 | `f301717` | Arabic ASR benchmark | `52012493310` | success | 21:41:46Z; same 30-clip metrics; SonarCloud passed |
 | `333714e` | CI | `52014124777` | success | PR #49 merge commit on `main`; 11/11 jobs, `macos` 21:55:57Z–22:10:15Z |
 | `333714e` | Arabic ASR benchmark | `52014124719` | success | 21:56:23Z; same 30-clip metrics |
+| `8ed0487` | CI | `52020592843` | success | PR #51 head (`test(audio-engine): retry ETXTBSY when playback tests spawn script`); checks passed before merge |
+| `8ed0487` | Arabic ASR benchmark | `52020592869` | success | PR #51 head; benchmark passed |
+| `49b8b1b` | CI | `52021824398` | success | PR #51 merge commit on `main`; 11/11 jobs success 23:07:50Z |
+| `49b8b1b` | Arabic ASR benchmark | `52021824412` | success | 23:04:48Z |
+| `d49abe8` | CI | `52021953256` | success | PR #47 head (`rustls` 0.23.49); checks passed before merge |
+| `d49abe8` | Arabic ASR benchmark | `52021953238` | success | PR #47 head; benchmark passed |
+| `38b3f0d` | CI | `52022963080` | success | PR #47 merge commit on `main`; 11/11 jobs success 23:17:31Z |
+| `38b3f0d` | Arabic ASR benchmark | `52022963012` | success | 23:13:08Z |
+| `5069d02` | CI | `52023067840` | success | PR #46 head (`keyring` 4.2.0) after merging `main`; 11/11 jobs success including `macos`; SonarCloud pass |
+| `5069d02` | Arabic ASR benchmark | `52023067822` | success | PR #46 head; benchmark passed |
+| `305d59c` | CI | `52024022712` | cancelled | PR #46 merge commit on `main`; 10/11 jobs success, `macos` cancelled 23:29:12Z when `main@2befea7` started (`ci-${{ github.ref }}` `cancel-in-progress: true`); no job failed |
+| `305d59c` | Arabic ASR benchmark | `52024022803` | success | 23:22:32Z |
+| `4af0b6d` | CI | `52024184510` | success | PR #52 head (`fix(media-pipeline): stop presenting and writing while paused`); 11/11 jobs success, `macos` 6m44s; SonarCloud pass |
+| `4af0b6d` | Arabic ASR benchmark | `52024184531` | success | PR #52 head; benchmark passed 3m3s |
 
 SonarCloud external checks `160753306546` (`56ff2d6`) and `160762734105`
 (`dd30c0a`) concluded `cancelled` ("last analysis has failed"); not a
@@ -206,6 +220,29 @@ passed 11/11 with `macos` 10 steps 21:39:12Z–21:52:03Z, Arabic benchmark
 `52012493310` passed, SonarCloud passed. PR #49 merged as `333714e` at
 21:53:16Z; `main@333714e` CI `52014124777` (11/11, `macos` 22:10:15Z) and
 Arabic benchmark `52014124719` passed. Root synced to `main@333714e`.
+
+Post-Wave-21 maintenance merged PR #51 (`49b8b1b`, head `8ed0487`: playback
+tests retry `ETXTBSY` when spawning scripts), PR #47 (`38b3f0d`, head
+`d49abe8`: `rustls` 0.23.49), PR #46 (`305d59c`, head `5069d02`: `keyring`
+4.2.0, API unchanged, no source edit) and PR #52 (`2befea7`, head `4af0b6d`:
+`wait_until` waits while the clock is paused instead of treating it as
+reached, so presenters no longer present or write one more block after pause;
+the pause test waits for the supervisor to join its workers and asserts
+`!engine.is_running()`). Zero open PRs remain. `main@2befea7` Arabic benchmark
+`52025016323` passed; its CI run `52025016273` is recorded in
+`AUDIT/INTEGRATION_STATE.md`. PR #46's merge-commit CI `52024022712` was
+cancelled only because `main` advanced to `2befea7` mid-run (workflow
+`cancel-in-progress`); no job failed. Error-memory row
+`465aa528-da57-47ca-b96d-b7e032968495` was updated with the pause-bug root
+cause and permanent fix (total 431 rows). The active worktree
+`/tmp/opencode/subtitleedit-wave21` was fast-forwarded to `main@2befea7`.
+SCC parity (`fix/scc-608-styles`, PR #31 closed 2026-12-18) was verified as
+already present in `main`: `scc_html.rs`, `scc_letters.rs`, `scc_style.rs`
+and `tests/scc_csharp_parity.rs` are byte-identical to `b6fda92`, and
+`main`'s `scc.rs` additionally carries the roll-up loader (D-046 remains
+`PARTIAL` for the documented writer/pop-on and fallback divergences). The
+older `scc-claim-*` worktrees hold obsolete scratch copies and need no
+merge.
 
 ## Local verification (final)
 
@@ -287,18 +324,23 @@ Arabic benchmark `52014124719` passed. Root synced to `main@333714e`.
 - Forced alignment and local translation are wired into the CLI only
   (`align`/`translate`, `1892565`) and still absent from the desktop;
   runtime/model not bundled.
-- Flaky timing test
+- The pause timing test
   `media-pipeline::player::tests::a_pause_freezes_presentation_and_a_resume_continues_it`
-  can fail under load; if it recurs rerun isolated.
+  was fixed at its root in PR #52 (`49c410b`, merged `2befea7`): `wait_until`
+  no longer treats a paused clock as reached and the test waits for the
+  supervisor to join its workers before sampling; error-memory row
+  `465aa528-da57-47ca-b96d-b7e032968495` records the cause and fix.
 
 ## Next action on resume
 
-1. Wave 21 is merged: `main` / `origin/main` = `333714e` (PR #48 `d811e41`,
-   PR #49 `333714e`); root `/root/Downloads/subtitleedit-rust` synced to
-   `main@333714e`; worktree `/tmp/opencode/subtitleedit-wave21` @ `902424f`.
-   `main@333714e` CI `52014124777` success 11/11 and Arabic benchmark
-   `52014124719` success; read the handoff and `AUDIT/INTEGRATION_STATE.md`
-   for the full run matrix.
+1. Wave 21 and post-Wave-21 maintenance are merged: `main` / `origin/main` =
+   `2befea7` (PR #48 `d811e41`, PR #49 `333714e`, PR #50 `1c4d145`, PR #51
+   `49b8b1b`, PR #47 `38b3f0d`, PR #46 `305d59c`, PR #52 `2befea7`); root
+   `/root/Downloads/subtitleedit-rust` synced to `main@2befea7`; worktree
+   `/tmp/opencode/subtitleedit-wave21` fast-forwarded to `main@2befea7`.
+   `main@2befea7` CI `52025016273` and Arabic benchmark `52025016323` results
+   are recorded in `AUDIT/INTEGRATION_STATE.md`; read the handoff and that
+   file for the full run matrix.
 2. Observe later `main` runs only when new commits land. If the `macos` job
    is ever moved back to an arm64 label and stalls with zero steps (~15m),
    keep `macos-15-intel` (ADR-W21-18) instead of rerunning indefinitely, and
