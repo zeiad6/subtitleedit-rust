@@ -70,10 +70,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p data/ar_eg/audio
-          curl -fL --retry 3 --retry-delay 2 -o data/ar_eg/test.tsv \
+          curl -fL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
+            -o data/ar_eg/test.tsv \
             "https://huggingface.co/datasets/google/fleurs/resolve/$FLEURS_REVISION/data/ar_eg/test.tsv"
           printf '%s  %s\n' "$FLEURS_TSV_SHA256" data/ar_eg/test.tsv | sha256sum -c -
-          curl -fL --retry 3 --retry-delay 2 -o data/ar_eg/test.tar.gz \
+          curl -fL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
+            -o data/ar_eg/test.tar.gz \
             "https://huggingface.co/datasets/google/fleurs/resolve/$FLEURS_REVISION/data/ar_eg/audio/test.tar.gz"
           printf '%s  %s\n' "$FLEURS_AUDIO_SHA256" data/ar_eg/test.tar.gz | sha256sum -c -
           tar -xzf data/ar_eg/test.tar.gz -C data/ar_eg/audio
@@ -82,7 +84,8 @@ jobs:
       - name: Fetch and verify ggml-base.bin
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --retry-delay 2 -o /tmp/ggml-base.bin \
+          curl -fL --proto '=https' --proto-redir '=https' --retry 3 --retry-delay 2 \
+            -o /tmp/ggml-base.bin \
             https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
           printf '%s  %s\n' "$WHISPER_BASE_SHA256" /tmp/ggml-base.bin | sha256sum -c -
       - name: Run real whisper.cpp tests strictly
@@ -116,11 +119,12 @@ jobs:
       - name: Validate the report and publish the summary
         run: |
           set -euo pipefail
-          python3 scripts/verify_arabic_benchmark.py arabic-benchmark-report.json \
+          python3 scripts/verify_arabic_benchmark.py \
             --expected-clips 30 \
             --max-strict-wer 0.70 \
             --max-normalized-wer 0.60 \
-            --max-normalized-cer 0.25 2>&1 | tee benchmark-verify.log
+            --max-normalized-cer 0.25 < arabic-benchmark-report.json 2>&1 \
+            | tee benchmark-verify.log
           {
             echo "### Hosted Arabic ASR benchmark (whisper.cpp $WHISPER_TAG, ggml-base.bin)"
             echo '```'

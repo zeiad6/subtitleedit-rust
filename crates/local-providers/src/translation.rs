@@ -196,13 +196,16 @@ impl LlamaCompletion {
         let output = run_process(&self.binary, &args, self.timeout, cancel)
             .map_err(|failure| self.classify_failure(failure))?;
 
-        if !output.status.success() {
-            return Err(self.command_failure(&output.status, &output.stderr));
-        }
+        // The output cap is the primary refusal even when the child exits
+        // non-zero after the parent closes its end of the pipe (for example
+        // SIGPIPE on a flooded stream).
         if output.stdout_exceeded {
             return Err(Error::Operation(format!(
                 "llama-completion output exceeded the {MAX_OUTPUT_BYTES} byte limit"
             )));
+        }
+        if !output.status.success() {
+            return Err(self.command_failure(&output.status, &output.stderr));
         }
         clean_output(&output.stdout)
     }

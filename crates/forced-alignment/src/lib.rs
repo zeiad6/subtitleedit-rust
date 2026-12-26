@@ -573,6 +573,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn write_fake_script(path: &Path, contents: &str) {
         use std::io::Write as _;
         use std::os::unix::fs::PermissionsExt;
@@ -591,6 +592,7 @@ mod tests {
     /// A fake `whisper-cli` that writes a deterministic JSON transcript beside
     /// the audio path given after `-f` (matching whisper.cpp's `.json`
     /// sidecar) and exits successfully.
+    #[cfg(unix)]
     fn fake_whisper_script(transcript: &str) -> String {
         format!(
             "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    -f) shift; out=\"$1.json\"; printf '%s\\n' '{}' > \"$out\";;\n  esac\n  shift\ndone\nexit 0\n",
