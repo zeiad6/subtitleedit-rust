@@ -458,3 +458,40 @@ audit files.
 - **Consequences:** D-017 and D-094 remain `PARTIALLY_RESOLVED`: engine and
   CLI `align`/`translate` verified; desktop wiring and runtime/model bundling
   remain open. No cloud provider is reachable from the CLI `translate` path.
+
+## ADR-W21-18 — CI macOS job pinned to `macos-15-intel` after arm64 runner acquisition stalls
+
+- **Date:** 2026-12-26
+- **Status:** accepted
+- **Context:** PR #48 merged into `main` as `d811e41`. The merge-commit CI
+  run `52008242083` passed 10/11 jobs, but its `macos` job
+  (`runs-on: macos-latest`, a GitHub-hosted macOS arm64 runner) was cancelled
+  at 21:17:49Z after 15m01s with zero steps (`steps: []`); the check-run
+  annotation read "The job was not acquired by Runner of type hosted even
+  after multiple attempts" and "Due to capacity constraints, jobs targeting
+  macOS arm64 runners may experience longer queue times." `gh run rerun
+  52008242083 --failed` was cancelled again at 21:35:59Z after 15m00s with
+  zero steps. Earlier PR head `902424f` had passed `macos` on the arm64
+  runner at 21:00:59Z, so this was intermittent external capacity, not a
+  code failure; rows `6e79cf9e-505b-4827-afab-3bcb38722890` and
+  `4af3f554-fd23-4958-b4c2-f721cebe8e04` record the occurrences.
+- **Decision:** pin CI's `macos` job to `runs-on: macos-15-intel` (Intel
+  image already used by `release.yml` for the x64 macOS build). Keep job
+  id/name `macos` so the required branch-protection context is unchanged,
+  and keep the exact clippy/check/test commands with `-D warnings`.
+- **Alternatives rejected:** keeping `macos-latest` and rerunning
+  indefinitely (stalls block CI and required checks); removing the macOS job
+  or adding `continue-on-error` (would disable real macOS coverage);
+  switching to `macos-26-intel` without need (newer image not required by
+  the workspace); moving macOS coverage only to `release.yml` (loses PR
+  signal).
+- **Verification:** PR #49 (`f301717`) CI `52012493285` passed 11/11, with
+  `macos` acquired for 10 steps from 21:39:12Z and completed success
+  21:52:03Z (12m51s); Arabic benchmark `52012493310` passed; SonarCloud
+  passed. Merged as `333714e` at 21:53:16Z. `main@333714e` CI
+  `52014124777` passed 11/11 with `macos` 21:55:57Z–22:10:15Z and Arabic
+  benchmark `52014124719` passed 21:56:23Z.
+- **Consequences:** CI's required `macos` context validates macOS x64
+  compilation/tests reliably; arm64 macOS remains covered only by the
+  release workflow's `macos-latest` build. If `macos-15-intel` capacity also
+  stalls, revisit labels without changing the required check name.
