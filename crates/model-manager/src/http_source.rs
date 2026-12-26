@@ -408,7 +408,14 @@ mod tests {
 
             let certificate = CertificateDer::from(pem_der(TEST_CERT_PEM));
             let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pem_der(TEST_KEY_PEM)));
-            let config = rustls::ServerConfig::builder()
+            // rustls deprecates the ring provider because it lacks post-quantum
+            // key exchange. ring is the workspace's only rustls provider and
+            // post-quantum resistance is irrelevant to a loopback test handshake.
+            #[allow(deprecated)]
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let config = rustls::ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .expect("the ring provider supports the default protocol versions")
                 .with_no_client_auth()
                 .with_single_cert(vec![certificate], key)
                 .expect("the test certificate and key form a valid server config");
