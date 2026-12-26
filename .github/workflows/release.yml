@@ -181,11 +181,12 @@ jobs:
           DEB="${DEBS[0]}"
           echo "✓ $DEB exists and is non-empty ($(stat -c%s "$DEB") bytes)"
           dpkg-deb --info "$DEB" >/dev/null
-          dpkg-deb --contents "$DEB" | grep -q './usr/bin/subtitle-edit-desktop$' || {
+          DEB_CONTENTS="$(dpkg-deb --contents "$DEB")"
+          grep -q './usr/bin/subtitle-edit-desktop$' <<<"$DEB_CONTENTS" || {
             echo "::error::The .deb is missing the desktop binary"
             exit 1
           }
-          dpkg-deb --contents "$DEB" | grep -q './usr/bin/subtitle-edit-cli$' || {
+          grep -q './usr/bin/subtitle-edit-cli$' <<<"$DEB_CONTENTS" || {
             echo "::error::The .deb is missing the CLI binary"
             exit 1
           }
