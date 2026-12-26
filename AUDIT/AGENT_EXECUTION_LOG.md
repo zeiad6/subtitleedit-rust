@@ -1238,3 +1238,113 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   `AUDIT/ASR_ENGINE_EVALUATION.md`, `AUDIT/CURRENT_STATE.md`,
   `AUDIT/IMPLEMENTATION_STATUS.md`, `AUDIT/RELEASE_READINESS.md`,
   `AUDIT/TECHNICAL_DEBT.md`, `AUDIT/MASTER_COMPLETION_PLAN.md` and this log.
+
+## Wave 21 — Blocker resolution and project completion — 2026-12-26 (`engineering/wave21-integration` from `d412c9a`)
+
+- **Baseline:** branch `engineering/wave21-integration` created from
+  `main@d412c9a1b3123a8b862d513dd4f1bd9131cc2398` (PR #44). Wave 20 historical
+  audit snapshot `9ad5efa` left unchanged; new Wave 21 audit files added. No
+  open PRs at start. Historical hosted runs on `d412c9a`: CI `51496071423`
+  11/11 success, Security `51496177818` 5/5 success.
+- **Forced alignment rewrite (`crates/forced-alignment/src/lib.rs`):**
+  language-aware `align`, `align_with`, `align_segments`,
+  `paragraphs_from_segments` with Arabic normalization (diacritics, alef
+  variants, punctuation), confidence-based refusal on unrelated recognition,
+  interpolation only between measured anchors; 15 crate unit tests (8 new).
+  Added real whisper.cpp Arabic integration test
+  `crates/forced-alignment/tests/real_whisper_arabic.rs` and fixture
+  `tests/fixtures/arabic.wav` (99,884 bytes, SHA-256
+  `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`);
+  `tempfile` and `test-support` dev-dependencies (Cargo.lock +2). Local
+  `real_whisper_cli_aligns_an_arabic_transcript` passed in 7.73 s with pinned
+  whisper.cpp v1.9.6 and `ggml-base.bin` (`/tmp/opencode/wave21-real-arabic-final.log`).
+- **Local translation (`local-providers`/`translation-engine`):**
+  `crates/local-providers/src/translation.rs` (1,031 lines, 13 tests) adds
+  `LlamaCompletion` process adapter for `llama-completion` with explicit
+  discovery, deterministic flags, 4 KiB input / 64 KiB stdout / 8 KiB stderr
+  caps, 120 s timeout, process-group cancellation, strict UTF-8/non-empty
+  output and `NotAvailable`/`Operation` errors; re-exported from
+  `crates/local-providers/src/lib.rs`. `translate_subtitle_local_first` in
+  `crates/translation-engine/src/lib.rs` translates non-blank cues local-first,
+  preserves blank cues, falls back to cloud only on absence/`NotAvailable`,
+  returns `Error::Local` on operation errors or blank local answers (never
+  cloud fallback), and adds 7 tests (translation-engine 19 total incl. 8
+  migration). Library-level only; repo-wide grep confirms no desktop/CLI
+  caller. Example `crates/local-providers/examples/translate_local.rs` real
+  probe passed with `/usr/bin/llama-completion` 8681 and Qwen2.5-1.5B-Instruct
+  Q4_K_M GGUF (1,117,320,736 bytes): `Hello, my friend.` → `مرحبا، صديقي.`
+  in `elapsed_seconds=8` (incl. 3.07 s build), CPU-only, no paid inference.
+- **Unsigned Linux `.deb` packaging (D-019):** added
+  `scripts/build_linux_deb.sh`, `scripts/verify_linux_deb.sh`,
+  `packaging/linux/subtitle-edit.desktop`; integrated into
+  `.github/workflows/release.yml` (build on `ubuntu-latest`, upload artifact
+  `subtitle-edit-linux-deb`, validate single `.deb`/`dpkg-deb` info/desktop+CLI
+  binaries/version match). Final local artifact
+  `/tmp/opencode/wave21-deb/subtitle-edit_0.1.0_arm64.deb` **57,425,608 bytes**
+  SHA-256
+  `5d23bc68d24219af6887873bdff47621e86597d1666aecd0249d428e9c5de5ad`;
+  `dpkg-deb --info/--contents`, `desktop-file-validate`, extracted CLI
+  `subtitle-edit-cli 0.1.0` and 15 s Xvfb launch smoke passed. Unsigned; no
+  Windows/macOS installers.
+- **APP-04 / APP-05 / Phase 2.5:** `a11y::dialog_return_target(saved, open)` and
+  `app.rs::focus_after_dialog(saved)` save/restore focus around all 9 blocking
+  `rfd::FileDialog` sites (restore saved target if still in active ring else
+  `FocusTarget::Editor`); 2 new desktop tests (desktop suite 301). APP-05
+  remains `BLOCKED_TECHNICAL`: no live region/AccessKit tree in Iced 0.14 and
+  no screen reader/AT-SPI on host; status text stays plain. Phase 2.5 matrix
+  recorded in `AUDIT/WAVE21_PHASE25_MATRIX.md` (APP-01..APP-06; overall
+  `PARTIAL`). Per-platform dialog behavior and screen-reader announcements
+  unverified.
+- **Playback evidence (D-018):** added
+  `the_playback_transport_streams_decoded_pcm_to_a_real_player_child` in
+  `apps/desktop/src/media.rs` (real ffmpeg decode → `ProcessAudioSink` → shell
+  player child; ≥90% of expected bytes, non-silent) plus
+  `a_started_process_sink_pauses_and_resumes_its_child` and
+  `the_default_sink_selects_the_first_installed_player_or_none` in
+  `crates/audio-engine/src/playback.rs` (+3 tests total). No `/dev/snd` on
+  host, so audible hardware output unverified.
+- **Hosted Arabic benchmark workflow:** added
+  `.github/workflows/arabic-benchmark.yml` (1 job) + validator
+  `scripts/verify_arabic_benchmark.py`: builds pinned whisper.cpp `v1.9.6`
+  (peeled commit `96ec4d9823e9d0211944172da35f9f29134af990`), verifies FLEURS
+  `ar_eg` TSV (324,236 bytes, SHA-256
+  `af9b9aa3f99c39f90e7f8417f10f2f45a7f783441c6a27abfc2c1bededed4af1`) and
+  audio (243,532,527 bytes, SHA-256
+  `787dc348725c0924ff58c8e379d4ef41a7e488dc2ab2990a0eba4a063856edb1`) and
+  `ggml-base.bin` (147,951,465 bytes, SHA-256
+  `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`), runs
+  real whisper tests strictly, evaluates 30 clips and validates report with
+  ceilings (strict WER ≤ 0.70, normalized WER ≤ 0.60, normalized CER ≤ 0.25).
+  Validator passed locally on Wave 19 base/tiny reports and rejected a
+  29-clip negative report (exit 1). **Hosted workflow NOT RUN** due GitHub
+  network outage → `IMPLEMENTED_UNVERIFIED`.
+- **Final local gate (`/tmp/opencode/wave21-final-gates.log`, exit 0,
+  18:08:24Z→18:10:23Z):** fmt, workspace clippy `--all-targets --locked --
+  -D warnings`, `cargo check --workspace --locked`, rustdoc `-D warnings`,
+  debug build of CLI+desktop, `.deb` build+verify, `cargo test --workspace
+  --locked` → **2851 passed, 0 failed, 0 ignored, 68 result lines** (+34 over
+  Wave 20's 2817). Script checks passed (`bash -n`, `py_compile`, YAML parse:
+  arabic-benchmark 1 job, release 3 jobs, ci 8 jobs; `desktop-file-validate`;
+  `git diff --check`). Gitleaks at 18:09Z: git 503 commits / 20.33 MB no
+  leaks; dir 11.19 MB no leaks.
+- **Supply-chain checks BLOCKED (not passes):** `cargo audit --file
+  Cargo.lock` exit 1 (RustSec advisory DB fetch timeout, GitHub unreachable;
+  `/tmp/opencode/wave21-audit.log`); `cargo deny check` exit 124 (90 s timeout,
+  empty log `/tmp/opencode/wave21-deny.log`). No dependency changes to
+  `ttf-parser`, `lru`, `cryoglyph`, `iced_wgpu`; D-030/D-055 remain
+  `BLOCKED_EXTERNAL_RESOURCE`.
+- **GitHub network outage:** `curl -m 15 https://api.github.com` exit 28;
+  `git ls-remote origin HEAD` exit 124; `gh auth status` timeout. Push, PR,
+  hosted CI, Arabic benchmark, release dry-run and remote hash sync are
+  `BLOCKED_EXTERNAL_RESOURCE` / `NOT RUN`; branch is committed locally only and
+  remote `origin/main` stays `d412c9a`.
+- **Error memory:** 3 new root-cause rows from Wave 21 (clippy
+  `unwrap_or_default`, clippy disallowed `std::fs::read`, rustdoc private
+  intra-doc link) plus 3 rows for final blocked checks (cargo audit network
+  failure, cargo deny timeout, GitHub network outage); total 413 rows.
+- **Audit outputs:** `AUDIT/WAVE21_BLOCKER_REGISTRY.md`,
+  `AUDIT/WAVE21_PHASE25_MATRIX.md`, `AUDIT/WAVE21_FINAL_REPORT.md`,
+  `AUDIT/SESSION_CONTINUITY.md`, `AUDIT/ENGINEERING_DECISIONS.md`,
+  `AUDIT/INTEGRATION_STATE.md`; README/CHANGELOG updated; this log and
+  `AGENT_TASK_REGISTRY.md` appended. Wave 20 audits unchanged. No tag, release,
+  force-push, paid inference, secret exposure or test disabling.

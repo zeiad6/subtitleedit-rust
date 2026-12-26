@@ -853,6 +853,82 @@ mod tests {
         assert!(sink.written_count() > 0);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn the_playback_transport_streams_decoded_pcm_to_a_real_player_child() {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt;
+
+        if !tool_available("ffmpeg") {
+            test_support::external_tool_unavailable(
+                "real-player playback transport test: ffmpeg is not installed",
+            );
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("tone.wav");
+        write_wav(&path, 8_000, 300);
+        let output = directory.path().join("played.raw");
+        let script = directory.path().join("player.sh");
+        let mut file = std::fs::File::create(&script).expect("the player script writes");
+        file.write_all(b"#!/bin/sh\ncat > \"$1\"\n")
+            .expect("the player script writes");
+        file.sync_all().expect("the player script reaches storage");
+        drop(file);
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+            .expect("the player script is executable");
+
+        let sink = Arc::new(audio_engine::playback::ProcessAudioSink::with_command(
+            &script,
+            vec![output.display().to_string()],
+            PLAYBACK_SAMPLE_RATE,
+        ));
+        let player =
+            MediaPlayback::open_with(&path, 300.0, false, sink).expect("the transport opens");
+        player.play();
+
+        // 300 ms of mono audio at 48 kHz is at most 14,400 f32 samples
+        // (57,600 bytes); ffmpeg's resampler may end slightly short.
+        let expected_bytes = u64::from(PLAYBACK_SAMPLE_RATE) * 300 / 1000 * 4;
+        let minimum_bytes = expected_bytes * 9 / 10;
+        let ended = wait_for(|| player.state() == PlaybackState::EndOfStream);
+        let mut settled_len = 0u64;
+        let settled = wait_for(|| {
+            let len = std::fs::metadata(&output)
+                .map(|metadata| metadata.len())
+                .unwrap_or(0);
+            if len > 0 && len == settled_len {
+                return true;
+            }
+            settled_len = len;
+            false
+        });
+        let error = player.take_error();
+        player.stop();
+        drop(player);
+        assert!(
+            ended && settled && settled_len >= minimum_bytes,
+            "the real player child receives the decoded PCM: {} of at most {expected_bytes} bytes, ended={ended}, error {error:?}",
+            settled_len
+        );
+
+        let mut bytes = vec![0u8; settled_len as usize];
+        let mut reader = std::fs::File::open(&output).expect("the player output opens");
+        std::io::Read::read_exact(&mut reader, &mut bytes)
+            .expect("the player output holds every sample");
+        assert_eq!(bytes.len() % 4, 0, "whole f32 samples are delivered");
+        let (chunks, _) = bytes.as_chunks::<4>();
+        let samples: Vec<f32> = chunks
+            .iter()
+            .map(|chunk| f32::from_le_bytes(*chunk))
+            .collect();
+        assert!(samples.iter().all(|sample| sample.is_finite()));
+        assert!(
+            samples.iter().any(|sample| sample.abs() > 0.01),
+            "the decoded tone reached the player child"
+        );
+    }
+
     #[test]
     fn the_playback_transport_presents_video_frames() {
         if !tool_available("ffmpeg") || !tool_available("ffprobe") {

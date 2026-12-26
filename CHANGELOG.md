@@ -5,6 +5,70 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 21 — Forced alignment, local translation adapter, unsigned Linux package and Arabic benchmark — 2026-12-26
+
+#### Added
+
+- `crates/forced-alignment/src/lib.rs`: rewritten language-aware alignment
+  (`align`, `align_with`, `align_segments`, `paragraphs_from_segments`) with
+  Arabic normalization over diacritics, alef variants and punctuation,
+  confidence-based refusal and interpolation between measured anchors; 15
+  crate tests including `arabic_diacritics_and_alef_variants_match_unvocalized_recognition`,
+  `unrelated_recognition_is_refused_rather_than_guessed` and
+  `fake_whisper_interpolates_a_missed_word_between_measured_anchors`.
+- `crates/forced-alignment/tests/real_whisper_arabic.rs` plus fixture
+  `tests/fixtures/arabic.wav` (99,884 bytes): real `whisper-cli` Arabic
+  alignment test (passed locally against whisper.cpp v1.9.6 `ggml-base.bin`).
+- `crates/local-providers/src/translation.rs`: `LlamaCompletion`, a
+  process-backed `LocalTranslation` adapter for `llama-completion` with 4 KiB
+  input / 64 KiB stdout / 8 KiB stderr caps, 120 s timeout, process-group
+  cancellation, deterministic flags and strict error classification; 13 unit
+  tests. `crates/local-providers/examples/translate_local.rs` runs one cue
+  through the adapter; a local probe with `/usr/bin/llama-completion` and
+  Qwen2.5-1.5B-Instruct Q4_K_M translated "Hello, my friend." to
+  `مرحبا، صديقي.` (8 s including compilation).
+- `crates/translation-engine/src/lib.rs`: `translate_subtitle_local_first`
+  prefers the local provider, keeps blank cues, and does not fall back to the
+  cloud after a local operation error; 7 new tests covering local-first
+  success, blank-cue preservation, `NotAvailable` fallback, refusal to fall
+  back on operation errors or blank answers, missing-provider cloud use,
+  blank-only subtitles and empty/missing-target validation. Library-level
+  only, no desktop caller.
+- `.github/workflows/arabic-benchmark.yml` and
+  `scripts/verify_arabic_benchmark.py`: hosted workflow pins whisper.cpp
+  v1.9.6 (`96ec4d9823e9d0211944172da35f9f29134af990`), verifies FLEURS
+  `ar_eg` audio/TSV and model SHA-256 hashes, runs real Arabic/English tests
+  strictly and evaluates 30 FLEURS clips with `ggml-base.bin`; the validator
+  enforces 30 clips and WER/CER ceilings. Validated locally against the Wave
+  19 reports and against an invalid report (exit 1); the hosted run is pending.
+- `scripts/build_linux_deb.sh`, `scripts/verify_linux_deb.sh` and
+  `packaging/linux/subtitle-edit.desktop`: unsigned Linux `.deb` containing the
+  desktop and CLI binaries, icons, desktop entry, README and LICENSE;
+  integrated into `.github/workflows/release.yml` build and artifact
+  validation. Locally built at 57,425,608 bytes with SHA-256
+  `5d23bc68d24219af6887873bdff47621e86597d1666aecd0249d428e9c5de5ad` and
+  verified with `dpkg-deb`, `desktop-file-validate`, the extracted CLI
+  `--version` and a 15 s Xvfb launch smoke.
+- `apps/desktop/src/a11y.rs` and `app.rs`: `dialog_return_target` and
+  `focus_after_dialog` restore focus after the nine blocking `rfd` dialog call
+  sites (to the saved target when still visible, otherwise the cue editor);
+  two new tests. Per-platform native dialog behaviour remains unverified.
+- `apps/desktop/src/media.rs` and `crates/audio-engine/src/playback.rs`: real
+  ffmpeg-decode-to-player-child PCM loopback test plus process-sink
+  pause/resume/sample-order tests; audible hardware output remains unverified.
+
+#### Changed
+
+- `crates/forced-alignment/Cargo.toml`: dev-dependencies `tempfile` and
+  `test-support` for the real Whisper integration test.
+- `README.md` and `CHANGELOG.md` updated for Wave 21 state; Wave 20 audit
+  documents remain the historical snapshot and Wave 21 audit documents record
+  the current state.
+- Local workspace gate after the Wave 21 changes: **2851 passed, 0 failed,
+  0 ignored over 68 result lines**, `cargo fmt --check`, `cargo check`,
+  workspace clippy `--all-targets -D warnings`, rustdoc `-D warnings` and the
+  real whisper.cpp tests clean.
+
 ### Wave 20 — Combined AI workspace panel and explicit keyboard focus ring — 2026-12-24
 
 #### Added

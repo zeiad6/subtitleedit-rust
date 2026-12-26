@@ -5,11 +5,16 @@
 //! ## Interface contract
 //! - Local ASR transcription
 //! - Local TTS synthesis
+//! - Local translation ([`LocalTranslation`], with the process-backed
+//!   [`LlamaCompletion`] adapter in [`translation`])
 //! - Local model inference (ONNX, etc.)
 //! - File-based storage operations
 //!
 //! Local providers run in-process or as a child process; they are the default
 //! choice because they need no network and no user API key.
+
+pub mod translation;
+pub use translation::{LLAMA_COMPLETION_ENV, LLAMA_MODEL_ENV, LlamaCompletion, LocalTranslation};
 
 use core::{Paragraph, Subtitle};
 use std::path::Path;

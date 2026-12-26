@@ -385,6 +385,19 @@ pub fn tab_direction(key: &Key, modifiers: Modifiers) -> Option<bool> {
     }
 }
 
+/// Where focus returns after a blocking native picker closes.
+///
+/// The target that held focus before the dialog is restored when it is still
+/// part of the active ring. A hidden target (or no target) falls back to the
+/// cue editor, mirroring the panel-close landing.
+pub fn dialog_return_target(saved: Option<FocusTarget>, open: WhichPanel) -> FocusTarget {
+    let ring = focus_ring(open);
+    match saved {
+        Some(target) if ring.contains(&target) => target,
+        _ => FocusTarget::Editor,
+    }
+}
+
 /// Whether a key press is the skip-to-editor shortcut.
 ///
 /// Bare F6 moves focus straight to the cue editor from anywhere in the
@@ -777,6 +790,27 @@ mod tests {
             &Key::Named(iced::keyboard::key::Named::F5),
             Modifiers::empty()
         ));
+    }
+
+    #[test]
+    fn dialog_return_restores_a_visible_target_and_falls_back_to_the_editor() {
+        assert_eq!(
+            dialog_return_target(Some(FocusTarget::Search), WhichPanel::None),
+            FocusTarget::Search
+        );
+        assert_eq!(
+            dialog_return_target(Some(FocusTarget::AiEndpoint), WhichPanel::Ai),
+            FocusTarget::AiEndpoint
+        );
+        assert_eq!(
+            dialog_return_target(Some(FocusTarget::AiEndpoint), WhichPanel::None),
+            FocusTarget::Editor,
+            "a field of a closed panel is no longer focusable"
+        );
+        assert_eq!(
+            dialog_return_target(None, WhichPanel::None),
+            FocusTarget::Editor
+        );
     }
 
     #[test]

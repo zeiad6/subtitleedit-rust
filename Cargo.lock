@@ -883,6 +883,8 @@ version = "0.1.0"
 dependencies = [
  "asr-engine",
  "core",
+ "tempfile",
+ "test-support",
  "thiserror 2.0.21",
 ]
 

@@ -1,0 +1,539 @@
+# Wave 21 Blocker Resolution Registry
+
+- Audit date: 2026-12-26 (UTC)
+- Historical Wave 20 snapshot: `9ad5efa` (tracked audit documents left unchanged)
+- Branch base / pre-Wave-21 `main` HEAD: `d412c9a`
+- Post-Wave-20 `main` commits before Wave 21: `5468733` (PR #43 merge),
+  `f3ad590`, `cafe907`, `fda93be`, `92640aa`, `728b747`, `d412c9a`
+  (dependency updates; no Wave 21 functional code)
+- Worktree: `/tmp/opencode/subtitleedit-wave21`
+- Wave 21 branch: `engineering/wave21-integration`
+- Status vocabulary: `RESOLVED_VERIFIED`, `RESOLVED_WITH_ALTERNATIVE`,
+  `IMPLEMENTED_UNVERIFIED`, `PARTIALLY_RESOLVED`,
+  `BLOCKED_EXTERNAL_AUTHORIZATION`, `BLOCKED_EXTERNAL_RESOURCE`,
+  `BLOCKED_TECHNICAL`, `NOT_REPRODUCED`, `NEEDS_REVIEW`
+
+Wave 20 audit rows remain the historical record. This registry records the
+Wave 21 status of every blocker in the Wave 21 mission plus the two code-level
+items that were directly affected by Wave 21 work (D-017 and D-094).
+
+---
+
+## D-015 — Upstream Google Lens credential published in the upstream C# repository
+
+- **Original description:** Google Lens credential was published in the
+  upstream C# repository and exists in the ignored local `src/` tree.
+- **Root cause:** The credential belongs to the upstream C# project and is
+  present in local refs that are not part of this Rust repository's tracked
+  history (`upstream/*` refs, commits `c33acdf`, `7d680fc`, `7a4659c`) and in
+  the ignored `src/` checkout; it is not in tracked Rust history or HEAD tree.
+- **Evidence:** Wave 20 scans reported 0 findings for `gitleaks git` over the
+  tracked Rust history and for a `git archive HEAD` tree scan; local all-ref
+  and working-directory scans found only the upstream refs / ignored `src/`
+  checkout. Wave 21 re-scans are recorded in `AUDIT/INTEGRATION_STATE.md`
+  (gitleaks git and directory, with no Wave 21 tracked findings); hosted
+  gitleaks has passed on prior runs. The upstream credential remains exposed
+  upstream.
+- **Dependencies:** Upstream project owner must rotate/revoke the credential at
+  the upstream provider; this repository cannot revoke a leaked credential.
+- **Alternatives considered:** (a) Untrack/remove `src/` and upstream refs in
+  this repository — rejected: `src/` is the read-only functional specification
+  and local refs are not published by this repository; deleting them would
+  destroy required evidence without revoking the credential. (b) Suppress the
+  gitleaks finding — rejected: it would hide an upstream exposure.
+- **Selected solution:** Keep the credential finding visible as an upstream
+  blocker, keep the Rust repository history clean, and record exact scope and
+  evidence; do not touch or suppress the upstream credential.
+- **Implementation:** No credential values were copied or printed. Wave 21
+  audit files record only the scope and scan results.
+- **Tests / scans:** `gitleaks git` and `gitleaks dir` on the Wave 21 worktree
+  (results in `AUDIT/INTEGRATION_STATE.md`); hosted gitleaks passed on prior
+  runs recorded in Wave 20.
+- **Remaining limitation:** The upstream credential is still exposed and only
+  the upstream owner can rotate/revoke it. It has never been present in the
+  tracked Rust history (verified scope).
+- **Final status:** `BLOCKED_EXTERNAL_AUTHORIZATION` (technical Rust-side
+  verification complete; upstream owner action outstanding).
+
+---
+
+## D-017 — Local OCR/ASR/TTS execution is not fully wired to the editor
+
+- **Original description:** Local OCR/ASR/TTS execution is not fully wired to
+  the editor.
+- **Root cause:** These local execution paths were implemented in the engine
+  crates earlier (OCR, local TTS, whisper.cpp adapter, workflow stage and
+  desktop panels), while forced alignment and local translation still lacked
+  executable engines and desktop/CLI wiring.
+- **Evidence:** Wave 21 adds the forced-alignment engine and local translation
+  adapter (see D-094 and the local-translation entry below); existing OCR/TTS/
+  ASR panels remain. No Wave 21 desktop or CLI caller wires forced alignment
+  or `LlamaCompletion` into the editing workflow (verified by repository-wide
+  grep: no callers outside the adapter/tests/example).
+- **Dependencies:** Desktop UI state, cancellation and undo integration for
+  forced alignment and local translation; local model discovery in the app.
+- **Alternatives considered:** (a) Wire both features into the desktop in Wave
+  21 — not selected: needs new panels, localized strings, state machines and
+  GUI verification, which would expand scope beyond the blocker-resolution
+  mission's safe diff. (b) Keep engine-level only and document the gap — chosen.
+- **Selected solution:** Implement and verify the engine-level forced-alignment
+  and local-translation capabilities, expose an executable example, and record
+  the remaining desktop/CLI wiring explicitly rather than claiming full wiring.
+- **Implementation:** `crates/forced-alignment/src/lib.rs`,
+  `crates/local-providers/src/translation.rs`,
+  `crates/translation-engine/src/lib.rs`,
+  `crates/local-providers/examples/translate_local.rs`; no desktop app edit
+  for these two features.
+- **Tests:** Forced-alignment 15 crate tests plus real whisper Arabic test;
+  local translation 13 unit tests, 7 translation-engine tests, and the
+  `translate_local` example probe against a real llama.cpp runtime and GGUF.
+- **Remaining limitation:** Desktop/CLI wiring for forced alignment and local
+  translation is absent; local ASR still requires a user-supplied runtime/
+  model; no runtime or model ships with the app.
+- **Final status:** `PARTIALLY_RESOLVED`.
+
+---
+
+## D-018 — Desktop shell had no video preview, waveform, timeline or AI panel
+
+- **Original description:** The desktop shell had no video preview, waveform,
+  timeline or AI panel.
+- **Root cause:** The Wave 7 desktop shell had no media panel or playback
+  transport; Wave 18/20 added the panel, transport, frame queue and sink
+  selection, leaving only audible hardware proof and a real child-process
+  loopback test open.
+- **Evidence:** Wave 20 marked the defect FIXED for media panel/playback
+  transport; Wave 21 adds desktop test
+  `media::tests::the_playback_transport_streams_decoded_pcm_to_a_real_player_child`
+  (real ffmpeg decode of a generated WAV, `ProcessAudioSink` streaming whole
+  f32 samples to a shell player child script, ≥90% of the expected 57,600
+  bytes delivered, finite non-silent samples) and audio-engine tests
+  `the_default_sink_selects_the_first_installed_player_or_none`,
+  `a_started_process_sink_pauses_and_resumes_its_child` (plus existing sink
+  tests). Wave 21 desktop suite: 301 tests passed locally.
+- **Dependencies:** Real audio output device (`/dev/snd`) for audibility;
+  installed player (`aplay`, `paplay` or `pw-play`) for hardware playback.
+- **Alternatives considered:** (a) Use a null sink only — rejected as the only
+  proof because it cannot show decoded PCM reaches a player child; (b) claim
+  audible output from decode success — rejected: `ProcessAudioSink` writes
+  PCM to a child's stdin and does not prove hardware audibility without a
+  sound device.
+- **Selected solution:** Keep the process sink plus null fallback, add a real
+  ffmpeg-to-player-child PCM loopback test, and classify hardware audibility
+  as unverified on this headless/no-`/dev/snd` host.
+- **Implementation:** `apps/desktop/src/media.rs`,
+  `crates/audio-engine/src/playback.rs`; existing desktop media panel and
+  transport code unchanged otherwise.
+- **Tests:** Real-player loopback test (requires `ffmpeg`; skips loudly or
+  fails under `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1` when absent); audio
+  engine sink tests; full desktop suite 301 passed locally.
+- **Remaining limitation:** No audio device exists in this environment
+  (`/dev/snd` denied), so audible output on real hardware is not verified;
+  nothing in Wave 21 claims audibility from a successful decode/loopback.
+- **Final status:** `RESOLVED_VERIFIED` for the original media panel/playback
+  transport defect, with the documented unverified hardware-audibility
+  residual (not a claim of audible playback).
+
+---
+
+## D-019 — No platform installers or code-signed artifacts
+
+- **Original description:** No platform installers or code-signed artifacts.
+- **Root cause:** No packaging scripts existed and no signing certificates or
+  secrets are available; the release workflow only produced portable archives.
+- **Evidence:** Wave 21 adds `scripts/build_linux_deb.sh`,
+  `scripts/verify_linux_deb.sh`, `packaging/linux/subtitle-edit.desktop`, and
+  wires an unsigned `.deb` build/upload/validation into
+  `.github/workflows/release.yml` for `ubuntu-latest`. A local debug-binary
+  package was built and verified with `dpkg-deb --info/--contents`,
+  `desktop-file-validate`, extracted CLI `--version` and a 15 s Xvfb launch
+  smoke (`/tmp/opencode/wave21-deb/`; hash recorded in
+  `AUDIT/INTEGRATION_STATE.md`). No signing key exists and no Windows/macOS
+  installer is built.
+- **Dependencies:** Code-signing certificates/keys and release secrets;
+  Windows/macOS installer toolchains; hosted runner verification of the new
+  Linux job (currently unreachable from this host due GitHub network
+  timeouts).
+- **Alternatives considered:** (a) Sign with a self-signed certificate —
+  rejected: not a trusted code-signed artifact and would misrepresent trust;
+  (b) add Windows MSI/macOS `.dmg` scripts without a toolchain to verify them
+  — rejected: unverified scripts add risk without evidence; (c) ship an
+  unsigned, locally verified `.deb` and keep signing/other platforms blocked —
+  chosen.
+- **Selected solution:** Add the unsigned Linux `.deb` as a verified partial
+  deliverable, integrate it into the release workflow's build and validation
+  stages, and leave signing, Windows and macOS installers explicitly blocked.
+- **Implementation:** `scripts/build_linux_deb.sh` (deb payload: desktop and
+  CLI binaries, icons 32/64/128/512, desktop entry, README, LICENSE; no
+  maintainer scripts), `scripts/verify_linux_deb.sh`,
+  `packaging/linux/subtitle-edit.desktop`, `.github/workflows/release.yml`
+  (build step, artifact upload, validation checks: single `.deb`, `dpkg-deb
+  --info`, both binaries present, version match).
+- **Tests:** `bash -n` on both scripts, `desktop-file-validate`,
+  `dpkg-deb --info/--contents`, extracted CLI `--version` contains `0.1.0`,
+  15 s `xvfb-run` launch smoke stayed alive, artifact size/hash recorded;
+  workflow YAML parsed locally; hosted release dry run not executed.
+- **Remaining limitation:** No code signing; no Windows or macOS installers;
+  the new hosted release job is unverified until GitHub is reachable and a
+  dispatch dry run completes; installation into a real system was not tested.
+- **Final status:** `PARTIALLY_RESOLVED`.
+
+---
+
+## D-022 — Windows and macOS desktop behaviour (not just compilation) is unmeasured
+
+- **Original description:** Windows and macOS desktop behaviour (not just
+  compilation) is unmeasured.
+- **Root cause:** This host is Linux/aarch64 with no Windows or macOS runner or
+  GUI session; hosted CI has previously compiled those targets but actual
+  desktop launch/interaction is unmeasured.
+- **Evidence:** Wave 21 ran desktop tests only on Linux (301 passed) and the
+  `.deb` launch smoke under Xvfb on Linux; no Windows/macOS GUI test was run.
+  Wave 21 did not add a platform GUI harness. The existing CI matrix still
+  compiles/tests the desktop on hosted platforms, but GitHub API/connection
+  timed out during this session, so no fresh hosted confirmation exists.
+- **Dependencies:** Hosted Windows/macOS GUI runners or real machines;
+  platform-specific automation/screenshot tooling.
+- **Alternatives considered:** (a) Treat hosted compilation/tests as behaviour
+  proof — rejected: compilation is not a GUI behavioural measurement;
+  (b) add speculative platform tests without executing them — rejected
+  (unverified code); (c) classify as blocked and keep Linux evidence separate —
+  chosen.
+- **Selected solution:** Do not claim cross-platform desktop behaviour; mark
+  D-022 blocked on platform resources and record what was measured (Linux
+  desktop tests, Xvfb launch smoke) versus unmeasured.
+- **Implementation:** None for D-022; related GUI-adjacent changes are covered
+  by APP-04 (app-level dialog focus restoration) and documented in the Phase
+  2.5 matrix.
+- **Tests:** Linux desktop suite 301 passed; `.deb` 15 s Xvfb launch smoke
+  passed. Windows/macOS: `NOT RUN`.
+- **Remaining limitation:** Real Windows/macOS desktop behaviour, native
+  dialogs and screen-reader integration remain unmeasured.
+- **Final status:** `BLOCKED_EXTERNAL_RESOURCE`.
+
+---
+
+## D-023 — iced scroll latency and the Slint alternative are unmeasured on permitted runners
+
+- **Original description:** iced scroll latency and the Slint alternative are
+  unmeasured on permitted runners.
+- **Root cause:** This host has no window manager under Xvfb, no measured input
+  latency harness, and no verified Slint toolchain/licensing evaluation; the
+  project remains provisionally on iced.
+- **Evidence:** No Wave 21 performance measurement or Slint evaluation was
+  run; existing desktop tests do not measure frame timing. Wave 21 changes
+  (dialog focus restoration, media PCM loopback test) do not claim scroll
+  latency or introduce a GUI renderer.
+- **Dependencies:** Display server/window manager, input latency harness,
+  Slint dependency/toolchain and license review.
+- **Alternatives considered:** (a) Swap renderer to Slint without measurements
+  — rejected: no verified toolchain, would invalidate existing desktop code
+  and is unsupported by evidence; (b) claim iced latency acceptable from unit
+  tests — rejected: not measured; (c) keep iced provisionally and mark
+  unmeasured — chosen.
+- **Selected solution:** Retain provisional iced shell, record that scroll
+  latency and Slint comparison remain unmeasured, and make no performance
+  claim.
+- **Implementation:** None (status classification only).
+- **Tests:** `NOT RUN` for scroll latency and Slint comparison.
+- **Remaining limitation:** No quantitative latency data, no Slint prototype.
+- **Final status:** `BLOCKED_TECHNICAL`.
+
+---
+
+## D-024 — Live paid-provider calls and GPU inference are untested
+
+- **Original description:** Live paid-provider calls and GPU inference are
+  untested.
+- **Root cause:** Wave 21 policy forbids paid inference, this host has no GPU,
+  and provider credentials/cost approvals are absent; cloud-provider behaviour
+  is exercised only through loopback/fake servers.
+- **Evidence:** Existing architecture/capability documents describe local,
+  cloud and hybrid modes; Wave 21 adds no live network provider call and no
+  GPU run (no GPU present; paid inference prohibited). The new local
+  translation probe runs CPU-only `llama-completion` with `-t 2`, which is
+  local inference and does not satisfy live paid-provider or GPU testing.
+- **Dependencies:** Owner authorization/budget for paid provider calls, live
+  provider credentials/network, GPU hardware and CUDA/ROCm runtime.
+- **Alternatives considered:** (a) Use free endpoints or fake servers —
+  loopback tests already cover transport framing, but not live provider
+  behaviour; (b) run paid calls without approval — prohibited; (c) run CPU
+  local model as a GPU/live-provider substitute — rejected for those specific
+  claims; (d) classify blocked with documented architecture — chosen.
+- **Selected solution:** Keep live paid-provider and GPU execution explicitly
+  blocked; record the CPU-only local translation probe as separate evidence
+  only; ensure architecture documents distinguish tested local CPU paths from
+  untested live paid/GPU paths.
+- **Implementation:** No paid/GPU provider code introduced; Wave 21 audit
+  documents record the distinction.
+- **Tests:** Live paid provider: `NOT RUN`; GPU inference: `NOT RUN`; local
+  CPU `llama-completion` probe: passed (8 s including compile; output
+  `مرحبا، صديقي.`).
+- **Remaining limitation:** Neither live paid-provider responses nor GPU
+  acceleration has any execution evidence. Any claim of cloud/GPU support is
+  capability documentation only.
+- **Final status:** `BLOCKED_EXTERNAL_AUTHORIZATION` (paid-call approval
+  required; GPU hardware also unavailable — `BLOCKED_EXTERNAL_RESOURCE`
+  secondary).
+
+---
+
+## D-030 — `ttf-parser 0.25.1` is unmaintained (RUSTSEC-2026-0192) and no fixed release exists
+
+- **Original description:** `ttf-parser 0.25.1` is unmaintained
+  (RUSTSEC-2026-0192) and no fixed release exists.
+- **Root cause:** The dependency is pulled transitively through the font
+  stack; the upstream crate has no newer release that clears the advisory.
+- **Evidence:** `Cargo.lock` still resolves `ttf-parser 0.25.1`; crates.io has
+  no fixed release beyond it; `cargo audit --file Cargo.lock` output recorded
+  in `AUDIT/INTEGRATION_STATE.md` (the advisory remains a documented
+  warning/allowance if present).
+- **Dependencies:** Upstream `ttf-parser` maintainer release; font stack
+  consumers accepting a replacement version.
+- **Alternatives considered:** (a) Force a patched fork or downgrade — no
+  fixed version exists; a fork would be an unreviewed supply-chain change;
+  (b) remove the font parsing feature — not viable for subtitle font
+  rendering; (c) replace the font stack — disproportionate and unverified
+  without a maintained target; (d) document and keep under audit visibility —
+  chosen.
+- **Selected solution:** Do not patch or hide; keep the dependency under
+  `cargo audit` visibility and classify blocked on upstream.
+- **Implementation:** None (no dependency change in Wave 21).
+- **Tests:** `cargo audit --file Cargo.lock` recorded; no functional test can
+  clear an unmaintained-crate advisory.
+- **Remaining limitation:** Advisory remains open until upstream publishes a
+  fixed release.
+- **Final status:** `BLOCKED_EXTERNAL_RESOURCE`.
+
+---
+
+## D-032 — SonarCloud external quality check failed on complexity
+
+- **Original description:** SonarCloud's external quality check failed on
+  cognitive complexity 35 and 50 against a 30 threshold in `lrc.rs` and
+  `app.rs`.
+- **Root cause:** The refactors that reduced the two functions' complexity
+  were completed in earlier waves; the hosted SonarCloud check is an external
+  service that has not been rerun and no Sonar workflow exists in the repo.
+- **Evidence:** Wave 21 did not change `lrc.rs`; `app.rs` additions in Wave 21
+  are small (`dialog_return_target`/`focus_after_dialog` and dialog call-site
+  restoration) and covered by clippy/rustfmt/tests. No SonarCloud scan was
+  executed from this host (GitHub/external network unreachable; SonarCloud is
+  not a required branch-protection gate).
+- **Dependencies:** External SonarCloud project/token and hosted scan.
+- **Alternatives considered:** (a) Add a Sonar workflow without token/
+  verification — rejected as unverifiable; (b) treat complexity refactors as
+  full closure — rejected until external scan reports; (c) classify partial
+  with code-side work done — chosen.
+- **Selected solution:** Keep local complexity/clippy gates green, do not add
+  an unverified Sonar workflow, and record hosted check as pending external
+  service.
+- **Implementation:** No Wave 21 Sonar-specific change.
+- **Tests:** Local clippy `-D warnings` passes; hosted SonarCloud check:
+  `NOT RUN` in Wave 21.
+- **Remaining limitation:** External SonarCloud status not re-observed; D-032
+  is low severity and not a required gate.
+- **Final status:** `PARTIALLY_RESOLVED`.
+
+---
+
+## D-033 — Release publication on a version tag, including `SHA256SUMS` and build provenance, has never run
+
+- **Original description:** Release publication on a version tag, including
+  `SHA256SUMS` and build provenance, has never run.
+- **Root cause:** Release publication is gated on a version tag and requires
+  explicit owner approval; only tagless dispatch dry runs were permitted.
+  Wave 21 adds an unsigned `.deb` to the release pipeline but does not create
+  a tag or publish a release.
+- **Evidence:** `.github/workflows/release.yml` has tag-gated publication with
+  `ncipollo/release-action`, and a dispatch `dry_run=true` path that builds,
+  generates SBOMs, validates artifacts and uploads `release-validation`
+  without publishing. Wave 21 extends build/validation for the `.deb`; local
+  scripts/YAML validated, release workflow not dispatched in this session
+  (GitHub unreachable). No tag, release or publication exists from Wave 21.
+- **Dependencies:** Explicit owner approval to tag and publish; hosted release
+  workflow execution (GitHub network/runners); signing still separate (D-019).
+- **Alternatives considered:** (a) Create a tag and publish without approval —
+  prohibited; (b) publish a draft release — still requires approval and was
+  not authorized; (c) keep tag/publication blocked and verify the pipeline
+  pieces locally — chosen.
+- **Selected solution:** Add the `.deb` to dry-run/release artifact validation,
+  keep tag-gated publication untouched and record that publication remains
+  blocked on explicit owner authorization.
+- **Implementation:** `.github/workflows/release.yml` edits only for `.deb`
+  build/upload/validation; no tag or publication command executed.
+- **Tests:** Local `.deb` build/verify passed; YAML parse passed; release
+  dispatch dry run: `NOT RUN` (network outage).
+- **Remaining limitation:** Tag-gated publication, `SHA256SUMS` publication
+  path and build provenance on a real tag remain unproven; no tag exists.
+- **Final status:** `BLOCKED_EXTERNAL_AUTHORIZATION`.
+
+---
+
+## D-055 — `lru 0.16.4` unsound under RUSTSEC-2026-0253
+
+- **Original description:** `cargo audit` reports `lru 0.16.4` as unsound
+  under RUSTSEC-2026-0253 (panic safety in `LruCache::pop`), reached through
+  the optional `iced_wgpu`/`cryoglyph` renderer branch.
+- **Root cause:** `lru 0.16.4` is unsound under the advisory; patched `lru`
+  starts at `0.18.2`, while `cryoglyph 0.1.0` (optional `iced_wgpu` branch)
+  requires `^0.16`; no patched `cryoglyph` release is available, and the
+  optional branch is absent from the default resolved `tiny-skia` graph.
+- **Evidence:** `Cargo.lock` still carries the optional graph entries;
+  crates.io newest `lru` is `0.19.2` with patched `>=0.18.2`, no compatible
+  patched `cryoglyph`; Wave 20 recorded BLOCKED. Wave 21 adds no renderer
+  dependency change; `cargo audit --file Cargo.lock` result recorded in
+  `AUDIT/INTEGRATION_STATE.md`.
+- **Dependencies:** Upstream `cryoglyph` release compatible with patched
+  `lru`, or removal/replacement of the optional `iced_wgpu` branch.
+- **Alternatives considered:** (a) Force `lru >=0.18.2` via patch/override —
+  breaks `cryoglyph 0.1.0`'s `^0.16` requirement and changes the renderer
+  dependency graph without an upstream build; rejected as unverified and a
+  potential supply-chain/broken-build risk; (b) disable the optional feature —
+  already absent from the default resolved renderer graph; document that
+  mitigation; (c) wait for upstream patched release — chosen.
+- **Selected solution:** Keep default `tiny-skia` path without the optional
+  branch in its resolved graph, avoid adding the optional `iced_wgpu` feature,
+  and record D-055 as blocked on upstream; keep audit visibility.
+- **Implementation:** None (no dependency change in Wave 21).
+- **Tests:** `cargo audit --file Cargo.lock` recorded; default workspace
+  checks/tests pass without the optional branch.
+- **Remaining limitation:** Advisory remains in `Cargo.lock`'s optional graph
+  until upstream publishes a patched compatible release.
+- **Final status:** `BLOCKED_EXTERNAL_RESOURCE`.
+
+---
+
+## D-094 — Local ASR/TTS/diarization execution gap; forced alignment absent
+
+- **Original description:** Local ASR/TTS/diarization execution gap: the
+  whisper.cpp-compatible runtime spawns a real external binary with bounded
+  output, timeout, cancellation and an Arabic-first language choice, but no
+  runtime or model ships with the app and word-level forced alignment is
+  absent.
+- **Root cause:** The engine wrappers existed, but no accuracy-safe forced
+  alignment implementation existed; nothing is bundled with the app and the
+  desktop does not wire forced alignment.
+- **Evidence:** Wave 21 rewrote `crates/forced-alignment/src/lib.rs` with
+  language-aware `align`/`align_with`/`align_segments`/
+  `paragraphs_from_segments`, Arabic normalization (diacritics, alef variants,
+  punctuation), confidence gating and interpolation between measured anchors;
+  15 crate tests pass, including Arabic normalization and refusal tests, and
+  the real `whisper-cli` Arabic test passes locally with `ggml-base.bin`
+  (`real_whisper_cli_aligns_an_arabic_transcript`, 1 passed in ~7 s).
+  Fixture `crates/forced-alignment/tests/fixtures/arabic.wav` is 99,884
+  bytes, SHA-256 `ff597b01c194b9f3adfab81a2e08c88ab333392aa2fef68c7c6f9066a0f2e12d`.
+  No runtime/model ships with the app; no desktop/CLI forced-alignment caller
+  exists. Existing real whisper test `real_whisper_cli_transcribes_speech_into_aligned_words`
+  passes locally.
+- **Dependencies:** Desktop wiring, user-supplied whisper.cpp runtime/model,
+  hosted real-whisper job (implemented in `arabic-benchmark.yml`, not yet run
+  due network outage).
+- **Alternatives considered:** (a) Naive global word spread across the clip —
+  rejected: guesses when recognition is poor; new implementation refuses low
+  confidence and interpolates only between measured anchors; (b) bundle a
+  model/runtime — rejected: licensing/size and no download in Wave 21;
+  (c) wire into desktop — deferred to keep the Wave 21 diff bounded and avoid
+  unverified UI claims.
+- **Selected solution:** Implement language-aware alignment with Arabic
+  normalization and real whisper.cpp proof at library level; classify the
+  remaining runtime bundling/desktop wiring gap.
+- **Implementation:** `crates/forced-alignment/src/lib.rs`,
+  `crates/forced-alignment/Cargo.toml`, `crates/forced-alignment/tests/real_whisper_arabic.rs`,
+  `crates/forced-alignment/tests/fixtures/arabic.wav`.
+- **Tests:** 15 forced-alignment crate tests; real whisper Arabic integration
+  (strict mode ready; passed locally with whisper.cpp v1.9.6 `ggml-base.bin`);
+  existing real whisper ASR test passed locally with same binary/model.
+- **Remaining limitation:** No bundled runtime/model; forced alignment is not
+  wired into desktop/CLI; hosted real-whisper job execution still unverified.
+- **Final status:** `PARTIALLY_RESOLVED` (library-level engine
+  `RESOLVED_VERIFIED`; product wiring/bundling unresolved).
+
+---
+
+## Cross-cutting Wave 21 items
+
+### Local translation adapter and local-first translation
+
+- **Original requirement:** Complete local translation using a local
+  `llama-completion` runtime and GGUF model without paid/cloud inference, and
+  verify actual execution.
+- **Root cause / gap before Wave 21:** The repo had no executable local
+  translation adapter; translation ran through a cloud or stub provider only.
+- **Implementation:** `crates/local-providers/src/translation.rs`
+  (`LocalTranslation` trait, `LlamaCompletion` with `discover`, `new`,
+  `with_model`, `with_timeout`, `translate_text_cancellable`, 13 tests; 4 KiB
+  input, 64 KiB stdout, 8 KiB stderr caps, 120 s timeout, process-group
+  cancellation, deterministic flags, strict UTF-8/non-empty output),
+  `crates/local-providers/examples/translate_local.rs`,
+  `crates/translation-engine/src/lib.rs` (`translate_subtitle_local_first`,
+  7 new tests: local-first success preserving timings and blank cues,
+  `NotAvailable` fallback only, local operation error never falls back to
+  cloud, blank local answer reported as a local error, missing local provider
+  uses the cloud, blank-only subtitles call neither provider, and
+  empty/missing-target validation matches the cloud function).
+- **Evidence:** Unit tests pass; `translate_local` probe with
+  `/usr/bin/llama-completion` (version 8681, SHA-256
+  `dd30f101203140135b3e6845966ecc3ed46f32f67950c5ba854f826bb562d31d`) and
+  `/tmp/opencode/models/qwen2.5-1.5b-instruct-q4_k_m.gguf` (1,117,320,736
+  bytes, SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`)
+  returned `مرحبا، صديقي.` for "Hello, my friend." with `ar` in 8 s including
+  compilation (~5 s inference). No desktop/CLI wiring exists.
+- **Alternatives considered:** cloud-first with local fallback — rejected by
+  the privacy gate (`LOCAL DATA NEVER LEAVES THIS DEVICE`); bundling a model —
+  rejected (size/licensing); wiring UI — deferred.
+- **Selected solution:** Local-only adapter with explicit `NotAvailable`
+  fallback only before a local run starts; `Operation` errors never fall back
+  to cloud; library-level exposure plus example.
+- **Remaining limitation:** No desktop/CLI caller, no model/runtime bundled,
+  no hosted real-model CI (large model download/CPU time).
+- **Final status:** `RESOLVED_VERIFIED` at library level; end-to-end product
+  integration `PARTIALLY_RESOLVED`.
+
+### Forced-alignment engine (standalone)
+
+- **Implementation / tests / limitations:** As in D-094 above.
+- **Final status:** `RESOLVED_VERIFIED` at library level against real
+  whisper.cpp Arabic locally; desktop wiring `PARTIALLY_RESOLVED` (D-094).
+
+### Hosted Whisper/Arabic benchmark workflow
+
+- **Implementation:** `.github/workflows/arabic-benchmark.yml` builds pinned
+  whisper.cpp `v1.9.6` (annotated tag object
+  `00c1630c14fc8fc187aa4c5ae3975d81ac2e6517`, peeled commit
+  `96ec4d9823e9d0211944172da35f9f29134af990`), verifies FLEURS `ar_eg`
+  TSV/audio SHA-256 and `ggml-base.bin` SHA-256
+  (`60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`),
+  runs `real_whisper_arabic` and `real_whisper_integration` under strict
+  `SUBTITLE_RUST_REQUIRE_EXTERNAL_TOOLS=1`, evaluates 30 FLEURS clips with
+  `evaluate_arabic`, validates with
+  `scripts/verify_arabic_benchmark.py` (30 clips; ceilings strict WER ≤0.70,
+  normalized WER ≤0.60, normalized CER ≤0.25; dataset/revision/aggregate
+  checks; finite rates; per-utterance consistency), writes a job summary and
+  uploads report/logs.
+- **Evidence:** Local validator passed on both Wave 19 reports
+  (`AUDIT/results/fleurs-ar_eg-whisper-cpp-30/{base,tiny}/report.json`) and
+  rejected an edited 29-clip report with exit 1; workflow YAML parsed
+  locally. The workflow itself has **not run on GitHub** (GitHub network
+  timeouts during this session).
+- **Remaining limitation:** Hosted reproducibility unverified until a PR/push
+  run completes; workflow does not use a GPU; only 30 clips/one dialect.
+- **Final status:** `IMPLEMENTED_UNVERIFIED` (hosted run
+  `BLOCKED_EXTERNAL_RESOURCE` at this time).
+
+### APP-04 / APP-05 and Phase 2.5
+
+See `AUDIT/WAVE21_PHASE25_MATRIX.md` for the full APP-01..APP-06 matrix.
+APP-04: application-level dialog focus restoration added at all nine `rfd`
+dialog call sites with unit tests; per-platform native dialog focus remains
+unverified (`IMPLEMENTED_UNVERIFIED`). APP-05: status-line announcement has no
+live-region mechanism in Iced 0.14 and no screen reader/AT-SPI tooling exists
+on this host (`BLOCKED_TECHNICAL`, no claim of announcement support).
+Phase 2.5 overall remains `PARTIAL`.
+
+### Packaging / release pipeline
+
+See D-019 and D-033. Unsigned Linux `.deb` build/validation added and proven
+locally (`PARTIALLY_RESOLVED`); hosted run not executed; signing, Windows and
+macOS installers absent; publication/tag blocked on explicit owner approval
+(`BLOCKED_EXTERNAL_AUTHORIZATION`).
