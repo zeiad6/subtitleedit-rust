@@ -1,5 +1,5 @@
-//! Batch conversion, inspection and media track extraction for the subtitle
-//! format registry.
+//! Batch conversion, inspection, editing, forced alignment, local translation
+//! and media track extraction for the subtitle format registry.
 //!
 //! This is the real CLI backend: it loads a file through the same registries
 //! the desktop uses, detects binary formats from bytes before decoding text,
@@ -16,12 +16,21 @@
 //! - A conversion never overwrites an existing output unless `force` is set.
 //! - Batch outputs are named after the input stem; two inputs that would
 //!   produce the same output are rejected before any file is written.
+//! - Forced alignment goes through the `forced-alignment` crate: timed words
+//!   come from whisper.cpp on the audio, never from a constant word length,
+//!   and a run that measures nothing writes no file.
+//! - Local translation sends each non-blank cue to `llama-completion` one at
+//!   a time (`local-providers`); this CLI configures no cloud provider, so
+//!   text stays on the machine and a missing local model is an error.
 
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use asr_engine::runtime::WhisperCli;
+use cloud_providers::{CloudAi, cloud_error};
+use local_providers::{LlamaCompletion, LocalTranslation};
 use serde::Serialize;
 use subtitle_engine::compare::{CellDiff, CompareOptions, CompareRowKind, Comparison, compare};
 use subtitle_engine::{
@@ -33,6 +42,7 @@ use subtitle_formats::text::decode_lines;
 use subtitle_formats::{
     BinaryFormatRegistry, BinarySubtitleFormat, FormatRegistry, Subtitle, SubtitleFormat,
 };
+use translation_engine::{TranslationDirection, translate_subtitle_local_first};
 use video_engine::tracks;
 
 /// The most bytes a CLI input may hold.
@@ -130,6 +140,23 @@ pub enum CliError {
     /// An edit was requested with no operation selected.
     #[error("nothing to edit: pass --casing or --shift-ms")]
     NoEdit,
+    /// A transcript file is not UTF-8 text.
+    #[error("{path} is not UTF-8 transcript text: {message}")]
+    Transcript {
+        /// The transcript path.
+        path: PathBuf,
+        /// The UTF-8 error.
+        message: String,
+    },
+    /// Options needed by an operation are incomplete or contradictory.
+    #[error("{0}")]
+    Usage(String),
+    /// Forced alignment was refused or failed.
+    #[error("alignment failed: {0}")]
+    Alignment(String),
+    /// Local translation was refused or failed.
+    #[error("translation failed: {0}")]
+    Translation(String),
 }
 
 /// A loaded document and the reader that claimed it.
@@ -913,6 +940,306 @@ fn write_result(input: &Path, output: &Path, bytes: &[u8], force: bool) -> Resul
         path: output.to_path_buf(),
         source,
     })
+}
+
+/// Options for one forced-alignment run.
+#[derive(Clone, Copy, Debug)]
+pub struct AlignOptions<'a> {
+    /// BCP-47 language code of the transcript (for example `en` or `ar`).
+    pub language: &'a str,
+    /// Explicit `whisper-cli` executable; must be paired with
+    /// [`AlignOptions::whisper_model`].
+    pub whisper_cli: Option<&'a Path>,
+    /// Explicit GGML/GGUF model file; must be paired with
+    /// [`AlignOptions::whisper_cli`].
+    pub whisper_model: Option<&'a Path>,
+}
+
+/// What a forced-alignment run wrote.
+#[derive(Debug)]
+pub struct AlignOutcome {
+    /// The audio file the alignment measured.
+    pub audio: PathBuf,
+    /// The transcript file that supplied the text.
+    pub transcript: PathBuf,
+    /// The file that was written.
+    pub output: PathBuf,
+    /// The writer's display name.
+    pub format_name: String,
+    /// The language the run aligned against.
+    pub language: String,
+    /// The cues in the aligned subtitle.
+    pub cues: usize,
+    /// The bytes written.
+    pub bytes: usize,
+}
+
+impl AlignOutcome {
+    /// The plain-text report `align` prints.
+    pub fn render(&self) -> String {
+        format!(
+            "{} + {} -> {} [{}]\n  language: {}\n  cues: {}\n  wrote: {} byte(s)\n",
+            self.audio.display(),
+            self.transcript.display(),
+            self.output.display(),
+            self.format_name,
+            self.language,
+            self.cues,
+            self.bytes
+        )
+    }
+}
+
+/// Align a transcript file against audio and write the timed subtitle.
+///
+/// `to` names the output writer or extension; SubRip is used when absent.
+/// Without `output` the result lands beside the audio as
+/// `<stem>.aligned.<ext>`. Explicit `whisper_cli` and `whisper_model` paths
+/// bypass environment discovery; when both are `None`,
+/// `SUBTITLE_RUST_WHISPER_CLI` and `SUBTITLE_RUST_WHISPER_MODEL` (or
+/// `whisper-cli` on `PATH`) are used. A refusal, a run that yields no
+/// measured timings, or an existing output without `force` writes nothing.
+pub fn align_audio(
+    audio: &Path,
+    transcript_path: &Path,
+    output: Option<&Path>,
+    to: Option<&str>,
+    options: &AlignOptions<'_>,
+    force: bool,
+) -> Result<AlignOutcome, CliError> {
+    check_input(audio)?;
+    check_input(transcript_path)?;
+    let writer = writer_for(to.unwrap_or("srt"))?;
+    let output = match output {
+        Some(path) => {
+            plan_jobs(&[audio.to_path_buf()], path, writer.extension())?
+                .remove(0)
+                .output
+        }
+        None => default_aligned_output(audio, writer.extension()),
+    };
+    if same_file(audio, &output) || same_file(transcript_path, &output) {
+        return Err(CliError::SameFile(output));
+    }
+    if output.exists() && !force {
+        return Err(CliError::Exists(output.clone()));
+    }
+
+    let raw = read_capped(transcript_path)?;
+    let transcript = String::from_utf8(raw).map_err(|error| CliError::Transcript {
+        path: transcript_path.to_path_buf(),
+        message: error.utf8_error().to_string(),
+    })?;
+    let transcript = transcript.strip_prefix('\u{feff}').unwrap_or(&transcript);
+    if transcript.trim().is_empty() {
+        return Err(CliError::Usage(
+            "the transcript is empty; there is nothing to align".to_string(),
+        ));
+    }
+
+    let subtitle = run_alignment(audio, transcript, options)?;
+    let bytes = writer.serialize(&subtitle)?;
+    if output.exists() && !force {
+        return Err(CliError::Exists(output));
+    }
+    write_atomic(&output, &bytes).map_err(|source| CliError::Write {
+        path: output.clone(),
+        source,
+    })?;
+    Ok(AlignOutcome {
+        audio: audio.to_path_buf(),
+        transcript: transcript_path.to_path_buf(),
+        output,
+        format_name: writer.name().to_string(),
+        language: options.language.to_string(),
+        cues: subtitle.paragraphs.len(),
+        bytes: bytes.len(),
+    })
+}
+
+/// Run the aligner with explicit tool paths or environment discovery.
+fn run_alignment(
+    audio: &Path,
+    transcript: &str,
+    options: &AlignOptions<'_>,
+) -> Result<Subtitle, CliError> {
+    let aligned = match (options.whisper_cli, options.whisper_model) {
+        (Some(cli), Some(model)) => forced_alignment::align_with(
+            &WhisperCli::new(cli),
+            model,
+            audio,
+            transcript,
+            options.language,
+        ),
+        (None, None) => forced_alignment::align(audio, transcript, options.language),
+        _ => {
+            return Err(CliError::Usage(
+                "--whisper-cli and --whisper-model must be given together, or neither to use SUBTITLE_RUST_WHISPER_CLI and SUBTITLE_RUST_WHISPER_MODEL".to_string(),
+            ));
+        }
+    };
+    aligned.map_err(|error| CliError::Alignment(error.to_string()))
+}
+
+/// The default alignment output: beside the audio, with an `.aligned` suffix.
+fn default_aligned_output(audio: &Path, extension: &str) -> PathBuf {
+    let stem = audio
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "audio".to_string());
+    let parent = audio.parent().unwrap_or_else(|| Path::new("."));
+    parent.join(format!("{stem}.aligned.{extension}"))
+}
+
+/// Options for one local-first translation run.
+#[derive(Clone, Copy, Debug)]
+pub struct TranslateOptions<'a> {
+    /// Target language BCP-47 code (for example `ar` or `ar-EG`).
+    pub target_language: &'a str,
+    /// Explicit `llama-completion` executable; when `None` the provider is
+    /// discovered from `SUBTITLE_RUST_LLAMA_COMPLETION` and `PATH`.
+    pub llama_completion: Option<&'a Path>,
+    /// Explicit GGUF model file; when `None` the provider reads
+    /// `SUBTITLE_RUST_LLAMA_MODEL` at run time.
+    pub llama_model: Option<&'a Path>,
+}
+
+/// What a local translation run wrote.
+#[derive(Debug)]
+pub struct TranslateOutcome {
+    /// The file that was read.
+    pub input: PathBuf,
+    /// The file that was written; equal to `input` for in-place translation.
+    pub output: PathBuf,
+    /// The writer's display name.
+    pub format_name: String,
+    /// The target language code that was asked for.
+    pub target_language: String,
+    /// The local provider identifier.
+    pub provider: String,
+    /// Cues in the written document.
+    pub cues: usize,
+    /// Non-blank cues the local provider was asked to translate.
+    pub translated: usize,
+    /// The bytes written.
+    pub bytes: usize,
+}
+
+impl TranslateOutcome {
+    /// The plain-text report `translate` prints.
+    pub fn render(&self) -> String {
+        format!(
+            "{} -> {} [{}]\n  target: {} via {}\n  cues: {} ({} translated)\n  wrote: {} byte(s)\n",
+            self.input.display(),
+            self.output.display(),
+            self.format_name,
+            self.target_language,
+            self.provider,
+            self.cues,
+            self.translated,
+            self.bytes
+        )
+    }
+}
+
+/// Translate a subtitle with a local `llama-completion` model, in place by
+/// default.
+///
+/// The orchestration is [`translate_subtitle_local_first`] with a local
+/// provider only: every non-blank cue is translated one at a time, keeping
+/// its number, timings and layout, and blank cues are copied unchanged. The
+/// CLI configures no cloud provider, so a local refusal that would trigger
+/// the engine's cloud fallback is reported as an error instead of sending
+/// text anywhere. `to_format` selects the output writer; the detected input
+/// format is kept when absent. An existing output other than the input file
+/// requires `force`.
+pub fn translate_file(
+    input: &Path,
+    output: Option<&Path>,
+    to_format: Option<&str>,
+    options: &TranslateOptions<'_>,
+    force: bool,
+) -> Result<TranslateOutcome, CliError> {
+    let loaded = load(input)?;
+    let writer = resolve_writer(to_format, &loaded)?;
+    let output = resolve_output(input, output, writer.extension())?;
+    if !same_file(input, &output) && output.exists() && !force {
+        return Err(CliError::Exists(output));
+    }
+
+    let provider = local_translation_provider(options.llama_completion, options.llama_model)?;
+    let direction =
+        TranslationDirection::new("auto".to_string(), options.target_language.to_string());
+    let translated_cues = loaded
+        .subtitle
+        .paragraphs
+        .iter()
+        .filter(|paragraph| !paragraph.text.trim().is_empty())
+        .count();
+    let local: &dyn LocalTranslation = &provider;
+    let translated =
+        translate_subtitle_local_first(&loaded.subtitle, &direction, Some(local), &NoCloud)
+            .map_err(|error| CliError::Translation(error.to_string()))?;
+    let bytes = writer.serialize(&translated)?;
+    write_result(input, &output, &bytes, force)?;
+    Ok(TranslateOutcome {
+        input: input.to_path_buf(),
+        output,
+        format_name: writer.name().to_string(),
+        target_language: options.target_language.to_string(),
+        provider: provider.id().to_string(),
+        cues: translated.paragraphs.len(),
+        translated: translated_cues,
+        bytes: bytes.len(),
+    })
+}
+
+/// Resolve the local translation provider from explicit paths or the
+/// environment.
+fn local_translation_provider(
+    binary: Option<&Path>,
+    model: Option<&Path>,
+) -> Result<LlamaCompletion, CliError> {
+    let provider = match binary {
+        Some(path) => LlamaCompletion::new(path),
+        None => {
+            LlamaCompletion::discover().map_err(|error| CliError::Translation(error.to_string()))?
+        }
+    };
+    match model {
+        Some(path) => provider
+            .with_model(path)
+            .map_err(|error| CliError::Translation(error.to_string())),
+        None => Ok(provider),
+    }
+}
+
+/// The CLI configures no cloud translation provider: the local-first engine
+/// still takes a `CloudAi` for its fallback path, and this one refuses
+/// without making a request.
+struct NoCloud;
+
+impl CloudAi for NoCloud {
+    fn translate(
+        &self,
+        _subtitle: &Subtitle,
+        _target_language: &str,
+    ) -> Result<Subtitle, cloud_error::Error> {
+        Err(cloud_error::Error::Operation(
+            "no cloud provider is configured in subtitle-edit-cli; the local translator was unavailable (check --llama-completion, --llama-model, SUBTITLE_RUST_LLAMA_COMPLETION and SUBTITLE_RUST_LLAMA_MODEL)"
+                .to_string(),
+        ))
+    }
+
+    fn summarize(&self, _subtitle: &Subtitle) -> Result<String, cloud_error::Error> {
+        Err(cloud_error::Error::Operation(
+            "summarization is not configured in subtitle-edit-cli".to_string(),
+        ))
+    }
+
+    fn id(&self) -> &str {
+        "none"
+    }
 }
 
 /// The container's tracks, in container order.
@@ -1706,5 +2033,377 @@ mod tests {
 
         repair_file(&input, Some(&output), None, true, false).expect("the forced repair");
         assert!(text(&output).contains("Too short"));
+    }
+
+    #[test]
+    fn the_default_alignment_output_sits_beside_the_audio() {
+        assert_eq!(
+            default_aligned_output(Path::new("/media/movie.mkv"), "srt"),
+            Path::new("/media/movie.aligned.srt")
+        );
+        assert_eq!(
+            default_aligned_output(Path::new("movie.wav"), "vtt"),
+            Path::new("movie.aligned.vtt")
+        );
+    }
+
+    #[test]
+    fn partial_explicit_alignment_tools_are_a_usage_error() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("speech.wav");
+        let transcript = directory.path().join("script.txt");
+        let model = directory.path().join("model.bin");
+        write_file(&audio, "audio");
+        write_file(&transcript, "Hello world");
+        write_file(&model, "model");
+
+        let error = align_audio(
+            &audio,
+            &transcript,
+            None,
+            None,
+            &AlignOptions {
+                language: "en",
+                whisper_cli: Some(&directory.path().join("missing-whisper-cli")),
+                whisper_model: None,
+            },
+            false,
+        )
+        .expect_err("a missing model path is refused before any run");
+        assert!(matches!(error, CliError::Usage(_)), "{error:?}");
+
+        let error = align_audio(
+            &audio,
+            &transcript,
+            None,
+            None,
+            &AlignOptions {
+                language: "en",
+                whisper_cli: None,
+                whisper_model: Some(&model),
+            },
+            false,
+        )
+        .expect_err("a missing executable path is refused before any run");
+        assert!(matches!(error, CliError::Usage(_)), "{error:?}");
+    }
+
+    #[test]
+    fn a_non_utf8_transcript_is_refused() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("speech.wav");
+        let transcript = directory.path().join("script.txt");
+        write_file(&audio, "audio");
+        std::fs::write(&transcript, [0xff_u8, 0xfe, 0x00]).expect("the bytes write");
+
+        let error = align_audio(
+            &audio,
+            &transcript,
+            None,
+            None,
+            &AlignOptions {
+                language: "en",
+                whisper_cli: None,
+                whisper_model: None,
+            },
+            false,
+        )
+        .expect_err("an invalid UTF-8 transcript is refused");
+        assert!(matches!(error, CliError::Transcript { .. }), "{error:?}");
+        assert!(
+            !directory.path().join("speech.aligned.srt").exists(),
+            "nothing is written for a refused transcript"
+        );
+    }
+
+    #[test]
+    fn an_existing_alignment_output_needs_force() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("speech.wav");
+        let transcript = directory.path().join("script.txt");
+        let output = directory.path().join("timed.srt");
+        write_file(&audio, "audio");
+        write_file(&transcript, "Hello world");
+        write_file(&output, "existing");
+
+        let error = align_audio(
+            &audio,
+            &transcript,
+            Some(&output),
+            None,
+            &AlignOptions {
+                language: "en",
+                whisper_cli: None,
+                whisper_model: None,
+            },
+            false,
+        )
+        .expect_err("an existing output is not replaced without force");
+        assert!(
+            matches!(&error, CliError::Exists(path) if path == &output),
+            "{error:?}"
+        );
+        assert_eq!(text(&output), "existing");
+    }
+
+    #[test]
+    fn a_cloud_fallback_is_refused_by_the_cli() {
+        let subtitle = Subtitle::empty();
+        let error = NoCloud
+            .translate(&subtitle, "ar")
+            .expect_err("the CLI has no cloud provider");
+        let message = error.to_string();
+        assert!(
+            message.contains("no cloud provider is configured"),
+            "{message}"
+        );
+        assert!(
+            message.contains("local translator was unavailable"),
+            "{message}"
+        );
+        assert!(NoCloud.summarize(&subtitle).is_err());
+        assert_eq!(NoCloud.id(), "none");
+    }
+
+    #[test]
+    fn a_missing_local_model_refuses_translation_without_writing() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("input.srt");
+        let output = directory.path().join("translated.srt");
+        write_file(&input, SRT);
+        let missing_model = directory.path().join("missing.gguf");
+
+        let error = translate_file(
+            &input,
+            Some(&output),
+            None,
+            &TranslateOptions {
+                target_language: "ar",
+                llama_completion: Some(&directory.path().join("missing-llama-completion")),
+                llama_model: Some(&missing_model),
+            },
+            false,
+        )
+        .expect_err("a missing model is refused before any run");
+        let message = error.to_string();
+        assert!(message.contains("local translation model"), "{message}");
+        assert!(
+            !output.exists(),
+            "nothing is written when the model is missing"
+        );
+        assert_eq!(text(&input), SRT);
+    }
+
+    #[test]
+    fn an_unavailable_local_translator_reports_the_no_cloud_error() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("input.srt");
+        write_file(&input, SRT);
+        let model = directory.path().join("model.gguf");
+        write_file(&model, "GGUF");
+
+        let error = translate_file(
+            &input,
+            None,
+            None,
+            &TranslateOptions {
+                target_language: "ar",
+                llama_completion: Some(&directory.path().join("missing-llama-completion")),
+                llama_model: Some(&model),
+            },
+            false,
+        )
+        .expect_err("a missing binary is not available");
+        let message = error.to_string();
+        assert!(
+            message.contains("no cloud provider is configured"),
+            "{message}"
+        );
+        assert_eq!(text(&input), SRT, "the input is unchanged");
+    }
+
+    #[test]
+    fn an_empty_transcript_is_refused_without_writing() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("speech.wav");
+        let transcript = directory.path().join("script.txt");
+        let output = directory.path().join("timed.srt");
+        write_file(&audio, "audio");
+        write_file(&transcript, " \n\t\n");
+
+        let error = align_audio(
+            &audio,
+            &transcript,
+            Some(&output),
+            None,
+            &AlignOptions {
+                language: "en",
+                whisper_cli: None,
+                whisper_model: None,
+            },
+            false,
+        )
+        .expect_err("an empty transcript has nothing to align");
+        assert!(
+            matches!(&error, CliError::Usage(message) if message.contains("transcript is empty")),
+            "{error:?}"
+        );
+        assert!(!output.exists(), "nothing is written");
+    }
+
+    #[cfg(unix)]
+    fn write_script(path: &Path, contents: &str) {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let staged = path.with_extension("staged");
+        let mut file = std::fs::File::create(&staged).expect("the fake script stages");
+        file.write_all(contents.as_bytes())
+            .expect("the fake script writes");
+        file.sync_all().expect("the fake script reaches storage");
+        drop(file);
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
+            .expect("the fake script is executable");
+        std::fs::rename(&staged, path).expect("the fake script publishes");
+    }
+
+    #[cfg(unix)]
+    fn fake_whisper_script(transcript: &str) -> String {
+        format!(
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    -f) shift; out=\"$1.json\"; printf '%s\\n' '{}' > \"$out\";;\n  esac\n  shift\ndone\nexit 0\n",
+            transcript
+        )
+    }
+
+    /// Re-run a script-backed attempt only while the child fails to start
+    /// with the hosted filesystem's text-busy transient (`ADR-W21-16`).
+    #[cfg(unix)]
+    fn retry_text_busy<T>(attempt: impl FnMut() -> Result<T, CliError>) -> Result<T, CliError> {
+        test_support::retry_while_text_busy(attempt, |error| {
+            error.to_string().contains("Text file busy")
+        })
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn forced_alignment_through_a_fake_whisper_cli_writes_timed_srt() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("speech.wav");
+        let transcript = directory.path().join("script.txt");
+        let model = directory.path().join("ggml-base.bin");
+        let tool = directory.path().join("whisper-cli");
+        let output = directory.path().join("timed.srt");
+        write_file(&audio, "audio");
+        write_file(&transcript, "Hello world");
+        write_file(&model, "a model");
+        write_script(
+            &tool,
+            &fake_whisper_script(
+                r#"{"transcription":[{"offsets":{"from":0,"to":600},"text":" hello"},{"offsets":{"from":600,"to":1200},"text":" world"}]}"#,
+            ),
+        );
+
+        let options = AlignOptions {
+            language: "en",
+            whisper_cli: Some(&tool),
+            whisper_model: Some(&model),
+        };
+        let outcome = retry_text_busy(|| {
+            align_audio(
+                &audio,
+                &transcript,
+                Some(&output),
+                Some("srt"),
+                &options,
+                false,
+            )
+        })
+        .expect("the fake whisper-cli aligns");
+
+        assert_eq!(outcome.format_name, "SubRip");
+        assert_eq!(outcome.language, "en");
+        assert_eq!(outcome.cues, 1);
+        let written = text(&output);
+        assert_eq!(outcome.bytes, written.len());
+        assert!(written.contains("Hello world"), "{written}");
+        assert!(
+            written.contains("00:00:00,000 --> 00:00:01,200"),
+            "{written}"
+        );
+        let report = outcome.render();
+        assert!(report.contains("language: en"), "{report}");
+        assert!(report.contains("cues: 1"), "{report}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn forced_alignment_keeps_an_arabic_transcript_with_its_diacritics() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("speech.wav");
+        let transcript = directory.path().join("script.txt");
+        let model = directory.path().join("ggml-base.bin");
+        let tool = directory.path().join("whisper-cli");
+        let output = directory.path().join("timed.srt");
+        write_file(&audio, "audio");
+        write_file(&transcript, "مَرْحَبًا بِالْعَالَمِ");
+        write_file(&model, "a model");
+        write_script(
+            &tool,
+            &fake_whisper_script(
+                r#"{"transcription":[{"offsets":{"from":0,"to":400},"text":" مرحبا"},{"offsets":{"from":400,"to":900},"text":" بالعالم"}]}"#,
+            ),
+        );
+
+        let options = AlignOptions {
+            language: "ar",
+            whisper_cli: Some(&tool),
+            whisper_model: Some(&model),
+        };
+        let outcome = retry_text_busy(|| {
+            align_audio(&audio, &transcript, Some(&output), None, &options, false)
+        })
+        .expect("the fake whisper-cli aligns Arabic");
+
+        assert_eq!(outcome.language, "ar");
+        assert_eq!(outcome.cues, 1);
+        let written = text(&output);
+        assert!(written.contains("مَرْحَبًا بِالْعَالَمِ"), "{written}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn local_translation_through_a_fake_llama_completion_writes_vtt() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let input = directory.path().join("input.srt");
+        let output = directory.path().join("translated.vtt");
+        let model = directory.path().join("model.gguf");
+        let tool = directory.path().join("llama-completion");
+        write_file(&input, SRT);
+        write_file(&model, "GGUF");
+        write_script(&tool, "#!/bin/sh\nprintf 'مرحبا [end of text]\\n\\n\\n'\n");
+
+        let options = TranslateOptions {
+            target_language: "ar",
+            llama_completion: Some(&tool),
+            llama_model: Some(&model),
+        };
+        let outcome =
+            retry_text_busy(|| translate_file(&input, Some(&output), Some("vtt"), &options, false))
+                .expect("the fake llama-completion translates");
+
+        assert_eq!(outcome.provider, "llama-completion");
+        assert_eq!(outcome.target_language, "ar");
+        assert_eq!(outcome.format_name, "WebVTT");
+        assert_eq!(outcome.cues, 2);
+        assert_eq!(outcome.translated, 2);
+        let written = text(&output);
+        assert_eq!(outcome.bytes, written.len());
+        assert!(written.starts_with("WEBVTT"), "{written}");
+        assert_eq!(written.matches("مرحبا").count(), 2, "{written}");
+        assert!(!written.contains("[end of text]"), "{written}");
+        assert_eq!(text(&input), SRT, "the input is unchanged");
+        let report = outcome.render();
+        assert!(report.contains("via llama-completion"), "{report}");
+        assert!(report.contains("(2 translated)"), "{report}");
     }
 }
