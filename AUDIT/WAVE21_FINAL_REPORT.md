@@ -7,9 +7,11 @@
 - Base / pre-Wave-21 `main`: `d412c9a1b3123a8b862d513dd4f1bd9131cc2398`
 - Wave 20 historical audit snapshot: `9ad5efa` (tracked audit documents
   unchanged)
-- Local Wave 21 commit: content + audit commit on `engineering/wave21-integration`
-  (base `d412c9a`); recorded after commit in `AUDIT/INTEGRATION_STATE.md` and
-  the session handoff
+- Local Wave 21 commit: content + audit commit
+  `358fd2bc44d5ff4729385eb4a92c1407a20377df` on
+  `engineering/wave21-integration` (base `d412c9a`), plus a docs-only
+  follow-up recording the hash; final HEAD is in the session handoff and
+  `AUDIT/INTEGRATION_STATE.md`
 - Historical Wave 20 reports: `AUDIT/FINAL_ENGINEERING_REPORT.md`,
   `AUDIT/WAVE1_*` .. Wave 20 entries in `AUDIT/AGENT_EXECUTION_LOG.md`,
   `AUDIT/DEFECT_REGISTER.md`, `AUDIT/UPDATED_ROADMAP.md`,

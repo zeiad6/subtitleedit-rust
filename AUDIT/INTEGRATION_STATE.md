@@ -16,7 +16,8 @@
 | Wave 20 audit snapshot | `9ad5efa` | Historical audit documents left unchanged |
 | `main` / `origin/main` (pre-Wave-21) | `d412c9a1b3123a8b862d513dd4f1bd9131cc2398` | PR #44 (`chardetng` 1.0.0 + API migration); zero open PRs |
 | Wave 21 branch base | `d412c9a` | `engineering/wave21-integration` |
-| Wave 21 content commit | recorded below / in error-free follow-up docs commit | All Wave 21 code, tests, scripts, workflows, README/CHANGELOG and new audit docs |
+| Wave 21 content commit | `358fd2bc44d5ff4729385eb4a92c1407a20377df` | All Wave 21 code, tests, scripts, workflows, README/CHANGELOG and new audit docs |
+| Wave 21 state-recording commit | docs-only child of `358fd2b` (recorded in the session handoff and `git log`) | Updates `AUDIT/INTEGRATION_STATE.md` / final report with the content commit hash; HEAD at session end |
 | Remote `origin/main` at session end | `d412c9a` | Push/PR blocked by GitHub network outage |
 
 Post-Wave-20 `main` commits before Wave 21: `5468733` (merge Wave 12–20,
