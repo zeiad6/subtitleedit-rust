@@ -285,9 +285,17 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
 - **Root cause:** The dependency is pulled transitively through the font
   stack; the upstream crate has no newer release that clears the advisory.
 - **Evidence:** `Cargo.lock` still resolves `ttf-parser 0.25.1`; crates.io has
-  no fixed release beyond it; `cargo audit --file Cargo.lock` output recorded
-  in `AUDIT/INTEGRATION_STATE.md` (the advisory remains a documented
-  warning/allowance if present).
+  no fixed release beyond it. Offline `cargo audit --file Cargo.lock
+  --no-fetch` exit 0 against the cached advisory DB (1,689 advisories, 451
+  dependencies; `/root/.cargo/advisory-db` commit
+  `6c06395c4661f1b5e775137d274fe4a5b7bab578`, dated 2026-12-23) reports
+  `ttf-parser 0.25.1` RUSTSEC-2026-0192 as an allowed unmaintained warning
+  ("No fixed upgrade is available!") alongside D-055's allowed `lru` warning
+  (`/tmp/opencode/wave21-audit-offline-final.log`). `cargo deny --offline
+  check` exit 0 (`advisories ok, bans ok, licenses ok, sources ok`;
+  `/tmp/opencode/wave21-deny-offline-final.log`). Online refresh remains
+  blocked by the GitHub network outage (18:30Z probe); details in
+  `AUDIT/INTEGRATION_STATE.md`.
 - **Dependencies:** Upstream `ttf-parser` maintainer release; font stack
   consumers accepting a replacement version.
 - **Alternatives considered:** (a) Force a patched fork or downgrade — no
@@ -299,10 +307,13 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
 - **Selected solution:** Do not patch or hide; keep the dependency under
   `cargo audit` visibility and classify blocked on upstream.
 - **Implementation:** None (no dependency change in Wave 21).
-- **Tests:** `cargo audit --file Cargo.lock` recorded; no functional test can
-  clear an unmaintained-crate advisory.
+- **Tests:** Offline `cargo audit --file Cargo.lock --no-fetch` and
+  `cargo deny --offline check` PASSED (exit 0) with the advisory documented
+  as an allowed warning; no functional test can clear an
+  unmaintained-crate advisory. Online advisory refresh NOT RUN (network).
 - **Remaining limitation:** Advisory remains open until upstream publishes a
-  fixed release.
+  fixed release; offline evidence uses the 2026-12-23 advisory DB, so online
+  freshness is unverified until GitHub is reachable.
 - **Final status:** `BLOCKED_EXTERNAL_RESOURCE`.
 
 ---
@@ -382,8 +393,13 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
 - **Evidence:** `Cargo.lock` still carries the optional graph entries;
   crates.io newest `lru` is `0.19.2` with patched `>=0.18.2`, no compatible
   patched `cryoglyph`; Wave 20 recorded BLOCKED. Wave 21 adds no renderer
-  dependency change; `cargo audit --file Cargo.lock` result recorded in
-  `AUDIT/INTEGRATION_STATE.md`.
+  dependency change. Offline `cargo audit --file Cargo.lock --no-fetch` exit 0
+  reports `lru 0.16.4` RUSTSEC-2026-0253 as an allowed unsound warning against
+  the 2026-12-23 cached DB; `cargo deny --offline check` exit 0 and the
+  offline advisories run gathered 340 crates with 0 errors/warnings/notes
+  (optional `iced_wgpu 0.14.0`, `cryoglyph 0.1.0`, `lru 0.16.4` filtered from
+  the checked graph; details in `AUDIT/INTEGRATION_STATE.md`). Online refresh
+  remains blocked by the GitHub network outage (18:30Z probe).
 - **Dependencies:** Upstream `cryoglyph` release compatible with patched
   `lru`, or removal/replacement of the optional `iced_wgpu` branch.
 - **Alternatives considered:** (a) Force `lru >=0.18.2` via patch/override —
@@ -396,10 +412,13 @@ items that were directly affected by Wave 21 work (D-017 and D-094).
   branch in its resolved graph, avoid adding the optional `iced_wgpu` feature,
   and record D-055 as blocked on upstream; keep audit visibility.
 - **Implementation:** None (no dependency change in Wave 21).
-- **Tests:** `cargo audit --file Cargo.lock` recorded; default workspace
-  checks/tests pass without the optional branch.
+- **Tests:** Offline `cargo audit --file Cargo.lock --no-fetch` and
+  `cargo deny --offline check` PASSED (exit 0) with the advisory as an allowed
+  warning; default workspace checks/tests pass without the optional branch.
+  Online refresh NOT RUN (network).
 - **Remaining limitation:** Advisory remains in `Cargo.lock`'s optional graph
-  until upstream publishes a patched compatible release.
+  until upstream publishes a patched compatible release; offline evidence
+  uses the 2026-12-23 advisory DB.
 - **Final status:** `BLOCKED_EXTERNAL_RESOURCE`.
 
 ---

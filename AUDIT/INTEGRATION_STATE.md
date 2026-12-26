@@ -17,7 +17,7 @@
 | `main` / `origin/main` (pre-Wave-21) | `d412c9a1b3123a8b862d513dd4f1bd9131cc2398` | PR #44 (`chardetng` 1.0.0 + API migration); zero open PRs |
 | Wave 21 branch base | `d412c9a` | `engineering/wave21-integration` |
 | Wave 21 content commit | `358fd2bc44d5ff4729385eb4a92c1407a20377df` | All Wave 21 code, tests, scripts, workflows, README/CHANGELOG and new audit docs |
-| Wave 21 state-recording commits | `4a6b46b7d272c825d573ccc3f01741c87b28b0d8` (content commit hash in audit docs) plus a docs-only follow-up recording the final gitleaks rerun and 18:21Z connectivity probe | Docs-only; final HEAD recorded in the session handoff |
+| Wave 21 state-recording commits | `4a6b46b7d272c825d573ccc3f01741c87b28b0d8`, `70f81be4e9e0feedb333f4ca4fb829c255cc8884`, plus the docs-only offline supply-chain evidence follow-up | Docs-only; final HEAD recorded in the session handoff |
 | Remote `origin/main` at session end | `d412c9a` | Push/PR blocked by GitHub network outage |
 
 Post-Wave-20 `main` commits before Wave 21: `5468733` (merge Wave 12–20,
@@ -173,22 +173,46 @@ All local commands serialized with
     (`/tmp/opencode/wave21-gitleaks-git-final.log`); `gitleaks dir` — PASSED,
     11,305,125 bytes (11.31 MB), no leaks
     (`/tmp/opencode/wave21-gitleaks-dir-final.log`)
-- **Supply-chain audit/deny** — BLOCKED (not passes):
-  - `cargo audit --file Cargo.lock` — exit 1, could not fetch RustSec
-    advisory DB (`Transport handshake failed ... operation timed out`;
-    `/tmp/opencode/wave21-audit.log`)
-  - `cargo deny check` — exit 124 after 90 s timeout, empty log
-    (`/tmp/opencode/wave21-deny.log`, 0 bytes)
-  - Recorded in `$HOME/.local/share/opencode/errors.db` (rows: cargo audit,
-    cargo deny, GitHub network outage).
-- **Error memory:** total **413** rows after Wave 21 additions
+- **Supply-chain audit/deny** — offline PASSED against cached DB; online
+  refresh BLOCKED:
+  - `cargo audit --file Cargo.lock --no-fetch` — PASSED exit 0 against 1,689
+    advisories / 451 dependencies; 2 allowed warnings: `ttf-parser 0.25.1`
+    RUSTSEC-2026-0192 ("No fixed upgrade is available!") and `lru 0.16.4`
+    RUSTSEC-2026-0253 ("Upgrade to >=0.18.2 (patched)") from
+    `/root/.cargo/advisory-db` commit
+    `6c06395c4661f1b5e775137d274fe4a5b7bab578` dated
+    2026-12-23T11:09:34+01:00 (`/tmp/opencode/wave21-audit-offline-final.log`,
+    721 bytes, SHA-256
+    `219a5c3fc060de48fc148a8e57bf320b18bec1595d2c016d82b86ff4e44368c1`;
+    first run `/tmp/opencode/wave21-audit-offline.log`).
+  - `cargo deny --offline check` — PASSED exit 0 (`advisories ok, bans ok,
+    licenses ok, sources ok`; warnings only: 21 duplicate crate entries and 2
+    unmatched license allowances `CC0-1.0` / `MIT-0`;
+    `/tmp/opencode/wave21-deny-offline-final.log`, 112,867 bytes, SHA-256
+    `bfe47a141f58866d6e03402e32ef848f13266cf2457106cfb5c7349ebb1ea8df`;
+    cargo-deny cache `/root/.cargo/advisory-dbs/advisory-db-3157b0e258782691`
+    at same commit). `cargo deny --offline -L info check advisories` gathered
+    340 crates, `advisories ok: 0 errors, 0 warnings, 0 notes`
+    (`/tmp/opencode/wave21-deny-offline2.log`); offline debug log filtered
+    optional `iced_wgpu 0.14.0`, `cryoglyph 0.1.0`, `lru 0.16.4` from the
+    checked graph.
+  - Online refresh — BLOCKED (not passes): `cargo audit --file Cargo.lock`
+    exit 1, could not fetch RustSec advisory DB (`Transport handshake failed
+    ... operation timed out`; `/tmp/opencode/wave21-audit.log`);
+    `cargo deny check` exit 124 after 90 s timeout, empty log
+    (`/tmp/opencode/wave21-deny.log`, 0 bytes). Cached DB is from 2026-12-23;
+    online freshness is not claimed.
+- **Error memory:** total **415** rows after Wave 21 additions
   (`$HOME/.local/share/opencode/errors.db`):
   - 3 rows from Wave 21 development (2026-12-26): clippy
     `unwrap_or_default`, clippy disallowed `std::fs::read`, rustdoc private
     intra-doc link
-  - 3 rows from final checks: `cargo audit` network failure,
+  - 5 rows from checks/offline attempts: `cargo audit` network failure,
     `cargo deny` timeout, GitHub network outage (deployment /
-    `network-outage`)
+    `network-outage`), `cargo deny check advisories -L debug` unexpected
+    argument `-L` (exit 2; global flags must precede the subcommand), and
+    `CARGO_NET_OFFLINE=true` cargo-deny advisories timeout (exit 124; use
+    `--offline` before the subcommand)
   - Each inserted with explicit column names and verified by `SELECT`.
 - **Real local model probe** (CPU-only, no paid inference):
   - `/usr/bin/llama-completion` version 8681 (Debian), SHA-256
@@ -278,6 +302,9 @@ Observed during final part of the session (2026-12-26T18:00–18:21Z):
   still exit 28 (`api_http=000`), `git ls-remote origin HEAD` still
   `lsremote_exit=124`, `gh auth status` still `Timeout trying to log in to
   github.com account zeiad6`.
+- Re-probed again at 2026-12-26T18:30:04Z: `curl -m 12
+  https://api.github.com` exit 28 (`http=000`, 12.00 s); `git ls-remote
+  origin HEAD` exit 124; `gh auth status` printed the same login timeout.
 
 Consequences:
 
@@ -299,8 +326,9 @@ Consequences:
   comparison (D-023).
 - GPU inference and live paid-provider calls (D-024); paid inference
   prohibited and no GPU present.
-- Fresh RustSec advisory audit and `cargo deny` (network timeout) — do not
-  mark D-030/D-055 as re-verified; they remain open upstream advisories.
+- Online-fresh RustSec advisory audit and `cargo deny` (network timeout) —
+  do not mark D-030/D-055 as resolved/re-verified; offline checks passed
+  against the 2026-12-23 cached DB and both remain open upstream advisories.
 - Hosted `.deb` build/validation, tag-gated release publication and
   `SHA256SUMS`/provenance (D-033 owner approval required).
 - Signing certificates and Windows/macOS installers (D-019); `.deb` is
@@ -326,7 +354,8 @@ gh run list --branch engineering/wave21-integration --limit 10
 # gh run rerun <run-id> --failed
 # Tagless release dry run (never a tag/publication):
 gh workflow run release.yml --ref engineering/wave21-integration -f dry_run=true
-# Re-run supply-chain checks once network allows:
+# Re-run online supply-chain checks once network allows (offline cached pass
+# already recorded: cargo audit --file Cargo.lock --no-fetch; cargo deny --offline check):
 cargo audit --file Cargo.lock
 cargo deny check
 ```

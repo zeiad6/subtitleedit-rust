@@ -1327,21 +1327,36 @@ See `AGENT_REPORTS.md` for the historical wave record this file extends.
   arabic-benchmark 1 job, release 3 jobs, ci 8 jobs; `desktop-file-validate`;
   `git diff --check`). Gitleaks at 18:09Z: git 503 commits / 20.33 MB no
   leaks; dir 11.19 MB no leaks.
-- **Supply-chain checks BLOCKED (not passes):** `cargo audit --file
-  Cargo.lock` exit 1 (RustSec advisory DB fetch timeout, GitHub unreachable;
-  `/tmp/opencode/wave21-audit.log`); `cargo deny check` exit 124 (90 s timeout,
-  empty log `/tmp/opencode/wave21-deny.log`). No dependency changes to
+- **Supply-chain checks (online BLOCKED; offline cached PASSED):** online
+  `cargo audit --file Cargo.lock` exit 1 (RustSec advisory DB fetch timeout,
+  GitHub unreachable; `/tmp/opencode/wave21-audit.log`); online `cargo deny
+  check` exit 124 (90 s timeout, empty log `/tmp/opencode/wave21-deny.log`).
+  Offline cached reruns at 18:30Z: `cargo audit --file Cargo.lock --no-fetch`
+  exit 0 (1,689 advisories, 451 dependencies; allowed warnings `ttf-parser
+  0.25.1` RUSTSEC-2026-0192 and `lru 0.16.4` RUSTSEC-2026-0253; cached
+  `/root/.cargo/advisory-db` commit
+  `6c06395c4661f1b5e775137d274fe4a5b7bab578` dated 2026-12-23;
+  `/tmp/opencode/wave21-audit-offline-final.log`); `cargo deny --offline
+  check` exit 0 (`advisories ok, bans ok, licenses ok, sources ok`; warnings
+  only 21 duplicate crate entries and 2 unmatched license allowances;
+  `/tmp/opencode/wave21-deny-offline-final.log`); offline advisories run
+  gathered 340 crates with 0 findings and filtered the optional
+  `iced_wgpu`/`cryoglyph`/`lru` branch. No dependency changes to
   `ttf-parser`, `lru`, `cryoglyph`, `iced_wgpu`; D-030/D-055 remain
-  `BLOCKED_EXTERNAL_RESOURCE`.
+  `BLOCKED_EXTERNAL_RESOURCE`; cached DB freshness (2026-12-23) not claimed
+  as online-fresh.
 - **GitHub network outage:** `curl -m 15 https://api.github.com` exit 28;
-  `git ls-remote origin HEAD` exit 124; `gh auth status` timeout. Push, PR,
-  hosted CI, Arabic benchmark, release dry-run and remote hash sync are
-  `BLOCKED_EXTERNAL_RESOURCE` / `NOT RUN`; branch is committed locally only and
-  remote `origin/main` stays `d412c9a`.
-- **Error memory:** 3 new root-cause rows from Wave 21 (clippy
+  `git ls-remote origin HEAD` exit 124; `gh auth status` timeout; re-probed
+  at 18:21Z, 18:24Z and 18:30:04Z with identical failures. Push, PR, hosted
+  CI, Arabic benchmark, release dry-run and remote hash sync are
+  `BLOCKED_EXTERNAL_RESOURCE` / `NOT RUN`; branch is committed locally only
+  and remote `origin/main` stays `d412c9a`.
+- **Error memory:** 8 new rows on 2026-12-26: 3 root-cause dev fixes (clippy
   `unwrap_or_default`, clippy disallowed `std::fs::read`, rustdoc private
-  intra-doc link) plus 3 rows for final blocked checks (cargo audit network
-  failure, cargo deny timeout, GitHub network outage); total 413 rows.
+  intra-doc link); `cargo audit` network failure, `cargo deny` timeout,
+  GitHub network outage; cargo-deny `-L` misplaced after subcommand (exit 2)
+  and `CARGO_NET_OFFLINE=true` cargo-deny advisories timeout (exit 124); total
+  415 rows.
 - **Audit outputs:** `AUDIT/WAVE21_BLOCKER_REGISTRY.md`,
   `AUDIT/WAVE21_PHASE25_MATRIX.md`, `AUDIT/WAVE21_FINAL_REPORT.md`,
   `AUDIT/SESSION_CONTINUITY.md`, `AUDIT/ENGINEERING_DECISIONS.md`,

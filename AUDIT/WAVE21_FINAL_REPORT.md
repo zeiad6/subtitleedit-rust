@@ -40,10 +40,10 @@ Test-result vocabulary: `PASSED`, `FAILED`, `BLOCKED`, `SKIPPED`,
 | D-022 | Windows and macOS desktop behaviour unmeasured | `BLOCKED_EXTERNAL_RESOURCE` | Only Linux desktop tests + Xvfb smoke executed; no Windows/macOS GUI run available |
 | D-023 | iced scroll latency and Slint alternative unmeasured | `BLOCKED_TECHNICAL` | No WM/latency harness or verified Slint toolchain; no latency claim |
 | D-024 | Live paid-provider calls and GPU inference untested | `BLOCKED_EXTERNAL_AUTHORIZATION` (secondary `BLOCKED_EXTERNAL_RESOURCE`) | Paid inference prohibited; no GPU; CPU-only local `llama-completion` probe is separate and does not satisfy live paid/GPU claims |
-| D-030 | `ttf-parser 0.25.1` unmaintained (RUSTSEC-2026-0192), no fixed release | `BLOCKED_EXTERNAL_RESOURCE` | No dependency change; advisory remains upstream; `cargo audit` refresh blocked by GitHub network timeout |
+| D-030 | `ttf-parser 0.25.1` unmaintained (RUSTSEC-2026-0192), no fixed release | `BLOCKED_EXTERNAL_RESOURCE` | No dependency change; offline cached `cargo audit` exit 0 with allowed advisory warning and `cargo deny --offline check` exit 0; online refresh blocked by GitHub network outage |
 | D-032 | SonarCloud external check failed on complexity | `PARTIALLY_RESOLVED` | Code-side refactors complete from earlier waves; no fresh SonarCloud scan (external service unreachable, not a required gate) |
 | D-033 | Tag-gated release publication (`SHA256SUMS`, provenance) never run | `BLOCKED_EXTERNAL_AUTHORIZATION` | No tag/release/publication created; release workflow `.deb` build/validation added; dry run not dispatched due network |
-| D-055 | `lru 0.16.4` unsound (RUSTSEC-2026-0253) via optional `iced_wgpu`/`cryoglyph` | `BLOCKED_EXTERNAL_RESOURCE` | Default resolved `tiny-skia` graph excludes the optional branch; no patched compatible upstream; no dependency change |
+| D-055 | `lru 0.16.4` unsound (RUSTSEC-2026-0253) via optional `iced_wgpu`/`cryoglyph` | `BLOCKED_EXTERNAL_RESOURCE` | Default resolved `tiny-skia` graph excludes the optional branch; no patched compatible upstream; no dependency change; offline cached `cargo audit` allows warning and `cargo deny --offline` passes; online refresh blocked |
 | D-094 | Local ASR/TTS/diarization execution gap; forced alignment absent | `PARTIALLY_RESOLVED` | Library-level language-aware alignment + real whisper.cpp Arabic test pass locally; runtime/model not bundled; desktop not wired |
 | APP-01 | Bypass blocks / focus order | `IMPLEMENTED_UNVERIFIED` | Explicit focus ring + F6 SkipToEditor tests; no keyboard-only GUI/AT session |
 | APP-02 | Side-panel focus entry/return | `PARTIALLY_RESOLVED` | Application-level focus return; Iced 0.14 buttons unfocusable |
@@ -321,15 +321,23 @@ files, commits, test commands/results, CI links, limitations, status.
   font parsing.
 - **Files:** none (no dependency change in Wave 21).
 - **Commits:** none for D-030; Wave 21 audit records state.
-- **Test commands / results:** `cargo audit --file Cargo.lock` — BLOCKED
-  (exit 1, advisory-db fetch timeout to GitHub; `/tmp/opencode/wave21-audit.log`);
-  no functional test can clear an unmaintained advisory. `cargo deny check`
-  — BLOCKED (exit 124, 90 s timeout, network-bound;
-  `/tmp/opencode/wave21-deny.log`).
+- **Test commands / results:** `cargo audit --file Cargo.lock --no-fetch` —
+  PASSED (exit 0) against the cached advisory DB (1,689 advisories, 451
+  dependencies, `/root/.cargo/advisory-db` commit
+  `6c06395c4661f1b5e775137d274fe4a5b7bab578`, 2026-12-23), with
+  `ttf-parser 0.25.1` RUSTSEC-2026-0192 as an allowed warning ("No fixed
+  upgrade is available!") plus D-055's `lru` warning
+  (`/tmp/opencode/wave21-audit-offline-final.log`). `cargo deny --offline
+  check` — PASSED (exit 0, `advisories ok, bans ok, licenses ok, sources ok`;
+  `/tmp/opencode/wave21-deny-offline-final.log`). No functional test can clear
+  an unmaintained advisory. Online `cargo audit --file Cargo.lock` (exit 1)
+  and `cargo deny check` (exit 124 timeout) remain BLOCKED by GitHub network
+  outage (`/tmp/opencode/wave21-audit.log`, `/tmp/opencode/wave21-deny.log`).
 - **CI links:** hosted Security workflow previously ran `audit`/`deny`;
   Wave 21 hosted run not available (network outage).
-- **Limitations:** advisory open until upstream release; fresh local
-  audit/deny evidence unavailable due network.
+- **Limitations:** advisory open until upstream release; offline audit/deny
+  evidence uses the 2026-12-23 cached advisory DB, so online freshness remains
+  unverified until GitHub is reachable.
 - **Status:** `BLOCKED_EXTERNAL_RESOURCE`.
 
 ### D-032 — SonarCloud external quality check
@@ -395,11 +403,18 @@ files, commits, test commands/results, CI links, limitations, status.
 - **Files:** none (no dependency change).
 - **Commits:** Wave 21 audit docs only.
 - **Test commands / results:** default workspace tests PASSED (2851);
-  `cargo audit` fresh advisory check BLOCKED by network timeout (see D-030);
-  no patched upstream release known.
+  offline `cargo audit --file Cargo.lock --no-fetch` PASSED (exit 0) with
+  `lru 0.16.4` RUSTSEC-2026-0253 as an allowed unsound warning against the
+  2026-12-23 cached DB; `cargo deny --offline check` PASSED (exit 0), offline
+  advisories run gathered 340 crates with 0 errors/warnings/notes and
+  filtered the optional `iced_wgpu`/`cryoglyph`/`lru` branch from the checked
+  graph (`/tmp/opencode/wave21-deny-offline2.log`,
+  `/tmp/opencode/wave21-deny-offline-final.log`). Online refresh BLOCKED by
+  network timeout (see D-030). No patched upstream release known.
 - **CI links:** prior hosted Security runs green with documented advisories;
   Wave 21 hosted run unavailable.
-- **Limitations:** advisory remains in optional graph until upstream fixes it.
+- **Limitations:** advisory remains in `Cargo.lock`'s optional graph until
+  upstream fixes it; offline evidence uses the 2026-12-23 cached advisory DB.
 - **Status:** `BLOCKED_EXTERNAL_RESOURCE`.
 
 ### D-094 — Local ASR/TTS/diarization gap; forced alignment absent
@@ -571,12 +586,21 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   workflow. No production desktop UI wiring for forced alignment/local
   translation.
 - **Security / supply chain:** gitleaks git and directory scans PASSED with no
-  leaks (`/tmp/opencode/wave21-gitleaks-git.log`,
-  `/tmp/opencode/wave21-gitleaks-dir.log`; final re-run see
-  `AUDIT/INTEGRATION_STATE.md`). `cargo audit --file Cargo.lock` BLOCKED
-  (exit 1, network timeout fetching RustSec advisory DB); `cargo deny check`
-  BLOCKED (exit 124 timeout, network). Both recorded in error memory
-  (`$HOME/.local/share/opencode/errors.db`, total 413 rows after insertion).
+  leaks (`/tmp/opencode/wave21-gitleaks-git-final.log`,
+  `/tmp/opencode/wave21-gitleaks-dir-final.log`; earlier runs also in
+  `AUDIT/INTEGRATION_STATE.md`). Offline `cargo audit --file Cargo.lock
+  --no-fetch` PASSED (exit 0) against the 2026-12-23 cached advisory DB
+  (commit `6c06395c4661f1b5e775137d274fe4a5b7bab578`, 1,689 advisories, 451
+  dependencies) with 2 allowed warnings (`ttf-parser 0.25.1` RUSTSEC-2026-0192,
+  `lru 0.16.4` RUSTSEC-2026-0253); offline `cargo deny check` PASSED (exit 0,
+  `advisories ok, bans ok, licenses ok, sources ok`; offline advisories run
+  340 crates with 0 findings and 21 duplicate / 2 unmatched-license warnings
+  across full check). Logs: `/tmp/opencode/wave21-audit-offline-final.log`,
+  `/tmp/opencode/wave21-deny-offline-final.log`. Online `cargo audit --file
+  Cargo.lock` (exit 1, RustSec fetch timeout) and `cargo deny check` (exit
+  124, 90 s timeout) remain BLOCKED by GitHub network outage. Error memory
+  (`$HOME/.local/share/opencode/errors.db`) total **415** rows after Wave 21
+  additions (including the offline cargo-deny flag/offline-mode failures).
   No secrets were printed or committed; no tests/gates were disabled.
 - **Approvals:** owner authorized Wave 21 blocker resolution, local commits
   and (when network permits) push/PR per the mission. No approval for tags,
@@ -619,16 +643,19 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   (3 jobs), `ci.yml` (8 jobs), `desktop-file-validate`, benchmark validator
   base/tiny/negative cases, `git diff --check`.
 - Hosted CI/PR/release/Arabic benchmark: **NOT RUN / BLOCKED** by GitHub
-  network outage. Observed failures: `curl -m 15 https://api.github.com`
-  exit 28 timeout; `git ls-remote origin HEAD` exit 124 timeout;
-  `gh auth status` timeout trying to log in. Consequently branch
-  `engineering/wave21-integration` is not pushed; no PR created; no hosted
-  run URLs exist for Wave 21; remote `origin/main` remains `d412c9a`.
-  Recorded in error memory (row category `network-outage`) and
-  `AUDIT/INTEGRATION_STATE.md`.
-- Server-side supply-chain checks (audit/deny) BLOCKED for the same network
-  reason; local gitleaks scans PASSED; hosted Security workflow not run for
-  Wave 21.
+  network outage. Latest re-probe 2026-12-26T18:30:04Z: `curl -m 12
+  https://api.github.com` exit 28 (`http=000`); `git ls-remote origin HEAD`
+  exit 124; `gh auth status` printed login timeout. Earlier 18:21Z and 18:24Z
+  probes matched. Consequently branch `engineering/wave21-integration` is not
+  pushed; no PR created; no hosted run URLs exist for Wave 21; remote
+  `origin/main` remains `d412c9a`. Recorded in error memory (row category
+  `network-outage`) and `AUDIT/INTEGRATION_STATE.md`.
+- Offline supply-chain checks PASSED (cached 2026-12-23 advisory DB):
+  `cargo audit --file Cargo.lock --no-fetch` exit 0 with 2 allowed warnings
+  (D-030/D-055); `cargo deny --offline check` exit 0 (`advisories ok, bans ok,
+  licenses ok, sources ok`). Online `cargo audit --file Cargo.lock` and
+  `cargo deny check` remain BLOCKED by the network outage; local gitleaks
+  scans PASSED; hosted Security workflow not run for Wave 21.
 - Local vs remote state: local branch HEAD = Wave 21 commit (recorded in
   `AUDIT/INTEGRATION_STATE.md` after commit); remote `origin/main` `d412c9a`;
   local `main` `d412c9a`; no remote branch push possible as of final check.
@@ -647,7 +674,8 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
 2. Dispatch release `dry_run=true` (never a tag/publication) to verify the
    unsigned Linux `.deb` job and validation; raise D-019 hosted evidence.
 3. Re-run `cargo audit --file Cargo.lock` and `cargo deny check` once GitHub
-   is reachable; verify D-030/D-055 advisories remain as recorded.
+   is reachable to refresh the 2026-12-23 cached advisory DB; verify
+   D-030/D-055 advisories remain as recorded and update evidence/logs.
 4. Owner decisions still needed: D-033 tag/publication approval; D-024 paid
    inference budget/credentials and GPU hardware; D-019 code-signing certs
    and Windows/macOS installers; D-015 upstream credential rotation; D-032

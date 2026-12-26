@@ -141,6 +141,8 @@ audit files.
   commits later just to trigger CI.
 - **Consequences:** final state is complete locally and honestly blocked on
   external network; next session resumes at push/PR/CI verification.
+- **Follow-up:** offline cached supply-chain verification later passed for
+  both audit and deny while online refresh remained blocked; see ADR-W21-10.
 
 ## ADR-W21-09 — Status vocabulary and approvals
 
@@ -152,3 +154,31 @@ audit files.
   `BLOCKED_EXTERNAL_AUTHORIZATION`.
 - **Consequences:** all Wave 21 claims are evidence-bounded; owner approval
   remains required for publication, paid calls, signing and upstream actions.
+
+## ADR-W21-10 — Offline cached supply-chain verification while online refresh stays blocked
+
+- **Context:** GitHub remained unreachable on 2026-12-26 (18:21Z, 18:24Z,
+  18:30Z probes), so online `cargo audit --file Cargo.lock` and `cargo deny
+  check` could not fetch fresh advisory data. Local caches existed:
+  `/root/.cargo/advisory-db` and the cargo-deny advisory DB cache, both at
+  commit `6c06395c4661f1b5e775137d274fe4a5b7bab578` dated 2026-12-23.
+- **Decision:** run and record offline verification with
+  `cargo audit --file Cargo.lock --no-fetch` and `cargo deny --offline check`
+  as cached-DB evidence, clearly labelled with the cache commit/date; keep
+  online refresh `BLOCKED` and D-030/D-055 `BLOCKED_EXTERNAL_RESOURCE` for
+  upstream fixed releases. Do not present the offline pass as a fresh online
+  audit or as resolving either advisory.
+- **Results:** audit exit 0 (1,689 advisories, 451 dependencies, 2 allowed
+  warnings: `ttf-parser 0.25.1` RUSTSEC-2026-0192, `lru 0.16.4`
+  RUSTSEC-2026-0253); deny `--offline check` exit 0 (`advisories ok, bans ok,
+  licenses ok, sources ok`; warnings only for 21 duplicate versions and 2
+  unmatched license allowances). Offline advisories run gathered 340 crates
+  with 0 findings and filtered the optional `iced_wgpu`/`cryoglyph`/`lru`
+  branch from the checked graph.
+- **Operational notes:** cargo-deny 0.22.3 global flags (`--offline`, `-L`)
+  must precede the subcommand (`cargo deny check advisories -L debug` exits 2;
+  `CARGO_NET_OFFLINE=true` alone still attempted advisory fetch and timed
+  out). Both failures were recorded in error memory; total 415 rows.
+- **Consequences:** local supply-chain evidence is present and reproducible;
+  online freshness, hosted Security workflow, push/PR and all hosted runs
+  remain blocked by the network outage until connectivity returns.

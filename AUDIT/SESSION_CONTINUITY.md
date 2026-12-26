@@ -114,23 +114,33 @@
   (`/tmp/opencode/wave21-gitleaks-{git,dir}.log`); final rerun after Wave 21
   commits: git 505 commits / 20.57 MB no leaks, dir 11.31 MB no leaks
   (`/tmp/opencode/wave21-gitleaks-{git,dir}-final.log`).
-- `cargo audit --file Cargo.lock` BLOCKED (exit 1, network timeout fetching
-  RustSec advisory-db); `cargo deny check` BLOCKED (exit 124, 90 s timeout,
-  empty log, network-bound). Not passes; recorded in error memory.
-- Error memory `$HOME/.local/share/opencode/errors.db`: total **413** rows
-  (Wave 21 added 3 rows: cargo audit network failure, cargo deny timeout,
-  GitHub network outage). Earlier 2026-12-26 rows 3 = clippy/rustdoc fixes
-  during Wave 21 development.
+- Offline supply-chain checks PASSED against the 2026-12-23 cached advisory
+  DB: `cargo audit --file Cargo.lock --no-fetch` exit 0, 1,689 advisories /
+  451 dependencies, 2 allowed warnings (`ttf-parser 0.25.1`
+  RUSTSEC-2026-0192, `lru 0.16.4` RUSTSEC-2026-0253;
+  `/tmp/opencode/wave21-audit-offline-final.log`); `cargo deny --offline
+  check` exit 0 (`advisories ok, bans ok, licenses ok, sources ok`; 21
+  duplicate and 2 unmatched-license warnings; offline advisories run gathered
+  340 crates, 0 findings; `/tmp/opencode/wave21-deny-offline-final.log`).
+  Online refresh BLOCKED: `cargo audit --file Cargo.lock` exit 1 (RustSec
+  fetch timeout), `cargo deny check` exit 124 (90 s timeout, empty log).
+  Cached DB commit `6c06395c4661f1b5e775137d274fe4a5b7bab578` dated
+  2026-12-23; online freshness not claimed.
+- Error memory `$HOME/.local/share/opencode/errors.db`: total **415** rows
+  (Wave 21 added 8 rows: 3 clippy/rustdoc fixes, `cargo audit`/`cargo deny`/
+  GitHub network failures, cargo-deny `-L` flag-placement exit 2, and
+  `CARGO_NET_OFFLINE=true` cargo-deny advisories hang exit 124).
 
 ## Blockers and unverified items
 
 - **GitHub network outage:** `curl -m 15 https://api.github.com` exit 28;
   `git ls-remote origin HEAD` exit 124; `gh auth status` timeout (re-probed
-  at 2026-12-26T18:21:01Z with identical failures). Local commits exist in
-  `/tmp/opencode/subtitleedit-wave21` (`358fd2b` content, `4a6b46b` state,
-  plus docs-only final-head commit); push, PR creation, hosted CI, Arabic
-  benchmark workflow, release dry run and remote sync are blocked. Do not
-  claim hosted success. Remote `origin/main` remains `d412c9a`.
+  at 2026-12-26T18:21:01Z and 18:30:04Z with identical failures). Local
+  commits exist in `/tmp/opencode/subtitleedit-wave21` (`358fd2b` content,
+  `4a6b46b`, `70f81be`, plus docs-only offline supply-chain evidence
+  follow-up); push, PR creation, hosted CI, Arabic benchmark workflow,
+  release dry run and remote sync are blocked. Do not claim hosted success.
+  Remote `origin/main` remains `d412c9a`.
 - No audio device (`/dev/snd` denied) → audible playback not verified.
 - No screen reader/AT-SPI (`pyatspi` absent) and no AccessKit/live-region in
   Iced 0.14 → APP-05 blocked; APP-04 native per-platform dialog behavior
@@ -140,7 +150,8 @@
 - No GPU / paid inference prohibited → D-024 blocked.
 - D-015 upstream credential rotation requires upstream owner.
 - D-030 (`ttf-parser`), D-055 (`lru` optional branch) require upstream fixed
-  releases; fresh cargo audit/deny blocked by network.
+  releases; offline cargo audit/deny passed against the 2026-12-23 cached DB,
+  but online refresh is blocked by network.
 - D-032 SonarCloud scan blocked (external service; not required gate).
 - D-033 tag/publication requires explicit owner approval; no tag/release made.
 - D-019 signing certs, Windows/macOS installers absent; `.deb` hosted job
@@ -163,7 +174,8 @@
      `dry_run=true` (never a tag/release); rerun cancelled macOS jobs if any;
      record run URLs, job results and any failures in error memory.
 3. Re-run `cargo audit --file Cargo.lock` and `cargo deny check` when network
-   permits; update D-030/D-055 evidence and `AUDIT/INTEGRATION_STATE.md`.
+   permits to refresh the 2026-12-23 cached advisory DB; update
+   D-030/D-055 evidence and `AUDIT/INTEGRATION_STATE.md`.
 4. Do not tag, publish, force-push, or request/reveal secrets without explicit
    owner approval. Do not commit `.opencode/state/`, `@agent-templates`,
    `SubtitleEdit`, `scripts/__pycache__`, or target artifacts.
