@@ -706,8 +706,25 @@ mod tests {
     use super::*;
     use std::fs;
     use std::sync::atomic::AtomicU64;
+    #[cfg(unix)]
+    use std::sync::{Mutex, MutexGuard};
 
     static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+    /// Serializes tests that write and execute fake script binaries.
+    ///
+    /// Parallel test threads fork while another test may hold a write
+    /// descriptor to its script; the child inherits that descriptor until
+    /// exec, so executing the script can fail with ETXTBSY ("Text file busy").
+    #[cfg(unix)]
+    static SCRIPT_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[cfg(unix)]
+    fn exclusive_script_test() -> MutexGuard<'static, ()> {
+        SCRIPT_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 
     /// A temporary directory removed on drop.
     struct TempDir(PathBuf);
@@ -754,6 +771,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_completion_is_trimmed_and_the_end_marker_removed() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "printf 'مرحبا بكم [end of text]\\n\\n\\n'");
         let provider = LlamaCompletion::new(binary)
@@ -771,6 +789,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_arguments_name_the_model_single_turn_mode_and_prompt() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let log = dir.path().join("args.txt");
         let model = model_file(dir.path());
@@ -819,6 +838,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_failed_run_is_an_operation_error_with_the_stderr_excerpt() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "printf 'model file is corrupt\\n' >&2\nexit 3");
         let provider = LlamaCompletion::new(binary)
@@ -840,6 +860,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_empty_completion_is_refused() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "printf ' [end of text]\\n'");
         let provider = LlamaCompletion::new(binary)
@@ -858,6 +879,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn invalid_utf8_output_is_refused() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "printf '\\377\\376'");
         let provider = LlamaCompletion::new(binary)
@@ -876,6 +898,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_hanging_process_times_out_and_is_killed() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "sleep 5");
         let provider = LlamaCompletion::new(binary)
@@ -900,6 +923,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_cancelled_run_stops_before_spawning_or_mid_run() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "sleep 5");
         let provider = LlamaCompletion::new(binary)
@@ -936,6 +960,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn runaway_output_is_capped() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "head -c 200000 /dev/zero | tr '\\0' 'x'");
         let provider = LlamaCompletion::new(binary)
@@ -982,6 +1007,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn blank_text_is_returned_without_running_the_model() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "exit 99");
         let provider = LlamaCompletion::new(binary)
@@ -997,6 +1023,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn oversized_text_nul_bytes_and_invalid_languages_are_refused() {
+        let _exclusive = exclusive_script_test();
         let dir = TempDir::new();
         let binary = fake_binary(dir.path(), "printf 'should not run'");
         let provider = LlamaCompletion::new(binary)

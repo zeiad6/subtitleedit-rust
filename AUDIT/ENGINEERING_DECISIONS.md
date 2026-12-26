@@ -183,7 +183,7 @@ audit files.
   must precede the subcommand (`cargo deny check advisories -L debug` exits 2;
   `CARGO_NET_OFFLINE=true` alone still attempted advisory fetch and timed
   out). Both failures were recorded in error memory; total 415 rows at that
-  point (422 after later hosted-fix rows; see ADR-W21-15).
+  point (423 after later hosted-fix rows; see ADR-W21-15 and ADR-W21-16).
 - **Consequences:** local supply-chain evidence is present and reproducible;
   it remains supporting cached-DB evidence after connectivity returned (see
   ADR-W21-12 for the online refresh PASS); D-030/D-055 remain
@@ -313,7 +313,8 @@ audit files.
   `51996018694` `clippy (windows-latest)`, `check (windows-latest)` and
   `test (windows-latest)` completed success, and CI run `51998569786` at
   `cd4bfdf` completed success 11/11 including `macos`; error-memory total
-  422 rows after the release validation SIGPIPE row (ADR-W21-15).
+  423 rows after the release validation SIGPIPE row (ADR-W21-15) and the
+  flaky script-test row (ADR-W21-16).
 - **Consequences:** Windows compile/clippy/test evidence is green at `6c9bd4c`
   and `cd4bfdf` CI is fully green 11/11; earlier pending jobs were
   runner-queue items, not known code defects.
@@ -344,9 +345,52 @@ audit files.
   all four builds succeeded (Linux 19:42:36Z, `aarch64-apple-darwin`
   19:42:55Z, Windows 19:43:49Z, `x86_64-apple-darwin` 19:49:06Z), `sbom`
   19:49:33Z and aggregate `release` validation 19:49:49Z; error memory total
-  422 rows.
+  422 rows at that point (423 after the later flaky script-test row,
+  ADR-W21-16).
 - **Consequences:** the workflow bug is fixed and verified on hosted runners;
   the release dry-run pipeline now completes end-to-end including aggregate
   artifact validation. D-019/D-033 remain bounded by the actual remaining
   limits (unsigned package, no Windows/macOS installers, no
   tag/publication approval).
+
+## ADR-W21-16 — Docs-only head CI exposed an `ETXTBSY` race in translation tests; serialized
+
+- **Context:** docs-only head `322a635` ran CI `52000536122` and Arabic
+  benchmark `52000536118`. Arabic benchmark `52000536118` completed
+  **success** 20:00:59Z. CI `52000536122` at 20:02:26Z had 9 jobs success,
+  `media-ocr` failed 19:59:07Z, and `macos` stayed queued (runner
+  availability). Job `media-ocr` (job `160779496734`, log saved at
+  `/tmp/opencode/w21-logs/ci-322a635-media-ocr-job.log`) failed
+  `local-providers` 14 passed / 1 failed:
+  `translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt`
+  panicked at `crates/local-providers/src/translation.rs:833` because the
+  spawned fake script returned `Text file busy (os error 26)` instead of
+  exiting 3. Root cause: tests run in parallel threads, and `fake_binary`
+  writes an executable `#!/bin/sh` script with `fs::write` while other tests
+  fork/exec; a forked child inherits the open write descriptor, so `execve`
+  of that script returns `ETXTBSY`. The same test passed on the previous five
+  hosted runs; the failure is a real test race, not a code-product defect and
+  not an external outage.
+- **Decision:** record the failure in error memory with explicit columns and
+  fix the test race in `crates/local-providers/src/translation.rs`: add a
+  module-level `static SCRIPT_TEST_LOCK: Mutex<()>` with
+  `exclusive_script_test()` (poison-tolerant) and acquire it at the start of
+  every test that creates or executes fake scripts (10 `unix` tests), so
+  script creation and spawning never overlap within the test process; the
+  lock, guard function and `Mutex`/`MutexGuard` imports are `#[cfg(unix)]` so
+  Windows builds do not see dead-code or unused-import warnings. Commit as a
+  fix commit on top of `322a635` with audit-doc updates; do not weaken the
+  test, skip it, or disable strict CI.
+- **Results:** `cargo fmt --all -- --check` PASSED; `cargo clippy -p
+  local-providers --all-targets --locked -- -D warnings` PASSED; `cargo test
+  -p local-providers --lib --locked -- --test-threads=16` PASSED 15/15 five
+  times in a row (each ~0.44 s; `/tmp/opencode/wave21-local-providers-lock-tests.log`,
+  exit 0); 2,851 workspace tests unchanged (no new test and no production
+  code change). Error-memory row category `ci-flaky-test`, total **423**
+  rows. Hosted CI/benchmark results for the fix commit are recorded in the
+  session handoff and `AUDIT/INTEGRATION_STATE.md`.
+- **Consequences:** the `ETXTBSY` race is removed deterministically for the
+  translation test module without changing production adapter behavior
+  (spawn failure still maps to `NotAvailable` with the OS error text). CI
+  strictness is unchanged. The docs-only `322a635` CI run remains recorded as
+  a failure (flaky test) and is not claimed green.

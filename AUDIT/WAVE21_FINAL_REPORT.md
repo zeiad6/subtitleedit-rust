@@ -119,6 +119,8 @@ audible playback.
 | `cd4bfdf` | Arabic ASR benchmark | `51998569771` | success | hosted benchmark passed |
 | `cd4bfdf` | Security | `51998589677` | success | 5/5 jobs (`codeql` finished 19:53:33Z) |
 | `cd4bfdf` | Release | `51998580954` | success | 6/6 jobs: Linux 19:42:36Z, `aarch64-apple-darwin` 19:42:55Z, Windows 19:43:49Z, `x86_64-apple-darwin` 19:49:06Z builds; `sbom` 19:49:33Z; `release` validation 19:49:49Z |
+| `322a635` | Arabic ASR benchmark | `52000536118` | success | docs-only head; hosted benchmark passed 20:00:59Z |
+| `322a635` | CI | `52000536122` | failure | docs-only head; 9 jobs success (incl. benchmark, desktop, Windows clippy/check/test), `media-ocr` failed 19:59:07Z on flaky `translation::tests::a_failed_run_is_an_operation_error_with_the_stderr_excerpt` (`Text file busy`, ETXTBSY; fixed by serializing script tests), `macos` still queued at 20:02:26Z (runner availability) |
 
 The `56ff2d6` failures were real code/CI defects and were fixed in `dd30c0a`
 (Unix cfg helpers, stdout-cap ordering, strict `ci.yml` exclusion, JSON
@@ -126,9 +128,14 @@ validator, HTTPS-pinned downloads, USER_GUIDE, clippy/rustdoc) and `6c9bd4c`
 (Windows-unused `File` import); the `6c9bd4c` CI `macos` cancellation was
 runner availability. The `51996055721` Release failure was the workflow
 `.deb` content-check SIGPIPE bug, fixed in `cd4bfdf` (see ADR-W21-15). The
-final docs-only commit after this report triggers CI and Arabic benchmark
-for that head; those results are recorded in the session handoff and are not
-retroactively claimed here.
+docs-only `322a635` head then exposed a real flaky test race in hosted
+`media-ocr`: `fake_binary` writes executable `#!/bin/sh` scripts with
+`fs::write` while parallel test threads fork/exec, so a forked child
+inheriting the write descriptor makes `execve` return `ETXTBSY` ("Text file
+busy"); the fix commit on top of `322a635` serializes the 10 script tests
+with a module-level `Mutex` (ADR-W21-16). The 20:00:59Z Arabic benchmark and
+the CI state at 20:02:26Z are recorded above; results for the fix commit are
+recorded in the session handoff and `AUDIT/INTEGRATION_STATE.md`.
 
 ## 3. Blocker resolutions (per D-ID)
 
@@ -721,10 +728,11 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   (`6c9bd4c`) and `51998589677` (`cd4bfdf`; both full runs 5/5 success), while
   the `dd30c0a` Security run was cancelled at `codeql`
   after those four jobs passed. Error memory
-  (`$HOME/.local/share/opencode/errors.db`) total **422** rows after Wave 21
+  (`$HOME/.local/share/opencode/errors.db`) total **423** rows after Wave 21
   additions (new rows for Windows clippy unused `File`, foreign-arch hosted
-  `.deb` verification limitation and the release validation SIGPIPE bug, plus
-  the prior Wave 21 rows). No secrets were printed or committed; no
+  `.deb` verification limitation, the release validation SIGPIPE bug and
+  the flaky translation script-test ETXTBSY race, plus the prior Wave 21
+  rows). No secrets were printed or committed; no
   tests/gates were disabled.
 - **SonarCloud (external):** check runs `160753306546` (`56ff2d6`) and
   `160762734105` (`dd30c0a`) concluded `cancelled` with "last analysis has
@@ -805,6 +813,12 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   - `cd4bfdf`: CI 11/11 success; Arabic benchmark success; Release
     `51998580954` success 6/6 (all builds + `sbom` + validation, 19:49:49Z);
     Security `51998589677` success 5/5 (`codeql` 19:53:33Z).
+  - `322a635` (docs-only): Arabic benchmark `52000536118` success 20:00:59Z;
+    CI `52000536122` had 9 jobs success and `media-ocr` failed 19:59:07Z on
+    the flaky translation script-test ETXTBSY race (fixed in the follow-up
+    commit serializing the 10 script tests, ADR-W21-16), `macos` still
+    queued at 20:02:26Z; the follow-up head's runs are recorded in the
+    session handoff.
 - Online supply-chain checks PASSED: `cargo audit --file Cargo.lock` exit 0
   (`/tmp/opencode/wave21-audit-online.log`; advisory DB commit `bc59f0e1…`,
   2026-12-24, 1,691 advisories, 451 dependencies); `cargo deny check` exit 0
