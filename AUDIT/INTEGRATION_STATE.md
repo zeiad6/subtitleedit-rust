@@ -17,7 +17,7 @@
 | `main` / `origin/main` (pre-Wave-21) | `d412c9a1b3123a8b862d513dd4f1bd9131cc2398` | PR #44 (`chardetng` 1.0.0 + API migration); zero open PRs |
 | Wave 21 branch base | `d412c9a` | `engineering/wave21-integration` |
 | Wave 21 content commit | `358fd2bc44d5ff4729385eb4a92c1407a20377df` | All Wave 21 code, tests, scripts, workflows, README/CHANGELOG and new audit docs |
-| Wave 21 state-recording commit | docs-only child of `358fd2b` (recorded in the session handoff and `git log`) | Updates `AUDIT/INTEGRATION_STATE.md` / final report with the content commit hash; HEAD at session end |
+| Wave 21 state-recording commits | `4a6b46b7d272c825d573ccc3f01741c87b28b0d8` (content commit hash in audit docs) plus a docs-only follow-up recording the final gitleaks rerun and 18:21Z connectivity probe | Docs-only; final HEAD recorded in the session handoff |
 | Remote `origin/main` at session end | `d412c9a` | Push/PR blocked by GitHub network outage |
 
 Post-Wave-20 `main` commits before Wave 21: `5468733` (merge Wave 12–20,
@@ -168,8 +168,11 @@ All local commands serialized with
     (`/tmp/opencode/wave21-gitleaks-git.log`)
   - `gitleaks dir --no-banner --redact .` — PASSED, 11,185,325 bytes
     (11.19 MB), no leaks (`/tmp/opencode/wave21-gitleaks-dir.log`)
-  - Re-run after this audit-state file is finalized; if run output differs
-    only by scan size, record the rerun log path in the session handoff.
+  - Final re-run after Wave 21 commits: `gitleaks git` — PASSED, 505
+    commits, 20,570,753 bytes (20.57 MB), no leaks
+    (`/tmp/opencode/wave21-gitleaks-git-final.log`); `gitleaks dir` — PASSED,
+    11,305,125 bytes (11.31 MB), no leaks
+    (`/tmp/opencode/wave21-gitleaks-dir-final.log`)
 - **Supply-chain audit/deny** — BLOCKED (not passes):
   - `cargo audit --file Cargo.lock` — exit 1, could not fetch RustSec
     advisory DB (`Transport handshake failed ... operation timed out`;
@@ -265,12 +268,16 @@ Pinned hosted-workflow inputs:
 
 ## Hosted verification and network blockers
 
-Observed during final part of the session (2026-12-26T18:00–18:18Z):
+Observed during final part of the session (2026-12-26T18:00–18:21Z):
 
 - `curl -m 15 https://api.github.com` — exit 28, `http=000` (connect timeout)
 - `git ls-remote origin HEAD` — exit 124 (timeout)
 - `gh auth status` — timeout trying to log in to `github.com` account
   `zeiad6`
+- Re-probed at 2026-12-26T18:21:01Z after local commits: `curl -m 15`
+  still exit 28 (`api_http=000`), `git ls-remote origin HEAD` still
+  `lsremote_exit=124`, `gh auth status` still `Timeout trying to log in to
+  github.com account zeiad6`.
 
 Consequences:
 

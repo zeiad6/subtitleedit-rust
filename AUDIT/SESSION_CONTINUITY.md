@@ -111,8 +111,9 @@
   benchmark validator base/tiny PASS + negative 29-clip exit 1,
   `git diff --check`.
 - Gitleaks: git 503 commits / 20.33 MB no leaks; dir 11.19 MB no leaks
-  (`/tmp/opencode/wave21-gitleaks-{git,dir}.log`; dir re-run after final docs
-  recorded in `AUDIT/INTEGRATION_STATE.md`).
+  (`/tmp/opencode/wave21-gitleaks-{git,dir}.log`); final rerun after Wave 21
+  commits: git 505 commits / 20.57 MB no leaks, dir 11.31 MB no leaks
+  (`/tmp/opencode/wave21-gitleaks-{git,dir}-final.log`).
 - `cargo audit --file Cargo.lock` BLOCKED (exit 1, network timeout fetching
   RustSec advisory-db); `cargo deny check` BLOCKED (exit 124, 90 s timeout,
   empty log, network-bound). Not passes; recorded in error memory.
@@ -124,11 +125,12 @@
 ## Blockers and unverified items
 
 - **GitHub network outage:** `curl -m 15 https://api.github.com` exit 28;
-  `git ls-remote origin HEAD` exit 124; `gh auth status` timeout. Local
-  commits exist in `/tmp/opencode/subtitleedit-wave21`; push, PR creation,
-  hosted CI, Arabic benchmark workflow, release dry run and remote sync are
-  blocked. Do not claim hosted success. Remote `origin/main` remains
-  `d412c9a`.
+  `git ls-remote origin HEAD` exit 124; `gh auth status` timeout (re-probed
+  at 2026-12-26T18:21:01Z with identical failures). Local commits exist in
+  `/tmp/opencode/subtitleedit-wave21` (`358fd2b` content, `4a6b46b` state,
+  plus docs-only final-head commit); push, PR creation, hosted CI, Arabic
+  benchmark workflow, release dry run and remote sync are blocked. Do not
+  claim hosted success. Remote `origin/main` remains `d412c9a`.
 - No audio device (`/dev/snd` denied) → audible playback not verified.
 - No screen reader/AT-SPI (`pyatspi` absent) and no AccessKit/live-region in
   Iced 0.14 → APP-05 blocked; APP-04 native per-platform dialog behavior
