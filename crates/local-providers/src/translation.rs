@@ -704,7 +704,7 @@ fn truncate_chars(text: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::{self, File};
+    use std::fs;
     use std::sync::atomic::AtomicU64;
 
     static NEXT_ID: AtomicU64 = AtomicU64::new(0);
@@ -790,9 +790,12 @@ mod tests {
             .expect("fake completion answers");
         assert_eq!(translated, "translated");
 
-        let log_bytes = read_capped(File::open(&log).expect("open args log"), MAX_OUTPUT_BYTES)
-            .expect("read args log")
-            .data;
+        let log_bytes = read_capped(
+            fs::File::open(&log).expect("open args log"),
+            MAX_OUTPUT_BYTES,
+        )
+        .expect("read args log")
+        .data;
         let recorded = String::from_utf8(log_bytes).expect("utf-8 args log");
         let args: Vec<&str> = recorded
             .split('\0')
