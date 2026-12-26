@@ -88,13 +88,14 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 
-  # macOS hosted arm64 runners are frequently left unacquired by GitHub
-  # (actions/runner-images#15291, actions/runner#4833), cancelling the job
-  # after its 15-minute queue window regardless of timeout-minutes. Running
-  # clippy, check and test in one macOS job cuts macOS runner demand from
-  # three jobs to one while keeping the exact commands and -D warnings.
+  # GitHub-hosted macOS arm64 runners are frequently left unacquired under
+  # capacity constraints (actions/runner-images#15291, actions/runner#4833),
+  # cancelling the job after its 15-minute queue window with zero steps. Pin
+  # the Intel image instead: release.yml already builds the x64 artifact on
+  # macos-15-intel, and clippy/check/test keep the exact commands and
+  # -D warnings.
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
