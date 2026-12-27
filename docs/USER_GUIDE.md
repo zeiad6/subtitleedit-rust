@@ -16,8 +16,9 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > streaming. Wave 21 adds the CLI `align` (local whisper.cpp forced
 > alignment) and `translate` (local `llama-completion` only, no cloud
 > provider) commands, an unsigned Linux `.deb` build and a hosted Arabic
-> benchmark workflow; forced alignment and local translation are not yet
-> wired into a desktop panel.
+> benchmark workflow; forced alignment is wired into the desktop speech
+> panel (PR #54) and local translation into the desktop AI panel's Local
+> provider (PR #56), with runtime and model still user-supplied and unbundled.
 
 ## Requirements
 
@@ -164,16 +165,22 @@ and TTML writers.
   only (capped at 500 cues of 4 000 characters), leaving timing alone;
   text you edit while it runs is kept. Languages must already be installed —
   no model is downloaded and no image leaves the machine.
-- **AI / translation** — an OpenAI-compatible endpoint behind the privacy
-  gate: translate the whole document or the selected cue. A loopback endpoint
-  runs under *Local Only*; a remote endpoint needs the panel's explicit
-  consent checkbox. A run is capped at 200 non-empty cues of 20 000
-  characters, applies as one undo step only after every cue succeeds, and
-  never overwrites text edited while it ran. The panel stores the *name* of
-  the environment variable holding the token (default
+- **AI / translation** — the panel's provider picker chooses Cloud endpoint
+  or Local `llama-completion`. The cloud path is an OpenAI-compatible
+  endpoint behind the privacy gate: translate the whole document or the
+  selected cue. A loopback endpoint runs under *Local Only*; a remote
+  endpoint needs the panel's explicit consent checkbox. A cloud run is capped
+  at 200 non-empty cues of 20 000 characters; the local provider runs an
+  installed `llama-completion` with a local GGUF model (paths saved in
+  preferences or resolved from `SUBTITLE_RUST_LLAMA_COMPLETION`, `PATH` and
+  `SUBTITLE_RUST_LLAMA_MODEL`), needs no endpoint, consent or disclosure,
+  caps each cue at 4096 bytes, and never falls back to cloud. Either run
+  applies as one undo step only after every cue succeeds, never overwrites
+  text edited while it ran, and can be cancelled independently. The panel
+  stores the *name* of the environment variable holding the token (default
   `SUBTITLE_RUST_AI_API_KEY`), or keeps the token in the OS credential store;
   only the name/reference is written to `preferences.json`, never the value.
-  Offline mode is on by default.
+  Runtime and model are not bundled. Offline mode is on by default.
 
 ## Preferences, settings and files on disk
 
@@ -340,8 +347,8 @@ named in `crates/testing/tests/registry_round_trip.rs`.
 | The desktop will not start on Linux | Install the X11/Wayland development packages and fonts listed under Requirements; winit's X11 backend needs `libxkbcommon-x11` at run time, not just the `-dev` package. |
 | No sound during playback | The desktop play/pause/stop/seek transport drives the media playback engine with a discovered `aplay`, `paplay` or `pw-play` process sink and falls back to a silent null sink when none is installed. Audible output on real hardware is not verified in CI (the hosted and development hosts are headless).
 | I want to convert a folder of files on the desktop | Use the desktop **Batch** screen (toolbar button or `Cmd/Ctrl+B`, or **View → Batch converter**): add files, set an output directory and optional target format, then run; the output directory, target and overwrite choice are saved in `preferences.json`. The CLI's `convert` command accepts several inputs and an output directory as well. |
-| Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists for cloud endpoints. Local translation runs from the CLI `translate` command through an installed `llama-completion` and a local GGUF model (local only, no cloud fallback, in place by default; a real smoke with Qwen2.5-1.5B-Instruct Q4_K_M passed), but it is not wired into the desktop, runtime and model are not bundled, and the desktop AI panel still calls only its configured cloud provider. |
-| ASR / TTS / forced alignment / word timings | TTS runs locally through a discovered `piper` or `espeak-ng`; the English and Arabic WAV test passes with `espeak-ng 1.52.0` locally and in hosted CI (`media-ocr` installs it), while `piper` is unverified. The ASR adapter matches real `whisper-cli` v1.9.6 (sidecar name, word-split flags and `transcription[]` offsets) and an env-gated integration test passes locally with a model; it skips loudly in hosted CI because `whisper-cli` is not installable there. Arabic ASR quality is measured on 30 FLEURS `ar_eg` clips through the adapter with `ggml-base.bin` (normalized WER 44.33%) and `ggml-tiny.bin` (57.02%); these two smallest whisper models are well behind the CrispASR baselines on the same subset (best 14.12%), so expect to bring a stronger model. Word-level forced alignment runs from the CLI `align` command with an installed `whisper-cli` and model (language-aware with Arabic normalization, a real `whisper-cli` v1.9.6 Arabic integration test and a hosted Arabic benchmark workflow; a local smoke aligned an Arabic transcript with `ggml-base.bin`), but is not wired into the desktop and runtime/model are not bundled; larger-model measurements and models shipped with the app remain absent or unmeasured (roadmap Phase 5). |
+| Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists for cloud endpoints. Local translation runs from the CLI `translate` command and from the desktop AI panel's Local `llama-completion` provider (with a local GGUF model; no endpoint, consent or disclosure; no cloud fallback; 4096 bytes per cue; background task with independent cancel; CLI translates in place by default) — a real CLI smoke with Qwen2.5-1.5B-Instruct Q4_K_M passed. Runtime and model are not bundled, so a missing `llama-completion` or GGUF is an explicit error; the desktop AI panel's Cloud provider still calls only its configured endpoint. |
+| ASR / TTS / forced alignment / word timings | TTS runs locally through a discovered `piper` or `espeak-ng`; the English and Arabic WAV test passes with `espeak-ng 1.52.0` locally and in hosted CI (`media-ocr` installs it), while `piper` is unverified. The ASR adapter matches real `whisper-cli` v1.9.6 (sidecar name, word-split flags and `transcription[]` offsets) and an env-gated integration test passes locally with a model; it skips loudly in hosted CI because `whisper-cli` is not installable there. Arabic ASR quality is measured on 30 FLEURS `ar_eg` clips through the adapter with `ggml-base.bin` (normalized WER 44.33%) and `ggml-tiny.bin` (57.02%); these two smallest whisper models are well behind the CrispASR baselines on the same subset (best 14.12%), so expect to bring a stronger model. Word-level forced alignment runs from the CLI `align` command and the desktop speech panel with an installed `whisper-cli` and model (language-aware with Arabic normalization, a real `whisper-cli` v1.9.6 Arabic integration test and a hosted Arabic benchmark workflow; a local smoke aligned an Arabic transcript with `ggml-base.bin`); the desktop panel reuses the ASR audio/model/language fields and previews aligned cues before inserting or replacing as one undo step. Runtime and model are not bundled; larger-model measurements and models shipped with the app remain absent or unmeasured (roadmap Phase 5). |
 | A `.stl`, `.dvbttx` or other read-only file | The matrix and `crates/testing/tests/registry_round_trip.rs` list all 47 registrations that are read-only by design — formats whose C# writer refuses or omits the data, or which are load-only (for example Adobe Premiere PrProj Xml, Final Cut Pro Image, ELRStudio Closed Caption, HBO GO, the JSON type-only loads, `spt`/`sptx`, NCI Caption, EZTitles binary, TED Caption 2.0, TSB4 and Wincaps W32). Those readers load the data; saving them is refused so a file that looks right and holds no cues cannot replace the source. |
 | Windows/macOS behaves differently | Both targets compile and test in CI, but no window is launched there; platform behaviour is unmeasured (roadmap P1.4). |
 | An installable, signed program | There are no signed installers and no Windows or macOS installers; an unsigned Linux `.deb` build/validation script and release-workflow step exist, but tag-gated publication and signing have not run. Portable archives remain the published artifacts. |

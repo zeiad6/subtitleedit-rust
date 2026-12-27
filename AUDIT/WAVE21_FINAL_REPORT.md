@@ -66,7 +66,7 @@ Test-result vocabulary: `PASSED`, `FAILED`, `BLOCKED`, `SKIPPED`,
 | ID | Meaning preserved from original register | Wave 21 final status | One-line evidence / limit |
 | --- | --- | --- | --- |
 | D-015 | Upstream Google Lens credential published in upstream C# repository (not visual search) | `BLOCKED_EXTERNAL_AUTHORIZATION` | Rust tracked history and worktree scans clean; upstream rotation owned upstream; no secret values reproduced; hosted `gitleaks` passed on Wave 21 Security runs |
-| D-017 | Local OCR/ASR/TTS execution not fully wired to editor | `PARTIALLY_RESOLVED` | Engine-level forced alignment + local translation added and tested locally and in hosted CI; CLI `align`/`translate` subcommands wired in `1892565` with real local smoke; no desktop caller |
+| D-017 | Local OCR/ASR/TTS execution not fully wired to editor | `PARTIALLY_RESOLVED` | Engine-level forced alignment + local translation added and tested locally and in hosted CI; CLI `align`/`translate` wired in `1892565`; desktop forced alignment in PR #54 (`a713925`) and desktop local translation in PR #56 (`40a6c1d`); real local smoke; runtime/model not bundled |
 | D-018 | Desktop shell had no video preview, waveform, timeline or AI panel (Wave 20 row was `FIXED` for media panel/transport) | `RESOLVED_VERIFIED` (panel/transport; hardware audibility unverified residual) | 301 desktop tests pass incl. real ffmpeg→player-child PCM loopback, locally and in hosted `desktop`/`media-ocr` CI; no `/dev/snd` on host, so audible output not claimed |
 | D-019 | No platform installers or code-signed artifacts | `PARTIALLY_RESOLVED` | Unsigned Linux `.deb` built/verified locally; hosted Release dry runs built/uploaded `subtitle-edit_0.1.0_amd64.deb`; `51996055721` exposed a SIGPIPE `.deb`-check bug fixed in `cd4bfdf`, and patched dry run `51998580954` completed **success** (4 builds + `sbom` + validation); no signing certs; no Windows/macOS installers; hosted amd64 binary execution unverified on arm64 host |
 | D-022 | Windows and macOS desktop behaviour unmeasured | `BLOCKED_EXTERNAL_RESOURCE` | Only Linux desktop tests + Xvfb smoke executed; hosted Windows/macOS CI compiles/tests but no Windows/macOS GUI session available |
@@ -76,7 +76,7 @@ Test-result vocabulary: `PASSED`, `FAILED`, `BLOCKED`, `SKIPPED`,
 | D-032 | SonarCloud external check failed on complexity | `PARTIALLY_RESOLVED` | Code-side refactors complete from earlier waves and `56ff2d6` SonarCloud annotations fixed in `dd30c0a`; external SonarCloud check still reports "last analysis has failed" (cancelled), no token/API access; not a required gate |
 | D-033 | Tag-gated release publication (`SHA256SUMS`, provenance) never run | `BLOCKED_EXTERNAL_AUTHORIZATION` | No tag/release/publication created; tagless Release dry runs dispatched at `56ff2d6`, `dd30c0a`, `6c9bd4c` and `cd4bfdf`: first two lost a macOS runner leg, the third exposed the validation SIGPIPE bug fixed in `cd4bfdf`, and patched `51998580954` passed all jobs incl. validation; owner approval still required |
 | D-055 | `lru 0.16.4` unsound (RUSTSEC-2026-0253) via optional `iced_wgpu`/`cryoglyph` | `BLOCKED_EXTERNAL_RESOURCE` | Default resolved `tiny-skia` graph excludes the optional branch; no patched compatible upstream release; no dependency change; offline and online `cargo audit`/`cargo deny` exit 0 with allowed warnings |
-| D-094 | Local ASR/TTS/diarization execution gap; forced alignment absent | `PARTIALLY_RESOLVED` | Language-aware alignment + real whisper.cpp Arabic test pass locally and in hosted Arabic benchmark; CLI `align` wired in `1892565` (real local smoke passed); runtime/model not bundled; desktop not wired |
+| D-094 | Local ASR/TTS/diarization execution gap; forced alignment absent | `PARTIALLY_RESOLVED` | Language-aware alignment + real whisper.cpp Arabic test pass locally and in hosted Arabic benchmark; CLI `align` wired in `1892565` and desktop speech panel in PR #54 (`a713925`); runtime/model not bundled; desktop local translation in PR #56 (`40a6c1d`) |
 | APP-01 | Bypass blocks / focus order | `IMPLEMENTED_UNVERIFIED` | Explicit focus ring + F6 SkipToEditor tests; no keyboard-only GUI/AT session |
 | APP-02 | Side-panel focus entry/return | `PARTIALLY_RESOLVED` | Application-level focus return; Iced 0.14 buttons unfocusable |
 | APP-03 | RTL focus traversal | `IMPLEMENTED_UNVERIFIED` | RTL ring reversal unit-tested; no GUI observation |
@@ -274,8 +274,9 @@ files, commits, test commands/results, CI links, limitations, status.
   outputs), forced-alignment 15 crate tests, `real_whisper_arabic` 1 passed
   in 7.73 s, `real_whisper_integration` 1 passed in 3.05 s, local-providers
   15 (13 translation tests), translation-engine 19 (7 new). Repository-wide
-  grep confirms no desktop caller for forced alignment or `LlamaCompletion`;
-  the CLI has no cloud translation provider. Real-tool CLI smoke PASSED
+  grep at Wave 21 confirms no desktop caller for forced alignment or
+  `LlamaCompletion` (desktop callers added post-Wave-21 in PR #54/#56); the
+  CLI has no cloud translation provider. Real-tool CLI smoke PASSED
   locally: `align` on `arabic.wav` + transcript with whisper.cpp v1.9.6
   `whisper-cli` + `ggml-base.bin` wrote 85 bytes (`aligned.srt`, SHA-256
   `8dbb170b2db25b637bbd54e75856313575874d36d317dd7bc57acd69d26a3c9b`);
@@ -297,9 +298,15 @@ files, commits, test commands/results, CI links, limitations, status.
   `52005209069` at `1892565` had 10/11 jobs success (incl. `benchmark`,
   `desktop`, `media-ocr`) with `macos` cancelled 20:51:33Z after 15m01s
   with zero steps (runner not acquired).
-- **Limitations:** desktop wiring for forced alignment and local translation
-  absent; local ASR/alignment/translation still need user-supplied runtime
-  and model; no model/runtime bundled; CLI smoke covered one cue each.
+- **Limitations:** local ASR/alignment/translation still need user-supplied
+  runtime and model; no model/runtime bundled; CLI smoke covered one cue
+  each.
+- **Post-Wave-21:** PR #54 (`9f9ba22`, merged `a713925`) wires forced
+  alignment into the desktop speech panel and PR #56 (`0233b36`, merged
+  `40a6c1d`) wires local translation into the desktop AI panel (Cloud/Local
+  provider picker, local `llama-completion` + GGUF, 4096-byte cue cap, no
+  cloud fallback); runtime/model bundling and the remaining OCR/ASR/TTS gaps
+  keep D-017 `PARTIALLY_RESOLVED`.
 - **Status:** `PARTIALLY_RESOLVED`.
 
 ### D-018 — Desktop media panel, timeline, playback transport
@@ -616,7 +623,8 @@ files, commits, test commands/results, CI links, limitations, status.
 ### D-094 — Local ASR/TTS/diarization gap; forced alignment absent
 
 - **Issue:** local ASR/TTS/diarization execution gap; word-level forced
-  alignment absent; runtime/model not bundled; desktop not wired.
+  alignment absent; runtime/model not bundled; desktop not wired at Wave 21
+  (desktop speech panel wired in PR #54, `a713925`).
 - **Root cause:** no accuracy-safe forced-alignment implementation existed;
   runtime/model are user-supplied; desktop has no alignment workflow; CLI had
   no `align` subcommand until `1892565`.
@@ -664,11 +672,18 @@ files, commits, test commands/results, CI links, limitations, status.
   evaluates 30 clips and validates the report. The last run reported
   `clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721
   normalized_cer=0.1372 language='ar' model='ggml-base.bin'` (20:41:48Z).
-- **Limitations:** no bundled runtime/model; desktop wiring absent; CLI
-  `align` relies on user-supplied `whisper-cli` and model; single dialect /
-  limited benchmark; smoke covered one cue.
-- **Status:** `PARTIALLY_RESOLVED` (library-level and CLI `align`
-  `RESOLVED_VERIFIED`; desktop wiring/model bundling unresolved).
+- **Limitations:** no bundled runtime/model; CLI `align` relies on
+  user-supplied `whisper-cli` and model; single dialect / limited benchmark;
+  smoke covered one cue.
+- **Post-Wave-21:** PR #54 (`9f9ba22`, merged `a713925`) wires forced
+  alignment into the desktop speech panel (`align_with_cancel`,
+  `speech::Alignment`/`align_transcript`, insert/replace, English/Arabic
+  locale keys); PR #56 (`0233b36`, merged `40a6c1d`) wires local translation
+  into the desktop AI panel's Local provider. Model/runtime bundling remains
+  unresolved.
+- **Status:** `PARTIALLY_RESOLVED` (library-level, CLI `align` and desktop
+  forced-alignment wiring `RESOLVED_VERIFIED`; runtime/model bundling
+  unresolved).
 
 ## 4. Forced alignment and local translation (new capability detail)
 
@@ -707,9 +722,10 @@ files, commits, test commands/results, CI links, limitations, status.
   timings, falls back to cloud only on `NotAvailable`, returns `Error::Local`
   on operation errors/blank answers without cloud fallback, and preserves the
   existing cloud path when no local provider is supplied. 7 new tests PASSED.
-- Repo-wide no desktop caller for `LlamaCompletion` or
-  `translate_subtitle_local_first`; the CLI `translate` subcommand is the
-  caller added in `1892565` (see below).
+- At Wave 21 there was no desktop caller for `LlamaCompletion` or
+  `translate_subtitle_local_first`; the CLI `translate` subcommand was added
+  in `1892565` (see below) and the desktop AI panel's Local provider in
+  PR #56 (`0233b36`, merged `40a6c1d`).
 - Real local probe PASSED with `/usr/bin/llama-completion` 8681 (SHA-256
   `dd30f101203140135b3e6845966ecc3ed46f32f67950c5ba854f826bb562d31d`) and
   Qwen2.5-1.5B-Instruct Q4_K_M GGUF 1,117,320,736 bytes (SHA-256
@@ -758,7 +774,7 @@ files, commits, test commands/results, CI links, limitations, status.
     Q4_K_M (~7.4 s): `translated.srt` 58 bytes SHA-256
     `abe7eb8f9a3df7cab38c7812abba1a073b6b79c1aee08502fdaf15e53f8185bb`,
     cue `00:00:00,500 --> 00:00:02,000`, text `مرحبا، صديقي.`.
-- No desktop caller; no runtime/model bundled; smoke covered one cue each.
+- No desktop caller at Wave 21 (CLI in `1892565`, desktop AI panel in PR #56); no runtime/model bundled; smoke covered one cue each.
 
 ## 5. Arabic benchmark (reproducible hosted workflow)
 
@@ -1013,10 +1029,10 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   desktop behavior (D-022); GPU and live paid-provider calls (D-024);
   scroll latency/Slint comparison (D-023); tag-gated publication (D-033);
   hosted amd64 `.deb` binary execution; signed artifacts and Windows/macOS
-  installers (D-019); external SonarCloud status (D-032); desktop wiring for
-  local translation (forced alignment wired into the desktop in PR #54
-  `a713925`; CLI `align`/`translate` wired in `1892565`); upstream
-  credential rotation (D-015).
+  installers (D-019); external SonarCloud status (D-032); runtime/model
+  bundling for local ASR/alignment/translation (desktop forced alignment in
+  PR #54 `a713925`, desktop local translation in PR #56 `40a6c1d`, CLI
+  `align`/`translate` in `1892565`); upstream credential rotation (D-015).
 - Owner-approval blockers: D-033 tag/publication; D-024 paid inference
   budget/credentials and GPU hardware; D-019 code-signing certificates and
   Windows/macOS installers; D-015 upstream rotation (owned upstream).
@@ -1032,9 +1048,10 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
    inference budget/credentials and GPU hardware; D-019 code-signing certs
    and Windows/macOS installers; D-015 upstream credential rotation; D-032
    SonarCloud token/scan; GUI/AT/screen-reader and Windows/macOS test
-   sessions; desktop wiring for local translation (forced alignment wired
-   into the desktop in PR #54; CLI `align`/`translate` wired in `1892565`);
-   execution of the hosted amd64 `.deb` on an amd64 system.
+   sessions; runtime/model bundling for local ASR/alignment/translation
+   (desktop forced alignment in PR #54 `a713925`, desktop local translation
+   in PR #56 `40a6c1d`, CLI `align`/`translate` in `1892565`); execution of
+   the hosted amd64 `.deb` on an amd64 system.
 3. After any new push, watch CI and the `Arabic ASR benchmark` workflow;
    record run URLs and any failures in `$HOME/.local/share/opencode/errors.db`
    and `AUDIT/INTEGRATION_STATE.md`.
@@ -1059,6 +1076,36 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   `main@a713925` CI `52032114105` (11/11) and Arabic benchmark
   `52032114011` passed. SonarCloud external check failed/cancelled (D-032,
   not required).
-- D-017/D-094 stay `PARTIAL` for bundled runtime/model, desktop local
-  translation wiring and remaining gaps; the Wave 21 CLI wiring remains
-  `1892565`.
+- D-017/D-094 stay `PARTIAL` for bundled runtime/model and remaining gaps
+  (desktop local translation wiring was added later in PR #56, section 12);
+  the Wave 21 CLI wiring remains `1892565`.
+
+## 12. Post-Wave-21 update — desktop local translation (PR #56, 2026-12-27)
+
+- `0233b36` (`feat(desktop): wire local translation into the AI panel`,
+  7 files, +804/−135) wires local translation into the desktop AI panel:
+  `TranslationProviderKind` (Cloud default / Local) and
+  `ai_provider`/`ai_llama_binary`/`ai_llama_model` preferences (trimmed,
+  old-file default, save/load round trip); `translate_cues_local` runs
+  `translate_subtitle_local_first` with `CancellableLocal` and `NoCloud` (no
+  cloud fallback) and enforces the provider's 4096-byte per-cue limit before
+  a task starts; the AI panel provider picker shows the `llama-completion`
+  and GGUF path fields for Local with no endpoint/consent/disclosure, runs on
+  the blocking pool with an independent cancel token, and applies results as
+  one undo step; the workspace translation stage shares the configuration.
+  `FocusTarget::AiLlamaBinary`/`AiLlamaModel` and 11 English/Arabic locale
+  keys; 8 new desktop tests.
+- Local gate passed: fmt, workspace clippy (`-D warnings`) and `cargo test
+  --workspace --locked` — **2883 passed, 0 failed, 0 ignored, 68 result
+  lines** (`/tmp/opencode/wtest-local-translation.log`), desktop 316,
+  ui-components 43. Error-memory row
+  `458d6310-80ca-48e1-abeb-511b27a31a95` records the clippy
+  `needless_borrows_for_generic_args` fix in a desktop test (DB total 437).
+- PR #56 head `0233b36` passed CI `52037404401` (11/11, including `macos`
+  7m41s and `desktop` 2m10s) and Arabic benchmark `52037404335`; SonarCloud
+  external check failed (D-032, not required). Merged as `40a6c1d` at
+  2026-12-27T01:29:56Z; `main@40a6c1d` Arabic benchmark `52038262690`
+  passed and CI `52038262748` passed 11/11 (01:38:22Z).
+- D-017/D-094 stay `PARTIAL` for bundled runtime/model and remaining gaps;
+  forced-alignment desktop wiring is PR #54 (`a713925`), local-translation
+  desktop wiring is PR #56 (`40a6c1d`), CLI wiring remains `1892565`.

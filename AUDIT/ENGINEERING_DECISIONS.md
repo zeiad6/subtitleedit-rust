@@ -495,3 +495,47 @@ audit files.
   compilation/tests reliably; arm64 macOS remains covered only by the
   release workflow's `macos-latest` build. If `macos-15-intel` capacity also
   stalls, revisit labels without changing the required check name.
+
+## ADR-W21-19 — Desktop local translation as an explicit provider choice, no cloud fallback
+
+- **Date:** 2026-12-27
+- **Status:** accepted
+- **Context:** Wave 21 added the `LlamaCompletion` local adapter and
+  `translate_subtitle_local_first` and wired them into the CLI `translate`
+  subcommand (`1892565`), leaving the desktop AI panel cloud-only (D-017,
+  D-094; blocker registry local-translation entry "No desktop caller yet").
+  The panel already had endpoint/consent/privacy-gate state, a 200-cue /
+  20,000-character cap, cancellation and single-undo application.
+- **Decision:** add an explicit `TranslationProviderKind` (`Cloud` default,
+  `Local`, `snake_case` serde) with `ai_provider`/`ai_llama_binary`/
+  `ai_llama_model` preferences (old files load as Cloud; paths trimmed in
+  `sanitized()`). The Local path runs `translate_subtitle_local_first` with
+  a `CancellableLocal` adapter and a `NoCloud` wrapper so no cloud provider
+  is configured or called — no fallback from the desktop Local provider.
+  Local needs no endpoint, consent or disclosure, enforces the provider's
+  4096-byte per-cue limit before a task starts, runs on the blocking pool
+  with its own `ai_local_cancel` token (shared `cancel_ai_run()` stops
+  either run), and applies results as one undo step. Cloud behavior is
+  unchanged. Runtime and model are not bundled; a missing binary/model is an
+  explicit error.
+- **Alternatives rejected:** a single "AI" toggle that silently falls back
+  to cloud (violates the local-only intent and would bypass the privacy
+  gate); reusing the cloud cap of 20,000 characters for local cues (the
+  provider enforces 4096 bytes); bundling `llama-completion` and a GGUF
+  model (size/licensing, deferred as before); running the local process on
+  the UI thread (blocks the iced event loop during model load).
+- **Verification:** PR #56 (`0233b36`) local gate: fmt, workspace clippy
+  `-D warnings`, `cargo test --workspace --locked` — 2883 passed, 0 failed,
+  0 ignored, 68 result lines (desktop 316, ui-components 43), including 8 new
+  desktop tests (preferences round-trip/trim, local run without endpoint or
+  consent, per-cue order, cancellation applying nothing, missing model with
+  no cloud fallback, >4096-byte cue refused before a task starts, workspace
+  local run). PR #56 head CI `52037404401` 11/11 and Arabic
+  `52037404335` success; merged as `40a6c1d` at 2026-12-27T01:29:56Z;
+  `main@40a6c1d` Arabic `52038262690` success. English/Arabic locale keys
+  added (11 keys); accessibility focus ring covers the two new fields.
+- **Consequences:** both forced alignment (PR #54) and local translation
+  (PR #56) now have desktop callers; D-017/D-094 remain `PARTIALLY_RESOLVED`
+  for runtime/model bundling and the remaining OCR/ASR/TTS gaps. The desktop
+  Local provider never reaches the network even when a cloud endpoint is
+  configured.

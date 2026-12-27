@@ -2,10 +2,11 @@
 
 - Saved: 2026-12-27 (UTC)
 - Repository: `zeiad6/subtitleedit-rust`
-- Active worktree: `/tmp/opencode/desktop-forced-alignment`
-- Branch: `docs/post-forced-alignment` @ `a713925` (PR #54 merged as
-  `a713925` on 2026-12-27T00:33:23Z)
-- Root checkout: `/root/Downloads/subtitleedit-rust` — on `main` @ `a713925`
+- Active worktree: `/tmp/opencode/local-translation-docs`
+- Branch: `docs/post-local-translation` @ `40a6c1d` (PR #56 merged as
+  `40a6c1d` on 2026-12-27T01:29:56Z; PR #54 merged as `a713925`, PR #55 docs
+  merged as `5491ff9`)
+- Root checkout: `/root/Downloads/subtitleedit-rust` — on `main` @ `40a6c1d`
   (synced via `git fetch origin`, `git checkout main`, `git merge --ff-only
   origin/main`); untracked `.opencode/state/`, `@agent-templates`,
   `SubtitleEdit` preserved; do not commit root untracked files
@@ -319,8 +320,38 @@ merge.
   check failed/cancelled (D-032, not required). Root synced to
   `main@a713925`; worktree moved to `docs/post-forced-alignment`.
 - D-017/D-094 remain PARTIAL; local translation (`LlamaCompletion` /
-  `translate_subtitle_local_first`) is library + CLI only, no desktop caller
-  yet; runtime/model not bundled.
+  `translate_subtitle_local_first`) is wired into the CLI and the desktop AI
+  panel (PR #56, `40a6c1d`); runtime/model not bundled.
+
+## Post-Wave-21 — Desktop local translation (2026-12-27)
+
+- PR #56 (`feat/desktop-local-translation`, code `0233b36`, 7 files
+  +804/−135, merged `40a6c1d`) wired local translation into the desktop AI
+  panel: `TranslationProviderKind::{Cloud,Local}` (Cloud default) and
+  `ai_provider`/`ai_llama_binary`/`ai_llama_model` preferences (trimmed,
+  old-file default, save/load test); `translate::translate_cues_local` uses
+  `translate_subtitle_local_first` with `CancellableLocal` and `NoCloud` (no
+  cloud fallback), enforces the 4096-byte cue limit before a task starts and
+  maps `LocalCueTooLong`/`LocalUnavailable`/`Local` errors and cancellation;
+  the AI panel provider picker shows `llama-completion`/GGUF fields for
+  Local (cloud fields hidden, no endpoint/consent/disclosure), runs on the
+  blocking pool with independent `ai_local_cancel` (shared `cancel_ai_run()`)
+  and applies one undo step; `FocusTarget::AiLlamaBinary`/`AiLlamaModel` and
+  11 English/Arabic locale keys; 8 new desktop tests.
+- Local gate: fmt OK, workspace clippy `-D warnings` OK, `cargo test
+  --workspace --locked` OK — **2883 passed, 0 failed, 0 ignored, 68 result
+  lines** (`/tmp/opencode/wtest-local-translation.log`), desktop 316,
+  ui-components 43. Error-memory row
+  `458d6310-80ca-48e1-abeb-511b27a31a95` (`clippy::needless_borrows_for_generic_args`,
+  fixed in a test) added; DB total 437.
+- Hosted: PR #56 head `0233b36` CI `52037404401` 11/11 (including `macos`
+  7m41s and `desktop` 2m10s) and Arabic `52037404335` success; SonarCloud
+  external check failed (D-032, not required). Merged `40a6c1d` at
+  2026-12-27T01:29:56Z; `main@40a6c1d` Arabic `52038262690` success and CI
+  `52038262748` success 11/11 (01:38:22Z). Root synced
+  to `main@40a6c1d`; worktree moved to `docs/post-local-translation`.
+- D-017/D-094 remain PARTIAL for bundled runtime/model and remaining gaps;
+  CLI wiring stays `1892565`.
 
 ## Blockers and unverified items
 
@@ -346,8 +377,9 @@ merge.
   first executed in `51996055721` and failed on the SIGPIPE `.deb`-check bug
   fixed in `cd4bfdf`; patched dry run `51998580954` completed success 6/6.
 - Forced alignment is wired into the CLI (`align`, `1892565`) and desktop
-  speech panel (PR #54, `a713925`); local translation is CLI-only
-  (`translate`, `1892565`) with no desktop caller; runtime/model not bundled.
+  speech panel (PR #54, `a713925`); local translation is wired into the CLI
+  (`translate`, `1892565`) and desktop AI panel (PR #56, `40a6c1d`) with no
+  cloud fallback; runtime/model not bundled.
 - The pause timing test
   `media-pipeline::player::tests::a_pause_freezes_presentation_and_a_resume_continues_it`
   was fixed at its root in PR #52 (`49c410b`, merged `2befea7`): `wait_until`
@@ -357,17 +389,18 @@ merge.
 
 ## Next action on resume
 
-1. Wave 21, post-Wave-21 maintenance and desktop forced alignment are
-   merged: `main` / `origin/main` = `a713925` (PR #54; earlier PR #48
-   `d811e41`, PR #49 `333714e`, PR #50 `1c4d145`, PR #51 `49b8b1b`, PR #47
-   `38b3f0d`, PR #46 `305d59c`, PR #52 `2befea7`, PR #53 `939d7a9`); root
-   `/root/Downloads/subtitleedit-rust` synced to `main@a713925`; the worktree
-   `/tmp/opencode/desktop-forced-alignment` carries docs branch
-   `docs/post-forced-alignment`.
-   `main@a713925` CI `52032114105` and Arabic benchmark `52032114011`
-   results are recorded in `AUDIT/INTEGRATION_STATE.md` (earlier runs at
-   `2befea7` and before are recorded there too); read the handoff and that
-   file for the full run matrix.
+1. Wave 21, post-Wave-21 maintenance, desktop forced alignment and desktop
+   local translation are merged: `main` / `origin/main` = `40a6c1d` (PR #56;
+   earlier PR #54 `a713925`, PR #55 docs `5491ff9`, PR #48 `d811e41`,
+   PR #49 `333714e`, PR #50 `1c4d145`, PR #51 `49b8b1b`, PR #47 `38b3f0d`,
+   PR #46 `305d59c`, PR #52 `2befea7`, PR #53 `939d7a9`); root
+   `/root/Downloads/subtitleedit-rust` synced to `main@40a6c1d`; the worktree
+   `/tmp/opencode/local-translation-docs` carries docs branch
+   `docs/post-local-translation`.
+   `main@40a6c1d` Arabic benchmark `52038262690` and CI `52038262748` (and
+   earlier runs at `a713925`/`5491ff9` and before) are recorded in
+   `AUDIT/INTEGRATION_STATE.md`; read the handoff and that file for the full
+   run matrix.
 2. Observe later `main` runs only when new commits land. If the `macos` job
    is ever moved back to an arm64 label and stalls with zero steps (~15m),
    keep `macos-15-intel` (ADR-W21-18) instead of rerunning indefinitely, and

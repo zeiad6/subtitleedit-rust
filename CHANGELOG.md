@@ -33,7 +33,8 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   success, blank-cue preservation, `NotAvailable` fallback, refusal to fall
   back on operation errors or blank answers, missing-provider cloud use,
   blank-only subtitles and empty/missing-target validation. No desktop
-  caller; wired into the CLI in `1892565`.
+  caller in Wave 21 (the desktop AI panel's Local provider was wired later
+  in PR #56, `40a6c1d`); wired into the CLI in `1892565`.
 - `apps/cli/src/lib.rs` and `apps/cli/src/main.rs`: `align` and `translate`
   subcommands (`1892565`). `align` runs local whisper.cpp forced alignment
   (`--language` required, paired `--whisper-cli`/`--whisper-model` or
@@ -178,6 +179,52 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   not a required gate).
 - Error-memory row `5033c79f-644d-49b7-8ca3-6ab6dc621562` records the
   clippy `type_complexity` fix (`SpeechResultCues` alias).
+
+### Post-Wave-21 — Desktop local translation wiring — 2026-12-27
+
+#### Added
+
+- `apps/desktop/src/preferences.rs`: `TranslationProviderKind` (`Cloud` is
+  the default, `Local` runs llama-completion; `snake_case` serde) plus
+  `ai_provider`, `ai_llama_binary` and `ai_llama_model` preferences. The two
+  path fields are trimmed in `sanitized()`; an old preferences file without
+  them loads as Cloud with empty paths, and local settings survive a
+  save/load test.
+- `apps/desktop/src/translate.rs`: `translate_cues_local` runs the
+  local-first translation path through `translate_subtitle_local_first` with a
+  `CancellableLocal` adapter and a `NoCloud` wrapper (no cloud fallback),
+  refuses a cue over the provider's 4096-byte limit before a task starts, and
+  maps `LocalCueTooLong`, `LocalUnavailable` and `Local` errors plus the
+  cancellation message.
+- `apps/desktop/src/app.rs`: the AI panel gains a Cloud/Local provider
+  picker; Local shows the `llama-completion` and GGUF path fields and hides
+  the cloud fields, needs no endpoint, consent or disclosure, runs on the
+  blocking pool with an independent cancellation token (`ai_local_cancel`
+  stopped by the shared `cancel_ai_run()`), and applies results as one undo
+  step. The workspace translation stage uses the same configuration.
+- `apps/desktop/src/a11y.rs` and `crates/ui-components/src/locale.rs`:
+  `FocusTarget::AiLlamaBinary`/`AiLlamaModel` in the AI panel focus ring and
+  11 new English/Arabic locale keys (provider labels, local fields,
+  description, cue-too-long/unavailable/error messages).
+- 8 new desktop tests: local settings save/load and trimming, a local run
+  without endpoint or consent, per-cue order, cancellation applying nothing,
+  a missing local model reporting without cloud fallback, a cue over 4096
+  bytes refused before a task starts, and workspace local runs sharing the
+  same configuration.
+
+#### Verification
+
+- `cargo fmt --all -- --check`, workspace clippy (`-D warnings`) and `cargo
+  test --workspace --locked` passed: **2883 passed, 0 failed, 0 ignored, 68
+  result lines** (`/tmp/opencode/wtest-local-translation.log`), desktop 316
+  and ui-components 43.
+- PR #56 head `0233b36` passed CI `52037404401` (11/11) and Arabic benchmark
+  `52037404335`; merged as `40a6c1d` at 2026-12-27T01:29:56Z. `main@40a6c1d`
+  Arabic benchmark `52038262690` passed; CI `52038262748` recorded in
+  `AUDIT/INTEGRATION_STATE.md`. External SonarCloud check failed (D-032, not
+  a required gate).
+- Error-memory row `458d6310-80ca-48e1-abeb-511b27a31a95` records the clippy
+  `needless_borrows_for_generic_args` fix in a desktop test (DB total 437).
 
 ### Wave 20 — Combined AI workspace panel and explicit keyboard focus ring — 2026-12-24
 
