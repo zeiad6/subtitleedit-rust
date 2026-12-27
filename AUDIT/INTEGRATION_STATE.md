@@ -616,3 +616,80 @@ cargo deny check
 Do not create a tag, release, publication, paid inference call, secret
 exposure or test disabling without explicit owner approval. Record any new
 run IDs/results in this file, error memory and the session handoff.
+
+## Wave 22 — Branding, installers, product README, screenshot CI (2026-12-27)
+
+- **Merged sequence (merge commits):** PR #54 `a713925` (head `9f9ba22`),
+  PR #55 `5491ff9` (head `cd038b0`), PR #56 `40a6c1d` (head `0233b36`),
+  PR #57 `f1bbbf6` (head `a83361a`), PR #58 `1ec32eb` (head `c8fdd07`),
+  PR #59 `296cb6b` (head `f87c615`), PR #60 `16fa6e2` (head `2d18d6c`);
+  `main` / `origin/main` = `16fa6e2a72082b57dece67e8a0e4e33b95b0ad1a`
+  (2026-12-27T04:13:46Z), 339 commits, root
+  `/root/Downloads/subtitleedit-rust` synced; 0 open PRs; no tags/releases.
+- **PR head runs (all success):** #54 CI `52031217531` / Arabic `52031217524`
+  (SonarCloud external cancelled); #55 CI `52033286052` / Arabic `52033286099`
+  (13/13 incl. SonarCloud); #56 CI `52037404401` / Arabic `52037404335`
+  (SonarCloud external cancelled); #57 CI `52039484386` / Arabic `52039484270`;
+  #58 CI `52051615016` / Arabic `52051614965` (13/13 after `c8fdd07`);
+  #59 CI `52052848918` / Arabic `52052848929`; #60 CI `52054475027` /
+  Arabic `52054475044` (all 13/13 incl. SonarCloud).
+- **Intermediate `main` push runs:** `a713925` CI `52032114105` / Arabic
+  `52032114011` success; `5491ff9`; `40a6c1d` CI `52038262748` / Arabic
+  `52038262690` success; `f1bbbf6` CI `52045124519` / Arabic `52045124615`
+  success; `1ec32eb` CI `52052415682` / Arabic `52052415743` success;
+  `296cb6b` CI `52053427459` / Arabic `52053427515` success; `16fa6e2`
+  CI `52055319178` / Arabic `52055319208` success.
+- **Final hosted matrix on `main@16fa6e2`:** CI `52055319178` 11/11; Arabic
+  benchmark `52055319208` 1/1 (`clips=30 normalized_wer=0.4433
+  strict_wer=0.5390 model='ggml-base.bin'`, validator PASS); Security
+  `52055404824` 5/5 (audit/deny/gitleaks/sbom/codeql); Fuzz `52055412459`
+  `fuzz-smoke` success; Release dry run `52055396723` 6/6 (4 builds, sbom,
+  release) with `Attest build provenance` and `Publish GitHub release`
+  SKIPPED by design. Desktop job artifact `desktop-shell-screenshots`
+  ID 17953674029 (206,152 B; two real 1280×820 PNGs) identical across PR #60
+  and main runs.
+- **Release validation evidence:** artifact `release-validation` ID
+  17954961942 (98,860,803 B, sha256 `9980a20e…`) downloaded to
+  `/tmp/opencode/relval-52055396723/`; `sha256sum -c SHA256SUMS` 38 OK,
+  0 failed; 29 SBOMs + 9 deliverables; byte-identical (`cmp`) to individually
+  downloaded artifacts. Hosted setup 8,186,272 B sha256 `6f7255a8…` verified
+  install → shortcuts/registry → `--version`/`--help` → uninstall (`NotSigned`);
+  DMGs arm64 11,249,620 B / x64 12,380,601 B (`hdiutil verify VALID`, mounted
+  binaries 0.1.0); `.deb` 10,421,294 B sha256 `3455d8d4…`; `.rpm` 10,430,432 B
+  sha256 `3623cbee…`. Local arm64 stub-package smoke is separate and not a
+  substitute (`/tmp/opencode/relsim` validate.sh exit 0).
+- **Local gate:** `cargo test --workspace --locked` **2888 passed, 0 failed,
+  0 ignored, 68 result lines** (`/tmp/opencode/test-packaging.log`), desktop
+  321, ui-components 43; fmt clean; YAML valid; 25 README relative links
+  valid; `git diff --check` clean; gitleaks git 276 commits / 12.95 MB and
+  archive tree 12.07 MB no leaks; error DB 439 rows, four Wave 22 rows
+  (`5033c79f…` clippy type_complexity, `458d6310…` clippy needless borrows,
+  `5862df07…` SonarCloud path traversal, `fc2abbac…` Xvfb readiness race).
+- **Docs:** `AUDIT/WAVE22_FINAL_REPORT.md`, `AUDIT/WAVE22_BLOCKER_REGISTRY.md`,
+  updated `CURRENT_STATE.md`, `CURRENT_STATE_REPORT.md`, this file,
+  `AGENT_EXECUTION_LOG.md`, `AGENT_TASK_REGISTRY.md`, `ENGINEERING_DECISIONS.md`
+  (ADR-W22-01..07), `RELEASE_READINESS.md`, `DEFECT_REGISTER.md` (D-019/D-022
+  PARTIAL, D-033/D-032/D-015/D-094 notes, new D-105), `SESSION_CONTINUITY.md`,
+  `CHANGELOG.md`; handoff updated atomically with backups (not committed).
+- **Status:** D-033 tag/publication `BLOCKED_EXTERNAL_AUTHORIZATION`; D-019
+  signing blocked on owner certificates; D-017/D-094 remain PARTIAL; real
+  Windows/macOS GUI, `.rpm` install on RPM distro, AppImage, hardware audio,
+  screen reader, GPU/paid inference remain unverified/blocked.
+
+### Wave 22 next commands
+
+```bash
+cd /root/Downloads/subtitleedit-rust
+git fetch origin && git status --short --branch
+gh run list --branch main --limit 10
+# Only after explicit owner authorization for a release:
+# git tag v0.1.0 && git push origin v0.1.0
+# (then verify Attest build provenance + Publish GitHub release and compare
+#  published SHA-256 values with AUDIT/WAVE22_FINAL_REPORT.md §3.4)
+# Optional tagless re-validation (never publishes):
+gh workflow run release.yml --ref main -f dry_run=true
+```
+
+Root checkout must stay on `main` @ `16fa6e2` (or a later docs-only closeout
+merge) with untracked `.opencode/state/`, `@agent-templates` and `SubtitleEdit`
+preserved.

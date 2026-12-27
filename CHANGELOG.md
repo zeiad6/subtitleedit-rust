@@ -72,6 +72,23 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - Not yet exercised when this entry was written: the new installer jobs in the
   tagless `release.yml` dry run (no PowerShell/Windows or macOS host locally)
   and the screenshot artifact upload in the PR #60 CI run.
+- Hosted verification (2026-12-27, `main@16fa6e2`, PR #60 merged): PR #54
+  CI `52031217531` + Arabic `52031217524`; PR #55 CI `52033286052` + Arabic
+  `52033286099`; PR #56 CI `52037404401` + Arabic `52037404335`; PR #57 CI
+  `52039484386` + Arabic `52039484270`; PR #58 CI `52051615016` + Arabic
+  `52051614965`; PR #59 CI `52052848918` + Arabic `52052848929`; PR #60 CI
+  `52054475027` + Arabic `52054475044` — all success, with SonarCloud pass on
+  #55/#57–#60. On `main@16fa6e2`: CI `52055319178` 11/11, Arabic benchmark
+  `52055319208` (30 clips, normalized WER 0.4433), Security `52055404824` 5/5,
+  Fuzz `52055412459`, and tagless Release dry run `52055396723` 6/6. The dry
+  run built and verified the NSIS setup (8,186,272 B, `NotSigned`, silent
+  install → shortcuts/registry → `--version`/`--help` → silent uninstall), both
+  macOS DMGs (`hdiutil verify VALID`, mounted binaries 0.1.0), `.deb`
+  (10,421,294 B) and `.rpm` (10,430,432 B); its `release-validation` artifact
+  (ID 17954961942, 98,860,803 B) verified `SHA256SUMS` 38/38 OK locally. The
+  desktop CI job uploaded real 1280×820 Xvfb screenshots
+  (`desktop-shell-screenshots`, artifact ID 17953674029). No tag or release was
+  created (D-033); installers remain unsigned (D-019).
 
 ### Wave 21 — Forced alignment, local translation adapter, unsigned Linux package and Arabic benchmark — 2026-12-26
 
