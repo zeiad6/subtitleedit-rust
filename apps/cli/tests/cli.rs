@@ -577,3 +577,258 @@ fn translate_with_a_missing_local_runtime_exits_two_and_keeps_the_input() {
     );
     assert_eq!(text(&input), SRT, "the input is unchanged");
 }
+
+const LINT_ISSUES: &str = "1\n00:00:00,000 --> 00:00:00,500\nOne\nTwo\nThree\n\n2\n00:00:01,500 --> 00:00:01,600\n<i>Bad</b>\n";
+
+#[test]
+fn lint_of_a_clean_file_reports_clean_and_exits_zero() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("clean.srt");
+    write(&input, SRT);
+
+    let output = run(&["lint", input.to_str().expect("a UTF-8 path")]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("(clean)"), "{stdout}");
+    assert!(stdout.contains("All 1 file(s) clean."), "{stdout}");
+}
+
+#[test]
+fn lint_json_reports_findings_with_upstream_messages_and_exits_one() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("issues.srt");
+    write(&input, LINT_ISSUES);
+
+    let output = run(&["lint", input.to_str().expect("a UTF-8 path"), "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the lint JSON parses");
+    assert_eq!(json["totalFiles"], 1);
+    assert_eq!(json["cleanFiles"], 0);
+    assert_eq!(json["totalIssues"], 5);
+    let issues = json["files"][0]["issues"].as_array().expect("issues array");
+    let types: Vec<&str> = issues
+        .iter()
+        .map(|issue| issue["type"].as_str().expect("a type"))
+        .collect();
+    assert_eq!(
+        types,
+        vec![
+            "too-many-lines",
+            "display-time-too-short",
+            "mismatched-italic",
+            "mismatched-bold",
+            "display-time-too-short"
+        ]
+    );
+    assert_eq!(issues[0]["paragraphNumber"], 1);
+    assert_eq!(issues[0]["message"], "3 lines (max 2).");
+    assert_eq!(issues[1]["message"], "Duration 500 ms (min 1000 ms).");
+    assert_eq!(issues[2]["message"], "1 '<i>' vs 0 '</i>' tags.");
+    assert_eq!(issues[3]["message"], "0 '<b>' vs 1 '</b>' tags.");
+    assert_eq!(issues[4]["paragraphNumber"], 2);
+    assert_eq!(issues[4]["message"], "Duration 100 ms (min 1000 ms).");
+}
+
+#[test]
+fn lint_reports_a_load_error_for_an_undetected_file() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("garbage.bin");
+    write(&input, "this is not a subtitle");
+
+    let output = run(&["lint", input.to_str().expect("a UTF-8 path"), "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the lint JSON parses");
+    assert_eq!(json["files"][0]["issues"][0]["type"], "load-error");
+    assert_eq!(json["files"][0]["issues"][0]["paragraphNumber"], 0);
+    let message = json["files"][0]["issues"][0]["message"]
+        .as_str()
+        .expect("a message");
+    assert!(message.contains("not detected"), "{message}");
+}
+
+#[test]
+fn lint_without_patterns_or_matches_exits_one() {
+    let output = run(&["lint"]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("requires at least one file or pattern"),
+        "{stderr}"
+    );
+
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let pattern = format!("{}/*.nope", directory.path().display());
+    let output = run(&["lint", &pattern]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("No files matched."), "{stderr}");
+}
+
+#[test]
+fn lint_expands_quoted_globs_into_one_report_per_file() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    write(&directory.path().join("a.srt"), SRT);
+    write(&directory.path().join("b.srt"), LINT_ISSUES);
+    write(
+        &directory.path().join("c.vtt"),
+        "WEBVTT\n\n00:00.500 --> 00:02.000\nHello\n",
+    );
+
+    let pattern = format!("{}/*.srt", directory.path().display());
+    let output = run(&["lint", &pattern, "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the lint JSON parses");
+    assert_eq!(json["totalFiles"], 2);
+    assert_eq!(json["cleanFiles"], 1);
+    assert_eq!(json["totalIssues"], 5);
+}
+
+#[cfg(unix)]
+const FAKE_ISPELL: &str = r#"#!/bin/sh
+echo '@(#) fake ispell'
+while IFS= read -r line; do
+  case "$line" in
+    ^hello|^world) echo '*' ;;
+    ^Helo) echo '& Helo 2 0: Hello, Help' ;;
+    ^*) word=${line#^}; echo "& $word 0 0: Hello" ;;
+  esac
+done
+"#;
+
+#[cfg(unix)]
+#[test]
+fn spellcheck_reports_misspellings_through_a_fake_ispell_backend() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("spell.srt");
+    write(
+        &input,
+        "1\n00:00:00,500 --> 00:00:02,000\nHelo world\n\n2\n00:00:03,000 --> 00:00:04,000\nHello\n",
+    );
+    let tool = directory.path().join("fake-enchant");
+    write_script(&tool, FAKE_ISPELL);
+
+    let output = run_retrying(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en_US",
+        "--spell-binary",
+        tool.to_str().expect("a UTF-8 path"),
+        "--json",
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the spell-check JSON parses");
+    assert_eq!(json["totalFiles"], 1);
+    assert_eq!(json["cleanFiles"], 0);
+    assert_eq!(json["totalIssues"], 1);
+    let issue = &json["files"][0]["issues"][0];
+    assert_eq!(issue["paragraphNumber"], 1);
+    assert_eq!(issue["word"], "Helo");
+    assert_eq!(issue["index"], 0);
+    assert_eq!(issue["suggestions"][0], "Hello");
+    assert_eq!(issue["suggestions"][1], "Help");
+}
+
+#[cfg(unix)]
+#[test]
+fn spellcheck_accepts_words_from_the_dictionary_folder() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("spell.srt");
+    write(&input, "1\n00:00:00,500 --> 00:00:02,000\nZorblax\n");
+    let dictionary = directory.path().join("dict");
+    write(
+        &dictionary.join("en_US_se.xml"),
+        "<words>\n\t<word>Zorblax</word>\n</words>\n",
+    );
+    let tool = directory.path().join("fake-enchant");
+    write_script(&tool, FAKE_ISPELL);
+
+    let output = run_retrying(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en_US",
+        "--dictionary-folder",
+        dictionary.to_str().expect("a UTF-8 path"),
+        "--spell-binary",
+        tool.to_str().expect("a UTF-8 path"),
+    ]);
+    assert!(
+        output.status.success(),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("All 1 file(s) clean."), "{stdout}");
+}
+
+#[cfg(unix)]
+#[test]
+fn spellcheck_with_an_unusable_dictionary_exits_two() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("spell.srt");
+    write(&input, SRT);
+    let tool = directory.path().join("broken-enchant");
+    write_script(&tool, "#!/bin/sh\necho '@(#) fake ispell'\nexit 0\n");
+
+    let output = run_retrying(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "zz_ZZ",
+        "--spell-binary",
+        tool.to_str().expect("a UTF-8 path"),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("returned 0 response(s)"), "{stderr}");
+}
+
+#[test]
+fn spellcheck_with_a_missing_binary_exits_two() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("spell.srt");
+    write(&input, SRT);
+
+    let output = run(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en_US",
+        "--spell-binary",
+        directory
+            .path()
+            .join("missing-enchant")
+            .to_str()
+            .expect("a UTF-8 path"),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("is not a file"), "{stderr}");
+}
+
+#[test]
+fn spellcheck_without_patterns_exits_two() {
+    let output = run(&["spellcheck", "--language", "en_US"]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("requires at least one file or pattern"),
+        "{stderr}"
+    );
+}

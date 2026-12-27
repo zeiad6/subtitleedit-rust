@@ -1,0 +1,21 @@
+[package]
+publish = false
+name = "spellcheck"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+regex = "1.13.2"
+subtitle-formats = { path = "../subtitle-formats" }
+thiserror = { workspace = true }
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+test-support = { path = "../test-support" }

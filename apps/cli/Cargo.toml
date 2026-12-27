@@ -22,6 +22,7 @@ forced-alignment = { path = "../../crates/forced-alignment" }
 local-providers = { path = "../../crates/local-providers" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+spellcheck = { path = "../../crates/spellcheck" }
 subtitle-engine = { path = "../../crates/subtitle-engine" }
 subtitle-formats = { path = "../../crates/subtitle-formats" }
 thiserror = { workspace = true }

@@ -23,6 +23,9 @@
 //!   a time (`local-providers`); this CLI configures no cloud provider, so
 //!   text stays on the machine and a missing local model is an error.
 
+pub mod lint;
+pub mod spell_check;
+
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -157,6 +160,9 @@ pub enum CliError {
     /// Local translation was refused or failed.
     #[error("translation failed: {0}")]
     Translation(String),
+    /// A spell-check configuration, backend or word-list failure.
+    #[error("{0}")]
+    SpellCheck(#[from] spellcheck::SpellCheckError),
 }
 
 /// A loaded document and the reader that claimed it.

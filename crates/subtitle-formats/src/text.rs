@@ -395,6 +395,13 @@ pub fn strip_html_tags(text: &str) -> String {
     output
 }
 
+/// Remove HTML tags the way C# `HtmlUtil.RemoveHtmlTags(input, alsoSsaTags)` does:
+/// ASSA tags first when `also_ssa_tags` is set, then only recognised HTML tags,
+/// leaving a stray `<` that does not open a known tag as literal text.
+pub fn remove_html_tags(input: &str, also_ssa_tags: bool) -> String {
+    crate::scc_html::remove_html_tags(input, also_ssa_tags)
+}
+
 /// The number of characters a viewer reads, for a reading-speed estimate.
 ///
 /// Tags and line breaks do not consume reading time; ordinary characters and

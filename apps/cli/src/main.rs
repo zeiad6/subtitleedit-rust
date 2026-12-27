@@ -7,10 +7,11 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, ArgGroup, Command, value_parser};
+use subtitle_edit_cli::spell_check::SpellCheckOptions;
 use subtitle_edit_cli::{
     AlignOptions, EditOptions, TranslateOptions, align_audio, compare_files, convert, edit_file,
-    extract_subtitle_track, format_time, inspect, plan_jobs, repair_file, stream_list,
-    translate_file, writer_for,
+    extract_subtitle_track, format_time, inspect, lint, plan_jobs, repair_file, spell_check,
+    stream_list, translate_file, writer_for,
 };
 use subtitle_engine::Casing;
 use subtitle_engine::compare::{CompareOptions, CompareVisual};
@@ -401,6 +402,71 @@ fn run() -> i32 {
                     "Each non-blank cue is sent to the local model one at a time; no text leaves the machine.\nThe CLI configures no cloud provider, so a missing local model is an error.\n\nExamples:\n  subtitle-edit-cli translate movie.srt --to ar\n  subtitle-edit-cli translate movie.srt --to ar -o translated.srt --llama-completion llama-completion --llama-model qwen2.5-1.5b.gguf\n\nExit codes: 0 written, 2 nothing written.",
                 ),
         )
+        .subcommand(
+            Command::new("lint")
+                .about("Validate subtitle files for timing, line, tag and overlap problems")
+                .arg(
+                    Arg::new("patterns")
+                        .value_name("PATTERN")
+                        .num_args(0..)
+                        .help("Files or glob patterns; quote a glob so the CLI expands it"),
+                )
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Print the lint report as JSON"),
+                )
+                .after_help(
+                    "Checks every paragraph for empty text, more than two lines, lines over 43 characters (after HTML removal), unbalanced <i>/<b> tags, display times outside 1000-8000 ms, and overlaps or gaps under 24 ms.\n\nExamples:\n  subtitle-edit-cli lint movie.srt\n  subtitle-edit-cli lint 'season/*.srt' --json\n\nExit codes: 0 all clean, 1 issues, a load error, no patterns or no matched files.",
+                ),
+        )
+        .subcommand(
+            Command::new("spellcheck")
+                .about("Spell-check subtitle files with a local dictionary backend")
+                .arg(
+                    Arg::new("patterns")
+                        .value_name("PATTERN")
+                        .num_args(0..)
+                        .help("Files or glob patterns; quote a glob so the CLI expands it"),
+                )
+                .arg(
+                    Arg::new("language")
+                        .long("language")
+                        .value_name("CODE")
+                        .required(true)
+                        .help("Dictionary code such as en_US; also names the word and name lists"),
+                )
+                .arg(
+                    Arg::new("dictionary-folder")
+                        .long("dictionary-folder")
+                        .value_name("DIR")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("Folder holding <code>_se.xml, name, abbreviation and user lists"),
+                )
+                .arg(
+                    Arg::new("spell-binary")
+                        .long("spell-binary")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("enchant-2, hunspell or aspell executable; defaults to a PATH lookup"),
+                )
+                .arg(
+                    Arg::new("treat-in-apostrophe-as-ing")
+                        .long("treat-in-apostrophe-as-ing")
+                        .action(ArgAction::SetTrue)
+                        .help("Accept English words spelled with a dropped g (runnin')"),
+                )
+                .arg(
+                    Arg::new("json")
+                        .long("json")
+                        .action(ArgAction::SetTrue)
+                        .help("Print the spell-check report as JSON"),
+                )
+                .after_help(
+                    "The tool talks to a local enchant-2, hunspell or aspell dictionary over the ispell pipe protocol; no text leaves the machine and no dictionary data is bundled. A missing tool or dictionary is an error.\n\nExamples:\n  subtitle-edit-cli spellcheck movie.srt --language en_US\n  subtitle-edit-cli spellcheck movie.srt --language en_US --dictionary-folder Dictionaries --json\n\nExit codes: 0 clean, 1 misspellings found, 2 error.",
+                ),
+        )
         .get_matches();
 
     match matches.subcommand() {
@@ -684,6 +750,95 @@ fn run() -> i32 {
                 Ok(outcome) => {
                     print!("{}", outcome.render());
                     0
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    2
+                }
+            }
+        }
+        Some(("lint", submatches)) => {
+            let patterns: Vec<String> = submatches
+                .get_many::<String>("patterns")
+                .map(|values| values.cloned().collect())
+                .unwrap_or_default();
+            if patterns.is_empty() {
+                eprintln!("error: 'lint' requires at least one file or pattern.");
+                eprintln!("usage: subtitle-edit-cli lint <pattern>... [--json]");
+                return 1;
+            }
+            let files = lint::expand_patterns(&patterns);
+            if files.is_empty() {
+                eprintln!("No files matched.");
+                return 1;
+            }
+            let thresholds = lint::LintThresholds::default();
+            let mut reports = Vec::with_capacity(files.len());
+            let mut has_error = false;
+            for file in &files {
+                match lint::lint_file(Path::new(file), &thresholds) {
+                    Ok(report) => reports.push(report),
+                    Err(error) => {
+                        has_error = true;
+                        reports.push(lint::LintReport {
+                            path: file.clone(),
+                            issues: vec![lint::LintIssue {
+                                kind: "load-error".to_string(),
+                                paragraph_number: 0,
+                                message: error.to_string(),
+                            }],
+                        });
+                    }
+                }
+            }
+            if submatches.get_flag("json") {
+                match lint::render_lint_json(&reports) {
+                    Ok(json) => println!("{json}"),
+                    Err(error) => {
+                        eprintln!("error: {error}");
+                        return 2;
+                    }
+                }
+            } else {
+                print!("{}", lint::render_lint_text(&reports));
+            }
+            i32::from(has_error || reports.iter().any(|report| !report.is_clean()))
+        }
+        Some(("spellcheck", submatches)) => {
+            let patterns: Vec<String> = submatches
+                .get_many::<String>("patterns")
+                .map(|values| values.cloned().collect())
+                .unwrap_or_default();
+            if patterns.is_empty() {
+                eprintln!("error: 'spellcheck' requires at least one file or pattern.");
+                eprintln!(
+                    "usage: subtitle-edit-cli spellcheck <pattern>... --language <code> [--json]"
+                );
+                return 2;
+            }
+            let options = SpellCheckOptions {
+                language: submatches
+                    .get_one::<String>("language")
+                    .expect("clap requires --language")
+                    .clone(),
+                dictionary_folder: submatches.get_one::<PathBuf>("dictionary-folder").cloned(),
+                spell_binary: submatches.get_one::<PathBuf>("spell-binary").cloned(),
+                treat_in_apostrophe_as_ing: submatches.get_flag("treat-in-apostrophe-as-ing"),
+            };
+            match spell_check::spell_check_files(&patterns, &options) {
+                Ok(summary) => {
+                    if submatches.get_flag("json") {
+                        match summary.render_json() {
+                            Ok(json) => println!("{json}"),
+                            Err(error) => {
+                                eprintln!("error: {error}");
+                                return 2;
+                            }
+                        }
+                    } else {
+                        print!("{}", summary.render_text());
+                    }
+                    i32::from(summary.has_issues())
                 }
                 Err(error) => {
                     eprintln!("error: {error}");
