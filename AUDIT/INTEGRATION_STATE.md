@@ -808,3 +808,23 @@ preserved.
   `WAVE23_*` snapshots remain unchanged.
 - **Blockers:** unchanged from `AUDIT/WAVE23_BLOCKER_REGISTRY.md`; this
   follow-up changes no blocker status.
+
+## Wave 24 — Desktop typography and panel polish (2026-12-27, base `main@798a5ec`)
+
+- **Checkout/branch:** `/root/Downloads/subtitleedit-rust` on
+  `feat/design-polish-wave24` from `main@798a5ec`; untracked
+  `.opencode/state/`, `@agent-templates`, `SubtitleEdit` untouched.
+- **Changes:** `apps/desktop/src/{theme.rs,main.rs,app.rs}` (bundled IBM Plex
+  fonts, tokens/helpers, panel restructure and RTL rows),
+  `assets/fonts/` (8 TTFs + `OFL.txt`), `scripts/capture_desktop_screenshots.sh`
+  (`AI_X=947`), 11 recaptured `docs/screenshots/*.png` + README hashes,
+  `docs/design/DESIGN_SYSTEM.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`,
+  `AUDIT/WAVE24_DESIGN_POLISH.md`, `AUDIT/ENGINEERING_DECISIONS.md`
+  (ADR-W24-01..03), continuity docs.
+- **Local verification:** fmt check PASSED; clippy desktop `--all-targets
+  -- -D warnings` exit 0; desktop 328 passed/0 failed/0 ignored; workspace
+  2895 passed/0 failed/0 ignored over 68 suites; reverse:
+  locale 675/675 parity, 39 links valid, `git diff --check` clean; release
+  build succeeded and screenshots captured from it.
+- **Hosted/PR:** pending push; no tag, release, signing or workflow change.
+- **Blockers:** unchanged from Wave 23 blocker registry.

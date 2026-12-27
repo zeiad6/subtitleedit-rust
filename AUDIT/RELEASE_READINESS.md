@@ -1,5 +1,22 @@
 # Release Readiness — 2026-12-18 (Wave 9 full run; Wave 10–18 updates)
 
+**Wave 24 update (2026-12-27, branch `feat/design-polish-wave24` from
+`main@798a5ec`).** Desktop typography and panel polish: eight IBM Plex faces
+plus `OFL.txt` embedded in the binary (`assets/fonts/`), new type/spacing/
+control/focus tokens and borderless empty-state style in `theme.rs`, shared
+panel helpers applied to all seven side panels and media subviews in
+`app.rs`, 11 release-build screenshots recaptured with hashes in
+`docs/screenshots/README.md`, and `AI_X` capture coordinate fixed. Local
+gates PASSED: fmt clean, `git diff --check` clean, desktop 328 passed,
+workspace 2895 passed / 0 failed / 0 ignored (68 result lines), clippy
+`-D warnings` exit 0, locale 675/675, 39 links valid; error memory 449 rows.
+Hosted runs and independent review are recorded in
+`AUDIT/WAVE24_DESIGN_POLISH.md` once the branch is pushed. **Release
+readiness is unchanged on the tag-gated rows:** no version tag or GitHub
+Release (D-033 `BLOCKED_EXTERNAL_AUTHORIZATION`), installers unsigned
+(D-019), D-105, D-017/D-094, D-022/W23-L4, APP-05/W23-L1/L2 all carried
+forward. Wave 23 snapshot below is preserved.
+
 **Wave 23 update (2026-12-27, `main@bf910d3`).** Desktop visual design system,
 all-panel UX restyle, project-scoped design/UX skills, 11 real release
 screenshots and a silent 14.2 s demo (GIF/MP4/WebM + poster) merged in PR #62

@@ -53,14 +53,47 @@ white) and `#B91C1C` in light, both AA on `surface` and `danger_soft`.
 | `theme::COL_NUMBER_W` | `46.0 px` | Grid cue-number column |
 | `theme::COL_TIME_W` | `102.0 px` | Grid start/end timecode columns |
 | `theme::COL_DURATION_W` | `58.0 px` | Grid duration column |
+| `theme::FORM_LABEL_W` | `110.0 px` | Fixed label column in side-panel forms |
+| `theme::CONTROL_PAD_Y` / `INPUT_PAD_Y` | `5.0 px` | Shared vertical padding for buttons and inputs |
+| `theme::CONTROL_PAD_X` | `10.0 px` | Button horizontal padding |
+| `theme::INPUT_PAD_X` | `8.0 px` | Input horizontal padding |
+| `theme::FOCUS_BORDER_WIDTH` | `1.5 px` | Focused input border weight |
 
-## 3. Surfaces, buttons & controls
+## 3. Typography & bundled fonts
+
+The desktop shell embeds its typefaces in the binary instead of relying on
+system fonts, so the interface carries the same type scale in every build.
+The eight TTFs live in `assets/fonts/` under the SIL Open
+Font License 1.1 (`assets/fonts/OFL.txt`, Reserved Font Name "Plex") and are
+registered through `iced::Application::font` in `apps/desktop/src/main.rs`;
+`theme::ui_font()` is set as the application default font.
+
+| Family | Faces bundled | `theme.rs` helper | Role |
+|---|---|---|---|
+| IBM Plex Sans | Regular, Medium, SemiBold | `ui_font`, `ui_medium_font`, `ui_semibold_font` | Interface text, buttons, labels, headings |
+| IBM Plex Sans Arabic | Regular, Medium, SemiBold | falls back from IBM Plex Sans | Arabic interface and subtitle text |
+| IBM Plex Mono | Regular, Medium | `mono_font` | Timecodes, grid metadata, waveform timeline |
+
+| Token | Value | Role |
+|---|---|---|
+| `theme::TEXT_PANEL_TITLE` | `15.0 px` | Side-panel header (`panel_header`, SemiBold) |
+| `theme::TEXT_SECTION` | `12.0 px` | Section heading (`section_title`, SemiBold) |
+| `theme::TEXT_BODY` | `12.0 px` | Default labels, button text, inputs, list text |
+| `theme::TEXT_SMALL` | `11.0 px` | Metadata, pills, compact buttons, form labels |
+| `theme::TEXT_HINT` | `11.0 px` | Descriptive hints and fine print (`subtle_text_style`) |
+
+Iced's `text::Style` carries only a color, so weight is applied per widget via
+`.font(theme::ui_medium_font())` or `.font(theme::ui_semibold_font())`. The
+type scale is guarded by `theme::tests::the_type_scale_keeps_a_readable_hierarchy`
+and the family/weight helpers by `font_helpers_target_the_bundled_plex_families`.
+
+## 4. Surfaces, buttons & controls
 
 Every surface and control uses a style helper from `theme.rs` instead of
 Iced's default palette:
 
 - **Containers & chrome** — `menu_bar`, `strip_bar`, `panel`, `status_bar`,
-  `grid_header`, `subpanel`, `divider_style`.
+  `grid_header`, `subpanel`, `empty_state`, `divider_style`.
 - **Pills & callouts** — `pill`, `pill_accent`, `pill_warning`,
   `callout_danger`, `callout_warning`.
 - **Button hierarchy** —
@@ -77,10 +110,18 @@ Iced's default palette:
     `Discard draft`, token removal).
 - **Form fields** — `input` (text inputs), `pick_list_style` (drop-downs), and
   `checkbox_style` (checked state uses `accent` with `on_accent` icon). Panels
-  pair them with `muted_text_style` labels, `subtle_text_style` hints, and
-  `accent_text_style` section headings.
+  pair them with `form_label` (`TEXT_SMALL`, Medium weight, `muted_text_style`),
+  `subtle_text_style` hints, and `section_title` headings. Focused inputs draw
+  `FOCUS_BORDER_WIDTH` (`1.5 px`) in `accent` (`theme::tests::control_padding_lines_up_with_input_padding`).
+- **`empty_state`** — Borderless `surface_alt` inset (`RADIUS_MD`, `Fill`
+  width, `12 px` padding) for empty lists, placeholders, and missing-media
+  states. It intentionally has no border or shadow so it never reads as a card
+  nested inside an already bordered panel.
+- **`accent_text_style`** — Reserved for positive completion confirmations
+  (exported video path, finished synthesis). Headings use `section_title`
+  instead.
 
-## 4. Subtitle grid & BiDi separation
+## 5. Subtitle grid & BiDi separation
 
 The virtualized grid uses fixed-width columns so cue metadata never flips order
 when mixed with Arabic RTL text:
@@ -98,21 +139,29 @@ strings and add localized `grid.col_number`, `grid.col_duration`, and
 `grid.col_text` entries in both English and Arabic
 (`crates/ui-components/src/locale.rs`).
 
-## 5. Side panels (OCR, AI, Speech, Workspace, Batch, Preferences, Media)
+## 6. Side panels (OCR, AI, Speech, Workspace, Batch, Preferences, Media)
 
 - All seven panels use the same `theme::panel` container at `SIDE_PANEL_W`
-  (`380 px`), `10 px` padding, and a `14 px` title with a `btn_ghost` close
-  control.
-- Form labels use fixed-width columns or aligned label stacks; primary action
-  buttons use `btn_primary`, secondary actions `btn_secondary`, cancellation
-  and close actions `btn_ghost`, and destructive actions `btn_danger`.
+  (`380 px`) with `theme::SPACE_MD` padding and `panel_header`: a SemiBold
+  `TEXT_PANEL_TITLE` (`15 px`) title with a `TEXT_SMALL` `btn_ghost` close or
+  hide control, aligned through `rtl_row`.
+- `section_title` (SemiBold `TEXT_SECTION`) replaces the older accent-colored
+  headings for ASR/TTS, OCR video, media sweep/tracks/sync, Batch inputs and
+  report, and Preferences timing/shortcuts sections.
+- Form labels use `form_label` (fixed `FORM_LABEL_W`) or aligned label stacks
+  with `TEXT_SMALL`/`TEXT_BODY`; primary action buttons use `btn_primary`
+  (one per context, Medium weight), secondary actions `btn_secondary`,
+  cancellation and close actions `btn_ghost`, and destructive actions
+  `btn_danger`. Buttons and inputs share `CONTROL_PAD_Y`/`CONTROL_PAD_X` and
+  `INPUT_PAD_Y`/`INPUT_PAD_X` so controls line up on a row.
 - Inline errors use `callout_danger`; busy states use `pill_accent`; the
   remote-endpoint disclosure acknowledgement uses `callout_warning`.
-- Empty, preview, and loaded-media states sit inside `subpanel` cards.
-- Preferences and Batch panels keep their RTL-aware `rtl_row` layout so labels
-  and actions follow the selected writing direction.
+- Empty states use the borderless `empty_state` inset; preview boxes, waveform
+  and loaded-media blocks keep the bordered `subpanel`.
+- Every panel lays out labels and action rows through `rtl_row` so they follow
+  the selected writing direction.
 
-## 6. Waveform canvas
+## 7. Waveform canvas
 
 `WaveformCanvas` paints directly with the active theme tokens:
 - Background: `canvas`
@@ -121,14 +170,14 @@ strings and add localized `grid.col_number`, `grid.col_duration`, and
 - Cue markers: translucent `text_muted`
 - Playhead: `amber` (`2 px` vertical line)
 
-## 7. Wordmark rendering
+## 8. Wordmark rendering
 
 `assets/branding/wordmark-dark.svg` and `wordmark-light.svg` use a centered
 `680 × 240` `viewBox` with `Inter, IBM Plex Sans, Segoe UI, Helvetica, Arial,
 sans-serif`. `assets/branding/render-icons.sh` prefers `rsvg-convert`
 (Pango/Cairo) for PNG exports so letter spacing and kerning render accurately.
 
-## 8. Motion & accessibility constraints
+## 9. Motion & accessibility constraints
 
 - Interaction feedback is expressed through immediate, purposeful style state
   changes (hover borders, active tab tint, selection fill, focus ring) rather

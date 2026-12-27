@@ -830,3 +830,61 @@ audit files.
   consecutive runs (0.70–1.13 s); `cargo test -p subtitle-edit-desktop
   --locked` passes; no production code changed. New entry D-107; error
   memory `59faf7aa-…`.
+
+## ADR-W24-01 — Bundle IBM Plex typefaces in the desktop binary
+
+- **Context:** the Wave 23 design system named IBM Plex roles but relied on
+  the host's fonts. Iced resolves the default family from the system, so the
+  same bundle could render differently per machine and Arabic text depended on
+  whatever Arabic face the host had installed.
+- **Decision:** embed eight SIL OFL 1.1 faces in `assets/fonts/` (IBM Plex
+  Sans Regular/Medium/SemiBold, IBM Plex Sans Arabic Regular/Medium/SemiBold,
+  IBM Plex Mono Regular/Medium) with `OFL.txt`, register them with
+  `iced::Application::font` in `apps/desktop/src/main.rs`, set
+  `theme::ui_font()` as the default, and apply weights per widget through
+  `ui_medium_font`/`ui_semibold_font`/`mono_font` because iced's `text::Style`
+  carries only a color.
+- **Alternatives rejected:** keeping host-font dependence (breaks the
+  cross-platform promise, implies install instructions that do not hold);
+  adding a runtime font-configuration crate (no need for eight static faces).
+- **Verification:** release build compiles with the embedded bytes; the 11
+  recaptured release-build screenshots show Latin, Arabic and monospace text;
+  `font_helpers_target_the_bundled_plex_families` and the desktop test suite
+  pass. Windows/macOS rendering remains unmeasured (D-022).
+
+## ADR-W24-02 — Side panels use shared header/heading/label/empty-state helpers; empty states are borderless insets
+
+- **Context:** Wave 23 unified colors and buttons, but panel headers, form
+  labels and empty boxes still varied per panel and some empty states looked
+  like cards nested inside cards. Review also found duplicate primary CTAs in
+  the Media panel.
+- **Decision:** add `panel_header`, `section_title`, `empty_state` and
+  `form_label` in `app.rs`; make `empty_state` a borderless soft inset
+  (`theme::empty_state`, `surface_alt`, `RADIUS_MD`) instead of a nested card;
+  use a fixed `FORM_LABEL_W = 110` label column; allow one primary action per
+  state (Media empty state keeps only `Open media…`, loaded state separates
+  Open and Burn by hierarchy); reserve `accent_text_style` for completion
+  messages.
+- **Alternatives rejected:** keeping per-panel one-off containers (drift
+  recurs), adding borders back to empty states (nested-card look), keeping two
+  equal primary buttons in Media (unclear next action).
+- **Verification:** `empty_state_is_a_borderless_inset`,
+  `control_padding_lines_up_with_input_padding`; all panels compile without
+  dead-code warnings; release screenshots confirm the resulting hierarchy.
+
+## ADR-W24-03 — Capture coordinates follow the current toolbar; recapture and visually inspect after typography or padding changes
+
+- **Context:** after bundling IBM Plex and switching to `CONTROL_PAD_X = 10`,
+  the toolbar tabs shifted. `scripts/capture_desktop_screenshots.sh` kept
+  `AI_X=967`, which landed on the adjacent Workspace tab and produced a
+  wrong-panel `desktop-shell-ai-local.png`.
+- **Decision:** update `AI_X=947` to the measured centre of the AI tab. Treat
+  screenshots as stale whenever typography, padding or toolbar contents
+  change: rebuild, recapture all PNGs and open each one to confirm the active
+  panel before accepting the set.
+- **Alternatives rejected:** adding image-diff automation to the capture
+  script now (the script is manual evidence tooling; visual inspection caught
+  this); leaving the stale screenshot in `docs/screenshots/`.
+- **Verification:** recaptured `desktop-shell-ai-local.png` shows the AI
+  translation panel with Local provider; all 11 PNGs re-inspected; failure
+  recorded in error memory `93adabba-…`.

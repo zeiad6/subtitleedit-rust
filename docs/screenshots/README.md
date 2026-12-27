@@ -4,8 +4,9 @@
 
 Every `desktop-shell-*.png` image listed in the table below (except the
 historical 1,000-row capture in the last section) is an unedited PNG capture
-of the release desktop binary running on the local arm64 Linux host under Xvfb
-(`1280×820`, 8-bit sRGB RGB PNG). They come from
+of the release desktop binary — with the Wave 24 bundled IBM Plex fonts and
+panel-header/empty-state polish — running on the local arm64 Linux host under
+Xvfb (`1280×820`, 8-bit sRGB RGB PNG). They come from
 `scripts/capture_desktop_screenshots.sh`, which launches the real application
 with a clean `HOME`, opens a temporary copy of
 [`fixture-bilingual.srt`](fixture-bilingual.srt) (eight cues, four English and
@@ -29,17 +30,17 @@ panel writes. The animated walkthrough is documented in
 
 | File | Bytes | SHA-256 | What the capture shows |
 |---|---:|---|---|
-| `desktop-shell-bilingual.png` | 117,763 | `32cb1e601ed6790479cb0a0163e76d251cf91c330c77b2966f5b840eb44e9cd3` | Default dark workspace: the Media preview side panel opens by default; the eight-cue fixture is loaded, row 1 is selected, and the status bar reads `Opened /tmp/se-shots/sample.srt`. The grid shows the structured `#`, `Start`, `End`, `Dur`, `Text` columns with BiDi-safe metadata. |
-| `desktop-shell-bilingual-checks.png` | 133,529 | `60eb43fb3368d6f11ae3ac691bc98d9f5853f5566d370426ef3ff52d777c3464` | Same workspace with the **Timing and text checks** panel open, showing the real amber finding `Warning: Cue 8 line 1 has 46 characters (maximum 43)` from the fixture. |
-| `desktop-shell-bilingual-light.png` | 117,129 | `836a8a5d9614af56de5a795981b9095697d9e6838b39a4f734b942a8274d50df` | Light theme with Arabic cue 2 selected. The menu bar offers `Dark theme`; cue numbers and timecodes stay left-to-right while the Arabic subtitle text shapes right-to-left. |
-| `desktop-shell-media.png` | 116,559 | `b0d573f060dbd4fa0fffb538f4b588137ddf96a974c0eb47bbfa090b318b3af2` | Dark workspace with the **Media preview** panel open on its empty state (`No media loaded. Open a video or audio file…`), row 2 selected. No media file is loaded. |
-| `desktop-shell-ocr.png` | 125,508 | `8bbbfc74e924b8d2338789ff3f0b4363ad7ea3200328d2402bd69494fc4fc1bb` | **OCR — Tesseract** panel open with `No image selected`, the loaded-video section, and the local-only explanation. No OCR run was started. |
-| `desktop-shell-workspace.png` | 123,831 | `3aebc75ec90522d1133901ec00a8842b767e3f6ecb1cb98a7b72da6afe433fb2` | **AI workspace** panel open with `8 cue(s) in the document`, source-stage options, and the Translate/Synthesize actions. No pipeline stage was run. |
-| `desktop-shell-speech.png` | 157,779 | `3cc1b9419b5a598d24f038b14d9970b114476a31c946b826bae2ce40742dfcd4` | **Speech — whisper.cpp and local TTS** panel open with the empty transcribe/align/speak sections and the local-only note. No audio was loaded or transcribed. |
-| `desktop-shell-batch.png` | 122,044 | `025b5fdb101907270fbadfd3272f0ee2f278a22b76f9e3245e93e679c4ef6c15` | **Batch converter** panel open with an empty input list, output-folder selector, and target-format field. No conversion was run. |
-| `desktop-shell-preferences.png` | 158,091 | `5634080d3d88744bf455fb08e2a0712d60273eccc30492ca98525dfe03649da8` | **Preferences** panel open showing the default light-theme toggle, `en` language, 60-second autosave, timing/text check thresholds, and the shortcut list. |
-| `desktop-shell-ai-local.png` | 155,867 | `858337ad10445eff80b0538f4584145a9c4b06fa42cd8acd9ae5084c502b53e5` | **AI translation** panel configured with the **Local** provider (`llama-completion`), cue 1 selected (`Selection: cue 1`), and the action rows `Translate document` / `Translate selected` and `Save AI settings` / `Cancel`. Its local-only GGUF and loopback hints are visible. No translation was run. |
-| `desktop-shell-arabic-ui.png` | 108,158 | `5b50b1e8f82df28bc0e353201a648f2db45e5b59f4074f40ab1b4d4df8990118` | Arabic interface (`language: ar`) in the dark theme. Toolbar labels are Arabic, the grid paints rows in RTL visual order (cue 8 at the top), and the top visual row — Arabic cue 8 — is selected; timecode metadata stays LTR. |
+| `desktop-shell-bilingual.png` | 110,329 | `77d7b77a3216c36a203f3ba3fc082e961866225d589fd2ede76dfdfbf9acd87e` | Default dark workspace with bundled IBM Plex typography: the Media preview side panel opens by default; the eight-cue fixture is loaded, row 1 is selected, and the status bar reads `Opened /tmp/se-shots/sample.srt`. The grid shows the structured `#`, `Start`, `End`, `Dur`, `Text` columns with BiDi-safe metadata. |
+| `desktop-shell-bilingual-checks.png` | 126,045 | `1a429954f8db89c26e13fd69eb989eb1f5b27f9c363f1e1daf67929903b4da5d` | Same workspace with the **Timing and text checks** panel open, showing the real amber finding `Warning: Cue 8 line 1 has 46 characters (maximum 43)` from the fixture. |
+| `desktop-shell-bilingual-light.png` | 109,784 | `7e5abd7b726b078bec70a3ead64c803ca8c2cde9e2dab845dbb152f14747065a` | Light theme with Arabic cue 2 selected. The menu bar offers `Dark theme`; cue numbers and timecodes stay left-to-right while the Arabic subtitle text shapes right-to-left. |
+| `desktop-shell-media.png` | 109,537 | `fe1eb7f1311dec65eb45ff30ca53e9142b18d2b26326c5e3eb724bca7d7661ed` | Dark workspace with the **Media preview** panel open on its empty state (`No media loaded. Open a video or audio file…`) with a single `Open media…` primary action, row 2 selected. No media file is loaded. |
+| `desktop-shell-ocr.png` | 121,935 | `848373dc71d28b2c220781bef1f9fc491b1393d38187155204e762c4dc9a4293` | **OCR — Tesseract** panel open with `No image selected`, the loaded-video section, and the local-only explanation. No OCR run was started. |
+| `desktop-shell-workspace.png` | 121,208 | `a2d3a42cea6821ece71d2a5661301621887ff73e8a3284771be7909f4603cf28` | **AI workspace** panel open with `8 cue(s) in the document`, source-stage options, and the Translate/Synthesize actions. No pipeline stage was run. |
+| `desktop-shell-speech.png` | 152,500 | `a1b8a960e3b84187ca00c8f7904d0398d323d353497050bd987cd577f82643a4` | **Speech — whisper.cpp and local TTS** panel open with the empty transcribe/align/speak sections and the local-only note. No audio was loaded or transcribed. |
+| `desktop-shell-batch.png` | 118,688 | `a220e9a9b43c7a0a8fd227caf3daeb17d029f79b6bd5a663070e1e314670ed21` | **Batch converter** panel open with an empty input list, output-folder selector, and target-format field. No conversion was run. |
+| `desktop-shell-preferences.png` | 142,150 | `30610c53973c561032d7e6e433bd56f3123f784e83ba2f0c8d71fd5ca313d939` | **Preferences** panel open showing the default light-theme toggle, `en` language, 60-second autosave, timing/text check thresholds, and the shortcut list. |
+| `desktop-shell-ai-local.png` | 149,198 | `724b0781a77d5483132583523fd142bc77a89d2e29661f226ea43c4976bb4e8e` | **AI translation** panel configured with the **Local** provider (`llama-completion`), cue 1 selected (`Selection: cue 1`), and the action rows `Translate document` / `Translate selected` and `Save AI settings` / `Cancel`. Its local-only GGUF and loopback hints are visible. No translation was run. |
+| `desktop-shell-arabic-ui.png` | 104,716 | `6b0347020cfaff0c01e33b7a0962f2a1d794d9814d1d99a5b6b6dce3ac821098` | Arabic interface (`language: ar`) in the dark theme with bundled IBM Plex Sans Arabic. Toolbar labels are Arabic, the grid paints rows in RTL visual order (cue 8 at the top), and the top visual row — Arabic cue 8 — is selected; timecode metadata stays LTR. |
 
 `fixture-bilingual.srt` (868 bytes, SHA-256
 `ce1da6c925f75b3829ef40e98d43a2bef84cb563bdfa67512d7798c6a0eba1d8`) is the

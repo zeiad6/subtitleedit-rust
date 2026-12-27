@@ -5,6 +5,66 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 24 — Desktop typography, panel headers and empty-state polish — 2026-12-27
+
+#### Added
+
+- Bundled IBM Plex fonts under `assets/fonts/` (IBM Plex Sans Regular,
+  Medium, SemiBold; IBM Plex Sans Arabic Regular, Medium, SemiBold; IBM Plex
+  Mono Regular, Medium) with the SIL OFL 1.1 license text in
+  `assets/fonts/OFL.txt`. `apps/desktop/src/main.rs` loads them with
+  `include_bytes!`, sets IBM Plex Sans as the default font, and applies the
+  matching family/weight to each control instead of relying on host fonts.
+- Typography and control tokens in `apps/desktop/src/theme.rs`:
+  `TEXT_PANEL_TITLE`, `TEXT_SECTION`, `TEXT_BODY`, `TEXT_SMALL`, `TEXT_HINT`,
+  `SPACE_XS`/`SPACE_SM`/`SPACE_MD`, `CONTROL_PAD_Y`/`CONTROL_PAD_X`,
+  `INPUT_PAD_Y`/`INPUT_PAD_X`, `FOCUS_BORDER_WIDTH`, `FORM_LABEL_W`;
+  `ui_font()`/`ui_medium_font()`/`ui_semibold_font()`/`mono_font()` helpers;
+  a borderless `empty_state()` style (soft `surface_alt` inset, no nested
+  card); and a 1.5 px focus border in the themed text-input style. Four unit
+  tests cover the type scale, control padding/focus width, font families and
+  the borderless empty-state style.
+- Shared shell helpers in `apps/desktop/src/app.rs`: `panel_header` (panel
+  title plus close/hide action), `section_title`, `empty_state` and
+  `form_label` (fixed 110 px label column, small muted medium-weight label,
+  reading-side alignment).
+
+#### Changed
+
+- All seven side panels (Media, OCR, AI, Speech, Workspace, Batch,
+  Preferences) and the media loaded/sweep/tracks/preview/timeline/waveform/
+  sync subviews were rebuilt on the new helpers and tokens: consistent panel
+  headers with close/hide actions, semibold section headings, labelled form
+  rows, soft inset empty states, and one clear primary action per state. The
+  Media panel empty state now carries the single `Open media…` CTA, while the
+  loaded state splits Open (secondary) from Burn (ghost); busy/done states keep
+  the focused subpanel. `accent_text_style` is reserved for positive completion
+  messages (burn/export paths).
+- Immediate state/hover/focus transitions and RTL layout carried through the
+  restyled shell: menu, recent-file, search and status bars use the shared
+  tokens and `rtl_row` so Arabic UI mirrors labels, panels and action rows.
+  `btn_primary` is limited to the main action of each panel state.
+- `docs/design/DESIGN_SYSTEM.md` documents the bundled fonts and type scale
+  (§3), the new spacing/control/focus tokens, `empty_state`/`form_label`
+  rules, and the restructured side panels.
+- `docs/screenshots/` was recaptured from the Wave 24 release binary; the
+  screenshot README lists the new byte sizes, SHA-256 hashes and provenance.
+
+#### Fixed
+
+- `scripts/capture_desktop_screenshots.sh` now clicks the AI toolbar tab at
+  its current centre (`AI_X=947`); the previous coordinate
+  (`967`) landed on the adjacent Workspace tab after the typography/padding
+  change and produced a wrong-panel screenshot.
+
+#### Notes
+
+- No locale keys were added or changed: English and Arabic catalogues remain
+  at `675` entries each. No version tag, GitHub release, publication, signing
+  or notarization was added; D-033 and D-019 remain
+  `BLOCKED_EXTERNAL_AUTHORIZATION`. The Iced 0.14 shell still has no
+  time-based motion or screen-reader live region, so neither is claimed.
+
 ### Wave 23 — Desktop design system, project skills, release screenshots and silent demo — 2026-12-27
 
 #### Added

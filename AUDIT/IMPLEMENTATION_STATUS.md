@@ -151,6 +151,26 @@ is retained as history.
 > gitleaks 352 commits / 8.44 MB no leaks. Pushed as draft PR #43; hosted runs
 > at `6db464c` are recorded in `CURRENT_STATE.md`.
 
+>
+> **Wave 24 (2026-12-27, branch `feat/design-polish-wave24` from
+> `main@798a5ec`).** The desktop binary embeds IBM Plex Sans, IBM Plex Sans
+> Arabic and IBM Plex Mono (8 TTFs + SIL OFL 1.1 `OFL.txt` under
+> `assets/fonts/`) with `theme::ui_font()` as the default font; `theme.rs`
+> adds the type scale, control/input padding, `FOCUS_BORDER_WIDTH`,
+> `FORM_LABEL_W`, borderless `empty_state` style and four tests; `app.rs`
+> rebuilds all seven side panels and media subviews on shared
+> `panel_header`/`section_title`/`empty_state`/`form_label` helpers with
+> `rtl_row` bars and one primary action per state; 11 release screenshots
+> recaptured (bytes/SHA-256 in `docs/screenshots/README.md`); capture script
+> `AI_X` fixed 967→947. Local gate: fmt check clean, `git diff --check`
+> clean, desktop tests 328 passed, workspace tests 2895 passed / 0 failed /
+> 0 ignored over 68 result lines, clippy desktop `--all-targets -- -D
+> warnings` exit 0 (after inline-`const` fix for `assertions_on_constants`),
+> locale 675/675 identical keys, 39 relative links valid, error memory 449
+> rows. Hosted runs and independent review recorded in
+> `AUDIT/WAVE24_DESIGN_POLISH.md` and the handoff once pushed. Tag/release
+> and signing remain owner-gated (D-033, D-019).
+
 ## Workspace
 
 | Area | Status | Evidence and exact limit |

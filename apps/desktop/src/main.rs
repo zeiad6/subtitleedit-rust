@@ -60,6 +60,15 @@ fn main() -> iced::Result {
     .window(window_settings())
     .window_size(iced::Size::new(1280.0, 820.0))
     .antialiasing(true)
+    .default_font(theme::ui_font())
+    .font(&include_bytes!("../../../assets/fonts/IBMPlexSans-Regular.ttf")[..])
+    .font(&include_bytes!("../../../assets/fonts/IBMPlexSans-Medium.ttf")[..])
+    .font(&include_bytes!("../../../assets/fonts/IBMPlexSans-SemiBold.ttf")[..])
+    .font(&include_bytes!("../../../assets/fonts/IBMPlexSansArabic-Regular.ttf")[..])
+    .font(&include_bytes!("../../../assets/fonts/IBMPlexSansArabic-Medium.ttf")[..])
+    .font(&include_bytes!("../../../assets/fonts/IBMPlexSansArabic-SemiBold.ttf")[..])
+    .font(&include_bytes!("../../../assets/fonts/IBMPlexMono-Regular.ttf")[..])
+    .font(&include_bytes!("../../../assets/fonts/IBMPlexMono-Medium.ttf")[..])
     .run()
 }
 

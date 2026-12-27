@@ -553,3 +553,46 @@ merge.
 - **Hosted verification:** the follow-up docs branch run results are recorded
   in `AUDIT/WAVE23_INDEPENDENT_REVIEW.md`; the final `main` HEAD push run IDs
   are recorded in `.opencode/state/handoff.md`.
+
+## Wave 24 — Desktop typography, panel headers and empty-state polish (2026-12-27)
+
+- Base `main` / `origin/main` =
+  `798a5ecb5e4092ed7b1d8b77509e41a771e9a3ef` (PR #64 closeout); Wave 24
+  branch `feat/design-polish-wave24` in `/root/Downloads/subtitleedit-rust`.
+  Untracked `.opencode/state/`, `@agent-templates`, `SubtitleEdit` preserved
+  and not staged.
+- Product: bundled IBM Plex typefaces (8 TTF + `OFL.txt` in `assets/fonts/`),
+  registered in `apps/desktop/src/main.rs` with `theme::ui_font()` as default;
+  `apps/desktop/src/theme.rs` type scale/control padding/focus/form-label
+  tokens, `ui_*`/`mono_font` helpers, borderless `empty_state` style and four
+  new unit tests; `apps/desktop/src/app.rs` shared `panel_header`,
+  `section_title`, `empty_state` and `form_label`, all seven side panels and
+  media subviews rebuilt on them, menu/recent/search/status bars tokenized and
+  `rtl_row`-based, Media empty state reduced to one `Open media…` CTA.
+- Capture/docs: `scripts/capture_desktop_screenshots.sh` `AI_X` fixed
+  967→947; 11 release-build 1280×820 PNGs recaptured and byte sizes/SHA-256
+  recorded in `docs/screenshots/README.md`; historical
+  `desktop-shell-1000-rows.png` unchanged; `docs/design/DESIGN_SYSTEM.md`,
+  `docs/USER_GUIDE.md`, `CHANGELOG.md` Wave 24 section,
+  `AUDIT/WAVE24_DESIGN_POLISH.md`, `ENGINEERING_DECISIONS.md`
+  ADR-W24-01..03.
+- Local gates: `cargo fmt --all -- --check` PASSED; `git diff --check` clean;
+  `cargo test -p subtitle-edit-desktop --locked` 328 passed, 0 failed, 0
+  ignored; `cargo clippy -p subtitle-edit-desktop --locked --all-targets --
+  -D warnings` exit 0; `cargo test --workspace --locked` 68 result lines,
+  2895 passed, 0 failed, 0 ignored; locale parity 675/675 identical key sets;
+  39 relative Markdown links checked, 0 missing; release build finished in
+  7m 42s; error memory 449 rows (three Wave 24 entries, SELECT-verified).
+- Hosted: pushed branch/PR runs pending; results recorded in
+  `AUDIT/WAVE24_DESIGN_POLISH.md` §3 and `.opencode/state/handoff.md`.
+- Independent review: pending child session
+  `ses_d484c1ea8ffewGeDo7Jpcmkqlt` (`opencode/nemotron-3.5-super-vl-free`,
+  free model); findings to be recorded when complete.
+- Blockers unchanged: D-033/D-019 owner-gated release/signing;
+  D-017/D-094 partial bundled runtimes; D-022/W23-L4 Windows/macOS GUI
+  unmeasured; APP-05/W23-L1/L2 no screen-reader live regions or time-based
+  motion; D-105 macOS Finder; D-030/D-055 upstream; D-015; D-018; D-023/D-024;
+  D-032 SonarCloud not required.
+- Next action: resolve any review finding, push branch and open PR, run all
+  applicable hosted workflows on final HEAD, record hosted results and final
+  handoff, then owner decides on release/signing.
