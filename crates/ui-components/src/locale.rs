@@ -606,6 +606,18 @@ impl Localization {
             MessageId::new("grid.arabic_sample"),
             LocalizedMessage::Simple("Arabic sample (shaping and direction):".to_string()),
         );
+        cat.insert(
+            MessageId::new("grid.col_number"),
+            LocalizedMessage::Simple("#".to_string()),
+        );
+        cat.insert(
+            MessageId::new("grid.col_duration"),
+            LocalizedMessage::Simple("Dur".to_string()),
+        );
+        cat.insert(
+            MessageId::new("grid.col_text"),
+            LocalizedMessage::Simple("Text".to_string()),
+        );
 
         // Editor panel
         cat.insert(
@@ -3626,6 +3638,18 @@ impl Localization {
         cat.insert(
             MessageId::new("grid.arabic_sample"),
             LocalizedMessage::Simple("نموذج عربي (التشكيل والاتجاه):".to_string()),
+        );
+        cat.insert(
+            MessageId::new("grid.col_number"),
+            LocalizedMessage::Simple("#".to_string()),
+        );
+        cat.insert(
+            MessageId::new("grid.col_duration"),
+            LocalizedMessage::Simple("المدة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("grid.col_text"),
+            LocalizedMessage::Simple("النص".to_string()),
         );
 
         // Editor panel

@@ -5,7 +5,7 @@ architecture: an iced desktop shell (`subtitle-edit-desktop`) and a batch CLI
 (`subtitle-edit-cli`), built from one format registry. This is an independent
 Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 
-> **Status.** This tree is engineering in progress (Wave 22). The workspace
+> **Status.** This tree is engineering in progress (Wave 23). The workspace
 > builds, its tests pass and the shell performs real editing; the format
 > catalogue covers 418 of the 429 upstream identifiers, local ASR/TTS/alignment
 > and translation runtimes/models are not bundled, audible playback is
@@ -24,7 +24,12 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > Windows (NSIS), macOS (DMG) and Linux (`.deb`/`.rpm`) installer builders
 > wired into the tagless `Release` dry run, a positional `FILE` argument plus
 > `--version`/`--help` on the desktop binary, and screenshot capture in the
-> desktop CI job.
+> desktop CI job. Wave 23 applies a shared token-based design system to the
+> desktop shell and all seven side panels, gives the grid fixed columns
+> (`#`, `Start`, `End`, `Dur`, `Text`) with BiDi-safe metadata, and adds
+> release screenshots plus a silent demo under `docs/screenshots/` and
+> `docs/media/`; the design tokens and motion constraints are documented in
+> [`docs/design/DESIGN_SYSTEM.md`](design/DESIGN_SYSTEM.md).
 
 ## Requirements
 
@@ -91,13 +96,13 @@ Package and binary names are the ones in `Cargo.toml`: `subtitle-edit-cli` and
 
 | Area | Contents |
 |---|---|
-| Menu bar | **File**: Open, Save, Save as, New, Burn subtitles — plus *Restore draft* / *Discard drafts* whenever a draft exists. **Edit**: Undo, Redo, Insert, Delete, Split, Merge. **View**: light/dark theme, media panel, OCR panel, preferences, batch converter, AI panel (each toggles). |
-| Toolbar | paragraph count, checks summary (opens the findings panel), OCR / AI / preferences / batch buttons, the active format name, the undo/redo history label. |
+| Menu bar | **File**: Open, Save, Save as, New, Burn subtitles — plus *Restore draft* / *Discard drafts* whenever a draft exists. **Edit**: Undo, Redo, Insert, Delete, Split, Merge, Sort by start time. Right side: the light/dark theme toggle. |
+| Toolbar | paragraph-count pill, active-format pill, undo/redo history label, and toggle buttons for Checks, Media, OCR, AI, Workspace, Speech, Batch and Preferences. |
 | Search bar | find field, replace field, **Find next**, **Replace**, **Replace all**. |
-| Grid | one row per cue — number, `start → end` time code, text with `⏎` for line breaks — virtualized, so 10,000 rows cost only the rows on screen. Click a row to select it. |
+| Grid | one row per cue with fixed columns `#`, `Start`, `End`, `Dur` and `Text`; the text cell shows `⏎` for line breaks and shapes Arabic right-to-left while timecodes stay left-to-right. Virtualized, so 10,000 rows cost only the rows on screen. Click a row to select it. |
 | Editor panel | selected-row label, character count, the text field, and the timing row. |
 | Status bar | the last status message and whether the document is saved or unsaved. |
-| Side panels | preferences, AI, OCR, batch or media — one at a time, to the right of the editor. |
+| Side panels | Media, OCR, AI, Workspace, Speech, Batch and Preferences — one at a time, to the right of the editor at 380 px; the Checks panel opens across the bottom. |
 
 ### Editing and timing
 
@@ -240,7 +245,7 @@ helpers live in `crates/ui-components/src/rtl.rs` (`logical_index_at`,
 `aligns_right`, `row_order`, `TextDirection`, and `is_dismiss_key` for the
 bare-Escape panel dismiss); the desktop shell follows the persisted language
 direction for window and row ordering and control alignment, while the
-English layout is unchanged. Both catalogues carry 537 message IDs. No
+English layout is unchanged. Both catalogues carry 675 message IDs. No
 keyboard-only accessibility audit has been run yet (roadmap P2.3).
 
 ## Keyboard shortcuts
@@ -388,5 +393,7 @@ named in `crates/testing/tests/registry_round_trip.rs`.
 ordering), `AUDIT/FEATURE_PARITY.md` and `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
 (formats), `AUDIT/IMPLEMENTATION_STATUS.md` (exact limits),
 `AUDIT/DEFECT_REGISTER.md` (known defects), `AUDIT/BENCHMARK_RESULTS.md`
-(measured CLI runs), `SECURITY.md` (policy), `CONTRIBUTING.md` (the local
-gates).
+(measured CLI runs), [`docs/design/DESIGN_SYSTEM.md`](design/DESIGN_SYSTEM.md)
+(desktop tokens and panels), [`docs/screenshots/README.md`](screenshots/README.md)
+and [`docs/media/README.md`](media/README.md) (real captures and demo),
+`SECURITY.md` (policy), `CONTRIBUTING.md` (the local gates).

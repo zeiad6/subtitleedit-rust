@@ -37,8 +37,14 @@ python3 make_icns.py
 "$MAGICK" -background none logo.svg -resize 64x64 -depth 8 "rgba:logo-64.rgba"
 
 # README wordmarks as PNG for renderers that do not load the SVG sources.
+# Prefer rsvg-convert (Pango/Cairo) so font kerning and letter-spacing render
+# cleanly; fall back to ImageMagick when rsvg-convert is unavailable.
 for scheme in dark light; do
-	"$MAGICK" -background none "wordmark-${scheme}.svg" -resize 1200x320 -depth 8 -strip "wordmark-${scheme}.png"
+	if command -v rsvg-convert >/dev/null 2>&1; then
+		rsvg-convert -w 1020 -h 360 "wordmark-${scheme}.svg" -o "wordmark-${scheme}.png"
+	else
+		"$MAGICK" -background none "wordmark-${scheme}.svg" -resize 1020x360 -depth 8 -strip "wordmark-${scheme}.png"
+	fi
 done
 
 # Installer artwork: NSIS reads the BMP exports (24-bit), and the PNGs are

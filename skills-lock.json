@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "accessibility-inclusive-design": {
+      "commit": "2841c079dd8a9c634882227194dc42e25227710d",
+      "computedHash": "83b4897fc99ce6cfa95831f4f44c810afa631beeffdbdd1877b9b7b565e1eb38",
+      "skillPath": "accessibility-inclusive-design/SKILL.md",
+      "source": "hueyexe/frontend-agent-skills",
+      "sourceType": "github"
+    },
+    "emil-design-eng": {
+      "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "computedHash": "cfc88d582afa9fc5bce16699a4f7c1cee1728e278cd433e6852f8164650e57ba",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "ui-visual-composition": {
+      "commit": "2841c079dd8a9c634882227194dc42e25227710d",
+      "computedHash": "27259da5eaebd2782e07d25c187cebd7d5dd9ef07232727e27a3b59a489e6f49",
+      "skillPath": "ui-visual-composition/SKILL.md",
+      "source": "hueyexe/frontend-agent-skills",
+      "sourceType": "github"
+    },
+    "ux-usability-foundations": {
+      "commit": "2841c079dd8a9c634882227194dc42e25227710d",
+      "computedHash": "909629b75e9f3e95c4c99c8bf7c4783be797cae64afbd4db1d095c05e67bd8b8",
+      "skillPath": "ux-usability-foundations/SKILL.md",
+      "source": "hueyexe/frontend-agent-skills",
+      "sourceType": "github"
+    },
+    "ux-writing-content-design": {
+      "commit": "2841c079dd8a9c634882227194dc42e25227710d",
+      "computedHash": "bbd3e3f5497559be89749da50f130be350900d5346d8c4ead2acf7c5166797c8",
+      "skillPath": "ux-writing-content-design/SKILL.md",
+      "source": "hueyexe/frontend-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

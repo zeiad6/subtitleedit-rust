@@ -43,6 +43,7 @@ use crate::preferences::{
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use crate::speech;
+use crate::theme;
 use crate::translate::{self, TranslationConfig, TranslationReport};
 use subtitle_engine::repair::RepairReport;
 use subtitle_engine::validation::{
@@ -63,10 +64,7 @@ type SpeechResultCues = (Vec<(String, f64, f64)>, usize);
 /// The 10,000-row prototype number kept here: a real subtitle file is smaller,
 /// but a converted batch file is not, and building 10,000 widgets is where an
 /// unvirtualized list falls over.
-const ROW_HEIGHT: f32 = 26.0;
-
-/// An Arabic sample, so the editor's shaping and direction are visible.
-const ARABIC_SAMPLE: &str = "مرحبا بالعالم — هذا نص تجربة للترجمة العربية";
+const ROW_HEIGHT: f32 = 28.0;
 
 /// The extensions both file dialogs offer, aliases included.
 ///
@@ -1463,7 +1461,7 @@ impl DesktopApp {
     }
 
     pub fn theme(&self) -> Theme {
-        if self.dark { Theme::Dark } else { Theme::Light }
+        theme::build_theme(self.dark)
     }
 
     /// The update half of the Elm loop.
@@ -5527,70 +5525,96 @@ impl DesktopApp {
         }
         layout = layout.push(self.toolbar(&issues)).push(self.search_bar());
         let editor_area = column![self.grid(), self.editor_panel()]
+            .spacing(theme::SPACE_SM)
             .width(Length::Fill)
             .height(Length::Fill);
         let body: Element<'_, Message> = if self.show_preferences {
             row![editor_area, self.preferences_panel()]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .height(Length::Fill)
                 .into()
         } else if self.show_batch {
             row![editor_area, self.batch_panel()]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .height(Length::Fill)
                 .into()
         } else if self.show_workspace {
             row![editor_area, self.workspace_panel()]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .height(Length::Fill)
                 .into()
         } else if self.show_ai {
             row![editor_area, self.ai_panel()]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .height(Length::Fill)
                 .into()
         } else if self.show_speech {
             row![editor_area, self.speech_panel()]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .height(Length::Fill)
                 .into()
         } else if self.show_ocr {
             row![editor_area, self.ocr_panel()]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .height(Length::Fill)
                 .into()
         } else if self.show_media {
             row![editor_area, self.media_panel()]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .height(Length::Fill)
                 .into()
         } else {
             editor_area.into()
         };
-        layout = layout.push(body);
+        let mut workspace = column![body].spacing(theme::SPACE_SM).height(Length::Fill);
         if self.show_issues {
-            layout = layout.push(self.issues_panel(&issues));
+            workspace = workspace.push(self.issues_panel(&issues));
         }
+        layout = layout.push(
+            container(workspace)
+                .padding([theme::SPACE_SM, theme::SPACE_MD])
+                .width(Length::Fill)
+                .height(Length::Fill),
+        );
         layout = layout.push(self.status_bar());
         layout.width(Length::Fill).height(Length::Fill).into()
     }
 
-    /// The recent-files strip, one button per remembered file.
+    /// The recent-files strip, styled as quiet metadata chips.
     fn recent_bar(&self) -> Element<'_, Message> {
-        let mut entries = row![text(self.t("recent.label")).size(12)]
-            .spacing(6)
+        let mut entries =
+            row![
+                text(self.t("recent.label"))
+                    .size(11)
+                    .style(|t: &Theme| text::Style {
+                        color: Some(theme::tokens(t).text_subtle),
+                    })
+            ]
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center);
         for path in self.recent.paths().iter().take(6) {
             let label = path
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_else(|| path.display().to_string());
-            entries = entries.push(button(text(label)).on_press(Message::OpenRecent(path.clone())));
+            entries = entries.push(
+                button(text(label).size(11))
+                    .padding([3, 8])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::OpenRecent(path.clone())),
+            );
         }
-        entries = entries.push(button(text(self.t("recent.clear"))).on_press(Message::ClearRecent));
+        entries = entries.push(space::horizontal());
+        entries = entries.push(
+            button(text(self.t("recent.clear")).size(11))
+                .padding([3, 8])
+                .style(theme::btn_ghost)
+                .on_press(Message::ClearRecent),
+        );
         container(entries)
-            .padding([2, 10])
+            .padding([3, 12])
             .width(Length::Fill)
+            .style(theme::strip_bar)
             .into()
     }
 
@@ -5603,119 +5627,147 @@ impl DesktopApp {
                 text_input(&find_placeholder, &self.search)
                     .id(FocusTarget::Search.id())
                     .on_input(Message::SearchChanged)
+                    .padding([5, 8])
+                    .size(12)
+                    .style(theme::input)
                     .width(Length::Fixed(240.0)),
                 text_input(&replace_placeholder, &self.replacement)
                     .id(FocusTarget::Replacement.id())
                     .on_input(Message::ReplacementChanged)
+                    .padding([5, 8])
+                    .size(12)
+                    .style(theme::input)
                     .width(Length::Fixed(240.0)),
-                button(text(self.t("search.find_next"))).on_press(Message::FindNext),
-                button(text(self.t("search.replace"))).on_press(Message::ReplaceCurrent),
-                button(text(self.t("search.replace_all"))).on_press(Message::ReplaceAll),
+                button(text(self.t("search.find_next")).size(12))
+                    .padding([5, 10])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::FindNext),
+                button(text(self.t("search.replace")).size(12))
+                    .padding([5, 10])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::ReplaceCurrent),
+                button(text(self.t("search.replace_all")).size(12))
+                    .padding([5, 10])
+                    .style(theme::btn_ghost)
+                    .on_press(Message::ReplaceAll),
+                space::horizontal(),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         )
-        .padding([4, 10])
+        .padding([5, 12])
         .width(Length::Fill)
+        .style(theme::strip_bar)
         .into()
     }
 
     fn menu_bar(&self) -> Element<'_, Message> {
+        let muted = |t: &Theme| text::Style {
+            color: Some(theme::tokens(t).text_subtle),
+        };
+        let sep = || {
+            container(Space::new().width(1).height(18))
+                .style(theme::divider_style)
+                .padding([0, 2])
+        };
+
         let mut file = row![
-            button(text(self.t("file.open"))).on_press(Message::Open),
-            button(text(self.t("file.save"))).on_press(Message::Save),
-            button(text(self.t("file.save_as"))).on_press(Message::SaveAs),
-            button(text(self.t("file.new"))).on_press(Message::New),
-            button(text(self.t("file.burn"))).on_press(Message::BurnSubtitles),
+            button(text(self.t("file.open")).size(12))
+                .padding([5, 10])
+                .style(theme::btn_primary)
+                .on_press(Message::Open),
+            button(text(self.t("file.save")).size(12))
+                .padding([5, 10])
+                .style(theme::btn_secondary)
+                .on_press(Message::Save),
+            button(text(self.t("file.save_as")).size(12))
+                .padding([5, 10])
+                .style(theme::btn_ghost)
+                .on_press(Message::SaveAs),
+            button(text(self.t("file.new")).size(12))
+                .padding([5, 10])
+                .style(theme::btn_ghost)
+                .on_press(Message::New),
+            button(text(self.t("file.burn")).size(12))
+                .padding([5, 10])
+                .style(theme::btn_ghost)
+                .on_press(Message::BurnSubtitles),
         ]
-        .spacing(4);
+        .spacing(theme::SPACE_XS)
+        .align_y(Alignment::Center);
         if !self.recoveries.is_empty() {
-            file = file
-                .push(button(text(self.t("file.restore_draft"))).on_press(Message::RestoreDraft));
-            file = file
-                .push(button(text(self.t("file.discard_draft"))).on_press(Message::DiscardDrafts));
+            file = file.push(
+                button(text(self.t("file.restore_draft")).size(12))
+                    .padding([5, 10])
+                    .style(theme::btn_warning)
+                    .on_press(Message::RestoreDraft),
+            );
+            file = file.push(
+                button(text(self.t("file.discard_draft")).size(12))
+                    .padding([5, 10])
+                    .style(theme::btn_danger)
+                    .on_press(Message::DiscardDrafts),
+            );
         }
 
         let edit = row![
-            button(text(self.t("edit.undo"))).on_press(Message::Undo),
-            button(text(self.t("edit.redo"))).on_press(Message::Redo),
-            button(text(self.t("edit.insert"))).on_press(Message::Insert),
-            button(text(self.t("edit.delete"))).on_press(Message::Delete),
-            button(text(self.t("edit.split"))).on_press(Message::Split),
-            button(text(self.t("edit.merge"))).on_press(Message::Merge),
-            button(text(self.t("edit.sort"))).on_press(Message::SortByStartTime),
+            button(text(self.t("edit.undo")).size(12))
+                .padding([5, 9])
+                .style(theme::btn_ghost)
+                .on_press(Message::Undo),
+            button(text(self.t("edit.redo")).size(12))
+                .padding([5, 9])
+                .style(theme::btn_ghost)
+                .on_press(Message::Redo),
+            button(text(self.t("edit.insert")).size(12))
+                .padding([5, 9])
+                .style(theme::btn_ghost)
+                .on_press(Message::Insert),
+            button(text(self.t("edit.delete")).size(12))
+                .padding([5, 9])
+                .style(theme::btn_danger)
+                .on_press(Message::Delete),
+            button(text(self.t("edit.split")).size(12))
+                .padding([5, 9])
+                .style(theme::btn_ghost)
+                .on_press(Message::Split),
+            button(text(self.t("edit.merge")).size(12))
+                .padding([5, 9])
+                .style(theme::btn_ghost)
+                .on_press(Message::Merge),
+            button(text(self.t("edit.sort")).size(12))
+                .padding([5, 9])
+                .style(theme::btn_ghost)
+                .on_press(Message::SortByStartTime),
         ]
-        .spacing(4);
+        .spacing(theme::SPACE_XS)
+        .align_y(Alignment::Center);
 
         let theme_id = if self.dark {
             "view.light_theme"
         } else {
             "view.dark_theme"
         };
-        let media_id = if self.show_media {
-            "view.hide_media"
-        } else {
-            "view.show_media"
-        };
-        let ocr_id = if self.show_ocr {
-            "view.hide_ocr"
-        } else {
-            "view.ocr_panel"
-        };
-        let preferences_id = if self.show_preferences {
-            "view.hide_preferences"
-        } else {
-            "view.preferences"
-        };
-        let batch_id = if self.show_batch {
-            "view.hide_batch"
-        } else {
-            "view.batch"
-        };
-        let workspace_id = if self.show_workspace {
-            "view.hide_workspace"
-        } else {
-            "view.workspace_panel"
-        };
-        let ai_id = if self.show_ai {
-            "view.hide_ai"
-        } else {
-            "view.ai_panel"
-        };
-        let speech_id = if self.show_speech {
-            "view.hide_speech"
-        } else {
-            "view.speech_panel"
-        };
-        let view = row![
-            button(text(self.t(theme_id))).on_press(Message::ToggleTheme),
-            button(text(self.t(media_id))).on_press(Message::ToggleMedia),
-            button(text(self.t(ocr_id))).on_press(Message::ToggleOcr),
-            button(text(self.t(preferences_id))).on_press(Message::TogglePreferences),
-            button(text(self.t(batch_id))).on_press(Message::ToggleBatch),
-            button(text(self.t(workspace_id))).on_press(Message::ToggleWorkspace),
-            button(text(self.t(ai_id))).on_press(Message::ToggleAi),
-            button(text(self.t(speech_id))).on_press(Message::ToggleSpeech),
-        ]
-        .spacing(4);
 
         container(
             row![
-                text(self.t("menu.file")).width(40),
+                text(self.t("menu.file")).size(11).style(muted),
                 file,
-                space::horizontal(),
-                text(self.t("menu.edit")).width(40),
+                sep(),
+                text(self.t("menu.edit")).size(11).style(muted),
                 edit,
                 space::horizontal(),
-                text(self.t("menu.view")).width(40),
-                view,
+                button(text(self.t(theme_id)).size(12))
+                    .padding([5, 10])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::ToggleTheme),
             ]
-            .spacing(8)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         )
-        .padding(6)
+        .padding([6, 12])
         .width(Length::Fill)
-        .style(container::rounded_box)
+        .style(theme::menu_bar)
         .into()
     }
 
@@ -5725,27 +5777,92 @@ impl DesktopApp {
         let summary = self.localized_issue_summary(issues);
         let checks = self.tf("toolbar.checks", &[("summary", &summary)]);
         let history = self.localized_history_label();
+        let media_id = if self.show_media {
+            "view.hide_media"
+        } else {
+            "view.show_media"
+        };
+        let has_errors = issues
+            .iter()
+            .any(|i| i.severity() == ValidationSeverity::Error);
+        let checks_style = if self.show_issues {
+            theme::btn_active
+        } else if has_errors {
+            theme::btn_error_row
+        } else if !issues.is_empty() {
+            theme::btn_warning
+        } else {
+            theme::btn_ghost
+        };
+        let tab_style = |active: bool| {
+            if active {
+                theme::btn_active
+            } else {
+                theme::btn_ghost
+            }
+        };
+
+        let mut left = row![
+            container(text(paragraphs).size(12))
+                .padding([3, 9])
+                .style(theme::pill),
+            container(text(self.document.format().name().to_string()).size(12))
+                .padding([3, 9])
+                .style(theme::pill_accent),
+        ]
+        .spacing(theme::SPACE_SM)
+        .align_y(Alignment::Center);
+        if !history.is_empty() {
+            left = left.push(text(history).size(11).style(|t: &Theme| text::Style {
+                color: Some(theme::tokens(t).text_subtle),
+            }));
+        }
+
+        let panels = row![
+            button(text(checks).size(12))
+                .padding([4, 9])
+                .style(checks_style)
+                .on_press(Message::ToggleIssues),
+            button(text(self.t(media_id)).size(12))
+                .padding([4, 9])
+                .style(tab_style(self.show_media))
+                .on_press(Message::ToggleMedia),
+            button(text(self.t("toolbar.ocr")).size(12))
+                .padding([4, 9])
+                .style(tab_style(self.show_ocr))
+                .on_press(Message::ToggleOcr),
+            button(text(self.t("toolbar.ai")).size(12))
+                .padding([4, 9])
+                .style(tab_style(self.show_ai))
+                .on_press(Message::ToggleAi),
+            button(text(self.t("toolbar.workspace")).size(12))
+                .padding([4, 9])
+                .style(tab_style(self.show_workspace))
+                .on_press(Message::ToggleWorkspace),
+            button(text(self.t("toolbar.speech")).size(12))
+                .padding([4, 9])
+                .style(tab_style(self.show_speech))
+                .on_press(Message::ToggleSpeech),
+            button(text(self.t("toolbar.batch")).size(12))
+                .padding([4, 9])
+                .style(tab_style(self.show_batch))
+                .on_press(Message::ToggleBatch),
+            button(text(self.t("toolbar.preferences")).size(12))
+                .padding([4, 9])
+                .style(tab_style(self.show_preferences))
+                .on_press(Message::TogglePreferences),
+        ]
+        .spacing(theme::SPACE_XS)
+        .align_y(Alignment::Center);
+
         container(
-            row![
-                text(paragraphs).size(13),
-                space::horizontal(),
-                button(text(checks)).on_press(Message::ToggleIssues),
-                button(text(self.t("toolbar.ocr"))).on_press(Message::ToggleOcr),
-                button(text(self.t("toolbar.ai"))).on_press(Message::ToggleAi),
-                button(text(self.t("toolbar.workspace"))).on_press(Message::ToggleWorkspace),
-                button(text(self.t("toolbar.speech"))).on_press(Message::ToggleSpeech),
-                button(text(self.t("toolbar.preferences"))).on_press(Message::TogglePreferences),
-                button(text(self.t("toolbar.batch"))).on_press(Message::ToggleBatch),
-                space::horizontal(),
-                text(self.document.format().name().to_string()).size(13),
-                space::horizontal(),
-                text(history).size(12),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
+            row![left, space::horizontal(), panels]
+                .spacing(theme::SPACE_MD)
+                .align_y(Alignment::Center),
         )
-        .padding([4, 10])
+        .padding([5, 12])
         .width(Length::Fill)
+        .style(theme::strip_bar)
         .into()
     }
 
@@ -5753,53 +5870,98 @@ impl DesktopApp {
     /// selects its row, so the panel is a way into the document, not a report
     /// that sits beside it.
     fn issues_panel(&self, issues: &[ValidationIssue]) -> Element<'_, Message> {
-        let mut body = column![].spacing(3);
+        let mut body = column![].spacing(4);
         if issues.is_empty() {
-            body = body.push(text(self.t("issues.no_findings")).size(12));
+            body = body.push(
+                text(self.t("issues.no_findings"))
+                    .size(12)
+                    .style(|t: &Theme| text::Style {
+                        color: Some(theme::tokens(t).text_muted),
+                    }),
+            );
         } else {
-            body = body.push(text(self.t("issues.select_finding")).size(11));
+            body = body.push(
+                text(self.t("issues.select_finding"))
+                    .size(11)
+                    .style(|t: &Theme| text::Style {
+                        color: Some(theme::tokens(t).text_subtle),
+                    }),
+            );
             for issue in issues.iter().take(12) {
-                let severity = match issue.severity() {
-                    ValidationSeverity::Error => self.t("issues.error"),
-                    ValidationSeverity::Warning => self.t("issues.warning"),
+                let is_error = issue.severity() == ValidationSeverity::Error;
+                let severity = if is_error {
+                    self.t("issues.error")
+                } else {
+                    self.t("issues.warning")
                 };
                 let message = issue.message();
                 let line = self.tf(
                     "issues.finding_line",
                     &[("severity", &severity), ("message", &message)],
                 );
+                let row_btn_style = if is_error {
+                    theme::btn_error_row
+                } else {
+                    theme::btn_warning
+                };
                 body = body.push(
                     button(text(line).size(12))
+                        .padding([6, 10])
+                        .style(row_btn_style)
                         .on_press(Message::Select(issue.paragraph_index))
                         .width(Length::Fill),
                 );
             }
             if issues.len() > 12 {
                 let more = (issues.len() - 12).to_string();
-                body = body.push(text(self.tf("issues.and_more", &[("count", &more)])).size(11));
+                body = body.push(
+                    text(self.tf("issues.and_more", &[("count", &more)]))
+                        .size(11)
+                        .style(|t: &Theme| text::Style {
+                            color: Some(theme::tokens(t).text_subtle),
+                        }),
+                );
             }
         }
+
+        let summary_pill_style = if issues.is_empty() {
+            theme::pill_accent
+        } else {
+            theme::pill_warning
+        };
 
         container(
             column![
                 row![
                     text(self.t("issues.title")).size(13),
                     space::horizontal(),
-                    text(self.localized_issue_summary(issues)).size(12),
-                    button(text(self.t("issues.fix_all"))).on_press(Message::FixIssues),
-                    button(text(self.t("issues.close"))).on_press(Message::ToggleIssues),
+                    container(text(self.localized_issue_summary(issues)).size(11))
+                        .padding([2, 8])
+                        .style(summary_pill_style),
+                    button(text(self.t("issues.fix_all")).size(12))
+                        .padding([4, 10])
+                        .style(theme::btn_primary)
+                        .on_press(Message::FixIssues),
+                    button(text(self.t("issues.close")).size(12))
+                        .padding([4, 10])
+                        .style(theme::btn_ghost)
+                        .on_press(Message::ToggleIssues),
                 ]
-                .spacing(8)
+                .spacing(theme::SPACE_SM)
                 .align_y(Alignment::Center),
-                text(self.validation_summary()).size(11),
+                text(self.validation_summary())
+                    .size(11)
+                    .style(|t: &Theme| text::Style {
+                        color: Some(theme::tokens(t).text_subtle),
+                    }),
                 scrollable(body).height(Length::Fill),
             ]
-            .spacing(4),
+            .spacing(theme::SPACE_SM),
         )
-        .padding(8)
+        .padding(10)
         .width(Length::Fill)
-        .height(Length::Fixed(200.0))
-        .style(container::rounded_box)
+        .height(Length::Fixed(185.0))
+        .style(theme::panel)
         .into()
     }
 
@@ -5837,8 +5999,8 @@ impl DesktopApp {
         )
     }
 
-    /// The subtitle grid: a virtualized list, so 10,000 rows cost the widgets
-    /// that are on screen and no more.
+    /// The subtitle grid: a virtualized list with structured tabular columns
+    /// so cue numbers and timecodes stay aligned regardless of script direction.
     fn grid(&self) -> Element<'_, Message> {
         let total = self.document.paragraph_count();
         let viewport_h = if self.viewport_h > 1.0 {
@@ -5851,44 +6013,119 @@ impl DesktopApp {
         let end = (start + visible).min(total);
 
         let direction = self.direction();
-        let row_alignment = horizontal_alignment(body_text_alignment(direction), direction);
-        let mut rows = column![].spacing(0);
+        let text_alignment = horizontal_alignment(body_text_alignment(direction), direction);
+        let header_style = |t: &Theme| text::Style {
+            color: Some(theme::tokens(t).text_subtle),
+        };
+        let col_header = container(
+            row![
+                text(self.t("grid.col_number"))
+                    .size(11)
+                    .style(header_style)
+                    .width(Length::Fixed(theme::COL_NUMBER_W))
+                    .align_x(Horizontal::Right),
+                text(self.t("editor.start"))
+                    .size(11)
+                    .style(header_style)
+                    .width(Length::Fixed(theme::COL_TIME_W)),
+                text(self.t("editor.end"))
+                    .size(11)
+                    .style(header_style)
+                    .width(Length::Fixed(theme::COL_TIME_W)),
+                text(self.t("grid.col_duration"))
+                    .size(11)
+                    .style(header_style)
+                    .width(Length::Fixed(theme::COL_DURATION_W))
+                    .align_x(Horizontal::Right),
+                text(self.t("grid.col_text"))
+                    .size(11)
+                    .style(header_style)
+                    .width(Length::Fill)
+                    .align_x(text_alignment),
+            ]
+            .spacing(theme::SPACE_MD)
+            .align_y(Alignment::Center),
+        )
+        .padding([4, 10])
+        .width(Length::Fill)
+        .style(theme::grid_header);
+
+        let mut rows = column![].spacing(1);
         // Cue numbers travel with their rows: reversing the visual order must
         // never renumber a cue or change which document row a button selects.
-        for index in grid_window_indices(start, end, direction) {
+        for (pos, index) in grid_window_indices(start, end, direction)
+            .into_iter()
+            .enumerate()
+        {
             let paragraph = match self.document.paragraph(index) {
                 Some(paragraph) => paragraph,
                 None => continue,
             };
             let selected = self.selected == Some(index);
-            let timing = self.tf(
-                "grid.time_format",
-                &[
-                    ("start", &time_code_text(&paragraph.start_time)),
-                    ("end", &time_code_text(&paragraph.end_time)),
-                ],
-            );
-            let number = format!("{:>4}", paragraph.number);
+            let zebra = pos % 2 == 1;
+            let start_tc = time_code_text(&paragraph.start_time);
+            let end_tc = time_code_text(&paragraph.end_time);
+            let dur_s = ((paragraph.end_time.total_milliseconds
+                - paragraph.start_time.total_milliseconds)
+                / 1000.0)
+                .max(0.0);
+            let dur_label = format!("{dur_s:.1}s");
             let row_text = paragraph.text.replace('\n', " ⏎ ");
-            let label = text(self.tf(
-                "grid.row_text",
-                &[
-                    ("number", &number),
-                    ("timing", &timing),
-                    ("text", &row_text),
-                ],
-            ))
-            .size(13);
+
+            let num_color = move |t: &Theme| text::Style {
+                color: Some(if selected {
+                    theme::tokens(t).accent
+                } else {
+                    theme::tokens(t).text_subtle
+                }),
+            };
+            let time_color = move |t: &Theme| text::Style {
+                color: Some(if selected {
+                    theme::tokens(t).text
+                } else {
+                    theme::tokens(t).text_muted
+                }),
+            };
+            let dur_color = |t: &Theme| text::Style {
+                color: Some(theme::tokens(t).text_subtle),
+            };
+            let row_content = row![
+                text(paragraph.number.to_string())
+                    .size(12)
+                    .style(num_color)
+                    .width(Length::Fixed(theme::COL_NUMBER_W))
+                    .align_x(Horizontal::Right),
+                text(start_tc)
+                    .size(12)
+                    .style(time_color)
+                    .width(Length::Fixed(theme::COL_TIME_W)),
+                text(end_tc)
+                    .size(12)
+                    .style(time_color)
+                    .width(Length::Fixed(theme::COL_TIME_W)),
+                text(dur_label)
+                    .size(11)
+                    .style(dur_color)
+                    .width(Length::Fixed(theme::COL_DURATION_W))
+                    .align_x(Horizontal::Right),
+                text(row_text)
+                    .size(13)
+                    .width(Length::Fill)
+                    .align_x(text_alignment),
+            ]
+            .spacing(theme::SPACE_MD)
+            .align_y(Alignment::Center);
+
             let row_button = button(
-                container(label)
+                container(row_content)
                     .width(Length::Fill)
                     .height(Length::Fixed(ROW_HEIGHT))
-                    .align_y(Alignment::Center)
-                    .align_x(row_alignment),
+                    .align_y(Alignment::Center),
             )
+            .padding([0, 10])
             .on_press(Message::Select(index))
             .width(Length::Fill)
-            .style(move |theme: &Theme, status| row_style(theme, status, selected));
+            .style(move |theme: &Theme, status| theme::grid_row(theme, status, selected, zebra));
             rows = rows.push(row_button);
         }
 
@@ -5907,11 +6144,11 @@ impl DesktopApp {
         .on_scroll(Message::Scrolled)
         .height(Length::Fill);
 
-        container(list)
+        container(column![col_header, list].spacing(4).height(Length::Fill))
             .padding(6)
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(container::rounded_box)
+            .style(theme::panel)
             .into()
     }
 
@@ -5924,69 +6161,113 @@ impl DesktopApp {
         let editor = text_input(&editor_placeholder, &self.editing)
             .id(FocusTarget::Editor.id())
             .on_input(Message::Edit)
+            .style(theme::input)
             .size(15)
-            .padding(8);
+            .padding([10, 12]);
 
+        let muted = |t: &Theme| text::Style {
+            color: Some(theme::tokens(t).text_muted),
+        };
         let time_placeholder = self.t("editor.time_placeholder");
         let timing = row![
-            text(self.t("editor.start")).size(12),
+            text(self.t("editor.start")).size(12).style(muted),
             text_input(&time_placeholder, &self.timing_start)
                 .id(FocusTarget::TimingStart.id())
                 .on_input(Message::TimingStartChanged)
-                .width(Length::Fixed(150.0)),
-            text(self.t("editor.end")).size(12),
+                .style(theme::input)
+                .padding([5, 8])
+                .size(12)
+                .width(Length::Fixed(128.0)),
+            text(self.t("editor.end")).size(12).style(muted),
             text_input(&time_placeholder, &self.timing_end)
                 .id(FocusTarget::TimingEnd.id())
                 .on_input(Message::TimingEndChanged)
-                .width(Length::Fixed(150.0)),
-            button(text(self.t("editor.apply_timing"))).on_press(Message::ApplyTiming),
-            button(text(self.t("editor.minus_100ms"))).on_press(Message::ShiftTiming(-100)),
-            button(text(self.t("editor.plus_100ms"))).on_press(Message::ShiftTiming(100)),
-            button(text(self.t("editor.all_minus_100ms"))).on_press(Message::ShiftAllTiming(-100)),
-            button(text(self.t("editor.all_plus_100ms"))).on_press(Message::ShiftAllTiming(100)),
+                .style(theme::input)
+                .padding([5, 8])
+                .size(12)
+                .width(Length::Fixed(128.0)),
+            button(text(self.t("editor.apply_timing")).size(12))
+                .padding([5, 11])
+                .style(theme::btn_primary)
+                .on_press(Message::ApplyTiming),
+            space::horizontal(),
+            button(text(self.t("editor.minus_100ms")).size(11))
+                .padding([4, 8])
+                .style(theme::btn_secondary)
+                .on_press(Message::ShiftTiming(-100)),
+            button(text(self.t("editor.plus_100ms")).size(11))
+                .padding([4, 8])
+                .style(theme::btn_secondary)
+                .on_press(Message::ShiftTiming(100)),
+            button(text(self.t("editor.all_minus_100ms")).size(11))
+                .padding([4, 8])
+                .style(theme::btn_ghost)
+                .on_press(Message::ShiftAllTiming(-100)),
+            button(text(self.t("editor.all_plus_100ms")).size(11))
+                .padding([4, 8])
+                .style(theme::btn_ghost)
+                .on_press(Message::ShiftAllTiming(100)),
         ]
-        .spacing(6)
+        .spacing(theme::SPACE_SM)
         .align_y(Alignment::Center);
 
         let characters = self.tf(
             "editor.char_count",
             &[("count", &self.editing.chars().count().to_string())],
         );
+        let duration_pill: Element<'_, Message> =
+            match self.selected.and_then(|idx| self.document.paragraph(idx)) {
+                Some(p) => {
+                    let dur = ((p.end_time.total_milliseconds - p.start_time.total_milliseconds)
+                        / 1000.0)
+                        .max(0.0);
+                    container(text(format!("{dur:.2}s")).size(11))
+                        .padding([2, 8])
+                        .style(theme::pill)
+                        .into()
+                }
+                None => Space::new().width(0).height(0).into(),
+            };
         container(
             column![
                 row![
-                    text(selected_label).size(13),
+                    container(text(selected_label).size(12))
+                        .padding([2, 8])
+                        .style(theme::pill_accent),
+                    duration_pill,
                     space::horizontal(),
-                    text(characters).size(12),
+                    container(text(characters).size(11))
+                        .padding([2, 8])
+                        .style(theme::pill),
                 ]
-                .spacing(8),
+                .spacing(theme::SPACE_SM)
+                .align_y(Alignment::Center),
                 editor,
                 timing,
-                text(self.t("grid.arabic_sample")).size(11),
-                text(ARABIC_SAMPLE).size(14),
             ]
-            .spacing(6),
+            .spacing(theme::SPACE_MD),
         )
-        .padding(8)
+        .padding(10)
         .width(Length::Fill)
-        .height(Length::Fixed(220.0))
-        .style(container::rounded_box)
+        .height(Length::Fixed(148.0))
+        .style(theme::panel)
         .into()
     }
 
-    /// The right-hand preferences panel: theme, autosave cadence and every
-    /// configurable shortcut, with one Save for the validated set.
     /// The right-hand AI panel: an OpenAI-compatible endpoint behind the
     /// privacy gate, translating the whole document or the selected cue.
     fn ai_panel(&self) -> Element<'_, Message> {
         let header = row![
             text(self.t("ai.title")).size(14),
             space::horizontal(),
-            button(text(self.t("ai.close"))).on_press(Message::ToggleAi),
+            button(text(self.t("ai.close")).size(11))
+                .padding([4, 10])
+                .style(theme::btn_ghost)
+                .on_press(Message::ToggleAi),
         ]
-        .spacing(6)
+        .spacing(theme::SPACE_SM)
         .align_y(Alignment::Center);
-        let mut body = column![header].spacing(6);
+        let mut body = column![header].spacing(theme::SPACE_SM);
 
         let cloud_label = self.t("ai.provider_cloud");
         let local_label = self.t("ai.provider_local");
@@ -6000,6 +6281,7 @@ impl DesktopApp {
             row![
                 text(self.t("ai.provider"))
                     .size(12)
+                    .style(muted_text_style)
                     .width(Length::Fixed(110.0)),
                 pick_list(provider_options, Some(provider_selected), move |label| {
                     Message::AiProviderPicked(if label == picked_local {
@@ -6008,28 +6290,37 @@ impl DesktopApp {
                         TranslationProviderKind::Cloud
                     })
                 })
+                .style(theme::pick_list_style)
+                .padding([5, 8])
                 .width(Length::Fixed(220.0))
                 .text_size(11),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         );
         body = body.push(
             row![
                 text(self.t("ai.languages"))
                     .size(12)
+                    .style(muted_text_style)
                     .width(Length::Fixed(110.0)),
                 text_input("auto", &self.ai_source)
                     .id(FocusTarget::AiSource.id())
                     .on_input(Message::AiSourceChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fixed(80.0)),
                 text(self.t("ai.language_arrow")).size(12),
                 text_input("ar", &self.ai_target)
                     .id(FocusTarget::AiTarget.id())
                     .on_input(Message::AiTargetChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fixed(80.0)),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         );
         if self.ai_provider == TranslationProviderKind::Cloud {
@@ -6037,39 +6328,51 @@ impl DesktopApp {
                 row![
                     text(self.t("ai.endpoint"))
                         .size(12)
+                        .style(muted_text_style)
                         .width(Length::Fixed(110.0)),
                     text_input(&self.t("ai.endpoint_placeholder"), &self.ai_endpoint)
                         .id(FocusTarget::AiEndpoint.id())
                         .on_input(Message::AiEndpointChanged)
+                        .style(theme::input)
+                        .padding([5, 8])
+                        .size(12)
                         .width(Length::Fill),
                 ]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .align_y(Alignment::Center),
             );
             body = body.push(
                 row![
                     text(self.t("ai.model"))
                         .size(12)
+                        .style(muted_text_style)
                         .width(Length::Fixed(110.0)),
                     text_input(&self.t("ai.model_placeholder"), &self.ai_model)
                         .id(FocusTarget::AiModel.id())
                         .on_input(Message::AiModelChanged)
+                        .style(theme::input)
+                        .padding([5, 8])
+                        .size(12)
                         .width(Length::Fill),
                 ]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .align_y(Alignment::Center),
             );
             body = body.push(
                 row![
                     text(self.t("ai.token_variable"))
                         .size(12)
+                        .style(muted_text_style)
                         .width(Length::Fixed(110.0)),
                     text_input("SUBTITLE_RUST_AI_API_KEY", &self.ai_credential_env)
                         .id(FocusTarget::AiCredential.id())
                         .on_input(Message::AiCredentialChanged)
+                        .style(theme::input)
+                        .padding([5, 8])
+                        .size(12)
                         .width(Length::Fill),
                 ]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .align_y(Alignment::Center),
             );
             body = body.push(
@@ -6077,7 +6380,8 @@ impl DesktopApp {
                     .label(self.t("ai.cloud_consent"))
                     .on_toggle(|_| Message::AiConsentToggled)
                     .size(14)
-                    .text_size(11),
+                    .text_size(11)
+                    .style(theme::checkbox_style),
             );
             // The disclosure acknowledgement is only meaningful for a remote
             // endpoint: a local endpoint answers on this machine and needs no
@@ -6088,11 +6392,17 @@ impl DesktopApp {
                     .is_remote();
             if remote_endpoint {
                 body = body.push(
-                    checkbox(self.ai_disclosure_acknowledged)
-                        .label(self.t("ai.disclosure"))
-                        .on_toggle(|_| Message::AiDisclosureToggled)
-                        .size(14)
-                        .text_size(11),
+                    container(
+                        checkbox(self.ai_disclosure_acknowledged)
+                            .label(self.t("ai.disclosure"))
+                            .on_toggle(|_| Message::AiDisclosureToggled)
+                            .size(14)
+                            .text_size(11)
+                            .style(theme::checkbox_style),
+                    )
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_warning),
                 );
             }
             body = body.push(
@@ -6100,7 +6410,8 @@ impl DesktopApp {
                     .label(self.t("ai.offline_mode"))
                     .on_toggle(|_| Message::OfflineToggled)
                     .size(14)
-                    .text_size(11),
+                    .text_size(11)
+                    .style(theme::checkbox_style),
             );
             let source_environment = self.t("ai.source_environment");
             let source_keyring = self.t("ai.source_keyring");
@@ -6118,6 +6429,8 @@ impl DesktopApp {
                         CredentialSourceKind::Environment
                     })
                 })
+                .style(theme::pick_list_style)
+                .padding([5, 8])
                 .width(Length::Fixed(220.0))
                 .text_size(11),
             );
@@ -6129,22 +6442,32 @@ impl DesktopApp {
                     row![
                         text(self.t("ai.token"))
                             .size(12)
+                            .style(muted_text_style)
                             .width(Length::Fixed(110.0)),
                         text_input(&self.t("ai.token_placeholder"), &self.ai_token)
                             .id(FocusTarget::AiToken.id())
                             .secure(true)
                             .on_input(Message::AiTokenChanged)
+                            .style(theme::input)
+                            .padding([5, 8])
+                            .size(12)
                             .width(Length::Fill),
                     ]
-                    .spacing(6)
+                    .spacing(theme::SPACE_SM)
                     .align_y(Alignment::Center),
                 );
                 body = body.push(
                     row![
-                        button(text(self.t("ai.save_token"))).on_press(Message::StoreAiToken),
-                        button(text(self.t("ai.remove_token"))).on_press(Message::RemoveAiToken),
+                        button(text(self.t("ai.save_token")).size(12))
+                            .padding([5, 10])
+                            .style(theme::btn_secondary)
+                            .on_press(Message::StoreAiToken),
+                        button(text(self.t("ai.remove_token")).size(12))
+                            .padding([5, 10])
+                            .style(theme::btn_danger)
+                            .on_press(Message::RemoveAiToken),
                     ]
-                    .spacing(6),
+                    .spacing(theme::SPACE_SM),
                 );
             }
             // Name where the token actually comes from, so the choice is
@@ -6158,12 +6481,13 @@ impl DesktopApp {
                     self.tf("ai.keyring_description", &[("env", credential_env)])
                 }
             };
-            body = body.push(text(token_source).size(11));
+            body = body.push(text(token_source).size(11).style(subtle_text_style));
         } else {
             body = body.push(
                 row![
                     text(self.t("ai.llama_binary"))
                         .size(12)
+                        .style(muted_text_style)
                         .width(Length::Fixed(110.0)),
                     text_input(
                         &self.t("ai.llama_binary_placeholder"),
@@ -6171,25 +6495,36 @@ impl DesktopApp {
                     )
                     .id(FocusTarget::AiLlamaBinary.id())
                     .on_input(Message::AiLlamaBinaryChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fill),
                 ]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .align_y(Alignment::Center),
             );
             body = body.push(
                 row![
                     text(self.t("ai.llama_model"))
                         .size(12)
+                        .style(muted_text_style)
                         .width(Length::Fixed(110.0)),
                     text_input(&self.t("ai.llama_model_placeholder"), &self.ai_llama_model)
                         .id(FocusTarget::AiLlamaModel.id())
                         .on_input(Message::AiLlamaModelChanged)
+                        .style(theme::input)
+                        .padding([5, 8])
+                        .size(12)
                         .width(Length::Fill),
                 ]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .align_y(Alignment::Center),
             );
-            body = body.push(text(self.t("ai.local_description")).size(11));
+            body = body.push(
+                text(self.t("ai.local_description"))
+                    .size(11)
+                    .style(subtle_text_style),
+            );
         }
 
         let selected = match self.selected {
@@ -6199,72 +6534,123 @@ impl DesktopApp {
         let busy = self.ai_busy;
         body = body.push(
             row![
-                button(text(self.t("ai.translate_document")))
+                button(text(self.t("ai.translate_document")).size(12))
+                    .padding([6, 12])
+                    .style(theme::btn_primary)
                     .on_press_maybe((!busy).then_some(Message::TranslateDocument)),
-                button(text(self.t("ai.translate_selected")))
+                button(text(self.t("ai.translate_selected")).size(12))
+                    .padding([6, 10])
+                    .style(theme::btn_secondary)
                     .on_press_maybe((!busy).then_some(Message::TranslateSelected)),
-                button(text(self.t("ai.cancel")))
-                    .on_press_maybe(busy.then_some(Message::CancelTranslation)),
-                button(text(self.t("ai.save_settings"))).on_press(Message::SaveAiSettings),
             ]
-            .spacing(6),
+            .spacing(theme::SPACE_SM)
+            .align_y(Alignment::Center),
         );
-        body = body.push(text(self.tf("ai.selection", &[("selection", &selected)])).size(11));
+        body = body.push(
+            row![
+                button(text(self.t("ai.save_settings")).size(12))
+                    .padding([5, 10])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::SaveAiSettings),
+                button(text(self.t("ai.cancel")).size(12))
+                    .padding([5, 10])
+                    .style(theme::btn_ghost)
+                    .on_press_maybe(busy.then_some(Message::CancelTranslation)),
+            ]
+            .spacing(theme::SPACE_SM)
+            .align_y(Alignment::Center),
+        );
+        body = body.push(
+            text(self.tf("ai.selection", &[("selection", &selected)]))
+                .size(11)
+                .style(muted_text_style),
+        );
         if self.ai_busy {
-            body = body.push(text(self.t("ai.running")).size(11));
-        }
-        if !self.ai_credential_status.is_empty() {
-            body = body.push(text(self.ai_credential_status.clone()).size(11));
-        }
-        if !self.ai_error.is_empty() {
-            body = body.push(text(&self.ai_error).size(11));
-        }
-        if self.ai_applied > 0 && !self.ai_busy {
             body = body.push(
-                text(self.tf(
-                    "ai.last_run_changed_cues",
-                    &[("count", &self.ai_applied.to_string())],
-                ))
-                .size(11),
+                container(text(self.t("ai.running")).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
             );
         }
-        body = body.push(text(self.t("ai.description")).size(10));
+        if !self.ai_credential_status.is_empty() {
+            body = body.push(
+                text(self.ai_credential_status.clone())
+                    .size(11)
+                    .style(subtle_text_style),
+            );
+        }
+        if !self.ai_error.is_empty() {
+            body = body.push(
+                container(text(&self.ai_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
+        }
+        if self.ai_applied > 0 && !self.ai_busy {
+            let applied = self.tf(
+                "ai.last_run_changed_cues",
+                &[("count", &self.ai_applied.to_string())],
+            );
+            body = body.push(
+                container(text(applied).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
+            );
+        }
+        body = body.push(
+            text(self.t("ai.description"))
+                .size(10)
+                .style(subtle_text_style),
+        );
 
         container(scrollable(body))
-            .width(Length::Fixed(400.0))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
             .height(Length::Fill)
-            .padding(8)
-            .style(container::rounded_box)
+            .padding(10)
+            .style(theme::panel)
             .into()
     }
 
+    /// The right-hand preferences panel: theme, autosave cadence and every
+    /// configurable shortcut, with one Save for the validated set.
     fn preferences_panel(&self) -> Element<'_, Message> {
         let direction = self.direction();
         let label_alignment = horizontal_alignment(body_text_alignment(direction), direction);
         let header = rtl_row(
             direction,
-            6.0,
+            theme::SPACE_SM,
             vec![
                 text(self.t("prefs.title")).size(14).into(),
                 space::horizontal().into(),
-                button(text(self.t("prefs.close")))
+                button(text(self.t("prefs.close")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_ghost)
                     .on_press(Message::TogglePreferences)
                     .into(),
             ],
         );
-        let mut body = column![header].spacing(8);
+        let mut body = column![header].spacing(theme::SPACE_SM);
 
         body = body.push(rtl_row(
             direction,
             0.0,
             vec![
-                text(self.t("prefs.theme")).size(12).into(),
+                text(self.t("prefs.theme"))
+                    .size(12)
+                    .style(muted_text_style)
+                    .into(),
                 space::horizontal().into(),
-                button(text(if self.dark {
-                    self.t("prefs.use_light")
-                } else {
-                    self.t("prefs.use_dark")
-                }))
+                button(
+                    text(if self.dark {
+                        self.t("prefs.use_light")
+                    } else {
+                        self.t("prefs.use_dark")
+                    })
+                    .size(11),
+                )
+                .padding([4, 10])
+                .style(theme::btn_secondary)
                 .on_press(Message::ToggleTheme)
                 .into(),
             ],
@@ -6273,13 +6659,18 @@ impl DesktopApp {
             direction,
             0.0,
             vec![
-                text(self.t("prefs.language")).size(12).into(),
+                text(self.t("prefs.language"))
+                    .size(12)
+                    .style(muted_text_style)
+                    .into(),
                 space::horizontal().into(),
                 pick_list(
                     [Language::En, Language::Ar].as_slice(),
                     Some(self.localization.current_language()),
                     Message::PreferenceLanguageChanged,
                 )
+                .style(theme::pick_list_style)
+                .padding([4, 8])
                 .width(Length::Fixed(120.0))
                 .text_size(11)
                 .into(),
@@ -6289,7 +6680,10 @@ impl DesktopApp {
             direction,
             0.0,
             vec![
-                text(self.t("prefs.autosave_seconds")).size(12).into(),
+                text(self.t("prefs.autosave_seconds"))
+                    .size(12)
+                    .style(muted_text_style)
+                    .into(),
                 space::horizontal().into(),
                 text_input(
                     &self.t("prefs.autosave_placeholder"),
@@ -6297,79 +6691,120 @@ impl DesktopApp {
                 )
                 .id(FocusTarget::PreferencesAutosave.id())
                 .on_input(Message::PreferenceAutosaveChanged)
+                .style(theme::input)
+                .padding([5, 8])
+                .size(12)
                 .width(Length::Fixed(80.0))
                 .into(),
             ],
         ));
-        body = body.push(text(self.t("prefs.timing_text_checks")).size(13));
+        body = body.push(
+            text(self.t("prefs.timing_text_checks"))
+                .size(12)
+                .style(accent_text_style),
+        );
         body = body.push(rtl_row(
             direction,
-            6.0,
+            theme::SPACE_SM,
             vec![
-                container(text(self.t("prefs.counting")).size(12))
-                    .width(Length::Fixed(110.0))
-                    .align_x(label_alignment)
-                    .into(),
-                button(text(
-                    self.validation_strategy_label(self.validation_strategy),
-                ))
-                .on_press(Message::CycleValidationStrategy)
+                container(
+                    text(self.t("prefs.counting"))
+                        .size(12)
+                        .style(muted_text_style),
+                )
+                .width(Length::Fixed(110.0))
+                .align_x(label_alignment)
                 .into(),
+                button(text(self.validation_strategy_label(self.validation_strategy)).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::CycleValidationStrategy)
+                    .into(),
             ],
         ));
         body = body.push(
             row![
-                text(self.t("prefs.cps")).size(11),
+                text(self.t("prefs.cps")).size(11).style(muted_text_style),
                 text_input(&self.t("prefs.cps_placeholder"), &self.validation_cps)
                     .id(FocusTarget::ValidationCps.id())
                     .on_input(Message::ValidationCpsChanged)
+                    .style(theme::input)
+                    .padding([4, 6])
+                    .size(11)
                     .width(Length::Fixed(55.0)),
-                text(self.t("prefs.line")).size(11),
+                text(self.t("prefs.line")).size(11).style(muted_text_style),
                 text_input(
                     &self.t("prefs.line_placeholder"),
                     &self.validation_line_length
                 )
                 .id(FocusTarget::ValidationLineLength.id())
                 .on_input(Message::ValidationLineLengthChanged)
+                .style(theme::input)
+                .padding([4, 6])
+                .size(11)
                 .width(Length::Fixed(55.0)),
-                text(self.t("prefs.lines")).size(11),
+                text(self.t("prefs.lines")).size(11).style(muted_text_style),
                 text_input(&self.t("prefs.lines_placeholder"), &self.validation_lines)
                     .id(FocusTarget::ValidationLines.id())
                     .on_input(Message::ValidationLinesChanged)
+                    .style(theme::input)
+                    .padding([4, 6])
+                    .size(11)
                     .width(Length::Fixed(45.0)),
             ]
-            .spacing(4)
+            .spacing(theme::SPACE_XS)
             .align_y(Alignment::Center),
         );
         body = body.push(
             row![
-                text(self.t("prefs.min_ms")).size(11),
+                text(self.t("prefs.min_ms"))
+                    .size(11)
+                    .style(muted_text_style),
                 text_input(
                     &self.t("prefs.min_ms_placeholder"),
                     &self.validation_min_duration
                 )
                 .id(FocusTarget::ValidationMinDuration.id())
                 .on_input(Message::ValidationMinDurationChanged)
+                .style(theme::input)
+                .padding([4, 6])
+                .size(11)
                 .width(Length::Fixed(70.0)),
-                text(self.t("prefs.max_ms")).size(11),
+                text(self.t("prefs.max_ms"))
+                    .size(11)
+                    .style(muted_text_style),
                 text_input(
                     &self.t("prefs.max_ms_placeholder"),
                     &self.validation_max_duration
                 )
                 .id(FocusTarget::ValidationMaxDuration.id())
                 .on_input(Message::ValidationMaxDurationChanged)
+                .style(theme::input)
+                .padding([4, 6])
+                .size(11)
                 .width(Length::Fixed(70.0)),
-                text(self.t("prefs.gap")).size(11),
+                text(self.t("prefs.gap")).size(11).style(muted_text_style),
                 text_input(&self.t("prefs.gap_placeholder"), &self.validation_gap)
                     .id(FocusTarget::ValidationGap.id())
                     .on_input(Message::ValidationGapChanged)
+                    .style(theme::input)
+                    .padding([4, 6])
+                    .size(11)
                     .width(Length::Fixed(60.0)),
             ]
-            .spacing(4)
+            .spacing(theme::SPACE_XS)
             .align_y(Alignment::Center),
         );
-        body = body.push(text(self.t("prefs.validation_note")).size(10));
-        body = body.push(text(self.t("prefs.shortcuts")).size(13));
+        body = body.push(
+            text(self.t("prefs.validation_note"))
+                .size(10)
+                .style(subtle_text_style),
+        );
+        body = body.push(
+            text(self.t("prefs.shortcuts"))
+                .size(12)
+                .style(accent_text_style),
+        );
         for (index, &(action, label)) in preferences::ACTIONS.iter().enumerate() {
             let value = self
                 .shortcut_edits
@@ -6379,44 +6814,64 @@ impl DesktopApp {
             let message_action = action.to_string();
             body = body.push(rtl_row(
                 direction,
-                6.0,
+                theme::SPACE_SM,
                 vec![
-                    container(text(self.localize_action_label(label)).size(12))
-                        .width(Length::Fixed(110.0))
-                        .align_x(label_alignment)
-                        .into(),
+                    container(
+                        text(self.localize_action_label(label))
+                            .size(12)
+                            .style(muted_text_style),
+                    )
+                    .width(Length::Fixed(110.0))
+                    .align_x(label_alignment)
+                    .into(),
                     text_input(&self.t("prefs.shortcut_placeholder"), value)
                         .id(FocusTarget::Shortcut(index).id())
                         .on_input(move |value| {
                             Message::PreferenceShortcutChanged(message_action.clone(), value)
                         })
+                        .style(theme::input)
+                        .padding([4, 8])
+                        .size(11)
                         .width(Length::Fill)
                         .into(),
                 ],
             ));
         }
         if !self.preferences_error.is_empty() {
-            body = body.push(text(&self.preferences_error).size(11));
+            body = body.push(
+                container(text(&self.preferences_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         }
         body = body.push(rtl_row(
             direction,
-            6.0,
+            theme::SPACE_SM,
             vec![
-                button(text(self.t("prefs.save")))
+                button(text(self.t("prefs.save")).size(12))
+                    .padding([6, 12])
+                    .style(theme::btn_primary)
                     .on_press(Message::SavePreferences)
                     .into(),
-                button(text(self.t("prefs.reset")))
+                button(text(self.t("prefs.reset")).size(12))
+                    .padding([6, 10])
+                    .style(theme::btn_secondary)
                     .on_press(Message::ResetPreferences)
                     .into(),
             ],
         ));
-        body = body.push(text(self.t("prefs.shortcut_note")).size(10));
+        body = body.push(
+            text(self.t("prefs.shortcut_note"))
+                .size(10)
+                .style(subtle_text_style),
+        );
 
         container(scrollable(body))
-            .width(Length::Fixed(400.0))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
             .height(Length::Fill)
-            .padding(8)
-            .style(container::rounded_box)
+            .padding(10)
+            .style(theme::panel)
             .into()
     }
 
@@ -6426,20 +6881,30 @@ impl DesktopApp {
         let direction = self.direction();
         let header = rtl_row(
             direction,
-            6.0,
+            theme::SPACE_SM,
             vec![
                 text(self.t("batch.title")).size(14).into(),
                 space::horizontal().into(),
-                button(text(self.t("batch.close")))
+                button(text(self.t("batch.close")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_ghost)
                     .on_press(Message::ToggleBatch)
                     .into(),
             ],
         );
-        let mut body = column![header].spacing(6);
+        let mut body = column![header].spacing(theme::SPACE_SM);
 
-        body = body.push(text(self.t("batch.inputs")).size(13));
+        body = body.push(
+            text(self.t("batch.inputs"))
+                .size(12)
+                .style(accent_text_style),
+        );
         if self.batch_inputs.is_empty() {
-            body = body.push(text(self.t("batch.no_inputs")).size(11));
+            body = body.push(
+                text(self.t("batch.no_inputs"))
+                    .size(11)
+                    .style(subtle_text_style),
+            );
         }
         for (index, path) in self.batch_inputs.iter().enumerate() {
             let name = path
@@ -6448,10 +6913,16 @@ impl DesktopApp {
                 .unwrap_or_else(|| path.display().to_string());
             body = body.push(rtl_row(
                 direction,
-                4.0,
+                theme::SPACE_XS,
                 vec![
-                    text(name).size(11).width(Length::Fill).into(),
-                    button(text(self.t("batch.remove")))
+                    text(name)
+                        .size(11)
+                        .style(muted_text_style)
+                        .width(Length::Fill)
+                        .into(),
+                    button(text(self.t("batch.remove")).size(10))
+                        .padding([3, 8])
+                        .style(theme::btn_ghost)
                         .on_press(Message::BatchRemoveInput(index))
                         .into(),
                 ],
@@ -6459,12 +6930,16 @@ impl DesktopApp {
         }
         body = body.push(rtl_row(
             direction,
-            6.0,
+            theme::SPACE_SM,
             vec![
-                button(text(self.t("batch.add_files")))
+                button(text(self.t("batch.add_files")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
                     .on_press(Message::BatchAddFiles)
                     .into(),
-                button(text(self.t("batch.clear_inputs")))
+                button(text(self.t("batch.clear_inputs")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_ghost)
                     .on_press(Message::BatchClearInputs)
                     .into(),
             ],
@@ -6474,9 +6949,14 @@ impl DesktopApp {
             direction,
             0.0,
             vec![
-                text(self.t("batch.output_dir")).size(12).into(),
+                text(self.t("batch.output_dir"))
+                    .size(12)
+                    .style(muted_text_style)
+                    .into(),
                 space::horizontal().into(),
-                button(text(self.t("batch.choose_dir")))
+                button(text(self.t("batch.choose_dir")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
                     .on_press(Message::BatchChooseOutputDir)
                     .into(),
             ],
@@ -6484,28 +6964,45 @@ impl DesktopApp {
         body = body.push(
             text_input(&self.t("batch.output_placeholder"), &self.batch_output_dir)
                 .id(FocusTarget::BatchOutputDir.id())
-                .on_input(Message::BatchOutputDirChanged),
+                .on_input(Message::BatchOutputDirChanged)
+                .style(theme::input)
+                .padding([5, 8])
+                .size(12),
         );
-        body = body.push(text(self.t("batch.target")).size(12));
+        body = body.push(
+            text(self.t("batch.target"))
+                .size(12)
+                .style(muted_text_style),
+        );
         body = body.push(
             text_input(&self.t("batch.target_placeholder"), &self.batch_target)
                 .id(FocusTarget::BatchTarget.id())
-                .on_input(Message::BatchTargetChanged),
+                .on_input(Message::BatchTargetChanged)
+                .style(theme::input)
+                .padding([5, 8])
+                .size(12),
         );
-        body = body.push(text(self.t("batch.target_note")).size(10));
+        body = body.push(
+            text(self.t("batch.target_note"))
+                .size(10)
+                .style(subtle_text_style),
+        );
         body = body.push(
             checkbox(self.batch_overwrite)
                 .label(self.t("batch.overwrite"))
                 .on_toggle(|_| Message::BatchOverwriteToggled)
                 .size(14)
-                .text_size(11),
+                .text_size(11)
+                .style(theme::checkbox_style),
         );
         let run_label = if self.batch_busy {
             self.t("batch.busy")
         } else {
             self.t("batch.run")
         };
-        let run = button(text(run_label));
+        let run = button(text(run_label).size(12))
+            .padding([6, 14])
+            .style(theme::btn_primary);
         body = body.push(if self.batch_busy {
             run
         } else {
@@ -6513,10 +7010,19 @@ impl DesktopApp {
         });
 
         if !self.batch_error.is_empty() {
-            body = body.push(text(&self.batch_error).size(11));
+            body = body.push(
+                container(text(&self.batch_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         }
         if let Some(report) = &self.batch_report {
-            body = body.push(text(self.t("batch.report_title")).size(13));
+            body = body.push(
+                text(self.t("batch.report_title"))
+                    .size(12)
+                    .style(accent_text_style),
+            );
             body = body.push(
                 text(self.tf(
                     "batch.report_summary",
@@ -6526,18 +7032,23 @@ impl DesktopApp {
                         ("failed", &report.failed().to_string()),
                     ],
                 ))
-                .size(11),
+                .size(11)
+                .style(muted_text_style),
             );
             for outcome in &report.outcomes {
-                body = body.push(text(self.batch_outcome_line(outcome)).size(10));
+                body = body.push(
+                    text(self.batch_outcome_line(outcome))
+                        .size(10)
+                        .style(subtle_text_style),
+                );
             }
         }
 
         container(scrollable(body))
-            .width(Length::Fixed(420.0))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
             .height(Length::Fill)
-            .padding(8)
-            .style(container::rounded_box)
+            .padding(10)
+            .style(theme::panel)
             .into()
     }
 
@@ -6547,14 +7058,25 @@ impl DesktopApp {
         let header = row![
             text(self.t("workspace.title")).size(14),
             space::horizontal(),
-            button(text(self.t("workspace.close"))).on_press(Message::ToggleWorkspace),
+            button(text(self.t("workspace.close")).size(11))
+                .padding([4, 10])
+                .style(theme::btn_ghost)
+                .on_press(Message::ToggleWorkspace),
         ]
-        .spacing(6)
+        .spacing(theme::SPACE_SM)
         .align_y(Alignment::Center);
-        let mut body = column![header].spacing(6);
-        body = body.push(text(self.t("workspace.hint")).size(11));
-        body = body.push(text(self.t("workspace.source")).size(12));
-        let mut sources = row![].spacing(6);
+        let mut body = column![header].spacing(theme::SPACE_SM);
+        body = body.push(
+            text(self.t("workspace.hint"))
+                .size(11)
+                .style(subtle_text_style),
+        );
+        body = body.push(
+            text(self.t("workspace.source"))
+                .size(12)
+                .style(muted_text_style),
+        );
+        let mut sources = row![].spacing(theme::SPACE_XS);
         for source in [
             workspace::Source::Document,
             workspace::Source::Speech,
@@ -6566,7 +7088,17 @@ impl DesktopApp {
             } else {
                 self.t(source.label_key())
             };
-            sources = sources.push(button(text(label)).on_press(Message::WorkspaceSource(source)));
+            let style = if selected {
+                theme::btn_active
+            } else {
+                theme::btn_secondary
+            };
+            sources = sources.push(
+                button(text(label).size(11))
+                    .padding([4, 9])
+                    .style(style)
+                    .on_press(Message::WorkspaceSource(source)),
+            );
         }
         body = body.push(sources);
 
@@ -6579,7 +7111,8 @@ impl DesktopApp {
                         "workspace.document_count",
                         &[("count", &self.document.paragraph_count().to_string())],
                     ))
-                    .size(11),
+                    .size(11)
+                    .style(muted_text_style),
                 );
             }
             workspace::Source::Speech => {
@@ -6593,16 +7126,22 @@ impl DesktopApp {
                     })
                     .unwrap_or_else(|| self.t("speech.audio_none"));
                 body = body.push(
-                    text(self.tf("workspace.speech_source", &[("file", &audio_label)])).size(11),
+                    text(self.tf("workspace.speech_source", &[("file", &audio_label)]))
+                        .size(11)
+                        .style(muted_text_style),
                 );
                 body = body.push(
                     row![
-                        button(text(self.t("speech.open_audio")))
+                        button(text(self.t("speech.open_audio")).size(11))
+                            .padding([4, 10])
+                            .style(theme::btn_secondary)
                             .on_press_maybe((!running).then_some(Message::OpenSpeechAudio)),
-                        button(text(self.t("workspace.open_speech_settings")))
+                        button(text(self.t("workspace.open_speech_settings")).size(11))
+                            .padding([4, 10])
+                            .style(theme::btn_ghost)
                             .on_press(Message::ToggleSpeech),
                     ]
-                    .spacing(6),
+                    .spacing(theme::SPACE_SM),
                 );
             }
             workspace::Source::Ocr => {
@@ -6616,16 +7155,22 @@ impl DesktopApp {
                     })
                     .unwrap_or_else(|| self.t("ocr.no_image"));
                 body = body.push(
-                    text(self.tf("workspace.ocr_source", &[("file", &image_label)])).size(11),
+                    text(self.tf("workspace.ocr_source", &[("file", &image_label)]))
+                        .size(11)
+                        .style(muted_text_style),
                 );
                 body = body.push(
                     row![
-                        button(text(self.t("ocr.open_image")))
+                        button(text(self.t("ocr.open_image")).size(11))
+                            .padding([4, 10])
+                            .style(theme::btn_secondary)
                             .on_press_maybe((!running).then_some(Message::OpenOcrImage)),
-                        button(text(self.t("workspace.open_ocr_settings")))
+                        button(text(self.t("workspace.open_ocr_settings")).size(11))
+                            .padding([4, 10])
+                            .style(theme::btn_ghost)
                             .on_press(Message::ToggleOcr),
                     ]
-                    .spacing(6),
+                    .spacing(theme::SPACE_SM),
                 );
             }
         }
@@ -6635,7 +7180,8 @@ impl DesktopApp {
                 .label(self.t("workspace.translate"))
                 .on_toggle(|_| Message::WorkspaceTranslateToggled)
                 .size(14)
-                .text_size(11),
+                .text_size(11)
+                .style(theme::checkbox_style),
         );
         if self.workspace_translate {
             let endpoint = if self.ai_endpoint.trim().is_empty() {
@@ -6653,10 +7199,14 @@ impl DesktopApp {
                     "workspace.translate_summary",
                     &[("endpoint", &endpoint), ("model", &model)],
                 ))
-                .size(11),
+                .size(11)
+                .style(muted_text_style),
             );
             body = body.push(
-                button(text(self.t("workspace.open_ai_settings"))).on_press(Message::ToggleAi),
+                button(text(self.t("workspace.open_ai_settings")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_ghost)
+                    .on_press(Message::ToggleAi),
             );
         }
 
@@ -6665,7 +7215,8 @@ impl DesktopApp {
                 .label(self.t("workspace.tts"))
                 .on_toggle(|_| Message::WorkspaceTtsToggled)
                 .size(14)
-                .text_size(11),
+                .text_size(11)
+                .style(theme::checkbox_style),
         );
         if self.workspace_tts {
             let output = if self.tts_output.trim().is_empty() {
@@ -6673,60 +7224,85 @@ impl DesktopApp {
             } else {
                 self.tts_output.trim().to_string()
             };
-            body =
-                body.push(text(self.tf("workspace.tts_summary", &[("output", &output)])).size(11));
             body = body.push(
-                button(text(self.t("workspace.open_speech_settings")))
+                text(self.tf("workspace.tts_summary", &[("output", &output)]))
+                    .size(11)
+                    .style(muted_text_style),
+            );
+            body = body.push(
+                button(text(self.t("workspace.open_speech_settings")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_ghost)
                     .on_press(Message::ToggleSpeech),
             );
         }
 
         if let Some(stage) = self.workspace_active_stage() {
             let label = self.t(stage.label_key());
-            body = body.push(text(self.tf("workspace.running", &[("stage", &label)])).size(12));
+            body = body.push(
+                container(text(self.tf("workspace.running", &[("stage", &label)])).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
+            );
             if let Some(sequence) = self.workspace_run.as_ref() {
                 let remaining = sequence.remaining().len();
                 body = body.push(
                     text(self.tf("workspace.remaining", &[("count", &remaining.to_string())]))
-                        .size(11),
+                        .size(11)
+                        .style(subtle_text_style),
                 );
             }
         } else if !self.workspace_error.is_empty() {
-            body = body.push(text(&self.workspace_error).size(12));
+            body = body.push(
+                container(text(&self.workspace_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         }
 
         body = body.push(
             row![
-                button(text(self.t("workspace.run")))
+                button(text(self.t("workspace.run")).size(12))
+                    .padding([6, 14])
+                    .style(theme::btn_primary)
                     .on_press_maybe((!running).then_some(Message::RunWorkspace)),
-                button(text(self.t("workspace.cancel")))
+                button(text(self.t("workspace.cancel")).size(12))
+                    .padding([6, 10])
+                    .style(theme::btn_ghost)
                     .on_press_maybe(running.then_some(Message::CancelWorkspace)),
             ]
-            .spacing(6),
+            .spacing(theme::SPACE_SM)
+            .align_y(Alignment::Center),
         );
 
         container(scrollable(body))
-            .width(Length::Fixed(420.0))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
             .height(Length::Fill)
-            .padding(8)
-            .style(container::rounded_box)
+            .padding(10)
+            .style(theme::panel)
             .into()
     }
 
-    /// The right-hand OCR panel: choose an image, run local Tesseract, review
-    /// the text, then insert timed cues or replace the selected cue.
     /// The speech panel: whisper.cpp transcription and local TTS.
     fn speech_panel(&self) -> Element<'_, Message> {
         let header = row![
             text(self.t("speech.title")).size(14),
             space::horizontal(),
-            button(text(self.t("speech.close"))).on_press(Message::ToggleSpeech),
+            button(text(self.t("speech.close")).size(11))
+                .padding([4, 10])
+                .style(theme::btn_ghost)
+                .on_press(Message::ToggleSpeech),
         ]
-        .spacing(6)
+        .spacing(theme::SPACE_SM)
         .align_y(Alignment::Center);
-        let mut body = column![header].spacing(6);
+        let mut body = column![header].spacing(theme::SPACE_SM);
 
-        body = body.push(text(self.t("speech.asr.title")).size(12));
+        body = body.push(
+            text(self.t("speech.asr.title"))
+                .size(12)
+                .style(accent_text_style),
+        );
         let audio_label = self
             .asr_audio
             .as_ref()
@@ -6736,75 +7312,124 @@ impl DesktopApp {
                     .unwrap_or_else(|| path.display().to_string())
             })
             .unwrap_or_else(|| self.t("speech.audio_none"));
-        body = body.push(text(audio_label).size(12));
-        body = body.push(button(text(self.t("speech.open_audio"))).on_press_maybe(
-            (!self.asr_busy && !self.align_busy).then_some(Message::OpenSpeechAudio),
-        ));
+        body = body.push(text(audio_label).size(12).style(muted_text_style));
+        body = body.push(
+            button(text(self.t("speech.open_audio")).size(11))
+                .padding([4, 10])
+                .style(theme::btn_secondary)
+                .on_press_maybe(
+                    (!self.asr_busy && !self.align_busy).then_some(Message::OpenSpeechAudio),
+                ),
+        );
         body = body.push(
             row![
-                text(self.t("speech.model")).size(11),
+                text(self.t("speech.model"))
+                    .size(11)
+                    .style(muted_text_style),
                 text_input(&self.t("speech.model_placeholder"), &self.asr_model)
                     .id(FocusTarget::AsrModel.id())
                     .on_input(Message::AsrModelChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fill),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         );
         body = body.push(
             row![
-                text(self.t("speech.language")).size(11),
+                text(self.t("speech.language"))
+                    .size(11)
+                    .style(muted_text_style),
                 text_input(&self.t("speech.language_placeholder"), &self.asr_language)
                     .id(FocusTarget::AsrLanguage.id())
                     .on_input(Message::AsrLanguageChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fixed(70.0)),
-                text(self.t("speech.gap")).size(11),
+                text(self.t("speech.gap")).size(11).style(muted_text_style),
                 text_input(&self.t("speech.gap_placeholder"), &self.asr_gap_ms)
                     .id(FocusTarget::AsrGap.id())
                     .on_input(Message::AsrGapChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fixed(70.0)),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         );
         body = body.push(
             row![
-                button(text(self.t("speech.transcribe"))).on_press_maybe(
-                    (!self.asr_busy && !self.align_busy).then_some(Message::RunAsr)
-                ),
-                button(text(self.t("speech.cancel")))
+                button(text(self.t("speech.transcribe")).size(12))
+                    .padding([6, 12])
+                    .style(theme::btn_primary)
+                    .on_press_maybe(
+                        (!self.asr_busy && !self.align_busy).then_some(Message::RunAsr)
+                    ),
+                button(text(self.t("speech.cancel")).size(12))
+                    .padding([6, 10])
+                    .style(theme::btn_ghost)
                     .on_press_maybe(self.asr_busy.then_some(Message::CancelAsr)),
             ]
-            .spacing(6),
+            .spacing(theme::SPACE_SM),
         );
         body = body.push(
             row![
-                button(text(self.t("speech.align.button"))).on_press_maybe(
-                    (!self.asr_busy && !self.align_busy).then_some(Message::RunAlign)
-                ),
-                button(text(self.t("speech.align.cancel")))
+                button(text(self.t("speech.align.button")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
+                    .on_press_maybe(
+                        (!self.asr_busy && !self.align_busy).then_some(Message::RunAlign)
+                    ),
+                button(text(self.t("speech.align.cancel")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_ghost)
                     .on_press_maybe(self.align_busy.then_some(Message::CancelAlign)),
             ]
-            .spacing(6),
+            .spacing(theme::SPACE_SM),
         );
 
         if self.asr_busy {
-            body = body.push(text(self.t("speech.running")).size(12));
+            body = body.push(
+                container(text(self.t("speech.running")).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
+            );
         } else if !self.asr_error.is_empty() {
-            body = body.push(text(&self.asr_error).size(12));
+            body = body.push(
+                container(text(&self.asr_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         } else if let Some(transcription) = &self.asr {
-            body = body.push(text(transcription.summary()).size(11));
+            body = body.push(
+                text(transcription.summary())
+                    .size(11)
+                    .style(muted_text_style),
+            );
             let preview = transcription.preview();
             if preview.is_empty() {
-                body = body.push(text(self.t("speech.no_text")).size(12));
+                body = body.push(
+                    text(self.t("speech.no_text"))
+                        .size(12)
+                        .style(muted_text_style),
+                );
             } else {
-                body = body.push(text(self.t("speech.preview")).size(11));
+                body = body.push(
+                    text(self.t("speech.preview"))
+                        .size(11)
+                        .style(subtle_text_style),
+                );
                 body = body.push(
                     container(scrollable(text(preview).size(12)))
                         .width(Length::Fill)
                         .height(Length::Fixed(150.0))
-                        .padding(4)
-                        .style(container::rounded_box),
+                        .padding(8)
+                        .style(theme::subpanel),
                 );
             }
             body = body.push(
@@ -6812,15 +7437,21 @@ impl DesktopApp {
                     "speech.gap_used",
                     &[("gap", &format!("{:.0}", transcription.gap_ms))],
                 ))
-                .size(10),
+                .size(10)
+                .style(subtle_text_style),
             );
             body = body.push(
                 row![
-                    button(text(self.t("speech.insert_cues"))).on_press(Message::AsrInsertCues),
-                    button(text(self.t("speech.replace_document")))
+                    button(text(self.t("speech.insert_cues")).size(12))
+                        .padding([6, 12])
+                        .style(theme::btn_primary)
+                        .on_press(Message::AsrInsertCues),
+                    button(text(self.t("speech.replace_document")).size(12))
+                        .padding([6, 10])
+                        .style(theme::btn_secondary)
                         .on_press(Message::AsrReplaceDocument),
                 ]
-                .spacing(6),
+                .spacing(theme::SPACE_SM),
             );
             body = body.push(
                 text(self.tf(
@@ -6830,110 +7461,185 @@ impl DesktopApp {
                         ("max_chars", &speech::MAX_CUE_CHARS.to_string()),
                     ],
                 ))
-                .size(10),
+                .size(10)
+                .style(subtle_text_style),
             );
         } else if self.alignment.is_none() && !self.align_busy && self.align_error.is_empty() {
-            body = body.push(text(self.t("speech.panel_hint")).size(12));
+            body = body.push(
+                text(self.t("speech.panel_hint"))
+                    .size(12)
+                    .style(muted_text_style),
+            );
         }
 
         if self.align_busy {
-            body = body.push(text(self.t("speech.align.running")).size(12));
+            body = body.push(
+                container(text(self.t("speech.align.running")).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
+            );
         } else if !self.align_error.is_empty() {
-            body = body.push(text(&self.align_error).size(12));
+            body = body.push(
+                container(text(&self.align_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         } else if let Some(alignment) = &self.alignment {
-            body = body.push(text(alignment.summary()).size(11));
+            body = body.push(text(alignment.summary()).size(11).style(muted_text_style));
             let preview = alignment.preview();
             if preview.is_empty() {
-                body = body.push(text(self.t("speech.no_text")).size(12));
+                body = body.push(
+                    text(self.t("speech.no_text"))
+                        .size(12)
+                        .style(muted_text_style),
+                );
             } else {
-                body = body.push(text(self.t("speech.preview")).size(11));
+                body = body.push(
+                    text(self.t("speech.preview"))
+                        .size(11)
+                        .style(subtle_text_style),
+                );
                 body = body.push(
                     container(scrollable(text(preview).size(12)))
                         .width(Length::Fill)
                         .height(Length::Fixed(150.0))
-                        .padding(4)
-                        .style(container::rounded_box),
+                        .padding(8)
+                        .style(theme::subpanel),
                 );
             }
             body = body.push(
                 row![
-                    button(text(self.t("speech.insert_cues"))).on_press(Message::AsrInsertCues),
-                    button(text(self.t("speech.replace_document")))
+                    button(text(self.t("speech.insert_cues")).size(12))
+                        .padding([6, 12])
+                        .style(theme::btn_primary)
+                        .on_press(Message::AsrInsertCues),
+                    button(text(self.t("speech.replace_document")).size(12))
+                        .padding([6, 10])
+                        .style(theme::btn_secondary)
                         .on_press(Message::AsrReplaceDocument),
                 ]
-                .spacing(6),
+                .spacing(theme::SPACE_SM),
             );
-            body = body.push(text(self.t("speech.align.description")).size(10));
+            body = body.push(
+                text(self.t("speech.align.description"))
+                    .size(10)
+                    .style(subtle_text_style),
+            );
         } else {
-            body = body.push(text(self.t("speech.align.hint")).size(10));
+            body = body.push(
+                text(self.t("speech.align.hint"))
+                    .size(10)
+                    .style(subtle_text_style),
+            );
         }
 
-        body = body.push(text(self.t("speech.tts.title")).size(12));
+        body = body.push(
+            text(self.t("speech.tts.title"))
+                .size(12)
+                .style(accent_text_style),
+        );
         body = body.push(
             row![
                 text_input(&self.t("speech.tts.text_placeholder"), &self.tts_text)
                     .id(FocusTarget::TtsText.id())
                     .on_input(Message::TtsTextChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fill),
-                button(text(self.t("speech.tts.from_selected")))
+                button(text(self.t("speech.tts.from_selected")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
                     .on_press(Message::TtsFromSelectedCue),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         );
         body = body.push(
             row![
-                text(self.t("speech.tts.output")).size(11),
+                text(self.t("speech.tts.output"))
+                    .size(11)
+                    .style(muted_text_style),
                 text_input(&self.t("speech.tts.output_placeholder"), &self.tts_output)
                     .id(FocusTarget::TtsOutput.id())
                     .on_input(Message::TtsOutputChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fill),
-                button(text(self.t("speech.tts.choose_output"))).on_press(Message::ChooseTtsOutput),
+                button(text(self.t("speech.tts.choose_output")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::ChooseTtsOutput),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         );
         body = body.push(
             row![
-                button(text(self.t("speech.tts.speak")))
+                button(text(self.t("speech.tts.speak")).size(12))
+                    .padding([6, 12])
+                    .style(theme::btn_primary)
                     .on_press_maybe((!self.tts_busy).then_some(Message::RunTts)),
-                button(text(self.t("speech.tts.cancel")))
+                button(text(self.t("speech.tts.cancel")).size(12))
+                    .padding([6, 10])
+                    .style(theme::btn_ghost)
                     .on_press_maybe(self.tts_busy.then_some(Message::CancelTts)),
             ]
-            .spacing(6),
+            .spacing(theme::SPACE_SM),
         );
         if self.tts_busy {
-            body = body.push(text(self.t("speech.tts.running")).size(12));
+            body = body.push(
+                container(text(self.t("speech.tts.running")).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
+            );
         } else if !self.tts_error.is_empty() {
-            body = body.push(text(&self.tts_error).size(12));
+            body = body.push(
+                container(text(&self.tts_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         } else if let Some(output) = &self.tts_written {
             body = body.push(
                 text(self.tf(
                     "speech.tts.done",
                     &[("path", &output.display().to_string())],
                 ))
-                .size(11),
+                .size(11)
+                .style(accent_text_style),
             );
         }
-        body = body.push(text(self.t("speech.backend_hint")).size(10));
+        body = body.push(
+            text(self.t("speech.backend_hint"))
+                .size(10)
+                .style(subtle_text_style),
+        );
 
         container(scrollable(body))
-            .width(Length::Fixed(370.0))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
             .height(Length::Fill)
-            .padding(8)
-            .style(container::rounded_box)
+            .padding(10)
+            .style(theme::panel)
             .into()
     }
 
+    /// The right-hand OCR panel: choose an image, run local Tesseract, review
+    /// the text, then insert timed cues or replace the selected cue.
     fn ocr_panel(&self) -> Element<'_, Message> {
         let header = row![
             text(self.t("ocr.title")).size(14),
             space::horizontal(),
-            button(text(self.t("ocr.close"))).on_press(Message::ToggleOcr),
+            button(text(self.t("ocr.close")).size(11))
+                .padding([4, 10])
+                .style(theme::btn_ghost)
+                .on_press(Message::ToggleOcr),
         ]
-        .spacing(6)
+        .spacing(theme::SPACE_SM)
         .align_y(Alignment::Center);
-        let mut body = column![header].spacing(6);
+        let mut body = column![header].spacing(theme::SPACE_SM);
 
         let image_label = self
             .ocr_image
@@ -6944,63 +7650,104 @@ impl DesktopApp {
                     .unwrap_or_else(|| path.display().to_string())
             })
             .unwrap_or_else(|| self.t("ocr.no_image"));
-        body = body.push(text(image_label).size(12));
-        body = body.push(button(text(self.t("ocr.open_image"))).on_press(Message::OpenOcrImage));
+        body = body.push(text(image_label).size(12).style(muted_text_style));
+        body = body.push(
+            button(text(self.t("ocr.open_image")).size(12))
+                .padding([5, 10])
+                .style(theme::btn_secondary)
+                .on_press(Message::OpenOcrImage),
+        );
         body = body.push(
             row![
-                text(self.t("ocr.language")).size(11),
+                text(self.t("ocr.language"))
+                    .size(11)
+                    .style(muted_text_style),
                 text_input(&self.t("ocr.language_placeholder"), &self.ocr_language)
                     .id(FocusTarget::OcrLanguage.id())
                     .on_input(Message::OcrLanguageChanged)
+                    .style(theme::input)
+                    .padding([5, 8])
+                    .size(12)
                     .width(Length::Fixed(110.0)),
-                button(text(self.t("ocr.recognise"))).on_press(Message::RunOcr),
+                button(text(self.t("ocr.recognise")).size(12))
+                    .padding([5, 12])
+                    .style(theme::btn_primary)
+                    .on_press(Message::RunOcr),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         );
 
         if self.ocr_busy {
-            body = body.push(text(self.t("ocr.running")).size(12));
+            body = body.push(
+                container(text(self.t("ocr.running")).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
+            );
         } else if !self.ocr_error.is_empty() {
-            body = body.push(text(&self.ocr_error).size(12));
+            body = body.push(
+                container(text(&self.ocr_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         } else if let Some(asset) = &self.ocr {
-            body = body.push(text(self.ocr_summary(asset)).size(11));
+            body = body.push(
+                text(self.ocr_summary(asset))
+                    .size(11)
+                    .style(muted_text_style),
+            );
             let preview = asset.preview();
             if preview.is_empty() {
-                body = body.push(text(self.t("ocr.no_text")).size(12));
+                body = body.push(text(self.t("ocr.no_text")).size(12).style(muted_text_style));
             } else {
-                body = body.push(text(self.t("ocr.recognised_text")).size(11));
+                body = body.push(
+                    text(self.t("ocr.recognised_text"))
+                        .size(11)
+                        .style(subtle_text_style),
+                );
                 body = body.push(
                     container(scrollable(text(preview).size(12)))
                         .width(Length::Fill)
                         .height(Length::Fixed(150.0))
-                        .padding(4)
-                        .style(container::rounded_box),
+                        .padding(8)
+                        .style(theme::subpanel),
                 );
             }
             body = body.push(
                 row![
-                    text(self.t("ocr.start")).size(11),
+                    text(self.t("ocr.start")).size(11).style(muted_text_style),
                     text_input(&self.t("ocr.start_placeholder"), &self.ocr_start)
                         .id(FocusTarget::OcrStart.id())
                         .on_input(Message::OcrStartChanged)
+                        .style(theme::input)
+                        .padding([5, 8])
+                        .size(11)
                         .width(Length::Fixed(130.0)),
-                    text(self.t("ocr.cue_ms")).size(11),
+                    text(self.t("ocr.cue_ms")).size(11).style(muted_text_style),
                     text_input(&self.t("ocr.cue_ms_placeholder"), &self.ocr_cue_ms)
                         .id(FocusTarget::OcrDuration.id())
                         .on_input(Message::OcrCueDurationChanged)
+                        .style(theme::input)
+                        .padding([5, 8])
+                        .size(11)
                         .width(Length::Fixed(70.0)),
                 ]
-                .spacing(6)
+                .spacing(theme::SPACE_SM)
                 .align_y(Alignment::Center),
             );
             body = body.push(
                 row![
-                    button(text(self.t("ocr.insert_cues"))).on_press(Message::OcrInsert),
-                    button(text(self.t("ocr.replace_selected")))
+                    button(text(self.t("ocr.insert_cues")).size(12))
+                        .padding([6, 12])
+                        .style(theme::btn_primary)
+                        .on_press(Message::OcrInsert),
+                    button(text(self.t("ocr.replace_selected")).size(12))
+                        .padding([6, 10])
+                        .style(theme::btn_secondary)
                         .on_press(Message::OcrReplaceSelected),
                 ]
-                .spacing(6),
+                .spacing(theme::SPACE_SM),
             );
             body = body.push(
                 text(self.tf(
@@ -7010,19 +7757,41 @@ impl DesktopApp {
                         ("max_chars", &ocr::MAX_CUE_CHARS.to_string()),
                     ],
                 ))
-                .size(10),
+                .size(10)
+                .style(subtle_text_style),
             );
         } else {
-            body = body.push(text(self.t("ocr.panel_hint")).size(12));
+            body = body.push(
+                text(self.t("ocr.panel_hint"))
+                    .size(12)
+                    .style(muted_text_style),
+            );
         }
 
-        body = body.push(text(self.t("ocr.video.title")).size(11));
+        body = body.push(
+            text(self.t("ocr.video.title"))
+                .size(11)
+                .style(accent_text_style),
+        );
         if self.ocr_video_busy {
-            body = body.push(text(self.t("ocr.video.sampling")).size(12));
+            body = body.push(
+                container(text(self.t("ocr.video.sampling")).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
+            );
         } else if !self.ocr_video_error.is_empty() {
-            body = body.push(text(&self.ocr_video_error).size(11));
+            body = body.push(
+                container(text(&self.ocr_video_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         } else if !self.ocr_video_summary.is_empty() {
-            body = body.push(text(&self.ocr_video_summary).size(11));
+            body = body.push(
+                text(&self.ocr_video_summary)
+                    .size(11)
+                    .style(muted_text_style),
+            );
         }
         if self
             .media
@@ -7030,7 +7799,9 @@ impl DesktopApp {
             .is_some_and(|media| media.video.is_some())
         {
             body = body.push(
-                button(text(self.t("ocr.video.read_cues")))
+                button(text(self.t("ocr.video.read_cues")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
                     .on_press_maybe((!self.ocr_video_busy).then_some(Message::RunVideoOcr)),
             );
             body = body.push(
@@ -7047,17 +7818,22 @@ impl DesktopApp {
                         ),
                     ],
                 ))
-                .size(10),
+                .size(10)
+                .style(subtle_text_style),
             );
         } else {
-            body = body.push(text(self.t("ocr.video.panel_hint")).size(10));
+            body = body.push(
+                text(self.t("ocr.video.panel_hint"))
+                    .size(10)
+                    .style(subtle_text_style),
+            );
         }
 
         container(scrollable(body))
-            .width(Length::Fixed(370.0))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
             .height(Length::Fill)
-            .padding(8)
-            .style(container::rounded_box)
+            .padding(10)
+            .style(theme::panel)
             .into()
     }
 
@@ -7068,18 +7844,32 @@ impl DesktopApp {
         mut body: Column<'a, Message>,
     ) -> Column<'a, Message> {
         body = body.push(text(asset.display_name()).size(13));
-        body = body.push(text(self.media_summary(asset)).size(11));
+        body = body.push(
+            text(self.media_summary(asset))
+                .size(11)
+                .style(muted_text_style),
+        );
         if self.burn_busy {
-            body = body.push(text(self.t("burn.exporting")).size(12));
+            body = body.push(
+                container(text(self.t("burn.exporting")).size(11))
+                    .padding([3, 8])
+                    .style(theme::pill_accent),
+            );
         } else if !self.burn_error.is_empty() {
-            body = body.push(text(&self.burn_error).size(11));
+            body = body.push(
+                container(text(&self.burn_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         } else if let Some(output) = &self.burn_output {
             body = body.push(
                 text(self.tf(
                     "burn.exported_path",
                     &[("path", &output.display().to_string())],
                 ))
-                .size(11),
+                .size(11)
+                .style(accent_text_style),
             );
         }
 
@@ -7090,7 +7880,11 @@ impl DesktopApp {
         body = self.add_media_sweep(body);
 
         for note in asset.notes.iter().take(2) {
-            body = body.push(text(self.tf("media.note", &[("note", note)])).size(10));
+            body = body.push(
+                text(self.tf("media.note", &[("note", note)]))
+                    .size(10)
+                    .style(subtle_text_style),
+            );
         }
         // The sync section goes last on purpose: applying a shift removes its
         // suggestion rows, and no other control may move under a double-click.
@@ -7108,34 +7902,50 @@ impl DesktopApp {
         if self.media_keyframes.is_empty() && self.media_sweep.is_empty() {
             return body;
         }
-        body = body.push(text(self.t("media.sweep_title")).size(12));
+        body = body.push(
+            text(self.t("media.sweep_title"))
+                .size(12)
+                .style(accent_text_style),
+        );
         if !self.media_keyframes.is_empty() {
             body = body.push(
                 text(self.tf(
                     "media.keyframes",
                     &[("count", &self.media_keyframes.len().to_string())],
                 ))
-                .size(10),
+                .size(10)
+                .style(subtle_text_style),
             );
         }
-        body =
-            body.push(button(text(self.t("media.sweep_propose"))).on_press_maybe(
-                (!self.media_keyframes.is_empty()).then_some(Message::SweepKeyframes),
-            ));
+        body = body.push(
+            button(text(self.t("media.sweep_propose")).size(11))
+                .padding([4, 10])
+                .style(theme::btn_secondary)
+                .on_press_maybe(
+                    (!self.media_keyframes.is_empty()).then_some(Message::SweepKeyframes),
+                ),
+        );
         if !self.media_sweep.is_empty() {
             body = body.push(
                 text(self.tf(
                     "media.sweep_count",
                     &[("count", &self.media_sweep.len().to_string())],
                 ))
-                .size(10),
+                .size(10)
+                .style(subtle_text_style),
             );
             body = body.push(
                 row![
-                    button(text(self.t("media.sweep_accept"))).on_press(Message::AcceptSweep),
-                    button(text(self.t("media.sweep_dismiss"))).on_press(Message::DismissSweep),
+                    button(text(self.t("media.sweep_accept")).size(11))
+                        .padding([4, 10])
+                        .style(theme::btn_primary)
+                        .on_press(Message::AcceptSweep),
+                    button(text(self.t("media.sweep_dismiss")).size(11))
+                        .padding([4, 10])
+                        .style(theme::btn_ghost)
+                        .on_press(Message::DismissSweep),
                 ]
-                .spacing(6),
+                .spacing(theme::SPACE_SM),
             );
         }
         body
@@ -7151,27 +7961,38 @@ impl DesktopApp {
     fn add_media_tracks<'a>(&'a self, mut body: Column<'a, Message>) -> Column<'a, Message> {
         if !self.media_tracks_error.is_empty() {
             body = body.push(
-                text(self.tf("media.tracks_error", &[("error", &self.media_tracks_error)]))
-                    .size(10),
+                container(
+                    text(self.tf("media.tracks_error", &[("error", &self.media_tracks_error)]))
+                        .size(10),
+                )
+                .padding(8)
+                .width(Length::Fill)
+                .style(theme::callout_danger),
             );
             return body;
         }
         if self.media_tracks.is_empty() {
             return body;
         }
-        body = body.push(text(self.t("media.tracks")).size(12));
+        body = body.push(
+            text(self.t("media.tracks"))
+                .size(12)
+                .style(accent_text_style),
+        );
         for track in &self.media_tracks {
-            let label = text(track.label()).size(10);
+            let label = text(track.label()).size(10).style(muted_text_style);
             if track.kind == video_engine::tracks::StreamKind::Subtitle {
                 let index = track.index;
                 body = body.push(
                     row![
                         label,
                         space::horizontal(),
-                        button(text(self.t("media.extract")))
+                        button(text(self.t("media.extract")).size(10))
+                            .padding([3, 8])
+                            .style(theme::btn_secondary)
                             .on_press(Message::ExtractSubtitleTrack(index))
                     ]
-                    .spacing(6)
+                    .spacing(theme::SPACE_SM)
                     .align_y(Alignment::Center),
                 );
             } else {
@@ -7179,7 +8000,11 @@ impl DesktopApp {
             }
         }
         if !self.media_extract_status.is_empty() {
-            body = body.push(text(&self.media_extract_status).size(10));
+            body = body.push(
+                text(&self.media_extract_status)
+                    .size(10)
+                    .style(subtle_text_style),
+            );
         }
         body
     }
@@ -7191,7 +8016,11 @@ impl DesktopApp {
         mut body: Column<'a, Message>,
     ) -> Column<'a, Message> {
         if asset.video.is_none() {
-            body = body.push(text(self.t("media.audio_only")).size(12));
+            body = body.push(
+                text(self.t("media.audio_only"))
+                    .size(12)
+                    .style(muted_text_style),
+            );
             return body;
         }
         match &self.media_preview {
@@ -7209,12 +8038,16 @@ impl DesktopApp {
                         .width(Length::Fill)
                         .height(Length::Fixed(180.0))
                         .center(Length::Fill)
-                        .style(container::rounded_box),
+                        .style(theme::subpanel),
                 );
             }
         }
         if !self.media_preview_error.is_empty() {
-            body = body.push(text(&self.media_preview_error).size(11));
+            body = body.push(
+                text(&self.media_preview_error)
+                    .size(11)
+                    .style(danger_text_style),
+            );
         }
         body
     }
@@ -7239,11 +8072,15 @@ impl DesktopApp {
         );
         body = body.push(
             row![
-                text(media::format_time(self.media_position_ms)).size(11),
+                text(media::format_time(self.media_position_ms))
+                    .size(11)
+                    .style(muted_text_style),
                 space::horizontal(),
-                text(media::format_time(duration)).size(11),
+                text(media::format_time(duration))
+                    .size(11)
+                    .style(muted_text_style),
             ]
-            .spacing(6)
+            .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
         );
         let play_label = if self.playback_state == audio_engine::PlaybackState::Playing {
@@ -7252,27 +8089,42 @@ impl DesktopApp {
             self.t("media.play")
         };
         let mut transport = row![
-            button(text(play_label)).on_press(Message::TogglePlayback),
-            button(text(self.t("media.stop"))).on_press(Message::StopPlayback),
+            button(text(play_label).size(12))
+                .padding([6, 12])
+                .style(theme::btn_primary)
+                .on_press(Message::TogglePlayback),
+            button(text(self.t("media.stop")).size(12))
+                .padding([6, 10])
+                .style(theme::btn_secondary)
+                .on_press(Message::StopPlayback),
         ]
-        .spacing(6)
+        .spacing(theme::SPACE_SM)
         .align_y(Alignment::Center);
         if !self.playback_error.is_empty() {
-            transport = transport.push(text(&self.playback_error).size(11));
+            transport =
+                transport.push(text(&self.playback_error).size(11).style(danger_text_style));
         }
         body = body.push(transport);
-        let mut controls = row![].spacing(6);
+        let mut controls = row![].spacing(theme::SPACE_SM);
         if asset.video.is_some() {
             controls = controls.push(
-                button(text(self.t("media.frame_here"))).on_press(Message::PreviewAtPosition),
+                button(text(self.t("media.frame_here")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::PreviewAtPosition),
             );
         }
         controls = controls.push(
-            button(text(if asset.video.is_some() {
-                self.t("media.frame_at_cue")
-            } else {
-                self.t("media.seek_to_cue")
-            }))
+            button(
+                text(if asset.video.is_some() {
+                    self.t("media.frame_at_cue")
+                } else {
+                    self.t("media.seek_to_cue")
+                })
+                .size(11),
+            )
+            .padding([4, 10])
+            .style(theme::btn_secondary)
             .on_press(Message::PreviewAtCue),
         );
         body.push(controls)
@@ -7286,7 +8138,11 @@ impl DesktopApp {
     ) -> Column<'a, Message> {
         if let Some(waveform) = &asset.waveform {
             let cues = media::cue_fractions(self.document.subtitle(), asset.duration_ms());
-            body = body.push(text(self.t("media.waveform")).size(11));
+            body = body.push(
+                text(self.t("media.waveform"))
+                    .size(11)
+                    .style(muted_text_style),
+            );
             body = body.push(
                 Canvas::new(WaveformCanvas {
                     waveform: Some(waveform),
@@ -7297,7 +8153,11 @@ impl DesktopApp {
                 .height(Length::Fixed(90.0)),
             );
         } else {
-            body = body.push(text(self.t("media.no_waveform")).size(11));
+            body = body.push(
+                text(self.t("media.no_waveform"))
+                    .size(11)
+                    .style(subtle_text_style),
+            );
         }
         body
     }
@@ -7310,23 +8170,35 @@ impl DesktopApp {
     /// suggestion collapsing its rows cannot move another button under a
     /// double-click.
     fn add_media_sync<'a>(&'a self, mut body: Column<'a, Message>) -> Column<'a, Message> {
-        body = body.push(text(self.t("media.sync_drift_title")).size(11));
+        body = body.push(
+            text(self.t("media.sync_drift_title"))
+                .size(12)
+                .style(accent_text_style),
+        );
         let analysis_busy = self.sync_busy || self.drift_busy;
         body = body.push(
             row![
-                button(text(self.t("media.sync.detect")))
+                button(text(self.t("media.sync.detect")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
                     .on_press_maybe((!analysis_busy).then_some(Message::RunSyncDetection)),
-                button(text(self.t("media.drift_detect")))
+                button(text(self.t("media.drift_detect")).size(11))
+                    .padding([4, 10])
+                    .style(theme::btn_secondary)
                     .on_press_maybe((!analysis_busy).then_some(Message::RunDriftDetection)),
             ]
-            .spacing(6),
+            .spacing(theme::SPACE_SM),
         );
         if self.sync_busy {
             body = body.push(
                 row![
-                    text(self.t("media.sync.analysing")).size(11),
+                    text(self.t("media.sync.analysing"))
+                        .size(11)
+                        .style(muted_text_style),
                     space::horizontal(),
-                    button(text(self.t("media.sync.cancel")))
+                    button(text(self.t("media.sync.cancel")).size(11))
+                        .padding([4, 9])
+                        .style(theme::btn_ghost)
                         .on_press(Message::CancelSyncDetection),
                 ]
                 .align_y(Alignment::Center),
@@ -7334,17 +8206,31 @@ impl DesktopApp {
         } else if self.drift_busy {
             body = body.push(
                 row![
-                    text(self.t("drift.running")).size(11),
+                    text(self.t("drift.running"))
+                        .size(11)
+                        .style(muted_text_style),
                     space::horizontal(),
-                    button(text(self.t("media.sync.cancel")))
+                    button(text(self.t("media.sync.cancel")).size(11))
+                        .padding([4, 9])
+                        .style(theme::btn_ghost)
                         .on_press(Message::CancelDriftDetection),
                 ]
                 .align_y(Alignment::Center),
             );
         } else if !self.sync_error.is_empty() {
-            body = body.push(text(&self.sync_error).size(11));
+            body = body.push(
+                container(text(&self.sync_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         } else if !self.drift_error.is_empty() {
-            body = body.push(text(&self.drift_error).size(11));
+            body = body.push(
+                container(text(&self.drift_error).size(11))
+                    .padding(8)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
         }
         if let Some(analysis) = &self.sync_result {
             if self.sync_result_is_current() {
@@ -7358,10 +8244,14 @@ impl DesktopApp {
                             ("margin", &format!("{:.0}", analysis.margin * 100.0)),
                         ],
                     ))
-                    .size(11),
+                    .size(11)
+                    .style(muted_text_style),
                 );
                 body = body.push(
-                    button(text(self.t("media.sync.shift_all"))).on_press(Message::ApplySyncOffset),
+                    button(text(self.t("media.sync.shift_all")).size(11))
+                        .padding([4, 10])
+                        .style(theme::btn_primary)
+                        .on_press(Message::ApplySyncOffset),
                 );
                 let ignored_note = if analysis.ignored_cues > 0 {
                     self.t("media.sync.ignored_note")
@@ -7383,10 +8273,15 @@ impl DesktopApp {
                             ("truncated_note", &truncated_note),
                         ],
                     ))
-                    .size(10),
+                    .size(10)
+                    .style(subtle_text_style),
                 );
             } else if !analysis_busy {
-                body = body.push(text(self.t("media.sync.changed_reanalyse")).size(11));
+                body = body.push(
+                    text(self.t("media.sync.changed_reanalyse"))
+                        .size(11)
+                        .style(muted_text_style),
+                );
             }
         } else if let Some(analysis) = &self.drift_result {
             if self.drift_result_is_current() {
@@ -7415,10 +8310,13 @@ impl DesktopApp {
                             ),
                         ],
                     ))
-                    .size(11),
+                    .size(11)
+                    .style(muted_text_style),
                 );
                 body = body.push(
-                    button(text(self.t("media.drift_correct")))
+                    button(text(self.t("media.drift_correct")).size(11))
+                        .padding([4, 10])
+                        .style(theme::btn_primary)
                         .on_press(Message::ApplyDriftCorrection),
                 );
                 let ignored_note = if analysis.ignored_cues > 0 {
@@ -7441,13 +8339,22 @@ impl DesktopApp {
                             ("truncated_note", &truncated_note),
                         ],
                     ))
-                    .size(10),
+                    .size(10)
+                    .style(subtle_text_style),
                 );
             } else if !analysis_busy {
-                body = body.push(text(self.t("media.drift_changed_reanalyse")).size(11));
+                body = body.push(
+                    text(self.t("media.drift_changed_reanalyse"))
+                        .size(11)
+                        .style(muted_text_style),
+                );
             }
         } else if !analysis_busy {
-            body = body.push(text(self.t("media.sync_drift_description")).size(10));
+            body = body.push(
+                text(self.t("media.sync_drift_description"))
+                    .size(10)
+                    .style(subtle_text_style),
+            );
         }
         body
     }
@@ -7458,54 +8365,123 @@ impl DesktopApp {
         let header = row![
             text(self.t("media.title")).size(14),
             space::horizontal(),
-            button(text(self.t("media.open"))).on_press(Message::OpenMedia),
-            button(text(self.t("media.burn"))).on_press(Message::BurnSubtitles),
-            button(text(self.t("media.hide"))).on_press(Message::ToggleMedia),
+            button(text(self.t("media.open")).size(12))
+                .padding([4, 9])
+                .style(theme::btn_secondary)
+                .on_press(Message::OpenMedia),
+            button(text(self.t("media.burn")).size(12))
+                .padding([4, 9])
+                .style(theme::btn_ghost)
+                .on_press(Message::BurnSubtitles),
+            button(text(self.t("media.hide")).size(12))
+                .padding([4, 9])
+                .style(theme::btn_ghost)
+                .on_press(Message::ToggleMedia),
         ]
-        .spacing(6)
+        .spacing(theme::SPACE_XS)
         .align_y(Alignment::Center);
-        let mut body = column![header].spacing(6);
+        let mut body = column![header].spacing(theme::SPACE_SM);
 
         if self.media_busy {
-            body = body.push(text(self.t("media.analysing")).size(12));
+            body = body.push(
+                container(text(self.t("media.analysing")).size(12))
+                    .padding(14)
+                    .width(Length::Fill)
+                    .style(theme::subpanel),
+            );
         } else if !self.media_error.is_empty() {
-            body = body.push(text(&self.media_error).size(12));
-            body = body
-                .push(button(text(self.t("media.choose_another"))).on_press(Message::OpenMedia));
+            body = body.push(
+                container(
+                    column![
+                        text(&self.media_error).size(12),
+                        button(text(self.t("media.choose_another")).size(12))
+                            .padding([5, 11])
+                            .style(theme::btn_secondary)
+                            .on_press(Message::OpenMedia),
+                    ]
+                    .spacing(theme::SPACE_SM),
+                )
+                .padding(12)
+                .width(Length::Fill)
+                .style(theme::callout_danger),
+            );
         } else if let Some(asset) = &self.media {
             body = self.add_loaded_media(asset, body);
         } else {
-            body = body.push(text(self.t("media.no_media")).size(12));
-            body = body.push(button(text(self.t("media.open_media"))).on_press(Message::OpenMedia));
+            body = body.push(
+                container(
+                    column![
+                        text(self.t("media.title"))
+                            .size(13)
+                            .style(accent_text_style),
+                        text(self.t("media.no_media"))
+                            .size(12)
+                            .style(muted_text_style),
+                        Space::new().height(4),
+                        button(text(self.t("media.open_media")).size(12))
+                            .padding([6, 14])
+                            .style(theme::btn_primary)
+                            .on_press(Message::OpenMedia),
+                    ]
+                    .spacing(theme::SPACE_SM),
+                )
+                .padding(18)
+                .width(Length::Fill)
+                .style(theme::subpanel),
+            );
         }
 
         container(scrollable(body))
-            .width(Length::Fixed(370.0))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
             .height(Length::Fill)
-            .padding(8)
-            .style(container::rounded_box)
+            .padding(10)
+            .style(theme::panel)
             .into()
     }
 
     fn status_bar(&self) -> Element<'_, Message> {
-        let dirty = if self.document.is_dirty() {
+        let is_dirty = self.document.is_dirty();
+        let dirty = if is_dirty {
             self.t("statusbar.unsaved")
         } else {
             self.t("statusbar.saved")
         };
-        let mut line = row![text(&self.status).size(12), space::horizontal()];
+        let mut line = row![
+            text(&self.status).size(11).style(|t: &Theme| text::Style {
+                color: Some(theme::tokens(t).text_muted),
+            }),
+            space::horizontal(),
+        ];
         if !self.autosave_status.is_empty() {
-            line = line.push(text(&self.autosave_status).size(12));
+            line = line.push(
+                text(&self.autosave_status)
+                    .size(11)
+                    .style(|t: &Theme| text::Style {
+                        color: Some(theme::tokens(t).text_subtle),
+                    }),
+            );
         }
         if !self.recoveries.is_empty() {
             let count = self.recoveries.len().to_string();
-            line =
-                line.push(text(self.tf("statusbar.recovery_files", &[("count", &count)])).size(12));
+            line = line.push(
+                container(text(self.tf("statusbar.recovery_files", &[("count", &count)])).size(11))
+                    .padding([1, 7])
+                    .style(theme::pill_warning),
+            );
         }
-        line = line.push(text(dirty).size(12));
-        container(line.spacing(8).align_y(Alignment::Center))
-            .padding([4, 10])
+        line = line.push(
+            container(text(dirty).size(11))
+                .padding([1, 8])
+                .style(if is_dirty {
+                    theme::pill_warning
+                } else {
+                    theme::pill_accent
+                }),
+        );
+        container(line.spacing(theme::SPACE_SM).align_y(Alignment::Center))
+            .padding([5, 12])
             .width(Length::Fill)
+            .style(theme::status_bar)
             .into()
     }
 }
@@ -7533,16 +8509,13 @@ impl canvas::Program<Message> for WaveformCanvas<'_> {
         _cursor: iced::mouse::Cursor,
     ) -> Vec<Geometry> {
         let mut frame = CanvasFrame::new(renderer, bounds.size());
-        let palette = theme.palette();
-        frame.fill_rectangle(Point::ORIGIN, bounds.size(), palette.background);
+        let t = theme::tokens(theme);
+        frame.fill_rectangle(Point::ORIGIN, bounds.size(), t.canvas);
         let middle = bounds.height / 2.0;
         frame.fill_rectangle(
             Point::new(0.0, middle),
             Size::new(bounds.width, 1.0),
-            iced::Color {
-                a: 0.25,
-                ..palette.text
-            },
+            t.border,
         );
 
         if let Some(waveform) = self.waveform
@@ -7560,7 +8533,7 @@ impl canvas::Program<Message> for WaveformCanvas<'_> {
                 frame.fill_rectangle(
                     Point::new(column as f32, middle - height),
                     Size::new(1.0, height * 2.0),
-                    palette.primary,
+                    t.accent,
                 );
             }
         }
@@ -7571,8 +8544,8 @@ impl canvas::Program<Message> for WaveformCanvas<'_> {
                 Point::new(x, 0.0),
                 Size::new(1.0, bounds.height),
                 iced::Color {
-                    a: 0.22,
-                    ..palette.text
+                    a: 0.32,
+                    ..t.text_muted
                 },
             );
         }
@@ -7581,32 +8554,10 @@ impl canvas::Program<Message> for WaveformCanvas<'_> {
         frame.fill_rectangle(
             Point::new(playhead - 1.0, 0.0),
             Size::new(2.0, bounds.height),
-            palette.danger,
+            t.amber,
         );
 
         vec![frame.into_geometry()]
-    }
-}
-
-/// Blend two colors, so a hover can be derived from the theme rather than
-/// hard-coded for one of the two themes.
-fn mix(from: iced::Color, to: iced::Color, amount: f32) -> iced::Color {
-    iced::Color {
-        r: from.r + (to.r - from.r) * amount,
-        g: from.g + (to.g - from.g) * amount,
-        b: from.b + (to.b - from.b) * amount,
-        a: 1.0,
-    }
-}
-
-/// Text that reads on `background`: the theme's own text when it contrasts,
-/// white or black otherwise.
-fn contrast_against(background: iced::Color) -> iced::Color {
-    let luminance = 0.299 * background.r + 0.587 * background.g + 0.114 * background.b;
-    if luminance > 0.5 {
-        iced::Color::BLACK
-    } else {
-        iced::Color::WHITE
     }
 }
 
@@ -7653,34 +8604,6 @@ fn history_label(localization: &Localization, document: &Document) -> String {
     }
 }
 
-/// A row's style: the selection is the row's own background, the way a grid
-/// marks its current cell.
-fn row_style(theme: &Theme, status: button::Status, selected: bool) -> button::Style {
-    let palette = theme.palette();
-    let background = if selected {
-        palette.primary
-    } else {
-        match status {
-            // A hover is the theme's primary washed toward the background, so
-            // it reads on both themes without a second palette entry.
-            button::Status::Hovered => mix(palette.primary, palette.background, 0.18),
-            button::Status::Pressed => mix(palette.primary, palette.background, 0.32),
-            _ => iced::Color::TRANSPARENT,
-        }
-    };
-    button::Style {
-        background: Some(iced::Background::Color(background)),
-        text_color: if selected {
-            contrast_against(palette.primary)
-        } else {
-            palette.text
-        },
-        border: iced::Border::default(),
-        shadow: iced::Shadow::default(),
-        snap: false,
-    }
-}
-
 /// The status bar's wording for a document error, so a failure is stated rather
 /// than swallowed.
 fn describe(error: &DocumentError) -> String {
@@ -7702,6 +8625,34 @@ fn horizontal_alignment(alignment: TextAlignment, direction: TextDirection) -> H
         Horizontal::Right
     } else {
         Horizontal::Left
+    }
+}
+
+/// Secondary text style used for metadata and form labels.
+fn muted_text_style(t: &Theme) -> text::Style {
+    text::Style {
+        color: Some(theme::tokens(t).text_muted),
+    }
+}
+
+/// Dimmed text style used for hints, notes, and column metadata.
+fn subtle_text_style(t: &Theme) -> text::Style {
+    text::Style {
+        color: Some(theme::tokens(t).text_subtle),
+    }
+}
+
+/// Brand accent text style used for section headings.
+fn accent_text_style(t: &Theme) -> text::Style {
+    text::Style {
+        color: Some(theme::tokens(t).accent),
+    }
+}
+
+/// Accessible error text style for inline status messages.
+fn danger_text_style(t: &Theme) -> text::Style {
+    text::Style {
+        color: Some(theme::danger_text(t)),
     }
 }
 

@@ -2,7 +2,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/branding/wordmark-light.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/branding/wordmark-dark.png">
-    <img src="assets/branding/wordmark-dark.png" alt="ZeidexSoft Subtitle Edit" width="620">
+    <img src="assets/branding/wordmark-dark.png" alt="ZeidexSoft Subtitle Edit" width="440">
   </picture>
 </p>
 
@@ -31,9 +31,33 @@
 
 ![The running desktop app with an eight-cue Arabic/English subtitle open and the checks panel showing a real warning](docs/screenshots/desktop-shell-bilingual-checks.png)
 
-*The running Linux desktop build under Xvfb (not a mock-up): an eight-cue
-Arabic/English SubRip file, cue 2 selected, and the checks panel reporting a
-real line-length warning. More captures and the exact commands are in
+*The running Linux desktop build under Xvfb (not a mock-up): ZeidexSoft navy,
+teal and amber theme, structured BiDi-safe columns, an eight-cue
+Arabic/English SubRip file, and the checks panel reporting a real line-length
+warning. More captures (including the light theme) and the exact commands are
+in [`docs/screenshots/`](docs/screenshots/README.md).*
+
+<p align="center">
+  <img src="docs/screenshots/desktop-shell-bilingual-light.png" alt="Light theme with Arabic row 2 selected" width="900">
+</p>
+
+*Light theme with cue 2 (Arabic) selected, showing tabular timecodes alongside
+shaped right-to-left subtitle text.*
+
+## Demo
+
+<p align="center">
+  <a href="docs/media/desktop-shell-tour.gif"><img src="docs/media/desktop-shell-tour-poster.png" alt="Running desktop shell with the checks panel open on the real line-length warning" width="900"></a>
+</p>
+
+*A 14-second silent tour of the running release build under Xvfb:
+[GIF](docs/media/desktop-shell-tour.gif),
+[MP4](docs/media/desktop-shell-tour.mp4),
+[WebM](docs/media/desktop-shell-tour.webm). It selects an Arabic row, opens
+the checks panel with its real line-length warning, opens the Local AI
+translation panel, and toggles the light theme. The recording recipe and
+measured file details are in [`docs/media/README.md`](docs/media/README.md);
+captures of every side panel and the Arabic interface are in
 [`docs/screenshots/`](docs/screenshots/README.md).*
 
 ## What it does
@@ -218,6 +242,10 @@ The full blocker list and evidence are in
   and verification.
 - [`docs/screenshots/README.md`](docs/screenshots/README.md) — how each
   screenshot was captured.
+- [`docs/design/DESIGN_SYSTEM.md`](docs/design/DESIGN_SYSTEM.md) — implemented
+  desktop theme tokens, button hierarchy, grid columns and contrast checks.
+- [`docs/design/SKILLS_INVENTORY.md`](docs/design/SKILLS_INVENTORY.md) — the
+  project-scoped design skills, their pinned commits, licences and verification.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — local gates and where to put changes.
 - [`SECURITY.md`](SECURITY.md) — private vulnerability reporting and the
   offline-by-default security model.
