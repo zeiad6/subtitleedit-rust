@@ -42,13 +42,36 @@ iced's theme colours for controls and this palette only for brand artwork.
 | File | Purpose |
 |---|---|
 | `logo.svg` | Master icon, 512 × 512 |
-| `logo-512.png`, `logo-128.png`, `logo-64.png`, `logo-32.png` | Raster exports from the master |
+| `logo-16.png` … `logo-1024.png` | Raster exports at 16, 24, 32, 48, 64, 128, 256, 512 and 1024 px |
+| `logo.ico` | Windows multi-resolution icon (7 frames, 16–256 px) |
+| `logo.icns` | macOS icon container (11 PNG slots, 16–1024 px) |
 | `logo-64.rgba` | Raw 64 × 64 RGBA pixels embedded as the desktop window icon |
 | `wordmark-dark.svg` | Wordmark on light surfaces |
 | `wordmark-light.svg` | Wordmark on dark surfaces |
+| `wordmark-dark.png`, `wordmark-light.png` | 1200 px PNG previews of the wordmarks |
+| `installer/wizard-banner.svg` | NSIS welcome/finish page artwork (164 × 314) |
+| `installer/header.svg` | NSIS header strip (150 × 57) |
+| `installer/wizard-banner.bmp`, `installer/header.bmp` | 24-bit BMP exports for NSIS, with PNG previews beside them |
 
-The PNG exports and the raw RGBA file are generated from `logo.svg` by
-`render-icons.sh` (ImageMagick 7, 8-bit output). Do not edit an export by hand.
+Every export is generated from the SVG masters by `render-icons.sh`
+(ImageMagick 7 for raster output, Python 3 standard library for the `.icns`
+container) and written at 8-bit depth. Do not edit an export by hand: change the
+SVG master and run:
+
+```sh
+sh assets/branding/render-icons.sh
+```
+
+Platform packaging consumes these files directly:
+
+- Windows: `logo.ico` is the installer icon and the shortcut icon; the NSIS
+  script reads the two BMPs from `installer/`.
+- macOS: `logo.icns` becomes `Contents/Resources/AppIcon.icns` in the `.app`
+  bundle.
+- Linux: the hicolor PNGs (16–512 px) are installed by the `.deb` and `.rpm`
+  packages under `/usr/share/icons/hicolor/<size>x<size>/apps/subtitle-edit.png`.
+- Desktop window: `logo-64.rgba` is embedded at compile time (`include_bytes!`
+  in `apps/desktop/src/main.rs`).
 
 ## Clear space and minimum size
 
