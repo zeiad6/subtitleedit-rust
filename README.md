@@ -15,25 +15,28 @@ the format and editing behaviour it shows is still current.*
 
 The workspace builds, its tests pass, and the desktop shell performs real
 editing. It is not a finished product: local forced alignment and local
-translation run from the CLI (`align`, `translate`) but are not yet wired into
-the desktop, signed platform installers are absent (an unsigned Linux `.deb`
-is built), audible playback is unverified on a host without an audio device,
-and the pages under `AUDIT/` name every gap rather than rounding it up.
+translation run from the CLI (`align`, `translate`) and from the desktop
+speech and AI panels, but runtime and model are not bundled, signed platform
+installers are absent (an unsigned Linux `.deb` is built), audible playback
+is unverified on a host without an audio device, and the pages under `AUDIT/`
+name every gap rather than rounding it up.
 
 What exists today:
 
 - **Rust workspace** — 27 crates plus a CLI and an iced desktop application,
-  edition 2024, toolchain 1.100.0. The Wave 21 branch
-  `engineering/wave21-integration` passes the local workspace gate with
-  **2867 tests** (0 failed, 0 ignored; 68 result lines), `cargo fmt --check`,
-  `cargo check`, workspace clippy (`-D warnings`) and rustdoc clean; it
-  rewrites forced alignment with language-aware Arabic normalization and a
-  real whisper.cpp Arabic test, adds a `llama-completion` local translation
-  adapter (verified locally on a real Qwen2.5-1.5B GGUF) and a local-first
-  translation helper wired into the CLI `align` and `translate` subcommands,
-  an unsigned Linux `.deb` build in the release workflow, application-level
-  focus restoration around native file dialogs, a real-player PCM loopback
-  test, and the hosted Arabic benchmark workflow.
+  edition 2024, toolchain 1.100.0. The Wave 21 work merged to
+  `main@40a6c1d` passes the local workspace gate at PR #56 head `0233b36`
+  with **2883 tests** (0 failed, 0 ignored; 68 result lines), `cargo fmt
+  --check`, `cargo check`, workspace clippy (`-D warnings`) and rustdoc
+  clean; it rewrites forced alignment with language-aware Arabic
+  normalization and a real whisper.cpp Arabic test, adds a
+  `llama-completion` local translation adapter (verified locally on a real
+  Qwen2.5-1.5B GGUF) and a local-first translation helper wired into the CLI
+  `align` and `translate` subcommands and into the desktop speech and AI
+  panels (forced alignment PR #54, local translation PR #56), an unsigned
+  Linux `.deb` build in the release workflow, application-level focus
+  restoration around native file dialogs, a real-player PCM loopback test,
+  and the hosted Arabic benchmark workflow.
   `AUDIT/WAVE21_FINAL_REPORT.md` records evidence and limits. The
   latest Wave 20 head `50a15d0` passes
   the local workspace gate with **2817 tests** (0 failed, 0 ignored; 67 result
@@ -254,9 +257,11 @@ What exists today:
   refusal and interpolation between measured anchors; 15 crate tests plus a
   real `whisper-cli` Arabic integration test) and runs from the CLI `align`
   subcommand (keeps the transcript wording, writes whisper.cpp timings; a
-  local smoke with whisper.cpp v1.9.6 and `ggml-base.bin` passed), but is not
-  yet wired into a desktop panel; keyframe-based cue discovery is the bounded
-  proposal sweep in
+  local smoke with whisper.cpp v1.9.6 and `ggml-base.bin` passed) and from
+  the desktop speech panel (reuses the ASR audio/model/language fields,
+  previews the aligned cues, and inserts or replaces them as one undo step;
+  runtime and model are not bundled); keyframe-based cue discovery is the
+  bounded proposal sweep in
   the media panel, which extracts no frames; the local TTS adapter is verified
   against espeak-ng 1.52.0 (valid RIFF/WAVE output for English and Arabic
   input text, with Arabic passed through unchanged) by a real-binary test
@@ -275,13 +280,14 @@ What exists today:
   downloader, and one real OpenAI-compatible adapter with TLS, refused
   redirects, request/response caps and incremental UTF-8 streaming. The
   desktop AI panel translates the whole document or the selected cue through
-  that adapter and the invoker: a loopback endpoint runs under Local Only, a
-  remote endpoint needs the panel's explicit consent checkbox, and every cue
-  is one gated call. A run is capped at 200 non-empty cues of 20,000
-  characters, applies as one undo step only after every cue succeeds, and
-  never overwrites text the user edited while it ran; a new document or a
-  Cancel discards the result. Only the name of the environment variable that
-  holds the token is saved, and the value is read when a call is made. Local
+  that adapter and the invoker when its provider is Cloud: a loopback endpoint
+  runs under Local Only, a remote endpoint needs the panel's explicit consent
+  checkbox, and every cue is one gated call. A cloud run is capped at 200
+  non-empty cues of 20,000 characters, applies as one undo step only after
+  every cue succeeds, and never overwrites text the user edited while it ran;
+  a new document or a Cancel discards the result. Only the name of the
+  environment variable that holds the token is saved, and the value is read
+  when a call is made. Local
   ASR adapters invoke an installed `whisper-cli` at engine level and parse
   its real JSON sidecar (proven locally against `whisper.cpp` v1.9.6 with
   tiny/base models; hosted CI skips the real-binary test loudly because
@@ -293,8 +299,12 @@ What exists today:
   `translate_local` example) and runs from the CLI `translate` subcommand
   (local only: the CLI configures no cloud provider, so a missing local
   runtime/model is an explicit error; a local smoke with Qwen2.5-1.5B
-  Instruct Q4_K_M translated a cue in about 7 s including model load), but is
-  not yet wired into the desktop; the token can come from the OS
+  Instruct Q4_K_M translated a cue in about 7 s including model load) and
+  from the desktop AI panel, whose provider picker selects either the cloud
+  endpoint or Local `llama-completion` with a GGUF model (no endpoint,
+  consent or disclosure needed locally; each cue is capped at 4096 bytes; no
+  cloud fallback; runs off the UI thread and cancels independently); runtime
+  and model are not bundled; the token can come from the OS
   keyring or a named environment variable (D-058 is fixed), and no commercial
   endpoint is exercised by CI.
 - **Release packaging** — tagless dry runs have built and uploaded portable
@@ -377,8 +387,9 @@ cargo run -p subtitle-edit-cli -- repair movie.srt --check
 ```
 
 Local forced alignment and local-first translation need an installed
-whisper.cpp or llama.cpp runtime and a local model; the CLI bundles neither
-and configures no cloud translation provider:
+whisper.cpp or llama.cpp runtime and a local model; neither the CLI nor the
+desktop bundles either, and the CLI configures no cloud translation provider
+(the desktop AI panel also offers the local provider with no cloud fallback):
 
 ```sh
 cargo run -p subtitle-edit-cli -- align speech.wav transcript.txt --language ar -o aligned.srt

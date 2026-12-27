@@ -3,10 +3,10 @@
 - Recorded: 2026-12-27 (UTC)
 - Repository: `zeiad6/subtitleedit-rust`, remote
   `https://github.com/zeiad6/subtitleedit-rust.git`
-- Active worktree: `/tmp/opencode/desktop-forced-alignment`
-- Current docs branch: `docs/post-forced-alignment` @ `a713925` (PR #54 merged as `a713925`)
+- Active worktree: `/tmp/opencode/local-translation-docs`
+- Current docs branch: `docs/post-local-translation` @ `40a6c1d` (PR #56 merged as `40a6c1d`)
 - Root checkout: `/root/Downloads/subtitleedit-rust` — synced to `main` @
-  `a713925` (`git fetch origin`, `git checkout main`, `git merge --ff-only
+  `40a6c1d` (`git fetch origin`, `git checkout main`, `git merge --ff-only
   origin/main`); untracked `.opencode/state/`, `@agent-templates`,
   `SubtitleEdit` preserved and not staged or committed
 
@@ -517,7 +517,7 @@ Pinned hosted-workflow inputs:
   repository owner); Rust tracked history clean.
 - SonarCloud fresh successful analysis (D-032 external service; last
   analysis failed/cancelled; not a required gate).
-- Desktop/CLI wiring for local translation (forced alignment is wired into CLI `1892565` and desktop PR #54 `a713925`); model and runtime not bundled.
+- Desktop/CLI wiring for local translation is complete: CLI `translate` in `1892565`, desktop AI panel Local provider in PR #56 (`0233b36`, merged `40a6c1d`), forced alignment wired into CLI `1892565` and desktop PR #54 `a713925`; model and runtime not bundled.
 Hosted runs at `cd4bfdf` completed green (CI 11/11, Arabic benchmark,
 Security 5/5, Release 6/6). The docs-only head `322a635` benchmark
 `52000536118` succeeded; CI `52000536122` was cancelled after `media-ocr`
@@ -575,6 +575,28 @@ for this audit commit. Error-memory row
 fixed with the `SpeechResultCues` alias; DB total 435 at record time). D-017
 and D-094 remain `PARTIAL` for bundled runtime/model, desktop translation
 wiring and the remaining gaps.
+
+Post-Wave-21 desktop local translation (PR #56): `0233b36`
+(`feat(desktop): wire local translation into the AI panel`, 7 files,
++804/−135) added `TranslationProviderKind` and `ai_provider`/
+`ai_llama_binary`/`ai_llama_model` preferences, `translate_cues_local`
+(local-first via `translate_subtitle_local_first`, `CancellableLocal`,
+`NoCloud` with no cloud fallback, 4096-byte cue limit), the AI panel
+Cloud/Local provider picker with blocking-pool runs and independent
+cancellation, `FocusTarget::AiLlamaBinary`/`AiLlamaModel`, and 11
+English/Arabic locale keys with 8 new desktop tests. Local gate passed: fmt,
+clippy and `cargo test --workspace --locked` — **2883 passed, 0 failed, 0
+ignored, 68 result lines** (`/tmp/opencode/wtest-local-translation.log`),
+desktop 316, ui-components 43. PR #56 head `0233b36` CI `52037404401` 11/11
+and Arabic benchmark `52037404335` success; SonarCloud external check failed
+(D-032, not required). Merged as `40a6c1d` at 2026-12-27T01:29:56Z;
+`main@40a6c1d` Arabic benchmark `52038262690` success (01:32:59Z)
+and CI `52038262748` success 11/11 (01:38:22Z). Root synced to `main@40a6c1d`;
+the worktree `/tmp/opencode/local-translation-docs` moved to
+`docs/post-local-translation` for this audit commit. Error-memory row
+`458d6310-80ca-48e1-abeb-511b27a31a95` added (clippy
+`needless_borrows_for_generic_args` in a desktop test; DB total 437). D-017
+and D-094 remain `PARTIAL` for bundled runtime/model and remaining gaps.
 
 ## Next commands (when runners/approvals allow)
 

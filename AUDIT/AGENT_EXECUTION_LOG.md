@@ -1624,3 +1624,43 @@ connectivity returned, the branch was pushed and hosted verification ran:
   fast-forwarded to `main@a713925`; docs branch `docs/post-forced-alignment`
   records the audit and handoff updates. No tag, release, publication,
   force-push, secret exposure or test disabling occurred.
+
+## Post-Wave-21 desktop local translation — 2026-12-27
+
+- **Scope:** coordinator wired local translation into the desktop AI panel
+  (`feat/desktop-local-translation`, base `5491ff9`, worktree
+  `/tmp/opencode/desktop-local-translation`; code commit `0233b36`, 7 files
+  +804/−135), closing the desktop caller gap for local translation while
+  keeping runtime/model bundling open and D-017/D-094 `PARTIALLY_RESOLVED`.
+- **Code:** `apps/desktop/src/preferences.rs` adds `TranslationProviderKind`
+  (`Cloud` default, `Local`; `snake_case` serde) and
+  `ai_provider`/`ai_llama_binary`/`ai_llama_model` preferences (trimmed in
+  `sanitized()`, old files default to Cloud). `apps/desktop/src/translate.rs`
+  adds `translate_cues_local` (local-first via
+  `translate_subtitle_local_first` with `CancellableLocal` and `NoCloud`, no
+  cloud fallback; 4096-byte per-cue limit enforced before a task starts;
+  typed error mapping including cancellation). `apps/desktop/src/app.rs`
+  adds the Cloud/Local provider picker to the AI panel: Local shows the
+  `llama-completion` and GGUF path fields, hides cloud fields, needs no
+  endpoint/consent/disclosure, runs on the blocking pool with an independent
+  cancellation token (`ai_local_cancel`, stopped by `cancel_ai_run()`), and
+  applies results as one undo step; the workspace translation stage shares
+  the configuration. `apps/desktop/src/a11y.rs` adds
+  `FocusTarget::AiLlamaBinary`/`AiLlamaModel`; `crates/ui-components/src/locale.rs`
+  adds 11 English/Arabic locale keys; 8 new desktop tests.
+- **Local gate:** `cargo fmt --all -- --check`, workspace clippy (`-D
+  warnings`) and `cargo test --workspace --locked` PASSED; **2883 passed, 0
+  failed, 0 ignored, 68 result lines** (`/tmp/opencode/wtest-local-translation.log`),
+  desktop 316 and ui-components 43. Clippy `needless_borrows_for_generic_args`
+  in a desktop test was fixed; error-memory row
+  `458d6310-80ca-48e1-abeb-511b27a31a95` added (DB total 437).
+- **Hosted and merge:** PR #56 head `0233b36` CI `52037404401` 11/11
+  (including `macos` 7m41s and `desktop` 2m10s) and Arabic benchmark
+  `52037404335` success; external SonarCloud check failed (D-032, not a
+  required gate). Merged as `40a6c1d` at 2026-12-27T01:29:56Z;
+  `main@40a6c1d` Arabic benchmark `52038262690` success; CI `52038262748`
+  recorded in `AUDIT/INTEGRATION_STATE.md`. Root `/root/Downloads/subtitleedit-rust`
+  fast-forwarded to `main@40a6c1d`; docs branch
+  `docs/post-local-translation` records the audit and handoff updates. No
+  tag, release, publication, force-push, secret exposure or test disabling
+  occurred.
