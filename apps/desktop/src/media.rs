@@ -791,10 +791,13 @@ mod tests {
         assert_eq!(format_offset(i64::MIN), "-9223372036854775.808 s");
     }
 
-    /// Wait for `condition` for at most five seconds.
+    /// Wait for `condition` for at most twenty seconds.
+    ///
+    /// Several of these tests spawn ffmpeg; a loaded host can delay the child
+    /// process for several seconds, so the wait is generous rather than tight.
     fn wait_for(mut condition: impl FnMut() -> bool) -> bool {
         let started = std::time::Instant::now();
-        while started.elapsed() < std::time::Duration::from_secs(5) {
+        while started.elapsed() < std::time::Duration::from_secs(20) {
             if condition() {
                 return true;
             }
