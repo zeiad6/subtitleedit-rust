@@ -898,8 +898,13 @@ mod tests {
         let cancel = Cancel::new();
         cancel.cancel();
 
-        let error = align_with_cancel(&provider, &model, &audio, "one two", "en", Some(&cancel))
-            .expect_err("a cancelled run has no measured timings");
+        let error = test_support::retry_while_text_busy(
+            || align_with_cancel(&provider, &model, &audio, "one two", "en", Some(&cancel)),
+            |error: &forced_alignment_error::Error| {
+                matches!(error, forced_alignment_error::Error::Alignment(message) if message.contains("Text file busy"))
+            },
+        )
+        .expect_err("a cancelled run has no measured timings");
 
         assert!(
             error.to_string().contains("cancelled"),
