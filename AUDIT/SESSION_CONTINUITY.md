@@ -516,3 +516,40 @@ merge.
   distribution decisions (D-017/D-094), Apple-event handling (D-105) and
   D-030/D-055 upstream reviews. Never tag, publish, force-push or reveal
   secrets without explicit owner approval.
+
+## Wave 23 independent review follow-up (2026-12-27, `main@9b4dc92`)
+
+- **Merged closeout:** PR #63 (`docs/wave23-closeout`) merged `main` at
+  `9b4dc9297ac859fbc123a6b638657374c9fb891c`; hosted CI `52083753592`
+  11/11 and Arabic benchmark `52083753584` `PASSED` on that HEAD.
+- **Independent final review:** read-only child session
+  `ses_d49150d6cffezhXr15VSSvp8i7` (`opencode/nemotron-3.5-super-vl-free`,
+  verified free) reviewed the Wave 23 code, theme/RTL helpers, 675-ID locale
+  parity, 5 skills + lockfile, 7 panels at 380 px, screenshot/media metadata,
+  README links/badges and honest limits. No Critical/Major/Minor findings;
+  one Nit: README cited `AUDIT/BENCHMARK_RESULTS.md` for the Arabic ASR WER
+  figures, which actually live in `AUDIT/ASR_BENCHMARKS.md` /
+  `AUDIT/ASR_ENGINE_EVALUATION.md`. Verdict `APPROVE_WITH_FIXES`; after the
+  README citation was corrected the same reviewer returned `APPROVE`.
+- **Fix + records:** branch `docs/wave23-independent-review`; `README.md`
+  citation corrected, `AUDIT/WAVE23_INDEPENDENT_REVIEW.md` added, D-106
+  recorded in `DEFECT_REGISTER.md` (FIXED), D-106 details in
+  `ENGINEERING_DECISIONS.md` ADR-W23-08, W23-12/W23-13 in
+  `AGENT_TASK_REGISTRY.md`, handoff updated after hosted verification.
+  Aside from that, the only source change is the test-only D-107 fix in
+  `apps/desktop/src/media.rs` (CI `52097563862` on head `8dfe13e` failed
+  `media-ocr` in `the_playback_transport_feeds_decoded_audio_to_its_sink`
+  because the test asserted `written_count() > 0` after the asynchronous
+  `stop()` sink reset; now it verifies nonzero samples before stop and waits
+  for `written_count() == 0` after stop). No production code, `Cargo.lock`,
+  asset, skill, workflow or historical snapshot changed. 33 README relative targets checked, 0 missing;
+  `git diff --check` clean.
+- **Reviewer limitation:** the reviewer model has no image input and could
+  not open the PNGs; its approval of visual claims rests on capture
+  methodology, dimensions/hashes, CI artifact and source inspection. The
+  coordinator additionally ran `tesseract` 5 (`eng` + `ara`) on the workspace,
+  Arabic-UI, AI-local and preferences captures, confirming real rendered UI
+  text and RTL row order; this is supplementary, not human visual review.
+- **Hosted verification:** the follow-up docs branch run results are recorded
+  in `AUDIT/WAVE23_INDEPENDENT_REVIEW.md`; the final `main` HEAD push run IDs
+  are recorded in `.opencode/state/handoff.md`.

@@ -1768,3 +1768,39 @@ connectivity returned, the branch was pushed and hosted verification ran:
   `SESSION_CONTINUITY.md`, `CHANGELOG.md`; handoff updated atomically with
   backup. No tag, release, publication, force-push, secret exposure or test
   disabling.
+
+## Wave 23 independent review follow-up (2026-12-27, `main@9b4dc92`)
+
+- **Baseline:** closeout PR #63 merged `main` at `9b4dc92`; CI
+  `52083753592` 11/11 and Arabic `52083753584` PASS on that HEAD. Independent
+  reviewer `opencode/nemotron-3.5-super-vl-free` (free; child session
+  `ses_d49150d6cffezhXr15VSSvp8i7`) reviewed the Wave 23 diff, theme/RTL,
+  locale parity (675/675), skills + lockfile (5), seven 380 px panels,
+  screenshot/media metadata, README links/badges and limitations:
+  `APPROVE_WITH_FIXES` (no Critical/Major/Minor; one Nit: README ASR
+  citation pointed at `AUDIT/BENCHMARK_RESULTS.md` instead of
+  `AUDIT/ASR_BENCHMARKS.md` / `AUDIT/ASR_ENGINE_EVALUATION.md`).
+- **Fix:** branch `docs/wave23-independent-review` — README citation
+  corrected; same reviewer re-read the lines and targets and returned
+  `APPROVE`; new `AUDIT/WAVE23_INDEPENDENT_REVIEW.md`; D-106 logged FIXED;
+  ADR-W23-08; W23-12/W23-13; paired continuity records and handoff updated.
+  No production code/Cargo/assets/skills/workflows changed. 33 README
+  relative links valid; `git diff --check` clean.
+- **Flaky test exposed on PR #64 head `8dfe13e`:** CI `52097563862` failed
+  `media-ocr` — `media::tests::the_playback_transport_feeds_decoded_audio_to_its_sink`
+  asserted `sink.written_count() > 0` after `player.stop()`; stop
+  asynchronously resets sinks (`EngineCommand::Stop` → `reset_sinks()` →
+  `FakeAudioSink::reset()` → `clear()`), so the assertion raced the reset.
+  Logged D-107 and error memory `59faf7aa-…` (`test-race`, total 446 after
+  the runner-capacity entry `7598e3aa-…` for Release dry run `52090955512`).
+  Test-only fix in `apps/desktop/src/media.rs` (ADR-W23-09, W23-14): nonzero
+  written samples before stop, then `wait_for(|| sink.written_count() == 0)`
+  after stop; local test passed 10/10 consecutive direct runs and the
+  desktop crate suite passed; no production code changed.
+- **Limitation:** reviewer had no image input and could not open the PNGs;
+  visual approval rests on capture method, hashes/dimensions, CI artifact and
+  source. Coordinator OCR (`tesseract` 5, eng+ara) of four screenshots
+  confirmed real UI text and RTL row order as supplementary evidence.
+- **Hosted:** branch PR checks and final `main` runs (CI, Arabic,
+  Security, Fuzz, tagless Release dry run) recorded in the handoff and final
+  report; no tag, release, publication, force-push or secret exposure.

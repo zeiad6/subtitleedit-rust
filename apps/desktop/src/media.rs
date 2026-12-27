@@ -849,8 +849,17 @@ mod tests {
             wait_for(|| sink.written_count() > 0),
             "decoded PCM reaches the sink"
         );
+        assert!(
+            sink.written_samples()
+                .iter()
+                .any(|sample| sample.abs() > 0.0),
+            "the decoded tone reaches the sink"
+        );
         player.stop();
-        assert!(sink.written_count() > 0);
+        assert!(
+            wait_for(|| sink.written_count() == 0),
+            "stop resets the sink"
+        );
     }
 
     #[cfg(unix)]

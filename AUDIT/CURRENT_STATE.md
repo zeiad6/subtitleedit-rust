@@ -1,5 +1,43 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 23 independent review follow-up (2026-12-27, `main@9b4dc92`)
+
+- **Baseline:** PR #63 closeout merged as `main` = `origin/main` =
+  `9b4dc9297ac859fbc123a6b638657374c9fb891c`; CI `52083753592` 11/11 and
+  Arabic ASR benchmark `52083753584` PASS on that HEAD; 0 open PRs, 0 tags,
+  0 releases.
+- **Independent final review:** read-only child session
+  `ses_d49150d6cffezhXr15VSSvp8i7`, free model
+  `opencode/nemotron-3.5-super-vl-free`. Verdict `APPROVE_WITH_FIXES` with no
+  Critical/Major/Minor findings; one Nit (D-106): `README.md` cited
+  `AUDIT/BENCHMARK_RESULTS.md` for the Arabic ASR WER figures while the
+  measured result is `AUDIT/ASR_BENCHMARKS.md` (method
+  `AUDIT/ASR_ENGINE_EVALUATION.md`). Verified independently: 675/675 locale
+  IDs, 5 project skills vs `skills-lock.json`, seven 380 px panels, 12 PNGs
+  1280×820 8-bit sRGB and recorded bytes/hashes, README targets/badges,
+  ASR values 44.3316% / 57.0220%, honest limits. Record:
+  `AUDIT/WAVE23_INDEPENDENT_REVIEW.md`.
+- **Fix (this branch, `docs/wave23-independent-review`):** README now cites
+  `AUDIT/ASR_BENCHMARKS.md` and `AUDIT/ASR_ENGINE_EVALUATION.md`; same
+  reviewer re-read the lines and targets and returned **APPROVE** (Nit
+  closed). 33 README relative targets exist, 0 missing; `git diff --check`
+  clean. Docs-only except a test-only determinism fix in
+  `apps/desktop/src/media.rs` (D-107: `the_playback_transport_feeds_decoded_audio_to_its_sink`
+  raced `stop()`'s asynchronous sink reset and failed hosted CI `52097563862`
+  on head `8dfe13e`; fixed to wait for `written_count() == 0` after stop; no
+  production code, `Cargo.lock`, asset, skill, workflow or historical
+  `WAVE23_*` snapshot changed). D-106/D-107 logged `FIXED`; ADR-W23-08/09;
+  W23-12..W23-14; paired continuity records and handoff synchronized.
+- **Limitation:** the reviewer model has no image input and could not open
+  the PNGs; visual approval rests on capture method, dimensions/hashes, CI
+  artifact and source. Coordinator OCR spot-check (`tesseract` 5, `eng` +
+  `ara`) of workspace, Arabic-UI, AI-local and preferences captures confirms
+  real rendered UI text and RTL row order (supplementary, not human review).
+- **Status:** unchanged from `AUDIT/WAVE23_BLOCKER_REGISTRY.md`; D-033
+  publication and D-019 signing remain `BLOCKED_EXTERNAL_AUTHORIZATION`;
+  hosted PR and final `main` run IDs recorded in
+  `AUDIT/WAVE23_INDEPENDENT_REVIEW.md` and `.opencode/state/handoff.md`.
+
 ## Wave 23 — Desktop visual design system, UX, skills, screenshots and demo (2026-12-27, `main@bf910d3`)
 
 - **Merged PR (merge commit, 0 open):** #62 `bf910d3` from branch
