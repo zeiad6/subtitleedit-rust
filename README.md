@@ -95,7 +95,8 @@ captures of every side panel and the Arabic interface are in
   reproducible hosted Arabic benchmark workflow. Arabic ASR quality is
   measured on 30 FLEURS `ar_eg` clips: normalized WER 44.33% with
   `ggml-base.bin` and 57.02% with `ggml-tiny.bin` (see
-  [`AUDIT/BENCHMARK_RESULTS.md`](AUDIT/BENCHMARK_RESULTS.md)).
+  [`AUDIT/ASR_BENCHMARKS.md`](AUDIT/ASR_BENCHMARKS.md) and
+  [`AUDIT/ASR_ENGINE_EVALUATION.md`](AUDIT/ASR_ENGINE_EVALUATION.md)).
 - **Command-line tool** — `formats`, `info`, `convert`, `streams`, `extract`,
   `compare`, `edit`, `repair`, `align`, `translate`.
 

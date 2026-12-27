@@ -787,3 +787,24 @@ audit files.
   pipeline. Update `assets/branding/BRAND.md` and README hero width to 440.
 - **Verification:** committed PNGs are 1020×360; icon exports untouched;
   README renders wordmark in `<picture>`.
+
+## ADR-W23-08 — Independent review follow-up corrects the ASR citation only
+
+- **Context:** the independent Wave 23 reviewer approved the work subject to
+  one documentation Nit (D-106): `README.md` cited
+  `AUDIT/BENCHMARK_RESULTS.md` for the Arabic ASR WER figures while the
+  measured result lives in `AUDIT/ASR_BENCHMARKS.md` (method in
+  `AUDIT/ASR_ENGINE_EVALUATION.md`); the summary file says ASR is not
+  measured there.
+- **Decision:** change only the README citation to point at the measured
+  result and method files; add `AUDIT/WAVE23_INDEPENDENT_REVIEW.md` and
+  D-106; synchronize the paired continuity records and handoff. No product
+  code, dependency, asset, skill, workflow or historical audit snapshot is
+  modified.
+- **Alternatives rejected:** editing the historical
+  `AUDIT/BENCHMARK_RESULTS.md` snapshot (would rewrite history), or adding a
+  clarifying sentence there (unnecessary when the README can cite the real
+  measurement directly).
+- **Verification:** same reviewer session re-read the changed lines and both
+  targets and returned `APPROVE`; 33 README relative targets scanned, 0
+  missing; `git diff --check` clean; docs-only branch re-run through hosted CI.
