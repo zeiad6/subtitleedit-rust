@@ -141,6 +141,44 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
   merged `2befea7`). Error-memory row
   `465aa528-da57-47ca-b96d-b7e032968495` updated with the root cause and fix.
 
+### Post-Wave-21 — Desktop forced alignment wiring — 2026-12-27
+
+#### Added
+
+- `crates/forced-alignment/src/lib.rs`: `align_with_cancel` accepts an
+  optional cancellation token while `align_with` delegates with `None`; a new
+  test (`a_cancelled_alignment_run_is_refused_not_guessed`) proves a cancelled
+  run stops without inventing timings.
+- `apps/desktop/src/speech.rs`: `speech::Alignment` (display name, summary,
+  cue count, capped cues and bounded preview) and `align_transcript`, which
+  uses `WhisperCli::discover()` and `forced_alignment::align_with_cancel` and
+  refuses an empty reference transcript before discovery.
+- `apps/desktop/src/app.rs`: the speech panel now runs local forced
+  alignment against the current document text using the existing ASR
+  audio/model/language fields, with independent busy/generation/cancel state,
+  a bounded preview, and one-undo-step Insert cues / Replace document through
+  the shared transcription/alignment cue path. Alignment is mutually
+  exclusive with transcription and is cleared when the audio path changes or
+  a transcription starts.
+- `crates/ui-components/src/locale.rs`: English and Arabic keys for the
+  alignment panel (`speech.busy`, `speech.align.*`, `error.task_alignment`)
+  plus updated transcription hints.
+
+#### Verification
+
+- `cargo fmt --all -- --check`, clippy (`-p subtitle-edit-desktop -p
+  forced-alignment -p ui-components --all-targets --locked -- -D warnings`)
+  and `cargo test --workspace --locked` passed. Targeted desktop tests: 308
+  passed; ui-components: 43 passed; forced-alignment tests passed including
+  the new cancellation test.
+- PR #54 head `9f9ba22` passed CI `52031217531` (11/11) and Arabic benchmark
+  `52031217524`; merged as `a713925` at 2026-12-27T00:33:23Z.
+  `main@a713925` CI `52032114105` (11/11) and Arabic benchmark
+  `52032114011` passed. External SonarCloud check failed/cancelled (D-032,
+  not a required gate).
+- Error-memory row `5033c79f-644d-49b7-8ca3-6ab6dc621562` records the
+  clippy `type_complexity` fix (`SpeechResultCues` alias).
+
 ### Wave 20 — Combined AI workspace panel and explicit keyboard focus ring — 2026-12-24
 
 #### Added

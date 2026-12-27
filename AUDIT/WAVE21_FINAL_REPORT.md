@@ -1014,7 +1014,8 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
   scroll latency/Slint comparison (D-023); tag-gated publication (D-033);
   hosted amd64 `.deb` binary execution; signed artifacts and Windows/macOS
   installers (D-019); external SonarCloud status (D-032); desktop wiring for
-  forced alignment and local translation (CLI wired in `1892565`); upstream
+  local translation (forced alignment wired into the desktop in PR #54
+  `a713925`; CLI `align`/`translate` wired in `1892565`); upstream
   credential rotation (D-015).
 - Owner-approval blockers: D-033 tag/publication; D-024 paid inference
   budget/credentials and GPU hardware; D-019 code-signing certificates and
@@ -1031,9 +1032,33 @@ Full matrix: `AUDIT/WAVE21_PHASE25_MATRIX.md`.
    inference budget/credentials and GPU hardware; D-019 code-signing certs
    and Windows/macOS installers; D-015 upstream credential rotation; D-032
    SonarCloud token/scan; GUI/AT/screen-reader and Windows/macOS test
-   sessions; desktop wiring for forced alignment and local translation
-   (CLI `align`/`translate` wired in `1892565`); execution of the hosted
-   amd64 `.deb` on an amd64 system.
+   sessions; desktop wiring for local translation (forced alignment wired
+   into the desktop in PR #54; CLI `align`/`translate` wired in `1892565`);
+   execution of the hosted amd64 `.deb` on an amd64 system.
 3. After any new push, watch CI and the `Arabic ASR benchmark` workflow;
    record run URLs and any failures in `$HOME/.local/share/opencode/errors.db`
    and `AUDIT/INTEGRATION_STATE.md`.
+
+## 11. Post-Wave-21 update — desktop forced alignment (PR #54, 2026-12-27)
+
+- `9f9ba22` (`feat(desktop): wire local forced alignment into the speech
+  panel`, 6 files +715/−78) wires local forced alignment into the desktop
+  speech panel: `forced_alignment::align_with_cancel` (with a cancellation
+  test), `speech::Alignment`/`align_transcript`, background
+  busy/generation/cancel state, bounded preview, one-undo-step cue
+  insertion/replacement using the existing ASR fields, and English/Arabic
+  locale keys.
+- Local gate passed: fmt, clippy (`-p subtitle-edit-desktop -p
+  forced-alignment -p ui-components --all-targets --locked -- -D warnings`)
+  and `cargo test --workspace --locked`; targeted desktop 308 + ui-components
+  43 + forced-alignment tests passed. Error-memory row
+  `5033c79f-644d-49b7-8ca3-6ab6dc621562` records the clippy
+  `type_complexity` fix (`SpeechResultCues` alias).
+- PR #54 merged as `a713925` at 2026-12-27T00:33:23Z after head `9f9ba22`
+  passed CI `52031217531` (11/11) and Arabic benchmark `52031217524`;
+  `main@a713925` CI `52032114105` (11/11) and Arabic benchmark
+  `52032114011` passed. SonarCloud external check failed/cancelled (D-032,
+  not required).
+- D-017/D-094 stay `PARTIAL` for bundled runtime/model, desktop local
+  translation wiring and remaining gaps; the Wave 21 CLI wiring remains
+  `1892565`.
