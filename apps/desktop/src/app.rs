@@ -37,7 +37,8 @@ use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
 use crate::ocr::{self, OcrAsset};
 use crate::preferences::{
-    self, CredentialSourceKind, Preferences, ValidationFields, ValidationSettings,
+    self, CredentialSourceKind, Preferences, TranslationProviderKind, ValidationFields,
+    ValidationSettings,
 };
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
@@ -423,9 +424,13 @@ pub struct DesktopApp {
     batch_generation: u64,
     /// Whether the AI panel occupies the right side.
     show_ai: bool,
+    /// Which backend the AI panel runs.
+    ai_provider: TranslationProviderKind,
     /// The AI endpoint, model, credential variable and language pair.
     ai_endpoint: String,
     ai_model: String,
+    ai_llama_binary: String,
+    ai_llama_model: String,
     ai_credential_env: String,
     ai_source: String,
     ai_target: String,
@@ -464,8 +469,10 @@ pub struct DesktopApp {
     ai_sources: Vec<(usize, String)>,
     /// A generation counter that makes a stale translation harmless.
     ai_generation: u64,
-    /// The stop flag for the run in flight, if any.
+    /// The stop flag for the cloud run in flight, if any.
     ai_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// The stop token for the local run in flight, if any.
+    ai_local_cancel: Option<core::Cancel>,
     /// How many cues the last successful run changed.
     ai_applied: usize,
     /// Whether the combined AI workspace panel occupies the right side.
@@ -593,9 +600,14 @@ pub enum Message {
     TogglePreferences,
     /// Show or hide the AI panel.
     ToggleAi,
+    /// Which translation backend the panel should run.
+    AiProviderPicked(TranslationProviderKind),
     /// The AI endpoint, model, credential variable or language pair changed.
     AiEndpointChanged(String),
     AiModelChanged(String),
+    /// The local llama-completion path or GGUF model path changed.
+    AiLlamaBinaryChanged(String),
+    AiLlamaModelChanged(String),
     AiCredentialChanged(String),
     AiSourceChanged(String),
     AiTargetChanged(String),
@@ -807,8 +819,11 @@ impl DesktopApp {
         let shortcut_edits = preferences.shortcuts.clone();
         let preferences_autosave = preferences.autosave_secs.to_string();
         let dark = preferences.dark;
+        let ai_provider = preferences.ai_provider;
         let ai_endpoint = preferences.ai_endpoint.clone();
         let ai_model = preferences.ai_model.clone();
+        let ai_llama_binary = preferences.ai_llama_binary.clone();
+        let ai_llama_model = preferences.ai_llama_model.clone();
         let ai_credential_env = preferences.ai_credential_env.clone();
         let ai_source = preferences.ai_source.clone();
         let ai_target = preferences.ai_target.clone();
@@ -958,8 +973,11 @@ impl DesktopApp {
             batch_report: None,
             batch_generation: 0,
             show_ai: false,
+            ai_provider,
             ai_endpoint,
             ai_model,
+            ai_llama_binary,
+            ai_llama_model,
             ai_credential_env,
             ai_source,
             ai_target,
@@ -975,6 +993,7 @@ impl DesktopApp {
             ai_sources: Vec::new(),
             ai_generation: 0,
             ai_cancel: None,
+            ai_local_cancel: None,
             ai_applied: 0,
             show_workspace: false,
             workspace_source: workspace::Source::Document,
@@ -1159,12 +1178,23 @@ impl DesktopApp {
             other => {
                 if let Some(message) = other.strip_prefix("the provider cannot be used: ") {
                     self.tf("ai.provider_refused", &[("message", message)])
+                } else if let Some(message) =
+                    other.strip_prefix("the local translator is unavailable: ")
+                {
+                    self.tf("ai.local_unavailable", &[("message", message)])
+                } else if let Some(message) = other.strip_prefix("local translation failed: ") {
+                    self.tf("ai.local_failed", &[("message", message)])
                 } else if let Some(rest) = other.strip_prefix("cue ") {
                     if let Some((cue, message)) = rest.split_once(": ") {
                         self.tf("ai.cue_error", &[("cue", cue), ("message", message)])
                     } else if let Some(cue) = rest.strip_suffix(" is longer than 20000 characters")
                     {
                         self.tf("ai.cue_too_long", &[("cue", cue)])
+                    } else if let Some((cue, bytes)) = rest
+                        .strip_suffix(" bytes; the local translation limit is 4096 bytes")
+                        .and_then(|head| head.split_once(" is "))
+                    {
+                        self.tf("ai.local_cue_too_long", &[("cue", cue), ("bytes", bytes)])
                     } else {
                         other.to_string()
                     }
@@ -1737,6 +1767,18 @@ impl DesktopApp {
                     self.focus_after_close(WhichPanel::Ai)
                 }
             }
+            Message::AiProviderPicked(provider) => {
+                self.ai_provider = provider;
+                Task::none()
+            }
+            Message::AiLlamaBinaryChanged(value) => {
+                self.ai_llama_binary = value;
+                Task::none()
+            }
+            Message::AiLlamaModelChanged(value) => {
+                self.ai_llama_model = value;
+                Task::none()
+            }
             Message::AiEndpointChanged(value) => {
                 self.ai_endpoint = value;
                 // The stored acknowledgement names one provider: a different
@@ -1814,13 +1856,7 @@ impl DesktopApp {
             Message::AiFinished(generation, result) => self.ai_finished(generation, result),
             Message::CancelTranslation => {
                 if self.ai_busy {
-                    self.ai_generation = self.ai_generation.wrapping_add(1);
-                    self.ai_busy = false;
-                    self.ai_selection = None;
-                    self.ai_sources.clear();
-                    if let Some(cancel) = self.ai_cancel.take() {
-                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-                    }
+                    self.cancel_ai_run();
                     self.status = self.t("ai.cancelled");
                     if self.workspace_active_stage() == Some(workspace::Stage::Translate) {
                         self.workspace_run = None;
@@ -2922,14 +2958,22 @@ impl DesktopApp {
     /// The generation bump makes a result already in flight harmless even if it
     /// arrives after the new document has loaded.
     fn forget_ai_run(&mut self) {
+        self.cancel_ai_run();
+        self.ai_applied = 0;
+        self.ai_error.clear();
+    }
+
+    /// Stop the translation in flight, whichever backend is running it.
+    fn cancel_ai_run(&mut self) {
         self.ai_generation = self.ai_generation.wrapping_add(1);
         self.ai_busy = false;
         self.ai_selection = None;
         self.ai_sources.clear();
-        self.ai_applied = 0;
-        self.ai_error.clear();
         if let Some(cancel) = self.ai_cancel.take() {
             cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(cancel) = self.ai_local_cancel.take() {
+            cancel.cancel();
         }
     }
 
@@ -3036,8 +3080,11 @@ impl DesktopApp {
             return Task::none();
         }
         let config = TranslationConfig {
+            provider: self.ai_provider,
             endpoint: self.ai_endpoint.clone(),
             model: self.ai_model.clone(),
+            llama_binary: self.ai_llama_binary.clone(),
+            llama_model: self.ai_llama_model.clone(),
             credential_env: self.ai_credential_env.clone(),
             source: self.ai_source.clone(),
             target: self.ai_target.clone(),
@@ -3069,8 +3116,6 @@ impl DesktopApp {
             .collect();
         self.ai_generation = self.ai_generation.wrapping_add(1);
         let generation = self.ai_generation;
-        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        self.ai_cancel = Some(cancel.clone());
         let scope = if selection.is_some() {
             self.t("ai.scope_selection")
         } else {
@@ -3083,6 +3128,25 @@ impl DesktopApp {
             "translation.running",
             &[("scope", &scope), ("target", &config.target)],
         );
+        if config.provider == TranslationProviderKind::Local {
+            let cancel = core::Cancel::new();
+            self.ai_local_cancel = Some(cancel.clone());
+            self.ai_cancel = None;
+            return Task::perform(
+                async move {
+                    tokio::task::spawn_blocking(move || {
+                        translate::translate_cues_local(&subtitle, &config, Some(cancel))
+                            .map_err(|error| error.to_string())
+                    })
+                    .await
+                    .unwrap_or_else(|error| Err(error.to_string()))
+                },
+                move |result| Message::AiFinished(generation, result),
+            );
+        }
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.ai_cancel = Some(cancel.clone());
+        self.ai_local_cancel = None;
         Task::perform(
             async move {
                 translate::translate_cues_with_cancel(
@@ -3109,6 +3173,7 @@ impl DesktopApp {
         }
         self.ai_busy = false;
         self.ai_cancel = None;
+        self.ai_local_cancel = None;
         let in_workspace = self.workspace_active_stage() == Some(workspace::Stage::Translate);
         let sources = std::mem::take(&mut self.ai_sources);
         match result {
@@ -3202,8 +3267,11 @@ impl DesktopApp {
     /// preference fields.
     fn save_ai_settings(&mut self) {
         let mut preferences = self.preferences.clone();
+        preferences.ai_provider = self.ai_provider;
         preferences.ai_endpoint = self.ai_endpoint.clone();
         preferences.ai_model = self.ai_model.clone();
+        preferences.ai_llama_binary = self.ai_llama_binary.clone();
+        preferences.ai_llama_model = self.ai_llama_model.clone();
         preferences.ai_credential_env = self.ai_credential_env.clone();
         preferences.ai_source = self.ai_source.clone();
         preferences.ai_target = self.ai_target.clone();
@@ -3219,8 +3287,11 @@ impl DesktopApp {
             preferences.ai_disclosure_policy_version = 0;
         }
         let preferences = preferences.sanitized();
+        self.ai_provider = preferences.ai_provider;
         self.ai_endpoint = preferences.ai_endpoint.clone();
         self.ai_model = preferences.ai_model.clone();
+        self.ai_llama_binary = preferences.ai_llama_binary.clone();
+        self.ai_llama_model = preferences.ai_llama_model.clone();
         self.ai_credential_env = preferences.ai_credential_env.clone();
         self.ai_source = preferences.ai_source.clone();
         self.ai_target = preferences.ai_target.clone();
@@ -4758,13 +4829,7 @@ impl DesktopApp {
             }
             workspace::Stage::Translate => {
                 if self.ai_busy {
-                    self.ai_generation = self.ai_generation.wrapping_add(1);
-                    self.ai_busy = false;
-                    self.ai_selection = None;
-                    self.ai_sources.clear();
-                    if let Some(cancel) = self.ai_cancel.take() {
-                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-                    }
+                    self.cancel_ai_run();
                     self.status = self.t("ai.cancelled");
                 }
             }
@@ -5923,41 +5988,28 @@ impl DesktopApp {
         .align_y(Alignment::Center);
         let mut body = column![header].spacing(6);
 
+        let cloud_label = self.t("ai.provider_cloud");
+        let local_label = self.t("ai.provider_local");
+        let provider_selected = match self.ai_provider {
+            TranslationProviderKind::Cloud => cloud_label.clone(),
+            TranslationProviderKind::Local => local_label.clone(),
+        };
+        let picked_local = local_label.clone();
+        let provider_options = vec![cloud_label, local_label];
         body = body.push(
             row![
-                text(self.t("ai.endpoint"))
+                text(self.t("ai.provider"))
                     .size(12)
                     .width(Length::Fixed(110.0)),
-                text_input(&self.t("ai.endpoint_placeholder"), &self.ai_endpoint)
-                    .id(FocusTarget::AiEndpoint.id())
-                    .on_input(Message::AiEndpointChanged)
-                    .width(Length::Fill),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center),
-        );
-        body = body.push(
-            row![
-                text(self.t("ai.model"))
-                    .size(12)
-                    .width(Length::Fixed(110.0)),
-                text_input(&self.t("ai.model_placeholder"), &self.ai_model)
-                    .id(FocusTarget::AiModel.id())
-                    .on_input(Message::AiModelChanged)
-                    .width(Length::Fill),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center),
-        );
-        body = body.push(
-            row![
-                text(self.t("ai.token_variable"))
-                    .size(12)
-                    .width(Length::Fixed(110.0)),
-                text_input("SUBTITLE_RUST_AI_API_KEY", &self.ai_credential_env)
-                    .id(FocusTarget::AiCredential.id())
-                    .on_input(Message::AiCredentialChanged)
-                    .width(Length::Fill),
+                pick_list(provider_options, Some(provider_selected), move |label| {
+                    Message::AiProviderPicked(if label == picked_local {
+                        TranslationProviderKind::Local
+                    } else {
+                        TranslationProviderKind::Cloud
+                    })
+                })
+                .width(Length::Fixed(220.0))
+                .text_size(11),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -5980,68 +6032,15 @@ impl DesktopApp {
             .spacing(6)
             .align_y(Alignment::Center),
         );
-        body = body.push(
-            checkbox(self.ai_cloud_consent)
-                .label(self.t("ai.cloud_consent"))
-                .on_toggle(|_| Message::AiConsentToggled)
-                .size(14)
-                .text_size(11),
-        );
-        // The disclosure acknowledgement is only meaningful for a remote
-        // endpoint: a local one answers on this machine and needs no cloud
-        // disclosure, so the checkbox appears when the endpoint leaves the
-        // machine and stays out of the way when it does not.
-        let remote_endpoint =
-            ai_orchestrator::privacy::classify_destination(Some(self.ai_endpoint.trim()), None)
-                .is_remote();
-        if remote_endpoint {
-            body = body.push(
-                checkbox(self.ai_disclosure_acknowledged)
-                    .label(self.t("ai.disclosure"))
-                    .on_toggle(|_| Message::AiDisclosureToggled)
-                    .size(14)
-                    .text_size(11),
-            );
-        }
-        body = body.push(
-            checkbox(self.offline_mode)
-                .label(self.t("ai.offline_mode"))
-                .on_toggle(|_| Message::OfflineToggled)
-                .size(14)
-                .text_size(11),
-        );
-        let source_environment = self.t("ai.source_environment");
-        let source_keyring = self.t("ai.source_keyring");
-        let source_selected = match self.credential_source {
-            CredentialSourceKind::Environment => source_environment.clone(),
-            CredentialSourceKind::Keyring => source_keyring.clone(),
-        };
-        let picked_keyring = source_keyring.clone();
-        let source_options = vec![source_environment, source_keyring];
-        body = body.push(
-            pick_list(source_options, Some(source_selected), move |label| {
-                Message::CredentialSourcePicked(if label == picked_keyring {
-                    CredentialSourceKind::Keyring
-                } else {
-                    CredentialSourceKind::Environment
-                })
-            })
-            .width(Length::Fixed(220.0))
-            .text_size(11),
-        );
-        // The credential lifecycle, for the store option: without it the
-        // choice is a promise the application cannot keep, because nothing in
-        // the product could put a token where a run reads one from.
-        if self.credential_source == CredentialSourceKind::Keyring {
+        if self.ai_provider == TranslationProviderKind::Cloud {
             body = body.push(
                 row![
-                    text(self.t("ai.token"))
+                    text(self.t("ai.endpoint"))
                         .size(12)
                         .width(Length::Fixed(110.0)),
-                    text_input(&self.t("ai.token_placeholder"), &self.ai_token)
-                        .id(FocusTarget::AiToken.id())
-                        .secure(true)
-                        .on_input(Message::AiTokenChanged)
+                    text_input(&self.t("ai.endpoint_placeholder"), &self.ai_endpoint)
+                        .id(FocusTarget::AiEndpoint.id())
+                        .on_input(Message::AiEndpointChanged)
                         .width(Length::Fill),
                 ]
                 .spacing(6)
@@ -6049,24 +6048,149 @@ impl DesktopApp {
             );
             body = body.push(
                 row![
-                    button(text(self.t("ai.save_token"))).on_press(Message::StoreAiToken),
-                    button(text(self.t("ai.remove_token"))).on_press(Message::RemoveAiToken),
+                    text(self.t("ai.model"))
+                        .size(12)
+                        .width(Length::Fixed(110.0)),
+                    text_input(&self.t("ai.model_placeholder"), &self.ai_model)
+                        .id(FocusTarget::AiModel.id())
+                        .on_input(Message::AiModelChanged)
+                        .width(Length::Fill),
                 ]
-                .spacing(6),
+                .spacing(6)
+                .align_y(Alignment::Center),
             );
+            body = body.push(
+                row![
+                    text(self.t("ai.token_variable"))
+                        .size(12)
+                        .width(Length::Fixed(110.0)),
+                    text_input("SUBTITLE_RUST_AI_API_KEY", &self.ai_credential_env)
+                        .id(FocusTarget::AiCredential.id())
+                        .on_input(Message::AiCredentialChanged)
+                        .width(Length::Fill),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+            body = body.push(
+                checkbox(self.ai_cloud_consent)
+                    .label(self.t("ai.cloud_consent"))
+                    .on_toggle(|_| Message::AiConsentToggled)
+                    .size(14)
+                    .text_size(11),
+            );
+            // The disclosure acknowledgement is only meaningful for a remote
+            // endpoint: a local endpoint answers on this machine and needs no
+            // cloud disclosure, so the checkbox appears when the endpoint
+            // leaves the machine and stays out of the way when it does not.
+            let remote_endpoint =
+                ai_orchestrator::privacy::classify_destination(Some(self.ai_endpoint.trim()), None)
+                    .is_remote();
+            if remote_endpoint {
+                body = body.push(
+                    checkbox(self.ai_disclosure_acknowledged)
+                        .label(self.t("ai.disclosure"))
+                        .on_toggle(|_| Message::AiDisclosureToggled)
+                        .size(14)
+                        .text_size(11),
+                );
+            }
+            body = body.push(
+                checkbox(self.offline_mode)
+                    .label(self.t("ai.offline_mode"))
+                    .on_toggle(|_| Message::OfflineToggled)
+                    .size(14)
+                    .text_size(11),
+            );
+            let source_environment = self.t("ai.source_environment");
+            let source_keyring = self.t("ai.source_keyring");
+            let source_selected = match self.credential_source {
+                CredentialSourceKind::Environment => source_environment.clone(),
+                CredentialSourceKind::Keyring => source_keyring.clone(),
+            };
+            let picked_keyring = source_keyring.clone();
+            let source_options = vec![source_environment, source_keyring];
+            body = body.push(
+                pick_list(source_options, Some(source_selected), move |label| {
+                    Message::CredentialSourcePicked(if label == picked_keyring {
+                        CredentialSourceKind::Keyring
+                    } else {
+                        CredentialSourceKind::Environment
+                    })
+                })
+                .width(Length::Fixed(220.0))
+                .text_size(11),
+            );
+            // The credential lifecycle, for the store option: without it the
+            // choice is a promise the application cannot keep, because nothing
+            // in the product could put a token where a run reads one from.
+            if self.credential_source == CredentialSourceKind::Keyring {
+                body = body.push(
+                    row![
+                        text(self.t("ai.token"))
+                            .size(12)
+                            .width(Length::Fixed(110.0)),
+                        text_input(&self.t("ai.token_placeholder"), &self.ai_token)
+                            .id(FocusTarget::AiToken.id())
+                            .secure(true)
+                            .on_input(Message::AiTokenChanged)
+                            .width(Length::Fill),
+                    ]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
+                );
+                body = body.push(
+                    row![
+                        button(text(self.t("ai.save_token"))).on_press(Message::StoreAiToken),
+                        button(text(self.t("ai.remove_token"))).on_press(Message::RemoveAiToken),
+                    ]
+                    .spacing(6),
+                );
+            }
+            // Name where the token actually comes from, so the choice is
+            // visible rather than implied by a pick list.
+            let credential_env = self.ai_credential_env.trim();
+            let token_source = match self.credential_source {
+                CredentialSourceKind::Environment => {
+                    self.tf("ai.env_description", &[("env", credential_env)])
+                }
+                CredentialSourceKind::Keyring => {
+                    self.tf("ai.keyring_description", &[("env", credential_env)])
+                }
+            };
+            body = body.push(text(token_source).size(11));
+        } else {
+            body = body.push(
+                row![
+                    text(self.t("ai.llama_binary"))
+                        .size(12)
+                        .width(Length::Fixed(110.0)),
+                    text_input(
+                        &self.t("ai.llama_binary_placeholder"),
+                        &self.ai_llama_binary
+                    )
+                    .id(FocusTarget::AiLlamaBinary.id())
+                    .on_input(Message::AiLlamaBinaryChanged)
+                    .width(Length::Fill),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+            body = body.push(
+                row![
+                    text(self.t("ai.llama_model"))
+                        .size(12)
+                        .width(Length::Fixed(110.0)),
+                    text_input(&self.t("ai.llama_model_placeholder"), &self.ai_llama_model)
+                        .id(FocusTarget::AiLlamaModel.id())
+                        .on_input(Message::AiLlamaModelChanged)
+                        .width(Length::Fill),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+            body = body.push(text(self.t("ai.local_description")).size(11));
         }
-        // Name where the token actually comes from, so the choice is visible
-        // rather than implied by a pick list.
-        let credential_env = self.ai_credential_env.trim();
-        let token_source = match self.credential_source {
-            CredentialSourceKind::Environment => {
-                self.tf("ai.env_description", &[("env", credential_env)])
-            }
-            CredentialSourceKind::Keyring => {
-                self.tf("ai.keyring_description", &[("env", credential_env)])
-            }
-        };
-        body = body.push(text(token_source).size(11));
 
         let selected = match self.selected {
             Some(index) => self.tf("ai.cue_selection", &[("number", &(index + 1).to_string())]),
@@ -9603,6 +9727,77 @@ mod tests {
         let _ = app.update(Message::SaveAiSettings);
         assert!(app.ai_endpoint.is_empty(), "an invalid endpoint is cleared");
         assert!(app.status.contains("AI settings saved"));
+    }
+
+    #[test]
+    fn a_local_translation_saves_its_paths_and_starts_without_an_endpoint() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(path.clone());
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello");
+        app.ai_endpoint.clear();
+        app.ai_cloud_consent = false;
+
+        let _ = app.update(Message::AiProviderPicked(TranslationProviderKind::Local));
+        let _ = app.update(Message::AiLlamaBinaryChanged(
+            "  /opt/llama.cpp/llama-completion  ".to_string(),
+        ));
+        let _ = app.update(Message::AiLlamaModelChanged(
+            "  /models/qwen2.5.gguf  ".to_string(),
+        ));
+        let _ = app.update(Message::SaveAiSettings);
+        assert!(app.ai_error.is_empty(), "{}", app.ai_error);
+
+        let loaded = Preferences::load(&path);
+        assert_eq!(loaded.ai_provider, TranslationProviderKind::Local);
+        assert_eq!(loaded.ai_llama_binary, "/opt/llama.cpp/llama-completion");
+        assert_eq!(loaded.ai_llama_model, "/models/qwen2.5.gguf");
+
+        // No endpoint, consent or disclosure is needed for the local backend.
+        let _ = app.update(Message::TranslateDocument);
+        assert!(app.ai_busy, "the local run starts: {}", app.ai_error);
+        assert!(app.ai_error.is_empty(), "{}", app.ai_error);
+        assert!(app.ai_cancel.is_none());
+        assert!(app.ai_local_cancel.is_some());
+
+        let _ = app.update(Message::CancelTranslation);
+        assert!(!app.ai_busy);
+        assert!(app.ai_local_cancel.is_none());
+        assert_eq!(app.status, app.t("ai.cancelled"));
+    }
+
+    #[test]
+    fn a_local_cue_over_the_byte_limit_is_refused_before_a_task_starts() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::AiProviderPicked(TranslationProviderKind::Local));
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "a".repeat(4097));
+        let _ = app.update(Message::TranslateDocument);
+        assert!(!app.ai_busy);
+        assert!(
+            app.ai_error.contains("4097") && app.ai_error.contains("4096"),
+            "{}",
+            app.ai_error
+        );
+    }
+
+    #[test]
+    fn a_local_run_from_the_workspace_uses_the_same_configuration() {
+        let mut app = two_cue_app();
+        app.ai_provider = TranslationProviderKind::Local;
+        app.ai_llama_binary = "/opt/llama.cpp/llama-completion".to_string();
+        app.ai_llama_model = "/models/qwen2.5.gguf".to_string();
+        app.workspace_translate = true;
+        let _ = app.update(Message::RunWorkspace);
+        assert!(app.workspace_run.is_some(), "{}", app.workspace_error);
+        assert!(app.ai_busy, "{}", app.ai_error);
+        assert!(app.ai_local_cancel.is_some());
+        let _ = app.update(Message::CancelWorkspace);
+        assert!(!app.ai_busy);
+        assert!(app.ai_local_cancel.is_none());
+        assert!(app.workspace_run.is_none());
     }
 
     #[test]

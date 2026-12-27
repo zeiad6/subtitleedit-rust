@@ -1445,6 +1445,55 @@ impl Localization {
             LocalizedMessage::Simple("Close".to_string()),
         );
         cat.insert(
+            MessageId::new("ai.provider"),
+            LocalizedMessage::Simple("Provider".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.provider_cloud"),
+            LocalizedMessage::Simple("Cloud endpoint (OpenAI-compatible)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.provider_local"),
+            LocalizedMessage::Simple("Local llama-completion".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.llama_binary"),
+            LocalizedMessage::Simple("llama-completion".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.llama_binary_placeholder"),
+            LocalizedMessage::Simple("llama-completion or /path/to/llama-completion".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.llama_model"),
+            LocalizedMessage::Simple("GGUF model".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.llama_model_placeholder"),
+            LocalizedMessage::Simple("/path/to/model.gguf".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.local_description"),
+            LocalizedMessage::Simple(
+                "Local translation runs an installed llama-completion on this machine with a local GGUF model; no cue text leaves the device. Leave the paths empty to use SUBTITLE_RUST_LLAMA_COMPLETION, PATH and SUBTITLE_RUST_LLAMA_MODEL. Each cue is limited to 4096 bytes."
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.local_cue_too_long"),
+            LocalizedMessage::Simple(
+                "cue {cue} is {bytes} bytes; the local translation limit is 4096 bytes".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.local_unavailable"),
+            LocalizedMessage::Simple("the local translator is unavailable: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.local_failed"),
+            LocalizedMessage::Simple("local translation failed: {message}".to_string()),
+        );
+        cat.insert(
             MessageId::new("ai.endpoint"),
             LocalizedMessage::Simple("Endpoint".to_string()),
         );
@@ -4384,6 +4433,55 @@ impl Localization {
         cat.insert(
             MessageId::new("ai.close"),
             LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.provider"),
+            LocalizedMessage::Simple("المزود".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.provider_cloud"),
+            LocalizedMessage::Simple("نقطة نهاية سحابية (متوافقة مع OpenAI)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.provider_local"),
+            LocalizedMessage::Simple("llama-completion محلي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.llama_binary"),
+            LocalizedMessage::Simple("llama-completion".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.llama_binary_placeholder"),
+            LocalizedMessage::Simple("llama-completion أو /path/to/llama-completion".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.llama_model"),
+            LocalizedMessage::Simple("نموذج GGUF".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.llama_model_placeholder"),
+            LocalizedMessage::Simple("/path/to/model.gguf".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.local_description"),
+            LocalizedMessage::Simple(
+                "الترجمة المحلية تشغّل llama-completion المثبت على هذا الجهاز مع نموذج GGUF محلي؛ لا يغادر أي نص الإشارة الجهاز. اترك المسارين فارغين لاستخدام SUBTITLE_RUST_LLAMA_COMPLETION وPATH وSUBTITLE_RUST_LLAMA_MODEL. كل إشارة محدودة بـ 4096 بايت."
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.local_cue_too_long"),
+            LocalizedMessage::Simple(
+                "الإشارة {cue} بحجم {bytes} بايت؛ حد الترجمة المحلية 4096 بايت".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("ai.local_unavailable"),
+            LocalizedMessage::Simple("المترجم المحلي غير متاح: {message}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("ai.local_failed"),
+            LocalizedMessage::Simple("فشلت الترجمة المحلية: {message}".to_string()),
         );
         cat.insert(
             MessageId::new("ai.endpoint"),

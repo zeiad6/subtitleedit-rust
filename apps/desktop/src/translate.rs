@@ -33,9 +33,15 @@ use ai_orchestrator::privacy::{DataClass, ExecutionMode, RequestIntent, TaskCate
 use ai_orchestrator::providers::{ModelId, ProviderError, TranslationRequest};
 use cloud_providers::keyring_source::KeyringCredentials;
 use cloud_providers::openai_compatible::{CredentialSource, ProviderSpec, registry_entry};
-use core::Subtitle;
+use cloud_providers::{CloudAi, cloud_error};
+use core::{Cancel, Subtitle};
+use local_providers::local_error;
+use local_providers::translation::MAX_INPUT_BYTES;
+use local_providers::{LlamaCompletion, LocalTranslation};
+use translation_engine::translation_error;
+use translation_engine::{TranslationDirection, translate_subtitle_local_first};
 
-use crate::preferences::CredentialSourceKind;
+use crate::preferences::{CredentialSourceKind, TranslationProviderKind};
 
 /// The most cues one run will translate.
 pub const MAX_CUES: usize = 200;
@@ -46,10 +52,17 @@ pub const MAX_CUE_CHARS: usize = 20_000;
 /// The settings the AI panel passes to a translation run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TranslationConfig {
+    /// Which backend runs the translation.
+    pub provider: TranslationProviderKind,
     /// OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`.
     pub endpoint: String,
     /// Chat model name; empty means the adapter default.
     pub model: String,
+    /// `llama-completion` executable or command name for local runs; empty
+    /// resolves `SUBTITLE_RUST_LLAMA_COMPLETION` and `PATH`.
+    pub llama_binary: String,
+    /// Local GGUF model path; empty resolves `SUBTITLE_RUST_LLAMA_MODEL`.
+    pub llama_model: String,
     /// Environment variable holding the bearer token; empty means no token.
     pub credential_env: String,
     /// Source language, or `auto` to let the provider detect it.
@@ -79,8 +92,11 @@ pub struct TranslationConfig {
 impl Default for TranslationConfig {
     fn default() -> Self {
         Self {
+            provider: TranslationProviderKind::Cloud,
             endpoint: String::new(),
             model: "gpt-4o-mini".to_string(),
+            llama_binary: String::new(),
+            llama_model: String::new(),
             credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
             source: "auto".to_string(),
             target: "ar".to_string(),
@@ -186,6 +202,12 @@ pub enum TranslationError {
     TooManyCues { count: usize },
     #[error("cue {cue} is longer than {MAX_CUE_CHARS} characters")]
     CueTooLong { cue: usize },
+    #[error("cue {cue} is {bytes} bytes; the local translation limit is 4096 bytes")]
+    LocalCueTooLong { cue: usize, bytes: usize },
+    #[error("the local translator is unavailable: {message}")]
+    LocalUnavailable { message: String },
+    #[error("local translation failed: {message}")]
+    Local { message: String },
     #[error("a remote endpoint needs the consent checkbox in the AI panel")]
     ConsentRequired,
     #[error(
@@ -372,14 +394,16 @@ fn provider_error(
 /// endpoint or an oversized run is reported immediately rather than after a
 /// task has been queued.
 pub fn validate(subtitle: &Subtitle, config: &TranslationConfig) -> Result<(), TranslationError> {
-    let endpoint = config.endpoint.trim();
-    if endpoint.is_empty() {
-        return Err(TranslationError::MissingEndpoint);
-    }
-    if (!endpoint.starts_with("http://") && !endpoint.starts_with("https://"))
-        || endpoint.chars().any(char::is_whitespace)
-    {
-        return Err(TranslationError::InvalidEndpoint);
+    if config.provider == TranslationProviderKind::Cloud {
+        let endpoint = config.endpoint.trim();
+        if endpoint.is_empty() {
+            return Err(TranslationError::MissingEndpoint);
+        }
+        if (!endpoint.starts_with("http://") && !endpoint.starts_with("https://"))
+            || endpoint.chars().any(char::is_whitespace)
+        {
+            return Err(TranslationError::InvalidEndpoint);
+        }
     }
     if config.target.trim().is_empty() {
         return Err(TranslationError::MissingTarget);
@@ -388,10 +412,13 @@ pub fn validate(subtitle: &Subtitle, config: &TranslationConfig) -> Result<(), T
     // starts. This is a fail-fast for the message the user sees, not the
     // decision itself: the invoker's gate refuses the same run on its own,
     // before a credential is retrieved or a cue is sent. A local endpoint
-    // stays on this machine and needs no cloud disclosure.
-    if config.allow_cloud
+    // stays on this machine and needs no cloud disclosure, and the local
+    // provider never leaves this machine at all.
+    if config.provider == TranslationProviderKind::Cloud
+        && config.allow_cloud
         && !config.disclosure_acknowledged
-        && ai_orchestrator::privacy::classify_destination(Some(endpoint), None).is_remote()
+        && ai_orchestrator::privacy::classify_destination(Some(config.endpoint.trim()), None)
+            .is_remote()
     {
         return Err(TranslationError::DisclosureRequired);
     }
@@ -400,8 +427,20 @@ pub fn validate(subtitle: &Subtitle, config: &TranslationConfig) -> Result<(), T
         if paragraph.text.trim().is_empty() {
             continue;
         }
-        if paragraph.text.chars().count() > MAX_CUE_CHARS {
-            return Err(TranslationError::CueTooLong { cue: index + 1 });
+        match config.provider {
+            TranslationProviderKind::Cloud => {
+                if paragraph.text.chars().count() > MAX_CUE_CHARS {
+                    return Err(TranslationError::CueTooLong { cue: index + 1 });
+                }
+            }
+            TranslationProviderKind::Local => {
+                if paragraph.text.len() > MAX_INPUT_BYTES {
+                    return Err(TranslationError::LocalCueTooLong {
+                        cue: index + 1,
+                        bytes: paragraph.text.len(),
+                    });
+                }
+            }
         }
         count += 1;
     }
@@ -412,6 +451,163 @@ pub fn validate(subtitle: &Subtitle, config: &TranslationConfig) -> Result<(), T
         return Err(TranslationError::TooManyCues { count });
     }
     Ok(())
+}
+
+/// The message the local provider returns when its cancellation flag fires.
+const LOCAL_CANCELLED: &str = "the local translation run was cancelled";
+
+/// Translate every non-empty cue with a local `llama-completion` process.
+///
+/// A local run needs no endpoint, consent or disclosure acknowledgement:
+/// every cue is translated by a child process on this machine. This blocks
+/// while the child processes run, so the desktop calls it on the blocking
+/// pool. Cancellation stops the child in flight and before the next cue; a
+/// cancelled or failed run applies nothing.
+pub fn translate_cues_local(
+    subtitle: &Subtitle,
+    config: &TranslationConfig,
+    cancel: Option<Cancel>,
+) -> Result<TranslationReport, TranslationError> {
+    validate(subtitle, config)?;
+    let binary = config.llama_binary.trim();
+    let provider = if binary.is_empty() {
+        LlamaCompletion::discover().map_err(local_unavailable)?
+    } else {
+        LlamaCompletion::new(binary)
+    };
+    let model = config.llama_model.trim();
+    let provider = if model.is_empty() {
+        provider
+    } else {
+        provider.with_model(model).map_err(local_unavailable)?
+    };
+    let model_label = provider
+        .model()
+        .and_then(|path| path.file_name())
+        .and_then(|name| name.to_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| provider.id().to_string());
+    let local = CancellableLocal {
+        provider,
+        cancel: cancel.unwrap_or_default(),
+    };
+    translate_with_local_provider(subtitle, config, &local, model_label)
+}
+
+/// Map a local provider construction error to a desktop translation error.
+fn local_unavailable(error: local_error::Error) -> TranslationError {
+    match error {
+        local_error::Error::NotAvailable(message) => TranslationError::LocalUnavailable { message },
+        local_error::Error::Operation(message) => TranslationError::Local { message },
+    }
+}
+
+/// Run the local-first engine over an explicit local provider.
+///
+/// The engine keeps each cue's number and timing, skips blank cues and
+/// returns the whole translated subtitle only after every cue succeeded.
+fn translate_with_local_provider(
+    subtitle: &Subtitle,
+    config: &TranslationConfig,
+    local: &dyn LocalTranslation,
+    model: String,
+) -> Result<TranslationReport, TranslationError> {
+    let direction = TranslationDirection::new(
+        config.source.trim().to_string(),
+        config.target.trim().to_string(),
+    );
+    let translated = translate_subtitle_local_first(subtitle, &direction, Some(local), &NoCloud)
+        .map_err(local_translation_error)?;
+    let mut translations = Vec::new();
+    for (index, (source, result)) in subtitle
+        .paragraphs
+        .iter()
+        .zip(&translated.paragraphs)
+        .enumerate()
+    {
+        if source.text.trim().is_empty() {
+            continue;
+        }
+        translations.push((index, result.text.clone()));
+    }
+    let calls = translations.len();
+    Ok(TranslationReport {
+        translations,
+        model,
+        calls,
+    })
+}
+
+/// Turn an engine error into a desktop translation error.
+fn local_translation_error(error: translation_error::Error) -> TranslationError {
+    match error {
+        translation_error::Error::Local(message) if message == LOCAL_CANCELLED => {
+            TranslationError::Cancelled
+        }
+        translation_error::Error::Local(message)
+        | translation_error::Error::LocalUnsupported(message) => {
+            TranslationError::Local { message }
+        }
+        translation_error::Error::Cloud(message) => {
+            let message = message
+                .strip_prefix("Operation failed: ")
+                .unwrap_or(&message)
+                .to_string();
+            TranslationError::LocalUnavailable { message }
+        }
+        translation_error::Error::NoProvider => TranslationError::NoCues,
+    }
+}
+
+/// Wraps the process-backed provider so the run's cancel token stops it.
+struct CancellableLocal {
+    provider: LlamaCompletion,
+    cancel: Cancel,
+}
+
+impl LocalTranslation for CancellableLocal {
+    fn translate_text(
+        &self,
+        text: &str,
+        target_language: &str,
+    ) -> Result<String, local_error::Error> {
+        if self.cancel.is_cancelled() {
+            return Err(local_error::Error::Operation(LOCAL_CANCELLED.to_string()));
+        }
+        self.provider
+            .translate_text_cancellable(text, target_language, Some(&self.cancel))
+    }
+
+    fn id(&self) -> &str {
+        self.provider.id()
+    }
+}
+
+/// The desktop's local provider mode configures no cloud fallback: a local
+/// runtime or model that is unavailable is reported, never sent elsewhere.
+struct NoCloud;
+
+impl CloudAi for NoCloud {
+    fn translate(
+        &self,
+        _subtitle: &Subtitle,
+        _target_language: &str,
+    ) -> Result<Subtitle, cloud_error::Error> {
+        Err(cloud_error::Error::Operation(
+            "no local translation model was available; set the llama-completion path and GGUF model file, or SUBTITLE_RUST_LLAMA_COMPLETION and SUBTITLE_RUST_LLAMA_MODEL"
+                .to_string(),
+        ))
+    }
+
+    fn summarize(&self, _subtitle: &Subtitle) -> Result<String, cloud_error::Error> {
+        Err(cloud_error::Error::Operation(
+            "summarization is not configured in the desktop app".to_string(),
+        ))
+    }
+
+    fn id(&self) -> &str {
+        "none"
+    }
 }
 
 /// Read the bearer token from the environment variable the reference names.
@@ -910,6 +1106,107 @@ mod tests {
         assert!(
             server.requests().is_empty(),
             "no request can carry a token that was never resolved"
+        );
+    }
+
+    #[test]
+    fn a_local_run_needs_no_endpoint_or_consent() {
+        let mut local = TranslationConfig {
+            provider: TranslationProviderKind::Local,
+            source: "en".to_string(),
+            target: "ar".to_string(),
+            ..TranslationConfig::default()
+        };
+        // The cloud defaults (empty endpoint, no consent, no disclosure,
+        // offline mode on) do not block the local provider.
+        validate(&subtitle(&["hello"]), &local).expect("a local run needs no endpoint");
+        local.target.clear();
+        assert!(matches!(
+            validate(&subtitle(&["hello"]), &local),
+            Err(TranslationError::MissingTarget)
+        ));
+        local.target = "ar".to_string();
+        let long = "a".repeat(MAX_INPUT_BYTES + 1);
+        assert!(matches!(
+            validate(&subtitle(&[long.as_str()]), &local),
+            Err(TranslationError::LocalCueTooLong { cue: 1, bytes }) if bytes == MAX_INPUT_BYTES + 1
+        ));
+    }
+
+    #[cfg(unix)]
+    fn fake_llama(dir: &std::path::Path, body: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let binary = dir.join("llama-completion");
+        let contents = format!("#!/bin/sh\n{body}\n");
+        std::fs::write(&binary, contents).expect("write script");
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod script");
+        let model = dir.join("qwen2.5.gguf");
+        std::fs::write(&model, b"GGUF").expect("write model");
+        (binary, model)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_local_run_translates_each_non_empty_cue_in_order() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let (binary, model) = fake_llama(directory.path(), "printf 'مرحبا [end of text]\\n\\n\\n'");
+        let config = TranslationConfig {
+            provider: TranslationProviderKind::Local,
+            llama_binary: binary.display().to_string(),
+            llama_model: model.display().to_string(),
+            source: "en".to_string(),
+            target: "ar".to_string(),
+            ..TranslationConfig::default()
+        };
+
+        let report = translate_cues_local(&subtitle(&["Hello", "   ", "Goodbye"]), &config, None)
+            .expect("the fake local completion answers");
+
+        assert_eq!(report.calls, 2);
+        assert_eq!(report.model, "qwen2.5.gguf");
+        assert_eq!(
+            report.translations,
+            vec![(0, "مرحبا".to_string()), (2, "مرحبا".to_string()),]
+        );
+    }
+
+    #[test]
+    fn a_cancelled_local_run_applies_nothing() {
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let config = TranslationConfig {
+            provider: TranslationProviderKind::Local,
+            llama_binary: "/nonexistent/llama-completion".to_string(),
+            source: "en".to_string(),
+            target: "ar".to_string(),
+            ..TranslationConfig::default()
+        };
+        let error = translate_cues_local(&subtitle(&["Hello"]), &config, Some(cancel))
+            .expect_err("the flag is already set");
+        assert!(matches!(error, TranslationError::Cancelled), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_local_model_is_reported_without_cloud_fallback() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let (binary, _) = fake_llama(directory.path(), "exit 0");
+        let mut config = TranslationConfig {
+            provider: TranslationProviderKind::Local,
+            llama_binary: binary.display().to_string(),
+            source: "en".to_string(),
+            target: "ar".to_string(),
+            ..TranslationConfig::default()
+        };
+        // An explicit model that is not a regular file is refused before a
+        // child starts, and the local provider never falls back to the cloud.
+        config.llama_model = directory.path().join("missing.gguf").display().to_string();
+        let error = translate_cues_local(&subtitle(&["Hello"]), &config, None)
+            .expect_err("the model file does not exist");
+        assert!(
+            matches!(error, TranslationError::LocalUnavailable { .. }),
+            "{error}"
         );
     }
 }
