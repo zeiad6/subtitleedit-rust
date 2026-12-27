@@ -1,18 +1,21 @@
 # Release Readiness — 2026-12-18 (Wave 9 full run; Wave 10–18 updates)
 
-**Final completion mission (2026-12-27, `main@a01e3ea` + docs commit).** The
-mission added the `spellcheck` crate and the CLI `lint`/`spellcheck` verbs
-(3 code commits: `cd7443f`, `8f50469`, `a01e3ea`) and one test-only timeout
-change in `apps/desktop/src/media.rs` (D-109). Hosted runs on `a01e3ea`:
-CI `52179214717` 11/11 PASS and Arabic ASR benchmark `52179214715` PASS.
-Local gates on the final tree: fmt, `git diff --check`, check, clippy
-`-D warnings`, rustdoc `-D warnings` and `cargo deny check` exit 0;
-workspace tests in `AUDIT/FINAL_TEST_EVIDENCE.md`; `cargo audit` exit 0 with
-5 allowed warnings and a local yanked-check timeout (D-111); gitleaks 545
-commits, no leaks. Hosted CI, Security, Fuzz and tagless Release dry run on
-the final docs commit are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` and
-`AUDIT/FINAL_RELEASE_READINESS.md`. **Release readiness on the tag-gated
-rows is unchanged:** no version tag or GitHub Release (D-033
+**Final completion mission (2026-12-27, `main@7bccae2` + docs follow-up).**
+The mission added the `spellcheck` crate and the CLI `lint`/`spellcheck`
+verbs (3 code commits: `cd7443f`, `8f50469`, `a01e3ea`) and one test-only
+timeout change in `apps/desktop/src/media.rs` (`114197f`, D-109); `7bccae2`
+records the seven `FINAL_*` documents and living-doc updates. Hosted runs on
+`7bccae2`: CI `52182560142` 11/11 PASS, Arabic ASR benchmark `52182560065`
+PASS, Security `52182576503` 5/5 PASS (hosted `audit` job success with 5
+allowed warnings and no yanked-crate timeout), Fuzz `52182587709` PASS,
+tagless Release dry run `52182603301` 6/6 PASS. Local gates on the final
+tree: fmt, `git diff --check`, check, clippy `-D warnings`, rustdoc
+`-D warnings` and `cargo deny check` exit 0; workspace tests 2948 passed /
+0 failed / 0 ignored across 70 result lines in
+`AUDIT/FINAL_TEST_EVIDENCE.md`; `cargo audit` exit 0 with 5 allowed warnings
+and a local yanked-check timeout (D-111); gitleaks 547 commits (~22.14 MB)
+at `7bccae2`, no leaks. **Release readiness on the tag-gated rows is
+unchanged:** no version tag or GitHub Release (D-033
 `BLOCKED_EXTERNAL_AUTHORIZATION`), installers unsigned (D-019), D-105,
 D-017/D-094, D-022/W23-L4, APP-05/W23-L1/L2 carried forward, plus the new
 gaps D-108/D-110/D-112. Final mission status: `PARTIALLY_COMPLETED`.

@@ -10,9 +10,11 @@ Baseline commit: `f3a336e1649f8703af32f15205c230b547bf7ff7`.
 Closure code commits: `cd7443f033c4a785c548c5a78d9047eb8f438f69`
 (spell-check crate, CLI `lint`/`spellcheck`), `8f50469`
 (Windows-only `needless_return` fix), `a01e3eaf72397d26d7af1b217f7bbf38c2cdfc0c`
-(XML nesting bound + test). This report and the other records are committed on
-`main` after `a01e3ea`; the hosted runs on that final documentation commit are
-listed in §6.
+(XML nesting bound + test), `114197f` (test-only desktop `wait_for` timeout,
+D-109) and `7bccae2` (these records and the living-document updates). The
+hosted runs on `7bccae2` are listed in §6.3; the follow-up documentation
+commit that records those run IDs triggers `ci.yml` and `arabic-benchmark.yml`
+on its own push, and those final run IDs are reported in the handover.
 
 ## 1. Local full-gate runs
 
@@ -25,14 +27,14 @@ with Rust 1.100.0. Output logs were kept outside the repository at
 |---|---|---|---|
 | 1 | `cd7443f` | `cargo fmt --all -- --check`; `git diff --check`; `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`; `cargo test --workspace --locked --offline --no-fail-fast`; `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --offline`; `cargo audit`; `cargo deny check` | **All exit 0.** Tests: **2947 passed, 0 failed, 0 ignored** across 70 result lines. Audit: exit 0 with 5 allowed warnings, yanked-crate check timed out (D-111). Deny: `advisories ok, bans ok, licenses ok, sources ok`, exit 0. |
 | 2 | `a01e3ea` (+ uncommitted `media.rs` test fix, before it was verified) | `cargo fmt --all -- --check`; `git diff --check`; clippy; workspace tests; rustdoc; `cargo deny check` | fmt, diff, clippy, doc, deny exit 0. **Tests exit 101:** pre-existing desktop timing flake `media::tests::the_playback_transport_streams_decoded_pcm_to_a_real_player_child` failed (`55296 of at most 57600 bytes, ended=false`; desktop 327 passed, 1 failed). The suite stopped at that failure (27 result lines logged before abort). The test then passed 3/3 in isolation; D-109 raised the helper timeout (`wait_for` 5 s → 20 s, test-only) and is verified in run 3. |
-| 3 | Final tree: `a01e3ea` + `apps/desktop/src/media.rs` fix + documentation edits | `cargo fmt --all -- --check`; `git diff --check`; `cargo check --workspace --all-targets --locked --offline`; clippy `-D warnings`; `cargo test --workspace --locked --offline --no-fail-fast`; `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --offline` | **All exit 0.** `fmt_rc=0`, `diff_rc=0`, `check_rc=0`, `clippy_rc=0`, `test_rc=0`, `doc_rc=0`. Tests: **2948 passed, 0 failed, 0 ignored** across **70 result lines** (40 test binaries/suites with tests + 30 doc-test suites with 0 tests). |
+| 3 | Final tree (code-identical to `7bccae2`; the remaining `FINAL_*` records added after this run are Markdown only) | `cargo fmt --all -- --check`; `git diff --check`; `cargo check --workspace --all-targets --locked --offline`; clippy `-D warnings`; `cargo test --workspace --locked --offline --no-fail-fast`; `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --offline` | **All exit 0.** `fmt_rc=0`, `diff_rc=0`, `check_rc=0`, `clippy_rc=0`, `test_rc=0`, `doc_rc=0`. Tests: **2948 passed, 0 failed, 0 ignored** across **70 result lines** (40 test binaries/suites with tests + 30 doc-test suites with 0 tests). |
 
 `cargo audit` and `cargo deny check` were run in run 1. Between `cd7443f`
 and `a01e3ea` only `apps/cli/src/lint.rs` and `crates/spellcheck/src/xml.rs`
 changed; `Cargo.toml`, crate manifests and `Cargo.lock` are unchanged
-(`git diff --stat cd7443f..a01e3ea`). The hosted Security workflow (§6) reruns
+(`git diff --stat cd7443f..a01e3ea`). The hosted Security workflow (§6) ran
 `cargo audit --file Cargo.lock`, `cargo deny check`, gitleaks, CodeQL and SBOM
-on the final commit.
+on `7bccae2` as run `52182576503` (5/5 success; §6.3).
 
 ## 2. Workspace test breakdown (run 3)
 
@@ -121,13 +123,13 @@ benchmark results in `AUDIT/ASR_BENCHMARKS.md`.
 | Formatting | `cargo fmt --all -- --check` | exit 0 (run 1, 2, 3) |
 | Whitespace | `git diff --check` | exit 0 (run 1, 2, 3) |
 | Type check | `cargo check --workspace --all-targets --locked --offline` | exit 0 (run 3) |
-| Lints | `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | exit 0 on Linux (run 1, 2, 3); Windows-only `needless_return` found by hosted CI `52178100488` and fixed in `8f50469`; Windows clippy job green on `a01e3ea` |
+| Lints | `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | exit 0 on Linux (run 1, 2, 3); Windows-only `needless_return` found by hosted CI `52178100488` and fixed in `8f50469`; Windows clippy job green on `a01e3ea` and `7bccae2` (hosted CI `52182560142`, 11/11) |
 | Rustdoc | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --offline` | exit 0 (run 1, 2, 3) |
 | Advisories | `cargo audit` (cargo-audit 0.23.0) | exit 0; 1,695 advisories loaded; 514 crate dependencies; **5 allowed warnings** — RUSTSEC-2026-0192 `ttf-parser 0.25.1` unmaintained, RUSTSEC-2026-0371 `zbus_names`, RUSTSEC-2026-0370 `zvariant`, RUSTSEC-2026-0372 `zvariant_derive`, RUSTSEC-2026-0253 `lru 0.16.4` unsound |
 | Yanked crates | same `cargo audit` run | **NOT VERIFIED locally:** `couldn't check if the package is yanked: registry: request could not be completed in the allotted timeframe` (repeated per dependency). Recorded as D-111; hosted Security workflow is the compensating check (§6) |
 | Dependency policy | `cargo deny check` (cargo-deny 0.22.3) | exit 0: `advisories ok, bans ok, licenses ok, sources ok`; 22 duplicate-version warnings (pre-existing) |
 | New dependency | `cargo tree -p spellcheck --locked --offline` | `unicode-normalization 0.1.26` → `tinyvec`; `regex 1.13.2` was already locked; licence MIT/Apache-2.0/Unicode-3.0, all on the `deny.toml` allowlist |
-| Secrets (local) | `gitleaks detect --no-banner --redact` (gitleaks 8.30.1) | at `a01e3ea`: **545 commits, ~22,001,928 bytes, no leaks found**, exit 0; rerun after the documentation commit recorded in §6 |
+| Secrets (local) | `gitleaks detect --no-banner --redact` (gitleaks 8.30.1) | at `a01e3ea`: 545 commits, ~22,001,928 bytes, no leaks found, exit 0; rerun at `7bccae2` (2026-12-27 22:40 UTC): **547 commits, ~22,141,370 bytes, no leaks found**, exit 0 |
 | No telemetry | recursive grep `telemetry|sentry|mixpanel|posthog|bugsnag|crash.?report|google.analytics` over `crates/` and `apps/` | no product hits (only comments asserting absence and audio "amplitude") — see `AUDIT/FINAL_SECURITY_REVIEW.md` §3 |
 
 ## 6. Hosted GitHub Actions evidence
@@ -158,27 +160,40 @@ conclusion `success`; job counts were read from the jobs list.
 | `a01e3ea` | CI | 52179214717 | **success** | **11/11 jobs**: fmt, clippy and test on Ubuntu, Windows and macOS, desktop, media-ocr (strict external-tool mode), benchmark |
 | `a01e3ea` | Arabic ASR benchmark | 52179214715 | **success** | 1/1 (30 FLEURS `ar_eg` clips; figures in `AUDIT/ASR_BENCHMARKS.md`) |
 
-### 6.3 Final documentation commit (this report's commit)
+### 6.3 Final documentation commit `7bccae2`
 
-The documentation commit that carries this file cannot contain its own run
-IDs (a commit cannot name the CI run it triggers). The runs on the final
-commit were dispatched from `main` after the push and their actual IDs and
-conclusions are recorded in the follow-up documentation commit and in the
-mission handover report. The workflow set is the same as on `a01e3ea`:
-`ci.yml` and `arabic-benchmark.yml` trigger on push; `security.yml`,
-`fuzz.yml` and `release.yml -f dry_run=true` are dispatched on `main` with
-`gh workflow run`. No tag or release is created by any of them (the release
-workflow is tag-gated for publication and its dry run skips
-attest/publish by design).
+`7bccae2` (`docs(audit): record final completion mission evidence and parity`)
+is the documentation commit directly after `114197f`
+(`test(desktop): raise media wait_for timeout to 20s`) and `a01e3ea`. Pushing
+`main` from `a01e3ea` to `7bccae2` triggered the two push workflows; the other
+three were dispatched with `gh workflow run ... --ref main`.
+
+| Workflow | Run ID | Trigger | Conclusion | Jobs |
+|---|---:|---|---|---|
+| CI | 52182560142 | push | **success** | **11/11**: fmt, check/clippy/test Ubuntu + Windows, macOS, desktop, media-ocr, benchmark |
+| Arabic ASR benchmark | 52182560065 | push | **success** | 1/1 |
+| Security | 52182576503 | workflow_dispatch | **success** | **5/5**: `gitleaks`, `audit`, `deny`, `codeql`, `sbom` |
+| Fuzz | 52182587709 | workflow_dispatch | **success** | 1/1: `fuzz-smoke` |
+| Release (tagless dry run, `dry_run=true`) | 52182603301 | workflow_dispatch | **success** | **6/6**: 4 `build` targets + `sbom` + `release` |
+
+The Security `audit` job log on `7bccae2` shows: 1,695 security advisories
+loaded, 514 crate dependencies scanned, `5 allowed warnings found` and job
+success, with no yanked-crate timeout error. The `gitleaks` job log shows
+`no leaks found`. No tag or release was created by any of these runs.
+
+A follow-up documentation commit records these run IDs and, being a push to
+`main`, triggers `ci.yml` and `arabic-benchmark.yml` once more on that commit;
+those final run IDs and conclusions are reported in the handover (a commit
+cannot name the CI run it triggers).
 
 ### 6.4 Hosted Security workflow details
 
 On `f3a336e` (run `52136371187`, 5/5 success): gitleaks full-history scan,
 `cargo audit --file Cargo.lock`, `cargo deny check`, CodeQL (Rust,
-`build-mode: none`), CycloneDX SBOM job. The same workflow was dispatched on
-the final commit; the run ID and conclusion are recorded in the follow-up
-commit. That hosted `cargo audit` is the check for yanked crates that timed
-out locally (D-111).
+`build-mode: none`), CycloneDX SBOM job. The same workflow ran on `7bccae2`
+as run `52182576503` (5/5 success); its `audit` job log shows 1,695
+advisories loaded, 514 crate dependencies scanned and `5 allowed warnings
+found` with no yanked-crate timeout error — the compensating check for D-111.
 
 ## 7. Reproducibility notes
 

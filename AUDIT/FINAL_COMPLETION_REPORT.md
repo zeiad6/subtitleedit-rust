@@ -25,13 +25,13 @@ did not happen.
 | Branch | `main`, linear history, no force-push/reset/rewrite |
 | Baseline | `f3a336e1649f8703af32f15205c230b547bf7ff7` (Wave 24 closeout) |
 | Closure code commits | `cd7443f` (spell-check crate, CLI `lint` + `spellcheck`), `8f50469` (Windows-only `needless_return`), `a01e3ea` (XML nesting bound + test) |
-| Documentation commit | the commit carrying this report sits directly after `a01e3ea` on `main`; its SHA and hosted run IDs are recorded in the follow-up documentation commit and the handover report |
+| Final documentation commits | `114197f` (`test(desktop): raise media wait_for timeout to 20s`, D-109); `7bccae2` (`docs(audit): record final completion mission evidence and parity` — seven `FINAL_*` records + living docs); a follow-up documentation commit records the `7bccae2` hosted run IDs |
 | Remote | `origin/main` matches local `main` |
 | Pull requests / tags / releases | 0 open PRs; 0 tags (`git tag -l` empty); 0 releases (`gh release list` empty) |
 | Workspace | 28 library crates + `apps/cli` + `apps/desktop`; version 0.1.0; MIT; `unsafe_code = "forbid"` |
 | Untracked, preserved | `.opencode/state/`, `@agent-templates`, `SubtitleEdit` (untouched) |
 | Upstream C# reference | `/root/Downloads/Subtitle` never modified; its 5 pre-existing dirty lines date from 2026-12-11 |
-| Secrets | none added; local gitleaks found no leaks; hosted Security workflow result recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` |
+| Secrets | none added; local gitleaks at `7bccae2` scanned 547 commits (~22.14 MB) with no leaks; hosted Security run `52182576503` (5/5) on `7bccae2` succeeded |
 | Paid/cloud services | none called by this mission |
 
 ## 2. Deliverables
@@ -163,9 +163,9 @@ Historical snapshots (`AUDIT/FINAL_ENGINEERING_REPORT.md` from 2026-12-13,
 - `a01e3ea`: XML list nesting bound (`MAX_DEPTH = 64`) from self-review
   (SR-01) with a boundary test.
 - `apps/desktop/src/media.rs`: test helper `wait_for` 5 s → 20 s (D-109,
-  test-only; the first full-suite rerun hit the 5 s timeout under load,
-  isolated passes 3/3, fix verified with 328 desktop tests and the full
-  workspace run).
+  test-only, commit `114197f`; the first full-suite rerun hit the 5 s
+  timeout under load, isolated passes 3/3, fix verified with 328 desktop
+  tests and the full workspace run).
 
 ## 5. Verification summary
 
@@ -175,8 +175,8 @@ Historical snapshots (`AUDIT/FINAL_ENGINEERING_REPORT.md` from 2026-12-13,
   lines (40 test suites with tests + 30 doc-test suites with 0 tests);
   `cargo audit` exit 0 with 5 allowed warnings and a local yanked-crate
   timeout (D-111); `cargo deny check` exit 0 (`advisories ok, bans ok,
-  licenses ok, sources ok`); gitleaks 545 commits, no leaks at `a01e3ea`
-  (rerun on the final commit recorded in `AUDIT/FINAL_TEST_EVIDENCE.md`).
+  licenses ok, sources ok`); gitleaks at `a01e3ea` (545 commits) and
+  `7bccae2` (547 commits, ~22.14 MB): no leaks, exit 0.
 - **Hosted on baseline `f3a336e`:** CI `52136327393` 11/11, Arabic
   `52136327420`, Security `52136371187` 5/5, Fuzz `52136378195`, tagless
   Release `52136385095` 6/6 — all success.
@@ -184,10 +184,16 @@ Historical snapshots (`AUDIT/FINAL_ENGINEERING_REPORT.md` from 2026-12-13,
   benchmark `52179214715` success. Earlier `cd7443f` CI `52178100488` had the
   Windows clippy failure fixed in `8f50469`; runs on `8f50469` were
   superseded/cancelled and are not used as evidence.
-- **Hosted on the final documentation commit:** the workflow set was
-  dispatched from `main` after the push; actual run IDs and conclusions are
-  recorded in the follow-up documentation commit and the handover report
-  (`AUDIT/FINAL_TEST_EVIDENCE.md` §6.3, `AUDIT/FINAL_RELEASE_READINESS.md`).
+- **Hosted on the final documentation commit `7bccae2`:** CI `52182560142`
+  **11/11 success**; Arabic ASR benchmark `52182560065` success; Security
+  `52182576503` **5/5 success** (`gitleaks`, `audit`, `deny`, `codeql`,
+  `sbom`); Fuzz `52182587709` success; tagless Release dry run `52182603301`
+  **6/6 success** (4 builds, `sbom`, `release`). The Security `audit` job log
+  shows 1,695 advisories, 514 dependencies, 5 allowed warnings and no
+  yanked-crate timeout error (D-111 compensating check). A follow-up
+  documentation commit records these IDs and triggers CI/Arabic on its own
+  push; those final run IDs are in the handover
+  (`AUDIT/FINAL_TEST_EVIDENCE.md` §6.3, `AUDIT/FINAL_RELEASE_READINESS.md` §5).
 - **Real-tool caveats:** `real_whisper_*` tests took the documented skip
   branch on this host (no `whisper-cli`/model); Tesseract, ffmpeg/ffprobe and
   espeak-ng were really exercised; `piper`, audible output, cloud/GPU
@@ -203,7 +209,7 @@ Historical snapshots (`AUDIT/FINAL_ENGINEERING_REPORT.md` from 2026-12-13,
 | Format registry reconciliation | COMPLETED_VERIFIED | 418/429 identifiers, 11 remaining explained; capability matrix 2 passed |
 | XML list parser hardening | COMPLETED_VERIFIED | `a01e3ea`; depth test; security review SR-01 |
 | Desktop media test stabilization | COMPLETED_VERIFIED | D-109; desktop 328 passed; full workspace 2948 passed |
-| Hosted CI/Arabic/Security/Fuzz/Release dry run on final commit | COMPLETED_VERIFIED | `a01e3ea` runs recorded; final commit runs in follow-up commit / handover |
+| Hosted CI/Arabic/Security/Fuzz/Release dry run on final commit | COMPLETED_VERIFIED | `7bccae2`: CI `52182560142` 11/11, Arabic `52182560065`, Security `52182576503` 5/5, Fuzz `52182587709`, tagless Release `52182603301` 6/6 — all success; follow-up docs commit CI IDs in handover |
 | Audit, matrix, scorecard, living docs | COMPLETED_VERIFIED | 7 `FINAL_*` files; D-108..D-112; task registry FC-01..FC-17 |
 | Spell-check internals parity (change-all rewrite, UseAlways, NoBreakAfterList, Voikko, UTF-16 indices) | PARTIALLY_COMPLETED | D-110; FP-020..FP-023 `PARTIAL_PARITY` |
 | CLI `seconv` breadth and `--settings` overlay | PARTIALLY_COMPLETED | D-112; 12 subcommands / 23 long flags vs 10 / 121 options (131 `ShowParameter` entries) |

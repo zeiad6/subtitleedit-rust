@@ -11,15 +11,21 @@
   (28th library crate) and the CLI `lint` and `spellcheck` verbs; `8f50469`
   drops a `needless_return` in the Windows-only wildcard branch (found by
   hosted CI `52178100488`); `a01e3ea` bounds XML list nesting at 64 levels
-  (+1 test). `origin/main` == `a01e3ea`.
+  (+1 test); `114197f` raises the desktop test helper `wait_for` limit to
+  20 s (D-109); `7bccae2` records the seven `FINAL_*` documents and updates
+  the living docs. `origin/main` == `7bccae2` at the time of writing.
 - **Local gates on the closure tree:** fmt, `git diff --check`, check, clippy
   `-D warnings`, rustdoc `-D warnings` and `cargo deny check` all exit 0;
-  workspace test total in `AUDIT/FINAL_TEST_EVIDENCE.md`; `cargo audit` exit
-  0 with 5 allowed warnings and a local yanked-crate check timeout (D-111);
-  gitleaks 545 commits, no leaks.
-- **Hosted runs on `a01e3ea`:** CI `52179214717` 11/11 success, Arabic
-  `52179214715` success. Hosted runs on the final docs commit are recorded
-  in `AUDIT/FINAL_TEST_EVIDENCE.md` and `AUDIT/FINAL_RELEASE_READINESS.md`.
+  workspace tests **2948 passed / 0 failed / 0 ignored** across 70 result
+  lines (`AUDIT/FINAL_TEST_EVIDENCE.md`); `cargo audit` exit 0 with 5 allowed
+  warnings and a local yanked-crate check timeout (D-111); gitleaks 547
+  commits (~22.14 MB) at `7bccae2`, no leaks.
+- **Hosted runs on `7bccae2`:** CI `52182560142` 11/11 success; Arabic
+  `52182560065` success; Security `52182576503` 5/5 success (hosted `audit`
+  job success with 5 allowed warnings and no yanked-crate timeout); Fuzz
+  `52182587709` success; tagless Release dry run `52182603301` 6/6 success.
+  (Earlier `a01e3ea`: CI `52179214717` 11/11, Arabic `52179214715`.) Final
+  documentation follow-up commit run IDs are in the handover.
 - **Deliverables:** the seven `FINAL_*` records (baseline, 49-row parity
   matrix, completion report, 18-domain competitive scorecard, test evidence,
   security review, release readiness), plus `DEFECT_REGISTER.md` D-108..D-112,

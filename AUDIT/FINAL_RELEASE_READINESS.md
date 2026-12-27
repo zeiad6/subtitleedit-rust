@@ -11,7 +11,9 @@ on owner authorization and signing credentials (D-033, D-019).
 
 ## 1. Gate status on the final tree
 
-Local gates ran on the tree that became the documentation commit after
+Local gates ran on the code tree that became `114197f`
+(`test(desktop): raise media wait_for timeout to 20s`, D-109) and `7bccae2`
+(`docs(audit): record final completion mission evidence and parity`) after
 `a01e3eaf72397d26d7af1b217f7bbf38c2cdfc0c` (details and log paths in
 `AUDIT/FINAL_TEST_EVIDENCE.md`).
 
@@ -20,18 +22,18 @@ Local gates ran on the tree that became the documentation commit after
 | `cargo fmt --all -- --check` | local | PASS (exit 0) |
 | `git diff --check` | local | PASS (exit 0) |
 | `cargo check --workspace --all-targets --locked --offline` | local | PASS (exit 0) |
-| `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | local Linux; hosted Ubuntu/Windows/macOS | PASS (exit 0; hosted CI `52179214717` on `a01e3ea` 11/11; Windows `needless_return` fixed in `8f50469`) |
+| `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | local Linux; hosted Ubuntu/Windows/macOS | PASS (exit 0; hosted CI `52179214717` on `a01e3ea` 11/11 and `52182560142` on `7bccae2` 11/11; Windows `needless_return` fixed in `8f50469`) |
 | `cargo test --workspace --locked --offline --no-fail-fast` | local | **PASS — 2948 passed, 0 failed, 0 ignored** across 70 result lines |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --offline` | local | PASS (exit 0) |
-| Hosted CI (`ci.yml`) | GitHub Actions | `a01e3ea`: run `52179214717` **success, 11/11 jobs** (fmt, check/clippy/test on Ubuntu, Windows, macOS, desktop, media-ocr strict, benchmark). Final commit: see §5 |
-| Hosted Arabic benchmark (`arabic-benchmark.yml`) | GitHub Actions | `a01e3ea`: run `52179214715` success (30 FLEURS `ar_eg` clips). Final commit: see §5 |
+| Hosted CI (`ci.yml`) | GitHub Actions | `7bccae2`: run `52182560142` **success, 11/11 jobs** (fmt, check/clippy/test on Ubuntu, Windows, macOS, desktop, media-ocr strict, benchmark); `a01e3ea`: run `52179214717` 11/11 |
+| Hosted Arabic benchmark (`arabic-benchmark.yml`) | GitHub Actions | `7bccae2`: run `52182560065` **success**; `a01e3ea`: run `52179214715` success (30 FLEURS `ar_eg` clips) |
 | `cargo audit` | local | PASS with 5 allowed warnings (ttf-parser 0.25.1, zbus_names, zvariant, zvariant_derive, lru 0.16.4); local **yanked-crate check timed out — NOT VERIFIED** (D-111) |
-| `cargo audit --file Cargo.lock` (hosted) | Security workflow | compensating check for D-111; baseline `52136371187` success; final commit see §5 |
+| `cargo audit --file Cargo.lock` (hosted) | Security workflow | compensating check for D-111; `7bccae2` run `52182576503` `audit` job **success** (1,695 advisories, 514 deps, 5 allowed warnings, no yanked-crate timeout error in the log); baseline `52136371187` success |
 | `cargo deny check` | local | PASS: `advisories ok, bans ok, licenses ok, sources ok` (22 duplicate warning lines, pre-existing) |
-| gitleaks full history | local at `a01e3ea`; hosted Security | local: 545 commits, ~22,001,928 bytes, **no leaks**, exit 0; hosted baseline `52136371187` success; final commit see §5 |
-| CodeQL + SBOM (hosted Security) | Security workflow | baseline `52136371187` 5/5 success (`deny`, `sbom`, `codeql`, `audit`, `gitleaks`); final commit see §5 |
-| Fuzz smoke (`fuzz.yml`) | GitHub Actions | baseline `52136378195` success (`fuzz-smoke`); final commit see §5 |
-| Tagless release dry run (`release.yml`, `dry_run=true`) | GitHub Actions | baseline `52136385095` success (6/6: 4 target builds + `sbom` + `release`); final commit see §5 |
+| gitleaks full history | local at `7bccae2`; hosted Security | local at `7bccae2`: **547 commits, ~22,141,370 bytes, no leaks**, exit 0 (at `a01e3ea`: 545 commits, ~22,001,928 bytes, no leaks); hosted `7bccae2` run `52182576503` `gitleaks` job success (`no leaks found`) |
+| CodeQL + SBOM (hosted Security) | Security workflow | `7bccae2` run `52182576503` **5/5 success** (`deny`, `sbom`, `codeql`, `audit`, `gitleaks`); baseline `52136371187` 5/5 success |
+| Fuzz smoke (`fuzz.yml`) | GitHub Actions | `7bccae2` run `52182587709` **success** (`fuzz-smoke`); baseline `52136378195` success |
+| Tagless release dry run (`release.yml`, `dry_run=true`) | GitHub Actions | `7bccae2` run `52182603301` **success, 6/6** (4 target builds + `sbom` + `release`); baseline `52136385095` success (6/6) |
 
 ## 2. Release dry-run evidence
 
@@ -41,7 +43,9 @@ Local gates ran on the tree that became the documentation commit after
 - Jobs: `build (x86_64-pc-windows-msvc)`, `build (aarch64-apple-darwin)`,
   `build (x86_64-apple-darwin)`, `build (x86_64-unknown-linux-gnu)`, `sbom`,
   `release` — 6 jobs.
-- Baseline run `52136385095` on `f3a336e`: success. Prior Wave 24 dry run
+- On the final documentation commit `7bccae2`, tagless dry run `52182603301`
+  succeeded **6/6** (four target builds, `sbom`, `release`); baseline run
+  `52136385095` on `f3a336e` was also success. Prior Wave 24 dry run
   `52132561500` recorded 9 release artifacts plus 29 CycloneDX SBOM files
   with 38/38 `SHA256SUMS` entries verified and workspace version 0.1.0
   (`AUDIT/RELEASE_READINESS.md`). The workflow was not changed in this
@@ -91,21 +95,28 @@ Only the mission's final status vocabulary is used.
 
 ## 5. Final commit hosted verification
 
-The documentation commit that contains this file triggers `ci.yml` and
-`arabic-benchmark.yml` on push. Security, Fuzz and the tagless Release dry
-run must be dispatched on `main` with:
+The documents were committed on `main` as:
 
-```sh
-gh workflow run security.yml --ref main
-gh workflow run fuzz.yml --ref main
-gh workflow run release.yml --ref main -f dry_run=true
-```
+- `114197f` — `test(desktop): raise media wait_for timeout to 20s` (D-109)
+- `7bccae2` — `docs(audit): record final completion mission evidence and parity`
 
-The actual run IDs and conclusions for that commit are recorded in the
-follow-up documentation commit and in the mission handover report; they were
-not known when this file was written and are not guessed here. No tag was
-pushed and no release was created during this mission (verified with
-`git tag -l` and `gh release list` before handover).
+The five hosted workflows on `7bccae2`:
+
+| Workflow | Run ID | Trigger | Conclusion | Jobs |
+|---|---:|---|---|---|
+| CI | 52182560142 | push | **success** | 11/11 |
+| Arabic ASR benchmark | 52182560065 | push | **success** | 1/1 |
+| Security | 52182576503 | workflow_dispatch | **success** | 5/5 (`gitleaks`, `audit`, `deny`, `codeql`, `sbom`) |
+| Fuzz | 52182587709 | workflow_dispatch | **success** | 1/1 (`fuzz-smoke`) |
+| Release (tagless dry run, `dry_run=true`) | 52182603301 | workflow_dispatch | **success** | 6/6 (4 builds, `sbom`, `release`) |
+
+The Security `audit` job log shows 1,695 advisories loaded, 514 crate
+dependencies scanned, `5 allowed warnings found`, and no yanked-crate timeout
+error (the D-111 compensating check). A follow-up documentation commit carries
+these run IDs; as a push to `main` it triggers `ci.yml` and
+`arabic-benchmark.yml` again, and those final run IDs are reported in the
+mission handover. No tag was pushed and no release was created during this
+mission (`git tag -l` and `gh release list` empty before handover).
 
 ## 6. Criteria before a first public release
 

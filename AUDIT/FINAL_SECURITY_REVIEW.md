@@ -16,10 +16,10 @@ the independent second-model review could not be obtained (see
 |---|---|
 | New critical or high findings | None found |
 | New medium findings | None open; one hardening gap found in self-review and fixed before this report (XML nesting bound, §4) |
-| Secrets | No leaks: gitleaks scanned 545 commits (~22 MB) with 0 findings at `a01e3ea`; rerun recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` after the docs commit |
+| Secrets | No leaks: local gitleaks scanned 547 commits (~22.14 MB) with 0 findings at `7bccae2`; hosted Security run `52182576503` `gitleaks` job success (`no leaks found`) |
 | Telemetry | None: source grep over `crates/` and `apps/` found no analytics, crash-reporting or telemetry SDK or endpoint |
 | Offline gate | Unchanged and intact: `Settings::offline_mode` defaults to `true`; gate tests pass (§3) |
-| Dependencies | `cargo audit` exit 0 with 5 allowed warnings; `cargo deny check` exit 0 (advisories, bans, licenses, sources ok); yanked-crate check timed out locally (§6) |
+| Dependencies | `cargo audit` exit 0 with 5 allowed warnings; `cargo deny check` exit 0 (advisories, bans, licenses, sources ok); local yanked-crate check timed out (§7), compensating hosted Security `audit` job success on `7bccae2` |
 | Privacy-gate weakening | None: no new HTTP dependency, no new client construction, no local→cloud fallback added |
 | Upstream C# reference tree | Not modified during this mission (its 5 pre-existing working-tree lines date from 2026-12-11) |
 
@@ -27,10 +27,10 @@ the independent second-model review could not be obtained (see
 
 | Check | Command / source | Result |
 |---|---|---|
-| History secret scan | `gitleaks detect --no-banner --redact` (gitleaks 8.30.1) | 545 commits, ~22,001,928 bytes, **no leaks found**, exit 0 |
-| Onward scan | Hosted Security workflow `gitleaks` job (full history) | Dispatched on the final commit; run ID in `AUDIT/FINAL_TEST_EVIDENCE.md` |
-| Secrets in the diff | Reviewed diff `f3a336e..a01e3ea` (4,881 insertions across 15 files) | No credentials, tokens, keys, cookies or local paths with secrets |
-| History operations | `git log --oneline f3a336e..a01e3ea` | Three linear commits on `main` (`cd7443f`, `8f50469`, `a01e3ea`); no force-push, no reset, no rewrite, no tag, no release |
+| History secret scan | `gitleaks detect --no-banner --redact` (gitleaks 8.30.1) | at `a01e3ea`: 545 commits, ~22,001,928 bytes, **no leaks found**, exit 0; rerun at `7bccae2`: **547 commits, ~22,141,370 bytes, no leaks found**, exit 0 |
+| Onward scan | Hosted Security workflow `gitleaks` job (full history) | Run `52182576503` on `7bccae2`: `gitleaks` job success; log reports 521 commits scanned, 21.16 MB, `no leaks found` |
+| Secrets in the diff | Reviewed diff `f3a336e..7bccae2` (code: 4,881 insertions across 15 files; then `114197f` test helper edit and `7bccae2` Markdown records) | No credentials, tokens, keys, cookies or local paths with secrets; gitleaks rerun at `7bccae2` found none |
+| History operations | `git log --oneline f3a336e..7bccae2` | Five linear commits on `main` (`cd7443f`, `8f50469`, `a01e3ea`, `114197f`, `7bccae2`); no force-push, no reset, no rewrite, no tag, no release |
 | Untracked preservation | `git status --short` | `.opencode/state/`, `@agent-templates`, `SubtitleEdit` left untracked and unmodified |
 | Reference tree | `git -C /root/Downloads/Subtitle status --short` | 5 pre-existing lines dated 2026-12-11 (before this mission); no file under it was written during the mission |
 | Crate publish flag | `crates/spellcheck/Cargo.toml` | `publish = false`, like the other workspace crates |
@@ -137,11 +137,11 @@ whisper-cli / tesseract adapters.
 | Gate | Command | Result |
 |---|---|---|
 | Advisories | `cargo audit` (cargo-audit 0.23.0) | Loaded 1,695 advisories, scanned 514 crate dependencies, exit 0, **5 allowed warnings**: RUSTSEC-2026-0192 `ttf-parser 0.25.1` unmaintained; RUSTSEC-2026-0371 `zbus_names` unmaintained; RUSTSEC-2026-0370 `zvariant` unmaintained; RUSTSEC-2026-0372 `zvariant_derive` unmaintained; RUSTSEC-2026-0253 `lru 0.16.4` unsound |
-| Yanked-crate check | same `cargo audit` run | **Not verified locally**: `couldn't check if the package is yanked: registry: request could not be completed in the allotted timeframe` (host registry timeout). Hosted Security workflow runs the same `cargo audit --file Cargo.lock` on a runner; its result on the final commit is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` |
+| Yanked-crate check | local `cargo audit` | **Not verified locally**: `couldn't check if the package is yanked: registry: request could not be completed in the allotted timeframe` (host registry timeout, D-111). Compensating hosted check: Security run `52182576503` on `7bccae2`, `audit` job **success**; log shows 1,695 advisories loaded, 514 crate dependencies scanned, `5 allowed warnings found` and no yanked-crate timeout error |
 | Policy | `cargo deny check` (cargo-deny 0.22.3) | `advisories ok, bans ok, licenses ok, sources ok`, exit 0, 22 duplicate-version warnings (pre-existing, tracked) |
 | New licence | `deny.toml` | `Unicode-3.0` is already an allowed licence (used by `unicode-ident`/`unicode-normalization`) |
 | Lockfile | `cargo tree -p spellcheck --locked --offline` | New external dependency is `unicode-normalization 0.1.26` → `tinyvec`; `regex 1.13.2` and `subtitle-formats` were already in the workspace |
-| Hosted supply chain | Security workflow | gitleaks (full history), `cargo audit --file Cargo.lock`, `cargo deny check`, CodeQL (Rust, `build-mode: none`), CycloneDX SBOM job. All read-only `permissions: contents: read`; CodeQL has `security-events: write` only for upload. Dispatched on the final commit; results in `AUDIT/FINAL_TEST_EVIDENCE.md` |
+| Hosted supply chain | Security workflow | Run `52182576503` on `7bccae2` **5/5 success**: gitleaks (full history), `cargo audit --file Cargo.lock`, `cargo deny check`, CodeQL (Rust, `build-mode: none`), CycloneDX SBOM job. All read-only `permissions: contents: read`; CodeQL has `security-events: write` only for upload. Recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §6.3 |
 
 The five advisory warnings are accepted and tracked (D-030, D-055 and the
 zbus/zvariant unmaintained notices) with the documented re-evaluation
@@ -166,14 +166,16 @@ platform limits, D-032 SonarCloud) remain as recorded in
 - It is a direct review by the primary agent, backed by executable gates and
   hosted runs; no independent second model reviewed it (provider failures
   recorded in the baseline).
-- The Rust CodeQL analysis and the SBOM job are hosted results; their run ID
-  and conclusion on the final commit are recorded in
-  `AUDIT/FINAL_TEST_EVIDENCE.md`. The local yanked-crate check did not
-  complete, so "not yanked" is not claimed from local evidence.
+- The Rust CodeQL analysis and the SBOM job are hosted results: Security run
+  `52182576503` on `7bccae2` succeeded 5/5, including `codeql`, `sbom` and
+  `audit` (`AUDIT/FINAL_TEST_EVIDENCE.md` §6.3). The local yanked-crate check
+  did not complete, so "not yanked" is not claimed from local evidence; the
+  hosted `audit` job completing without a yanked-crate timeout is the
+  compensating evidence.
 - Fuzzing of the new XML parser was not added as a fuzz target in this
   mission; the parser's bounds are covered by unit tests (§4). The existing
-  Fuzz workflow targets were re-run on the final commit and are recorded in
-  `AUDIT/FINAL_TEST_EVIDENCE.md`.
+  Fuzz workflow targets were re-run on `7bccae2` as run `52182587709`
+  (`fuzz-smoke` success; `AUDIT/FINAL_TEST_EVIDENCE.md` §6.3).
 - No dynamic analysis of the third-party dictionary binaries
   (`enchant-2`, `hunspell`, `aspell`) was performed; they are assumed to be
   the host's installed packages at the versions listed in
