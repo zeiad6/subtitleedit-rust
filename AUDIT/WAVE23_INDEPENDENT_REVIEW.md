@@ -80,3 +80,29 @@
   (`.opencode/state/handoff.md`); the green runs listed in
   `AUDIT/WAVE23_FINAL_REPORT.md` §2 remain the code-head evidence for
   `bf910d3`.
+
+## Hosted verification
+
+- **Follow-up PR #64 head `7690641`** (`docs/wave23-independent-review`):
+  CI `52091992962` **PASSED 11/11** (10:02:39–10:09:50Z; `test`, `check`
+  ubuntu + windows, `fmt`, `clippy` ubuntu + windows, `desktop`, `macos`,
+  `media-ocr`, `benchmark`), Arabic ASR benchmark `52091992966` **PASSED**
+  (10:02:39–10:06:17Z).
+- **Dispatched on `main@9b4dc92` while the follow-up was prepared:**
+  Security `52090943986` **PASSED 5/5** (sbom, deny, audit, gitleaks, codeql;
+  09:53:20–10:08:07Z); Fuzz `52090950110` **PASSED** (fuzz-smoke;
+  09:53:23–09:58:43Z); tagless Release dry run `52090955512` **FAILED as
+  run** — `build (x86_64-unknown-linux-gnu)`, `build (x86_64-apple-darwin)`
+  and `build (x86_64-pc-windows-msvc)` succeeded, but
+  `build (aarch64-apple-darwin)` was **cancelled** after ~15 min with
+  check-run annotations "The job was not acquired by Runner of type hosted
+  even after multiple attempts" and "Due to capacity constraints, jobs
+  targeting macOS arm64 runners may experience longer queue times"; `sbom`
+  and `release` were skipped. No build or test failed; this is GitHub-hosted
+  runner capacity, logged in error memory (`7598e3aa-…`, `ci-infra`), and a
+  tagless dry run was re-dispatched on the merged HEAD (result in
+  `.opencode/state/handoff.md`).
+- **Final merged HEAD:** push runs (CI, Arabic) and the re-dispatched
+  tagless Release dry run are tracked in `.opencode/state/handoff.md`
+  (uncommitted state record); this file lists only runs observed before the
+  branch was merged.
