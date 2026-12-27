@@ -21,9 +21,13 @@
   `AUDIT/ASR_BENCHMARKS.md` and `AUDIT/ASR_ENGINE_EVALUATION.md`; same
   reviewer re-read the lines and targets and returned **APPROVE** (Nit
   closed). 33 README relative targets exist, 0 missing; `git diff --check`
-  clean. Docs-only: no product code, `Cargo.lock`, asset, skill, workflow or
-  historical `WAVE23_*` snapshot changed. D-106 logged `FIXED`; ADR-W23-08;
-  W23-12/W23-13; paired continuity records and handoff synchronized.
+  clean. Docs-only except a test-only determinism fix in
+  `apps/desktop/src/media.rs` (D-107: `the_playback_transport_feeds_decoded_audio_to_its_sink`
+  raced `stop()`'s asynchronous sink reset and failed hosted CI `52097563862`
+  on head `8dfe13e`; fixed to wait for `written_count() == 0` after stop; no
+  production code, `Cargo.lock`, asset, skill, workflow or historical
+  `WAVE23_*` snapshot changed). D-106/D-107 logged `FIXED`; ADR-W23-08/09;
+  W23-12..W23-14; paired continuity records and handoff synchronized.
 - **Limitation:** the reviewer model has no image input and could not open
   the PNGs; visual approval rests on capture method, dimensions/hashes, CI
   artifact and source. Coordinator OCR spot-check (`tesseract` 5, `eng` +

@@ -796,8 +796,11 @@ preserved.
   `AUDIT/ASR_ENGINE_EVALUATION.md`; `AUDIT/WAVE23_INDEPENDENT_REVIEW.md`;
   D-106 in `DEFECT_REGISTER.md`; ADR-W23-08 in `ENGINEERING_DECISIONS.md`;
   W23-12/W23-13 in `AGENT_TASK_REGISTRY.md`; `SESSION_CONTINUITY.md`,
-  `AGENT_EXECUTION_LOG.md`, `CURRENT_STATE.md` and handoff synchronized. No
-  product code, Cargo manifests/lock, assets, skills or workflows changed.
+  `AGENT_EXECUTION_LOG.md`, `CURRENT_STATE.md` and handoff synchronized. A
+  hosted `media-ocr` failure on head `8dfe13e` (CI `52097563862`) exposed the
+  pre-existing timing race in `the_playback_transport_feeds_decoded_audio_to_its_sink`;
+  fixed test-only in `apps/desktop/src/media.rs` (D-107, ADR-W23-09). No
+  production code, Cargo manifests/lock, assets, skills or workflows changed.
 - **Checks:** 33 README relative targets exist, 0 missing;
   `git diff --check` clean; hosted CI/Arabic for the branch are recorded in
   `AUDIT/WAVE23_INDEPENDENT_REVIEW.md`, and merged-HEAD push runs plus fresh

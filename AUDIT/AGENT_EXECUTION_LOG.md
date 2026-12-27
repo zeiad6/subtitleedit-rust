@@ -1784,8 +1784,19 @@ connectivity returned, the branch was pushed and hosted verification ran:
   corrected; same reviewer re-read the lines and targets and returned
   `APPROVE`; new `AUDIT/WAVE23_INDEPENDENT_REVIEW.md`; D-106 logged FIXED;
   ADR-W23-08; W23-12/W23-13; paired continuity records and handoff updated.
-  No code/Cargo/assets/skills/workflows changed. 33 README relative links
-  valid; `git diff --check` clean.
+  No production code/Cargo/assets/skills/workflows changed. 33 README
+  relative links valid; `git diff --check` clean.
+- **Flaky test exposed on PR #64 head `8dfe13e`:** CI `52097563862` failed
+  `media-ocr` — `media::tests::the_playback_transport_feeds_decoded_audio_to_its_sink`
+  asserted `sink.written_count() > 0` after `player.stop()`; stop
+  asynchronously resets sinks (`EngineCommand::Stop` → `reset_sinks()` →
+  `FakeAudioSink::reset()` → `clear()`), so the assertion raced the reset.
+  Logged D-107 and error memory `59faf7aa-…` (`test-race`, total 446 after
+  the runner-capacity entry `7598e3aa-…` for Release dry run `52090955512`).
+  Test-only fix in `apps/desktop/src/media.rs` (ADR-W23-09, W23-14): nonzero
+  written samples before stop, then `wait_for(|| sink.written_count() == 0)`
+  after stop; local test passed 10/10 consecutive direct runs and the
+  desktop crate suite passed; no production code changed.
 - **Limitation:** reviewer had no image input and could not open the PNGs;
   visual approval rests on capture method, hashes/dimensions, CI artifact and
   source. Coordinator OCR (`tesseract` 5, eng+ara) of four screenshots

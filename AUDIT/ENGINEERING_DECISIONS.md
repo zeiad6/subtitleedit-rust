@@ -798,9 +798,9 @@ audit files.
   measured there.
 - **Decision:** change only the README citation to point at the measured
   result and method files; add `AUDIT/WAVE23_INDEPENDENT_REVIEW.md` and
-  D-106; synchronize the paired continuity records and handoff. No product
+  D-106; synchronize the paired continuity records and handoff. No production
   code, dependency, asset, skill, workflow or historical audit snapshot is
-  modified.
+  modified (the later test-only D-107 fix is recorded in ADR-W23-09).
 - **Alternatives rejected:** editing the historical
   `AUDIT/BENCHMARK_RESULTS.md` snapshot (would rewrite history), or adding a
   clarifying sentence there (unnecessary when the README can cite the real
@@ -808,3 +808,25 @@ audit files.
 - **Verification:** same reviewer session re-read the changed lines and both
   targets and returned `APPROVE`; 33 README relative targets scanned, 0
   missing; `git diff --check` clean; docs-only branch re-run through hosted CI.
+
+## ADR-W23-09 — Fix the flaky desktop playback-sink test deterministically
+
+- **Context:** hosted CI run `52097563862` on PR #64 head `8dfe13e` failed
+  `media-ocr` in `apps/desktop/src/media.rs:853`:
+  `media::tests::the_playback_transport_feeds_decoded_audio_to_its_sink`
+  asserted `sink.written_count() > 0` immediately after `player.stop()`. Stop
+  is asynchronous (`EngineCommand::Stop` → `cancel_run()` → `reset_sinks()`
+  → `FakeAudioSink::reset()` → `clear()`), so the counter can be zeroed
+  before the assertion runs; the race was introduced with the test in
+  Wave 12-20 (`5468733`) and is unrelated to the docs commit.
+- **Decision:** in the test only, assert nonzero written samples before stop
+  and, after `player.stop()`, wait deterministically for
+  `sink.written_count() == 0` ("stop resets the sink"). Do not merely re-run
+  CI or delete the test.
+- **Alternatives rejected:** rerunning the workflow and hoping for green
+  (the race would remain on the final HEAD), removing the test (loses
+  playback-transport coverage), or changing production reset semantics.
+- **Verification:** local desktop test binary passed the test 10/10
+  consecutive runs (0.70–1.13 s); `cargo test -p subtitle-edit-desktop
+  --locked` passes; no production code changed. New entry D-107; error
+  memory `59faf7aa-…`.

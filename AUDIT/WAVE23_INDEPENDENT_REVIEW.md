@@ -67,9 +67,12 @@
 
 ## Scope limits of this review
 
-- No source or behaviour changes were made in the review follow-up beyond the
-  README citation correction; `Cargo.lock`, application code, assets, skills
-  and workflow files are unchanged from `main@9b4dc92`.
+- No application behaviour changed in the review follow-up: beyond the README
+  citation correction, the only source change is a test-only determinism fix
+  in `apps/desktop/src/media.rs` (D-107, `#[cfg(test)]` module) after the
+  PR #64 head `8dfe13e` `media-ocr` failure; `Cargo.lock`, production
+  application code, assets, skills and workflow files are unchanged from
+  `main@9b4dc92`.
 - Existing external blockers remain as recorded in
   `AUDIT/WAVE23_BLOCKER_REGISTRY.md` (D-033 publication, D-019 signing,
   D-017/D-094 local runtimes, APP-05/W23-L1/W23-L2 iced limits, D-018 hardware
@@ -88,6 +91,19 @@
   ubuntu + windows, `fmt`, `clippy` ubuntu + windows, `desktop`, `macos`,
   `media-ocr`, `benchmark`), Arabic ASR benchmark `52091992966` **PASSED**
   (10:02:39–10:06:17Z).
+- **PR #64 head `8dfe13e`** (review record): CI `52097563862` **FAILED** —
+  10 of 11 jobs passed; `media-ocr` failed in the desktop crate with
+  `media::tests::the_playback_transport_feeds_decoded_audio_to_its_sink`
+  panicking at `apps/desktop/src/media.rs:853` (`assertion failed:
+  sink.written_count() > 0`; 323 passed, 1 failed); Arabic `52097563801`
+  PASSED. Root cause: a pre-existing test race (logged as D-107) — the test
+  waited for `written_count() > 0`, called `player.stop()`, then asserted
+  `written_count() > 0` again; `stop()` asynchronously dispatches
+  `EngineCommand::Stop` → `reset_sinks()` → `FakeAudioSink::reset()` →
+  `clear()`, zeroing the counter. Fixed test-only in
+  `apps/desktop/src/media.rs`: verify nonzero written samples before stop,
+  then `wait_for(|| sink.written_count() == 0)` after stop. No production
+  code changed. Error memory: `59faf7aa-…` (`test-race`).
 - **Dispatched on `main@9b4dc92` while the follow-up was prepared:**
   Security `52090943986` **PASSED 5/5** (sbom, deny, audit, gitleaks, codeql;
   09:53:20–10:08:07Z); Fuzz `52090950110` **PASSED** (fuzz-smoke;

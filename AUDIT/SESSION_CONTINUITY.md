@@ -536,8 +536,13 @@ merge.
   recorded in `DEFECT_REGISTER.md` (FIXED), D-106 details in
   `ENGINEERING_DECISIONS.md` ADR-W23-08, W23-12/W23-13 in
   `AGENT_TASK_REGISTRY.md`, handoff updated after hosted verification.
-  Docs-only: no code, `Cargo.lock`, asset, skill, workflow or historical
-  snapshot changed. 33 README relative targets checked, 0 missing;
+  Aside from that, the only source change is the test-only D-107 fix in
+  `apps/desktop/src/media.rs` (CI `52097563862` on head `8dfe13e` failed
+  `media-ocr` in `the_playback_transport_feeds_decoded_audio_to_its_sink`
+  because the test asserted `written_count() > 0` after the asynchronous
+  `stop()` sink reset; now it verifies nonzero samples before stop and waits
+  for `written_count() == 0` after stop). No production code, `Cargo.lock`,
+  asset, skill, workflow or historical snapshot changed. 33 README relative targets checked, 0 missing;
   `git diff --check` clean.
 - **Reviewer limitation:** the reviewer model has no image input and could
   not open the PNGs; its approval of visual claims rests on capture
