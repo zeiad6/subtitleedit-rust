@@ -1,0 +1,180 @@
+# Final Security Review — 2026-12-27
+
+Scope: the "Final Product Completion & Upstream Competitive Parity" mission on
+`zeiad6/subtitleedit-rust`. The change surface reviewed is
+`f3a336e1649f8703af32f15205c230b547bf7ff7..a01e3ea` plus the documentation
+commit that follows it: the new `crates/spellcheck` crate, the `lint` and
+`spellcheck` CLI verbs, the `remove_html_tags` wrapper in `subtitle-formats`,
+and one test-helper timeout change in `apps/desktop/src/media.rs`. Everything
+here was verified by a command on this host or a hosted GitHub Actions run;
+the independent second-model review could not be obtained (see
+`AUDIT/FINAL_COMPLETION_BASELINE.md` §5) and is **not** claimed.
+
+## 1. Verdict
+
+| Area | Result |
+|---|---|
+| New critical or high findings | None found |
+| New medium findings | None open; one hardening gap found in self-review and fixed before this report (XML nesting bound, §4) |
+| Secrets | No leaks: gitleaks scanned 545 commits (~22 MB) with 0 findings at `a01e3ea`; rerun recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` after the docs commit |
+| Telemetry | None: source grep over `crates/` and `apps/` found no analytics, crash-reporting or telemetry SDK or endpoint |
+| Offline gate | Unchanged and intact: `Settings::offline_mode` defaults to `true`; gate tests pass (§3) |
+| Dependencies | `cargo audit` exit 0 with 5 allowed warnings; `cargo deny check` exit 0 (advisories, bans, licenses, sources ok); yanked-crate check timed out locally (§6) |
+| Privacy-gate weakening | None: no new HTTP dependency, no new client construction, no local→cloud fallback added |
+| Upstream C# reference tree | Not modified during this mission (its 5 pre-existing working-tree lines date from 2026-12-11) |
+
+## 2. Secrets and repository hygiene
+
+| Check | Command / source | Result |
+|---|---|---|
+| History secret scan | `gitleaks detect --no-banner --redact` (gitleaks 8.30.1) | 545 commits, ~22,001,928 bytes, **no leaks found**, exit 0 |
+| Onward scan | Hosted Security workflow `gitleaks` job (full history) | Dispatched on the final commit; run ID in `AUDIT/FINAL_TEST_EVIDENCE.md` |
+| Secrets in the diff | Reviewed diff `f3a336e..a01e3ea` (4,881 insertions across 15 files) | No credentials, tokens, keys, cookies or local paths with secrets |
+| History operations | `git log --oneline f3a336e..a01e3ea` | Three linear commits on `main` (`cd7443f`, `8f50469`, `a01e3ea`); no force-push, no reset, no rewrite, no tag, no release |
+| Untracked preservation | `git status --short` | `.opencode/state/`, `@agent-templates`, `SubtitleEdit` left untracked and unmodified |
+| Reference tree | `git -C /root/Downloads/Subtitle status --short` | 5 pre-existing lines dated 2026-12-11 (before this mission); no file under it was written during the mission |
+| Crate publish flag | `crates/spellcheck/Cargo.toml` | `publish = false`, like the other workspace crates |
+
+## 3. Privacy gate and offline behaviour
+
+The offline gate is unchanged by this mission and remains enforced where it
+was:
+
+- `crates/settings/src/lib.rs`: `Settings::offline_mode` defaults to `true`
+  (line 102); `is_offline()` and `set_offline_mode()` drive it; tests
+  `a_fresh_session_*`/`offline_mode_can_be_turned_off_and_on`/round-trip
+  tests cover default and toggling.
+- `crates/application/src/lib.rs`: `is_offline()` reflects settings;
+  `ApplicationCommand::SetOfflineMode` reaches it; tests
+  `a_fresh_session_has_no_document_and_is_offline`,
+  `the_offline_mode_command_reaches_the_settings`, persistence and restoration.
+- `crates/ai-orchestrator/src/privacy.rs`: the gate refuses any destination
+  that leaves the machine when `offline` is set, while loopback stays allowed;
+  tests `the_offline_switch_denies_every_destination_that_leaves_the_machine`,
+  `offline_keeps_local_work_and_refuses_every_remote_shape`,
+  `hybrid_denies_a_remote_category_that_has_not_opted_in`.
+- `crates/cloud-providers/src/lib.rs`: providers state in their contract that
+  they are only reached through the gate; no provider can be constructed
+  outside it.
+- No new HTTP client, no new network dependency: the diff adds only
+  `unicode-normalization 0.1.26` (dependency `tinyvec`) besides the workspace
+  `spellcheck` package; `regex 1.13.2` was already locked. A grep of the
+  closure tree found `reqwest::Client` construction only in the existing
+  gated `cloud-providers/src/openai_compatible.rs` and
+  `model-manager/src/http_source.rs`.
+- The new spell-check code performs **no network I/O**. It reads local word
+  lists and spawns a locally installed dictionary process
+  (`enchant-2`, `hunspell` or `aspell`). A missing backend, dictionary or
+  list is a typed error (CLI exit 2), never a silent pass and never a
+  fallback to a remote service.
+- Telemetry check: `grep -rniE 'telemetry|sentry|mixpanel|posthog|bugsnag|crash.?report|google.analytics'`
+  over `crates/` and `apps/` returned no product matches (only comments
+  asserting the absence of telemetry and unrelated audio "amplitude" lines).
+
+## 4. New attack surface: spell-check list XML parser
+
+The word/name/abbreviation/user-dictionary files are user-supplied XML. The
+hand-written parser in `crates/spellcheck/src/xml.rs` was reviewed line by
+line:
+
+| Property | Implementation | Evidence |
+|---|---|---|
+| No DTD / entity expansion | `<!...>` declarations are skipped without interpretation; no external entity resolution; the parser never fetches anything | `xml.rs` parser branches; `decode_html_entities` only knows named `amp/lt/gt/quot/apos/nbsp` and numeric references |
+| Entity length bound | `decode_html_entities` accepts at most 12 characters between `&` and `;` | `subtitle-formats/src/text.rs` `MAX_ENTITY_LENGTH` |
+| Iterative parse | Elements are attached through an explicit stack; parsing itself does not recurse | `xml.rs` `parse`/`attach_element` |
+| Nesting bound | Elements nested deeper than `MAX_DEPTH = 64` are refused with `XmlError::TooDeep`; this bounds recursion in `text_content`, `render` and `Drop` | Added during this mission after self-review (commit `a01e3ea`); unit test `refuses_documents_nested_deeper_than_the_limit` accepts 64 and refuses 65 |
+| File size bound | Every list file is read through `Read::take(MAX_LIST_BYTES)`, 8 MiB | `crates/spellcheck/src/dictionary.rs` `MAX_LIST_BYTES` |
+| Round-trip preservation | Unknown elements, attributes and comments are kept when rewriting a user dictionary, so rewriting cannot silently drop data the code does not own | `xml.rs` `Node::Comment`, attribute storage; unit tests |
+| Paths | List file names are built from the language code (`{name}_user.xml`, `{name}_se.xml`, `{two}_user.xml`, …) inside the operator-supplied dictionary folder; no path is taken from file content | `checker.rs`, `dictionary.rs` |
+
+Residual risk: a very large (within 8 MiB) sibling list is parsed linearly
+and is bounded by the size cap; malformed XML fails with a typed error.
+
+## 5. External process execution (`IspellBackend`)
+
+`crates/spellcheck/src/backend.rs` runs a local dictionary tool. The process
+boundary was reviewed:
+
+| Control | Implementation |
+|---|---|
+| No shell | `std::process::Command::new(&self.binary)` with `argv` only; no `sh -c`, no string interpolation into a command line |
+| Argument construction | `-a -d <dictionary>` (aspell additionally `--encoding=utf-8` and optional `--dict-dir=<folder>`); binary kind chosen from the binary's file name; dictionary name comes from the CLI `--language` value |
+| Environment | `DICPATH` set only when a dictionary folder is supplied |
+| Process group | Unix: `command.process_group(0)` so the child cannot outlive a timeout in the same group; timeout path sends `kill -9` to the group, then `child.kill()` and `wait()` |
+| Input validation | Empty words and words containing `\n` or `\r` are rejected before anything is written to stdin (no protocol injection into the ispell pipe) |
+| Output bounds | stdout 4 MiB, stderr 8 KiB, suggestions capped at `MAX_SUGGESTIONS = 10` |
+| Timeout | 30 s default (`DEFAULT_TIMEOUT`), override only through the library API; polling loop with bounded sleep |
+| Failure mode | Missing binary, non-zero/impossible start, timeout, over-size output or unparsable protocol is a typed `SpellCheckError::Backend`; the CLI maps it to exit 2 and does not report a clean file |
+| Blocking | Reader threads are joined in `thread::scope`; no detached thread is left holding the pipes |
+
+The binary path is operator-supplied (`--spell-binary`) or discovered from a
+fixed list of known names on `PATH`; it is not taken from a list file or
+subtitle content. This is the same trust level as the existing ffmpeg /
+whisper-cli / tesseract adapters.
+
+## 6. CLI input handling (`lint` and `spellcheck`)
+
+- `lint` reads subtitle files and prints a report; it never writes to any
+  input or output file. Its only writes in the crate are in a unit test's
+  temporary directory.
+- Pattern expansion (`lint.rs`): a bare path that exists as a file (or has no
+  wildcard) is kept trimmed; otherwise the parent directory is enumerated with
+  `read_dir`, regular files only, matched against `*`/`?` wildcards, sorted
+  and de-duplicated case-insensitively. Entries that are not directories or
+  are unreadable are skipped; there is no recursion and no traversal outside
+  the named directory. A pattern list that names nothing is an error (exit 1).
+- `spellcheck` reads subtitle files, list files and the dictionary folder; it
+  never writes files in this mission's CLI. Missing patterns, missing
+  backend, missing list folder and unreadable matched files are all errors
+  (exit 2), with no silent pass.
+- Load errors in `lint` become a `load-error` issue in the JSON report and
+  force exit 1, so a corrupt input cannot look clean.
+- No new `unwrap`/`expect` on user input paths in product code: the modules
+  return `Result`/typed errors; `cli` maps them to the documented exit codes.
+
+## 7. Dependencies, advisories and supply chain
+
+| Gate | Command | Result |
+|---|---|---|
+| Advisories | `cargo audit` (cargo-audit 0.23.0) | Loaded 1,695 advisories, scanned 514 crate dependencies, exit 0, **5 allowed warnings**: RUSTSEC-2026-0192 `ttf-parser 0.25.1` unmaintained; RUSTSEC-2026-0371 `zbus_names` unmaintained; RUSTSEC-2026-0370 `zvariant` unmaintained; RUSTSEC-2026-0372 `zvariant_derive` unmaintained; RUSTSEC-2026-0253 `lru 0.16.4` unsound |
+| Yanked-crate check | same `cargo audit` run | **Not verified locally**: `couldn't check if the package is yanked: registry: request could not be completed in the allotted timeframe` (host registry timeout). Hosted Security workflow runs the same `cargo audit --file Cargo.lock` on a runner; its result on the final commit is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` |
+| Policy | `cargo deny check` (cargo-deny 0.22.3) | `advisories ok, bans ok, licenses ok, sources ok`, exit 0, 22 duplicate-version warnings (pre-existing, tracked) |
+| New licence | `deny.toml` | `Unicode-3.0` is already an allowed licence (used by `unicode-ident`/`unicode-normalization`) |
+| Lockfile | `cargo tree -p spellcheck --locked --offline` | New external dependency is `unicode-normalization 0.1.26` → `tinyvec`; `regex 1.13.2` and `subtitle-formats` were already in the workspace |
+| Hosted supply chain | Security workflow | gitleaks (full history), `cargo audit --file Cargo.lock`, `cargo deny check`, CodeQL (Rust, `build-mode: none`), CycloneDX SBOM job. All read-only `permissions: contents: read`; CodeQL has `security-events: write` only for upload. Dispatched on the final commit; results in `AUDIT/FINAL_TEST_EVIDENCE.md` |
+
+The five advisory warnings are accepted and tracked (D-030, D-055 and the
+zbus/zvariant unmaintained notices) with the documented re-evaluation
+condition in `AUDIT/DEPENDENCY_REVIEW.md` and `AUDIT/DEFECT_REGISTER.md`; the
+mission added no new suppression.
+
+## 8. Findings raised and resolved during closure
+
+| ID | Finding | Severity | Resolution |
+|---|---|---|---|
+| SR-01 | The hand-written XML list parser built an arbitrarily deep element tree from a user-supplied list; `text_content`, `render` and `Drop` recurse on it | Medium (hardening) | Fixed in `a01e3ea`: `MAX_DEPTH = 64` with typed `XmlError::TooDeep` and a boundary unit test |
+| SR-02 | Windows-only clippy failure (`needless_return`) in the `#[cfg(windows)]` wildcard matcher, found by hosted CI run 52178100488, not by the Linux-local run | Low (CI correctness) | Fixed in `8f50469`; Windows clippy job green on `a01e3ea`; rule stored in error memory (`platform-cfg-clippy`) |
+
+No open critical, high or medium security defect was introduced by this
+mission. Pre-existing external blockers (D-015 upstream credential rotation,
+D-019 signing, D-033 publication, D-018 hardware audio, D-023/D-024/D-105
+platform limits, D-032 SonarCloud) remain as recorded in
+`AUDIT/DEFECT_REGISTER.md` and `AUDIT/FINAL_RELEASE_READINESS.md`.
+
+## 9. Limits of this review
+
+- It is a direct review by the primary agent, backed by executable gates and
+  hosted runs; no independent second model reviewed it (provider failures
+  recorded in the baseline).
+- The Rust CodeQL analysis and the SBOM job are hosted results; their run ID
+  and conclusion on the final commit are recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md`. The local yanked-crate check did not
+  complete, so "not yanked" is not claimed from local evidence.
+- Fuzzing of the new XML parser was not added as a fuzz target in this
+  mission; the parser's bounds are covered by unit tests (§4). The existing
+  Fuzz workflow targets were re-run on the final commit and are recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md`.
+- No dynamic analysis of the third-party dictionary binaries
+  (`enchant-2`, `hunspell`, `aspell`) was performed; they are assumed to be
+  the host's installed packages at the versions listed in
+  `AUDIT/FINAL_COMPLETION_BASELINE.md`.

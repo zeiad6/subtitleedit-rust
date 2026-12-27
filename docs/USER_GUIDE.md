@@ -32,7 +32,11 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > Plex Mono in the desktop binary and rebuilds every side panel with shared
 > panel headers, section headings, form labels, soft inset empty states and a
 > single primary action per state; `docs/design/DESIGN_SYSTEM.md` documents
-> the tokens, bundled fonts and motion constraints.
+> the tokens, bundled fonts and motion constraints. The final completion
+> mission adds the `spellcheck` library crate (word/name/abbreviation lists,
+> duplicate detection and a local `enchant-2`/`hunspell`/`aspell` backend) and
+> the CLI `lint` and `spellcheck` commands; there is no desktop spell-check
+> window yet (D-108, D-110).
 
 ## Requirements
 
@@ -292,6 +296,8 @@ cargo run -p subtitle-edit-cli -- edit movie.srt --casing upper -o upper.srt
 cargo run -p subtitle-edit-cli -- repair movie.srt --check
 cargo run -p subtitle-edit-cli -- align speech.wav transcript.txt --language ar -o aligned.srt
 cargo run -p subtitle-edit-cli -- translate movie.srt --to ar -o translated.srt
+cargo run -p subtitle-edit-cli -- lint movie.srt --json
+cargo run -p subtitle-edit-cli -- spellcheck movie.srt --language en_US --dictionary-folder Dictionaries
 ```
 
 | Command | Arguments and flags |
@@ -306,6 +312,8 @@ cargo run -p subtitle-edit-cli -- translate movie.srt --to ar -o translated.srt
 | `repair` | `FILE` required; `-o/--output PATH` optional (defaults to repairing in place); `--to FORMAT`; `--force` to replace an existing output; `--check` reports findings and would-be repairs without writing. Exit codes: 0 done (or `--check` clean), 1 `--check` found findings, 2 nothing written |
 | `align` | `AUDIO TRANSCRIPT` required; `--language LANG` required (BCP-47, e.g. `en`, `ar`); `-o/--output PATH` optional (defaults to `<audio stem>.aligned.srt` beside the audio); `--to FORMAT` writer (default `srt`); `--whisper-cli PATH` and `--whisper-model PATH` must be given together or neither (neither uses `SUBTITLE_RUST_WHISPER_CLI`, `SUBTITLE_RUST_WHISPER_MODEL` and `PATH`); `--force` replaces an existing output. A blank transcript is refused before running or writing. Exit codes: 0 written, 2 nothing written |
 | `translate` | `FILE` required; `--to LANG` required (target BCP-47, e.g. `ar`, `ar-EG`, `en`); `-o/--output PATH` optional (defaults to translating in place); `--format FORMAT` requires `--output` (defaults to the detected input format); `--llama-completion PATH` overrides `SUBTITLE_RUST_LLAMA_COMPLETION` and `PATH`; `--llama-model PATH` overrides `SUBTITLE_RUST_LLAMA_MODEL`; `--force` replaces an existing output other than the input. Local only: the CLI configures no cloud provider, so a missing local runtime/model is an error. Exit codes: 0 written, 2 nothing written |
+| `lint` | `PATTERN...` files or glob patterns (`*`/`?` expanded per directory, case-insensitive de-duplication); `--json` prints the report as JSON (`totalFiles`, `cleanFiles`, `totalIssues`, `files[{path, issueCount, issues[{type, paragraphNumber, message}]}]`). Rules and messages mirror upstream `seconv lint`: empty text, more than two lines, lines over 43 characters after HTML removal (UTF-16 length), unbalanced `<i>`/`<b>`, display duration outside 1000–8000 ms, overlaps and gaps under 24 ms. Exit codes: 0 all clean, 1 issues or a load error, 2 usage error |
+| `spellcheck` | `PATTERN...` files or glob patterns; `--language CODE` required (dictionary code such as `en_US`); `--dictionary-folder DIR` loads `<code>_se.xml`, name, abbreviation and user lists from there; `--spell-binary PATH` selects `enchant-2`, `hunspell` or `aspell` (defaults to a `PATH` lookup); `--treat-in-apostrophe-as-ing`; `--json` prints `{totalFiles, cleanFiles, totalIssues, files[{path, issueCount, issues[{paragraphNumber, word, index, suggestions}]}]}`. Local only: the tool talks to the local dictionary over the ispell pipe protocol and performs no network I/O. Exit codes: 0 clean, 1 misspellings found, 2 error (missing tool, dictionary or list, or no matched files) |
 
 Batch conversion plans the whole run first: with several inputs the output
 must be an existing directory, two inputs may not map to the same output path,
@@ -324,6 +332,15 @@ recognition or a run that measures no words is refused and writes nothing.
 cue at a time, keeps blank cues and timings, and never falls back to a cloud
 provider from the CLI; runtime and model are not bundled, and no paid
 inference is used. Both commands exit `2` without writing on errors.
+
+`lint` follows the upstream `seconv lint` defaults (43 characters, 2 lines,
+1000–8000 ms, 24 ms gap) and does not write files; the `--settings` threshold
+overlay is not implemented (D-112). `spellcheck` uses the `spellcheck` crate
+with the same local-only rule as `align`/`translate`: no dictionary data is
+bundled, a missing backend, list or matched file is exit `2`, and the CLI
+reports only misspellings (duplicate word/line helpers exist in the crate but
+are not wired into the command; there is no desktop spell-check window yet —
+D-108, D-110).
 
 ## Supported formats
 

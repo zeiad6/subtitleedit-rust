@@ -5,6 +5,49 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Final product completion and upstream parity — 2026-12-27
+
+#### Added
+
+- New library crate `crates/spellcheck` (package `spellcheck`,
+  `publish = false`), the 28th crate: spell-check rules (`checker.rs`),
+  word/name/abbreviation/user-dictionary lists with XML-preserving rewrites
+  (`dictionary.rs`, `xml.rs`), duplicate word and duplicate line helpers
+  (`double.rs`), and a local external dictionary backend (`backend.rs`) that
+  speaks the ispell `-a` protocol to an installed `enchant-2`, `hunspell` or
+  `aspell` binary with argv-only spawning, a 30 s timeout, process-group kill,
+  4 MiB stdout / 8 KiB stderr caps and at most 10 suggestions. The list XML
+  parser is iterative with a 64-level nesting bound, skips DTD/entity
+  declarations, never expands external entities and caps list files at 8 MiB.
+  No network I/O and no bundled dictionary data; a missing tool or list is a
+  typed error. 28 unit tests.
+- `subtitle-edit-cli lint`: upstream `seconv lint` rules, exact C# messages
+  and order, JSON report, wildcard expansion and exit codes; 13 unit + 5
+  integration tests.
+- `subtitle-edit-cli spellcheck`: local spell-check verb (`--language`
+  required, `--dictionary-folder`, `--spell-binary`,
+  `--treat-in-apostrophe-as-ing`, `--json`; exit 0 clean / 1 findings /
+  2 error); 2 unit + 5 integration tests.
+- `subtitle_formats::text::remove_html_tags(input, also_ssa_tags)` public
+  wrapper shared by the linter.
+- Seven final-mission records under `AUDIT/`: `FINAL_COMPLETION_BASELINE.md`,
+  `FINAL_UPSTREAM_PARITY_MATRIX.md`, `FINAL_COMPLETION_REPORT.md`,
+  `FINAL_COMPETITIVE_SCORECARD.md`, `FINAL_TEST_EVIDENCE.md`,
+  `FINAL_SECURITY_REVIEW.md`, `FINAL_RELEASE_READINESS.md`.
+
+#### Changed
+
+- CLI now has 12 subcommands and 23 long flags (previously 10 and 20).
+- Desktop test helper `wait_for` in `apps/desktop/src/media.rs` waits up to
+  20 s instead of 5 s for ffmpeg child output (test-only; D-109).
+
+#### Not done (recorded gaps)
+
+- No desktop spell-check window, manager, per-word undo or UseAlways flow
+  (D-108); no change-all rewrite, UseAlways list, `NoBreakAfterList`, bundled
+  dictionaries or Voikko backend (D-110); CLI remains a subset of `seconv`
+  (D-112); no tag or release (D-033), installers unsigned (D-019).
+
 ### Wave 24 — Desktop typography, panel headers and empty-state polish — 2026-12-27
 
 #### Added

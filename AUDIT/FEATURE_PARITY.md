@@ -116,9 +116,16 @@ read-only `ARIB` and writable `Unknown 103`–`Unknown 108`).
 | `GpacTtxt`, `Dost`, `Drtic`, `Eeg708`, `Footage`, `Fte` | `named_formats_w17_b` | Done for the six text shapes; `Dost` and `Fte` are read-only because the C# `ToText` returns `"Not implemented"` and throws `NotImplementedException`. The module header records the C# divergences (GPAC `sampleTime` chaining, DOST `$DROP=` frame handling, Drtic inheriting MicroDVD with its `JRT2` header, EEG 708 next-caption end pairing, Footage 23.976 time-code arithmetic and 2000-character limit, FTE 73-byte path-read records with the C# duration recalculation) | 11 unit |
 | `CanvassSstg1` | `canvass_sstg1`, `jet_database` | Done as a read-only binary `.sdb` reader over a read-only Jet 4 page reader (shared `jet_database` module); the C# `ToText` returns `"Not supported!"` and Rust returns `SerializeFailed`. The module header records the empty-database `LoadFailed` policy, unknown `iFrameType` 29.97 fallback, char-index token positions and `AwayFromZero` frame rounding | 16 unit |
 
-The remaining 35 identifiers have no Rust implementation. A family count and
-an identifier count are not interchangeable: one SAMI reader covers three C#
-class names, and several C# classes are variants of one on-disk shape.
+No registered C# format is missing from the Rust registry: 418 of the 429
+identifiers are registered and the 11 remaining are 8 C# base/helper
+identifiers (`AribB24Decoder`, `AribB24Tables`, `DCinemaEditRate`,
+`FormatLanguage`, `SubtitleFormat`, `SubtitleFormatLimits`, `TtmlHeadIndex`,
+`WebVttAutoCaptionsCleaner`) plus 3 formats C# itself leaves out of its active
+registry (`FinalDraftTemplate2`, `Idx`, `Smil30`; they exist in
+`legacy_misc_formats_e2` and are deliberately unregistered, matching C#). A
+family count and an identifier count are not interchangeable: one SAMI reader
+covers three C# class names, and several C# classes are variants of one
+on-disk shape.
 
 ## Rust quality-check status
 
@@ -771,6 +778,7 @@ Supporting: `ITtsEngine.cs`, `TtsEngineCatalog.cs`, `TtsOutputFolder.cs`, `IPerL
 | Edit | `Edit/` | find/replace, casing, merge/split, duration adjustment (`AdjustDuration`) | P0 | |
 | Files | `Files/` | open/save, import plain text, forced-aligner setup | P0 | |
 | Subtitle comparison | `Files/Compare/` | two-file cue alignment, difference flags, counts and word statistics | P1 | Rust: `subtitle-engine::compare` and `subtitle-edit-cli compare` port the comparison core of `CompareAligner`/`CompareViewModel` with 14 engine tests and 6 CLI tests; no desktop compare window, in-cell character highlighting, merge actions or `HH:MM:SS:FF` display-equality mode (CHANGELOG 2026-12-17) |
+| Spell-check | `SpellCheck/` | `SpellCheckManager` change-all rewrite and UseAlways list, spell-check window, per-word change/undo | P1 | Rust: engine in `crates/spellcheck` and CLI `spellcheck` verb (2026-12-27); **no desktop spell-check window, manager or per-word undo** (D-108, `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` FP-020..FP-025) |
 | Options/Settings | `Options/` | General (offline mode toggle), languages, proxy | P0 | `OfflineMode` default on |
 | OCR | `Ocr/` | OCR window, engines, download, binary/nOCR training, fallback DB, color chooser | P1 | |
 | Subtitle styling | `Assa/`, `Ssa/`, `WebVtt/`, `Ytt/` | ASS/SSA/WebVTT/YTT styling and conversion | P1 | |
@@ -819,6 +827,19 @@ UI shell: Avalonia 12.2.1, CommunityToolkit.Mvvm, compiled bindings, Fluent2 the
 
 Measured: 50,000-cue SRT → ASS in 0.72 s, 162 MB peak RSS; `seconv --help` exits 0; Arabic SRT→ASS/WebVTT byte-identical from packaged tarball.
 
+**Rust CLI status (2026-12-27).** `apps/cli/src/main.rs` exposes 12
+subcommands (`formats`, `info`, `streams`, `extract`, `compare`, `convert`,
+`edit`, `repair`, `align`, `translate`, `lint`, `spellcheck`) and 23 long
+flags. `lint` ports the C# `SubtitleLinter` rules, exact messages, JSON shape,
+pattern expansion and exit codes (FP-012/FP-014 in
+`AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md`); `spellcheck` is a local-only verb
+with no upstream `seconv` equivalent. The Rust CLI remains a subset/alternative
+rather than a full `seconv` port: C# `HelpDisplay.cs` has 131 `ShowParameter`
+entries (10 subcommands + 121 options/flags), and Rust has no equivalents for
+burn-in/effects, OCR options, translation providers, ASSA styles, `--settings`
+(including the lint threshold overlay), frame rate, replace rules, encoding
+overrides and the FCE/RF fix flags (D-112).
+
 ---
 
 ## I. Settings (`src/src/libse/Settings/`)
@@ -847,6 +868,19 @@ Persisted as JSON in user settings directory; no settings-directory relocation (
 | User dictionary | `UserDictionaryXml.cs` | P0 | |
 | Word splitting | `StringWithoutSpaceSplitToWords.cs` | P1 | |
 | Hunspell binding | `WeCantSpell.Hunspell` 7.0.1 (NuGet) | P0 | LGPL/MPL/GPL tri-licence upstream; licence file only |
+
+**Rust implementation (2026-12-27).** New crate `crates/spellcheck` (28th
+library crate) ports `SpellChecker`, `SpellCheckWordLists`, the name,
+abbreviation, removed-word and user-dictionary XML lists (preserving unknown
+nodes on write), word splitting, the duplicate-word/double-line helpers and an
+external local dictionary backend (`enchant-2`, `hunspell` or `aspell` in
+ispell `-a` pipe mode; 30 s timeout, 4 MiB stdout cap, suggestions capped at
+10). `apps/cli` adds `lint` and `spellcheck` verbs. No dictionary data is
+bundled; a missing backend, list or matched file is an error, never a silent
+pass. Not yet ported: `<lang>_UseAlways.xml`, the `SpellCheckManager`
+change-all post-check rewrite, `NoBreakAfterList`, Voikko, and the desktop
+spell-check window (D-108, D-110). Details and tests:
+`AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` §C and `AUDIT/FINAL_TEST_EVIDENCE.md`.
 
 ---
 

@@ -97,8 +97,14 @@ captures of every side panel and the Arabic interface are in
   `ggml-base.bin` and 57.02% with `ggml-tiny.bin` (see
   [`AUDIT/ASR_BENCHMARKS.md`](AUDIT/ASR_BENCHMARKS.md) and
   [`AUDIT/ASR_ENGINE_EVALUATION.md`](AUDIT/ASR_ENGINE_EVALUATION.md)).
+- **Lint and spell-check** — `lint` reproduces the upstream `seconv lint`
+  rules, messages, JSON report and exit codes; the `spellcheck` crate and CLI
+  verb check subtitles against local name, abbreviation and word lists with an
+  installed `enchant-2`, `hunspell` or `aspell` dictionary. No dictionary data
+  is bundled; the desktop spell-check window is not implemented yet (D-108,
+  D-110).
 - **Command-line tool** — `formats`, `info`, `convert`, `streams`, `extract`,
-  `compare`, `edit`, `repair`, `align`, `translate`.
+  `compare`, `edit`, `repair`, `align`, `translate`, `lint`, `spellcheck`.
 
 ## Install
 
@@ -153,6 +159,10 @@ subtitle-edit-cli repair movie.srt --check
 # local-only forced alignment and translation (installed runtime + model required)
 subtitle-edit-cli align speech.wav transcript.txt --language ar -o aligned.srt
 subtitle-edit-cli translate movie.srt --to ar -o translated.srt
+
+# lint rules, JSON report and local spell-check (installed dictionary required)
+subtitle-edit-cli lint movie.srt --json
+subtitle-edit-cli spellcheck movie.srt --language en_US --dictionary-folder Dictionaries
 ```
 
 `align` needs an installed `whisper-cli` and whisper model (or
@@ -160,12 +170,15 @@ subtitle-edit-cli translate movie.srt --to ar -o translated.srt
 needs an installed `llama-completion` and GGUF model. Neither runtime nor
 model is bundled, and the CLI never falls back to a cloud provider. Existing
 outputs are kept unless `--force` is passed; `--json` is available on
-`compare`.
+`compare`, `lint` and `spellcheck`. `spellcheck` needs an installed
+`enchant-2`, `hunspell` or `aspell` (or `--spell-binary`) and does no network
+I/O; a missing tool, dictionary or list is an error (exit 2), never a silent
+pass.
 
 ## Build and test
 
 Toolchain: Rust 1.100.0, edition 2024, `unsafe_code = "forbid"`. The
-workspace has 27 crates plus `apps/cli` and `apps/desktop`.
+workspace has 28 crates plus `apps/cli` and `apps/desktop`.
 
 ```sh
 cargo fmt --all --check
@@ -205,6 +218,7 @@ subtitle-edit-desktop --help
 | Formats | 418 of 429 upstream identifiers; 47 read-only by design; format-inherent loss is named in the round-trip test. |
 | Arabic ASR | Measured on 30 FLEURS `ar_eg` clips with the tiny and base whisper models only; larger models and other dialects are unmeasured. |
 | Security | The Rust history has no known leaked secrets; an upstream C# credential remains an upstream blocker (D-015). `cargo audit` reports allowed advisories for `ttf-parser 0.25.1` and `lru 0.16.4` with no fixed upstream release (D-030, D-055). |
+| Lint and spell-check | `lint` follows the upstream `seconv lint` rules and report; `spellcheck` is a new local-only CLI verb over the `spellcheck` crate. There is no desktop spell-check window, change-all rewrite, UseAlways list or bundled dictionary (D-108, D-110). |
 
 The full blocker list and evidence are in
 [`AUDIT/WAVE21_BLOCKER_REGISTRY.md`](AUDIT/WAVE21_BLOCKER_REGISTRY.md),
@@ -215,8 +229,8 @@ The full blocker list and evidence are in
 
 - `apps/cli`, `apps/desktop` — the command-line tool and the iced desktop
   application.
-- `crates/` — 27 library crates: formats and engine (`subtitle-formats`,
-  `subtitle-engine`, `subtitle-timing`, `core`), media and audio
+- `crates/` — 28 library crates: formats and engine (`subtitle-formats`,
+  `subtitle-engine`, `subtitle-timing`, `spellcheck`, `core`), media and audio
   (`audio-engine`, `video-engine`, `media-pipeline`), AI
   (`ai-orchestrator`, `asr-engine`, `ocr-engine`, `translation-engine`,
   `tts-engine`, `forced-alignment`, `diarization`, `local-providers`,
@@ -258,6 +272,14 @@ The full blocker list and evidence are in
   — the format matrix.
 - [`AUDIT/ENGINEERING_DECISIONS.md`](AUDIT/ENGINEERING_DECISIONS.md) — the
   decision log (D-IDs).
+- [`AUDIT/FINAL_COMPLETION_REPORT.md`](AUDIT/FINAL_COMPLETION_REPORT.md) —
+  the final completion mission report and its deliverables:
+  [`FINAL_COMPLETION_BASELINE.md`](AUDIT/FINAL_COMPLETION_BASELINE.md),
+  [`FINAL_UPSTREAM_PARITY_MATRIX.md`](AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md),
+  [`FINAL_COMPETITIVE_SCORECARD.md`](AUDIT/FINAL_COMPETITIVE_SCORECARD.md),
+  [`FINAL_TEST_EVIDENCE.md`](AUDIT/FINAL_TEST_EVIDENCE.md),
+  [`FINAL_SECURITY_REVIEW.md`](AUDIT/FINAL_SECURITY_REVIEW.md) and
+  [`FINAL_RELEASE_READINESS.md`](AUDIT/FINAL_RELEASE_READINESS.md).
 
 ## License and brand
 

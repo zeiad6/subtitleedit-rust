@@ -1,5 +1,35 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Final product completion and upstream parity mission (2026-12-27)
+
+- **Baseline:** `f3a336e1649f8703af32f15205c230b547bf7ff7` (`main` =
+  `origin/main`, 0 open PRs, 0 tags, 0 releases). Hosted baseline runs on
+  `f3a336e`: CI `52136327393` 11/11, Arabic `52136327420` PASS, Security
+  `52136371187` 5/5, Fuzz `52136378195` PASS, tagless Release dry run
+  `52136385095` 6/6.
+- **Closure code on `main`:** `cd7443f` adds the `crates/spellcheck` crate
+  (28th library crate) and the CLI `lint` and `spellcheck` verbs; `8f50469`
+  drops a `needless_return` in the Windows-only wildcard branch (found by
+  hosted CI `52178100488`); `a01e3ea` bounds XML list nesting at 64 levels
+  (+1 test). `origin/main` == `a01e3ea`.
+- **Local gates on the closure tree:** fmt, `git diff --check`, check, clippy
+  `-D warnings`, rustdoc `-D warnings` and `cargo deny check` all exit 0;
+  workspace test total in `AUDIT/FINAL_TEST_EVIDENCE.md`; `cargo audit` exit
+  0 with 5 allowed warnings and a local yanked-crate check timeout (D-111);
+  gitleaks 545 commits, no leaks.
+- **Hosted runs on `a01e3ea`:** CI `52179214717` 11/11 success, Arabic
+  `52179214715` success. Hosted runs on the final docs commit are recorded
+  in `AUDIT/FINAL_TEST_EVIDENCE.md` and `AUDIT/FINAL_RELEASE_READINESS.md`.
+- **Deliverables:** the seven `FINAL_*` records (baseline, 49-row parity
+  matrix, completion report, 18-domain competitive scorecard, test evidence,
+  security review, release readiness), plus `DEFECT_REGISTER.md` D-108..D-112,
+  `FEATURE_PARITY.md`, `AGENT_TASK_REGISTRY.md`, `DEPENDENCY_REVIEW.md`,
+  `RELEASE_READINESS.md`, `README.md`, `docs/USER_GUIDE.md` and `CHANGELOG.md`.
+- **Final mission status:** `PARTIALLY_COMPLETED` — the spell-check engine and
+  CLI lint parity are verified; the desktop spell-check UI (D-108),
+  spell-check internals (D-110), CLI `seconv` breadth (D-112), release
+  tag/signing (D-033/D-019) and the carried host/platform blockers remain open.
+
 ## Wave 23 independent review follow-up (2026-12-27, `main@9b4dc92`)
 
 - **Baseline:** PR #63 closeout merged as `main` = `origin/main` =

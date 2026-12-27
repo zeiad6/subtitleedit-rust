@@ -251,3 +251,36 @@ The dependency posture is **strong**:
 **No release-blocking dependency issues.** The workspace is compliant with its declared policy.
 
 **Review status:** ✅ **PASS** (with documented advisory exposures)
+
+---
+
+## 9. Addendum — 2026-12-27 (final completion mission, `main@a01e3ea`)
+
+This addendum updates the review above; the original text is kept as written.
+
+- The workspace gained one library crate, `spellcheck` (`publish = false`),
+  and one new external dependency: `unicode-normalization 0.1.26`, which
+  pulls `tinyvec` (`tinyvec` was already in `Cargo.lock` at `f3a336e`,
+  verified with `git show f3a336e:Cargo.lock`). `regex 1.13.2` was already
+  locked. `unicode-normalization` is MIT/Apache-2.0; its data uses the
+  `Unicode-3.0` licence, which is already on the `deny.toml` allowlist.
+- `cargo audit` (cargo-audit 0.23.0; 1,695 advisories loaded, 514 crate
+  dependencies): exit 0 with the same 5 allowed warnings already tracked here
+  — RUSTSEC-2026-0192 `ttf-parser 0.25.1` (unmaintained), RUSTSEC-2026-0371
+  `zbus_names`, RUSTSEC-2026-0370 `zvariant`, RUSTSEC-2026-0372
+  `zvariant_derive` (all unmaintained), RUSTSEC-2026-0253 `lru 0.16.4`
+  (unsound). No new advisory and no new suppression.
+- **Yanked-crate status is NOT VERIFIED from the local run.** `cargo audit`
+  printed `couldn't check if the package is yanked: registry: request could
+  not be completed in the allotted timeframe` on this host. The "no yanked
+  crates" line in the 2026-12-18 conclusion above is not re-claimed from
+  local evidence; the hosted Security workflow runs
+  `cargo audit --file Cargo.lock` on GitHub runners, and its result on the
+  final commit is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` (D-111).
+- `cargo deny check` (cargo-deny 0.22.3): `advisories ok, bans ok, licenses
+  ok, sources ok`, exit 0 (22 duplicate-version warnings, pre-existing).
+- The new spell-check code adds no HTTP client and no network dependency; the
+  only subprocess it starts is a local dictionary binary (`enchant-2`,
+  `hunspell` or `aspell`) with argv-only arguments.
+- Evidence: `AUDIT/FINAL_SECURITY_REVIEW.md` §7 and
+  `AUDIT/FINAL_TEST_EVIDENCE.md`.
