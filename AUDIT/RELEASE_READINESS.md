@@ -1,5 +1,26 @@
 # Release Readiness — 2026-12-18 (Wave 9 full run; Wave 10–18 updates)
 
+**Wave 22 update (2026-12-27, `main@16fa6e2`).** Branding, unsigned
+installers, product README and screenshot CI merged (PR #58/#59/#60; earlier
+#54/#56 wiring). Hosted runs on `main@16fa6e2`: CI `52055319178` 11/11 with
+real desktop Xvfb screenshots artifact `desktop-shell-screenshots` (ID
+17953674029), Arabic ASR benchmark `52055319208` PASS (30 clips, normalized
+WER 0.4433), Security `52055404824` 5/5, Fuzz `52055412459` PASS, tagless
+Release dry run `52055396723` 6/6. The dry run built and verified the NSIS
+setup (8,186,272 B, `NotSigned`, silent install → shortcuts/registry →
+`--version`/`--help` → silent uninstall), both macOS DMGs (`hdiutil verify
+VALID`, mounted binaries 0.1.0), `.deb` (10,421,294 B) and `.rpm`
+(10,430,432 B); `release-validation` artifact ID 17954961942 (98,860,803 B)
+verified `SHA256SUMS` 38/38 locally. Local gate **2888 passed, 0 failed, 0
+ignored** (68 result lines); gitleaks clean over 276 commits and the archive
+tree. **The repository is still not release-ready on the tag-gated rows:**
+no version tag or GitHub Release exists (D-033
+`BLOCKED_EXTERNAL_AUTHORIZATION`), installers and packages are unsigned
+(D-019; Authenticode/Developer ID certificates owner-held), macOS Finder
+double-click document opening is not handled (D-105), AppImage is not shipped,
+the `.rpm` has not been installed on an RPM distro, and Windows/macOS GUI
+interaction is unmeasured. Earlier snapshots below are preserved.
+
 Statuses: **READY**, **PARTIAL**, **NOT READY**, **NOT VERIFIED**. A release
 requires every row to be READY or an explicitly accepted limitation; none of
 the release-only rows is closed, so **the repository is not release-ready**.

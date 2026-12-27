@@ -539,3 +539,137 @@ audit files.
   for runtime/model bundling and the remaining OCR/ASR/TTS gaps. The desktop
   Local provider never reaches the network even when a cloud endpoint is
   configured.
+
+## ADR-W22-01 — Windows installer built with NSIS 3 Unicode, unsigned, optional associations off by default
+
+- **Context:** D-019 required platform installers; no Authenticode certificate
+  is available (owner-held), and `makensis` on Linux enables syntax/smoke
+  checks while the same script runs on the hosted Windows runner.
+- **Decision:** `packaging/windows/subtitle-edit.nsi` (NSIS 3 Unicode, LZMA
+  solid) installs desktop + CLI, README and LICENSE under
+  `%ProgramFiles%\ZeidexSoft\Subtitle Edit`, registers Add/Remove Programs and
+  Start Menu always, and makes the desktop shortcut and 12 file associations
+  opt-in (`/o`, unchecked by default). The uninstaller removes only
+  associations still pointing at this install, preserving later user changes.
+  `scripts/verify_windows_installer.ps1` asserts `NotSigned`, runs silent
+  install, checks files/shortcuts/registry, runs installed `--version`/`--help`
+  and silent uninstall.
+- **Alternatives rejected:** Inno Setup (different syntax; no local lint/compile
+  on Linux), WiX/MSI (heavier; more moving parts), MSIX (signing/certificate
+  requirement), signing (no certificate).
+- **Verification:** local `makensis` smoke (stub setup 532,114 B, `MZ`, 7z
+  members); hosted Windows runner setup 8,186,272 B sha256 `6f7255a8…`,
+  `NotSigned`, install/verify/uninstall log line `windows installer verified`.
+- **Consequences:** SmartScreen warns on unknown publisher; only headless CLI
+  and installer mechanics are verified on Windows, not GUI interaction.
+
+## ADR-W22-02 — macOS DMG built natively with ad-hoc signing; no notarization
+
+- **Context:** no macOS host locally and no Developer ID identity; hosted
+  `macos-15` (arm64) and `macos-15-intel` (x64) runners have `codesign` and
+  `hdiutil`.
+- **Decision:** `scripts/build_macos_dmg.sh` assembles `Subtitle Edit.app`
+  (`com.zeidexsoft.subtitle-edit`, min 11.0, both binaries, `AppIcon.icns`
+  from `assets/branding/logo.icns`, document type declarations), signs ad-hoc
+  (`codesign --sign -`), verifies with `codesign --verify`, builds a UDZO
+  `.dmg` with an `/Applications` symlink, verifies with `hdiutil verify`,
+  mounts it and runs both binaries.
+- **Alternatives rejected:** third-party DMG tools (extra unpinned
+  dependency), Developer ID signing + notarization (no credentials; D-019),
+  a raw `.app` zip only (worse install ergonomics).
+- **Verification:** hosted arm64/x64 logs: ad-hoc signing, `hdiutil: verify
+  ... VALID`, mounted binaries report `0.1.0`; `SHA256SUMS` 38/38 locally.
+- **Consequences:** Gatekeeper warns; Finder double-click document opening is
+  not handled without Apple-event FFI (D-105); GUI interaction unverified.
+
+## ADR-W22-03 — Linux ships unsigned `.deb` and `.rpm`; AppImage evaluated and skipped
+
+- **Context:** the desktop shell is iced and loads X11/Wayland client libraries
+  at runtime; `.deb` existed from Wave 21, RPM distros need an RPM package, and
+  AppImage runtime/FUSE behavior cannot be verified on this arm64 host.
+- **Decision:** keep `dpkg-deb` `.deb` (now all 8 hicolor icon sizes 16–512),
+  add `rpmbuild` `.rpm` with `AutoReqProv: no` and explicit `Requires`
+  mirroring the `.deb`, both containing both binaries, desktop entry, icons and
+  docs. Skip AppImage/Flatpak/Snap: bundling and validating runtime X11/Wayland
+  and FUSE requirements is not possible here, and an unverified packaging claim
+  is worse than none.
+- **Alternatives rejected:** AppImage (unverifiable runtime bundling),
+  Flatpak/Snap (extra runtimes/registries unverified), static linking (GTK/
+  system libraries not static in this workspace).
+- **Verification:** hosted Ubuntu release build produced `.deb` 10,421,294 B and
+  `.rpm` 10,430,432 B, validated metadata/contents/icons/extracted CLI version
+  0.1.0; local arm64 stub packages inspected; `release-validation` SHA256SUMS
+  38/38.
+- **Consequences:** `.rpm` is `IMPLEMENTED_UNVERIFIED` for installation on
+  Fedora/RHEL/openSUSE; packages are unsigned; no AppImage is shipped.
+
+## ADR-W22-04 — Deterministic dependency-free brand asset pipeline
+
+- **Context:** the project needed a real logo/icon set and installer artwork
+  without adding Node/sharp, Rust image crates, or macOS-only `iconutil`.
+- **Decision:** `assets/branding/render-icons.sh` uses ImageMagick 7 to render
+  stripped 8-bit PNG sizes 16–1024, the `.ico`, `.rgba`, wordmark PNGs and NSIS
+  BMPs from SVG masters; `assets/branding/make_icns.py` (Python stdlib only)
+  assembles the 11-slot `.icns` from fixed inputs derived from the script
+  directory (after SonarCloud flagged argv-backed paths as path traversal).
+  Committed binary exports are the packaging source of truth; `BRAND.md`
+  documents palette, files and consumers.
+- **Alternatives rejected:** Node `sharp`/icon toolchains (extra ecosystem),
+  Rust image/ico crates (extra dependency for a build-time task), `iconutil`
+  (macOS-only), hand-edited binaries (non-reproducible).
+- **Verification:** `render-icons.sh` run twice produced identical SHA-256 for
+  every export; `logo.ico` 7 frames 352,878 B; `logo.icns` 11 slots 78,780 B;
+  PR #58 SonarCloud green after `c8fdd07`.
+- **Consequences:** pixel rasterization depends on the host ImageMagick/FreeType
+  SVG delegate; committed outputs keep builds independent of that delegate.
+
+## ADR-W22-05 — README as product page and real screenshot CI on Xvfb
+
+- **Context:** README described an early skeleton; screenshots had to be real
+  (no mockups) and reproducible by CI.
+- **Decision:** rebuild README as the product page (`<picture>` light/dark
+  wordmark, badges, committed real bilingual screenshots, installer matrix,
+  CLI reference, architecture, measured limits, evidence links). CI desktop job
+  installs `imagemagick` and `xdotool`, starts an explicit `Xvfb :99` at
+  1280×820, waits for `xdotool getdisplaygeometry` readiness before launching
+  the shell (fixing an `XOpenDisplayFailed` race), fails on early exit/panic
+  logs, captures initial and row-2-selected windows with `import`, and uploads
+  `desktop-shell-screenshots` via pinned
+  `actions/upload-artifact@cf430e03…` (v7.0.2).
+- **Alternatives rejected:** no screenshots (less honest product surface),
+  generated/mock screenshots (fabrication), unpinned upload action (supply
+  chain), hard-coded sleep (flaky).
+- **Verification:** hosted PR #60 and `main` desktop jobs uploaded artifact ID
+  17953674029 (206,152 B) with identical hashes for the two 1280×820 PNGs;
+  README relative links 25/25 valid.
+- **Consequences:** screenshots are Linux/Xvfb only; Windows/macOS GUI
+  screenshots remain unverified.
+
+## ADR-W22-06 — Desktop CLI flags for file opening and headless version/help
+
+- **Context:** installers and smoke tests need a way to launch the desktop on a
+  specific file and to query version/help without an X server or display.
+- **Decision:** `apps/desktop/src/main.rs` accepts a positional `FILE`
+  (falling back to `SUBTITLE_RUST_OPEN_FILE`), and `--version`/`-V` plus
+  `--help`/`-h` print and exit before any window/display initialization; five
+  unit tests cover the parser and fallbacks.
+- **Alternatives rejected:** environment-only file opening (less discoverable),
+  window-required version/help (breaks headless verification on Windows/macOS
+  runners).
+- **Verification:** hosted installer checks run installed `subtitle-edit-cli` and
+  `subtitle-edit-desktop` `--version`/`--help`; local workspace tests 2888
+  passed.
+- **Consequences:** Finder/Explorer double-click document delivery still
+  depends on OS file arguments; Finder Apple events remain unsupported (D-105).
+
+## ADR-W22-07 — Release dry run remains tagless; publication stays owner-gated
+
+- **Context:** D-033 requires proving the release pipeline without publishing.
+- **Decision:** keep `release.yml` dispatchable with `dry_run=true`; the publish
+  and provenance attestation steps stay gated on version tags and were skipped
+  in the dry run. No tag was created and no GitHub Release was published.
+- **Verification:** hosted dry run `52055396723` 6/6 on `main@16fa6e2` with
+  `release-validation` artifact verified 38/38 locally; `git tag -l` and
+  `gh release list` empty.
+- **Consequences:** D-033 remains `BLOCKED_EXTERNAL_AUTHORIZATION` until the
+  owner explicitly authorizes a version tag push.

@@ -1664,3 +1664,59 @@ connectivity returned, the branch was pushed and hosted verification ran:
   `docs/post-local-translation` records the audit and handoff updates. No
   tag, release, publication, force-push, secret exposure or test disabling
   occurred.
+
+## Wave 22 — Branding, installers, README, screenshot CI (2026-12-27, `main@16fa6e2`)
+
+- **PR #54 `a713925` (head `9f9ba22`):** desktop forced alignment wired into
+  the speech panel (`align_with_cancel`, `speech::Alignment`/`align_transcript`,
+  shared insert/replace path with one undo step, English/Arabic locale keys,
+  desktop 308). Clippy `type_complexity` fixed with a type alias; error memory
+  `5033c79f-644d-49b7-8ca3-6ab6dc621562`. PR CI `52031217531` 11/11, Arabic
+  `52031217524`; SonarCloud external check cancelled (D-032, not required).
+- **PR #55 `5491ff9` (head `cd038b0`):** docs post-forced-alignment; CI
+  `52033286052`, Arabic `52033286099`, 13/13 checks incl. SonarCloud.
+- **PR #56 `40a6c1d` (head `0233b36`):** desktop local translation provider
+  (`TranslationProviderKind::{Cloud,Local}`, `NoCloud`, 4096-byte cue cap,
+  independent cancellation, one undo step, 11 locale keys, 8 new tests;
+  workspace 2883). Clippy `needless_borrows_for_generic_args` fixed; error
+  memory `458d6310-80ca-48e1-abeb-511b27a31a95`. PR CI `52037404401` 11/11,
+  Arabic `52037404335`; SonarCloud external cancelled.
+- **PR #57 `f1bbbf6` (head `a83361a`):** docs post-local-translation; CI
+  `52039484386`, Arabic `52039484270`, 13/13 incl. SonarCloud.
+- **PR #58 `1ec32eb` (head `c8fdd07`):** brand icon set, wordmarks, installer
+  artwork (`render-icons.sh` deterministic; `make_icns.py` stdlib). SonarCloud
+  taint analysis flagged argv paths in `make_icns.py`; fixed in `c8fdd07` by
+  deriving fixed paths from the script dir, outputs byte-identical; error memory
+  `5862df07-75f6-493d-938e-976a45d3fdb6`. CI `52051615016`, Arabic
+  `52051614965`, 13/13 incl. SonarCloud.
+- **PR #59 `296cb6b` (head `f87c615`):** NSIS 3 installer, macOS DMG script,
+  `.deb`/`.rpm` scripts, desktop CLI flags (`FILE`, `--version`, `--help`),
+  release workflow installer builds/validation; AppImage evaluated/skipped.
+  Local NSIS/stub-deb/stub-rpm smoke and release-validation script simulation
+  (`/tmp/opencode/relsim`) exit 0. CI `52052848918`, Arabic `52052848929`,
+  13/13 incl. SonarCloud.
+- **PR #60 `16fa6e2` (head `2d18d6c`):** README product page, committed real
+  bilingual screenshots, CI desktop job explicit `Xvfb :99` + readiness wait
+  (`xdotool getdisplaygeometry`) + `import` screenshots + pinned
+  `upload-artifact` v7.0.2. The iced `XOpenDisplayFailed` race fixed in CI and
+  recorded in error memory `fc2abbac-312d-4858-8c6e-d8c097ef5d4a`. CI
+  `52054475027`, Arabic `52054475044`, 13/13 incl. SonarCloud; desktop artifact
+  verified.
+- **Local final gate:** `cargo test --workspace --locked` **2888 passed, 0
+  failed, 0 ignored, 68 result lines** (`/tmp/opencode/test-packaging.log`);
+  fmt clean; YAML valid; 25 README relative links valid; gitleaks clean (276
+  commits / 12.95 MB, archive tree 12.07 MB); error DB 439 rows.
+- **Hosted final matrix on `main@16fa6e2`:** CI `52055319178` 11/11; Arabic
+  `52055319208` PASS (30 clips, normalized WER 0.4433); Security `52055404824`
+  5/5; Fuzz `52055412459` PASS; Release dry run `52055396723` 6/6 (tagless;
+  `Attest build provenance`/`Publish GitHub release` SKIPPED). Validation
+  artifact ID 17954961942 (98,860,803 B, sha256 `9980a20e…`); downloaded,
+  `SHA256SUMS` 38/38 OK, `cmp` identical to individual downloads. Screenshots
+  artifact `desktop-shell-screenshots` ID 17953674029 (206,152 B), hashes
+  identical across PR #60 and main.
+- **Root sync and records:** root `/root/Downloads/subtitleedit-rust` on `main`
+  @ `16fa6e2`; closeout docs branch `docs/wave22-closeout`; new records
+  `AUDIT/WAVE22_FINAL_REPORT.md`, `AUDIT/WAVE22_BLOCKER_REGISTRY.md`; updated
+  continuity files, `DEFECT_REGISTER.md` (D-105 new; D-019/D-022 → PARTIAL),
+  `CHANGELOG.md`, and handoff (backed up before atomic replace). No tag,
+  release, publication, force-push, secret exposure or test disabling.

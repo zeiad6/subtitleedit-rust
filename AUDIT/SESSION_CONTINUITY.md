@@ -414,3 +414,38 @@ merge.
    `SubtitleEdit`, `scripts/__pycache__`, or target artifacts.
 6. Keep local and root handoff synchronized atomically with timestamped
    backups; redact secrets; never rewrite historical Wave 20 audits.
+
+## Wave 22 — Branding, installers, README and screenshot CI (2026-12-27)
+
+- `main` / `origin/main` = `16fa6e2a72082b57dece67e8a0e4e33b95b0ad1a` (PR #60
+  merge, 2026-12-27T04:13:46Z); root `/root/Downloads/subtitleedit-rust` synced
+  on `main` @ `16fa6e2` (339 commits); closeout docs branch
+  `docs/wave22-closeout` carries the audit updates. Untracked
+  `.opencode/state/`, `@agent-templates`, `SubtitleEdit` preserved.
+- Merged PRs: #54 `a713925` (desktop forced alignment), #55 `5491ff9` (docs),
+  #56 `40a6c1d` (desktop local translation), #57 `f1bbbf6` (docs),
+  #58 `1ec32eb` (branding, head `c8fdd07`), #59 `296cb6b` (installers + desktop
+  CLI, head `f87c615`), #60 `16fa6e2` (README + screenshots + CI, head
+  `2d18d6c`); 0 open PRs; no tags/releases.
+- Hosted on `main@16fa6e2`: CI `52055319178` 11/11, Arabic `52055319208` PASS,
+  Security `52055404824` 5/5, Fuzz `52055412459` PASS, Release dry run
+  `52055396723` 6/6 (tagless; attest/publish SKIPPED), validation artifact
+  `release-validation` ID 17954961942 (98,860,803 B, sha256 `9980a20e…`)
+  verified `SHA256SUMS` 38/38 locally; desktop screenshot artifact
+  `desktop-shell-screenshots` ID 17953674029 (206,152 B).
+- Local gate: `cargo test --workspace --locked` 2888 passed, 0 failed,
+  0 ignored, 68 result lines; fmt clean; gitleaks clean (276 commits / 12.95 MB
+  and archive tree 12.07 MB); error memory 439 rows (four Wave 22 entries).
+- Wave 22 records: `AUDIT/WAVE22_FINAL_REPORT.md`,
+  `AUDIT/WAVE22_BLOCKER_REGISTRY.md`, updated `CURRENT_STATE.md`,
+  `CURRENT_STATE_REPORT.md`, `INTEGRATION_STATE.md`, `AGENT_EXECUTION_LOG.md`,
+  `AGENT_TASK_REGISTRY.md` (W22-01..W22-12), `ENGINEERING_DECISIONS.md`
+  (ADR-W22-01..07), `RELEASE_READINESS.md`, `DEFECT_REGISTER.md` (D-019/D-022 →
+  PARTIAL, D-033/D-032/D-015/D-094 notes, new D-105), `CHANGELOG.md`; handoff
+  updated atomically with backups (`root/.opencode/state/handoff.md` and
+  `/tmp/opencode/subtitleedit-wave21/.opencode/state/handoff.md`, untracked).
+- Next action: owner decides on `v0.1.0` tag/publication (D-033) and signing
+  identities (D-019); otherwise continue with real-host GUI/rpm-distro smoke
+  tests, local runtime/model distribution decisions (D-017/D-094), and D-030/
+  D-055 upstream reviews. Never tag, publish, force-push or reveal secrets
+  without explicit owner approval.

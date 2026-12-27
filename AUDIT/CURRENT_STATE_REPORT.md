@@ -1,6 +1,15 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-> **Superseded** by the Wave 19 head `67cb620` recorded at the top of
+> **Superseded (Wave 22, 2026-12-27):** the latest code state is
+> `main@16fa6e2` (PR #60 merge) on hosted CI `52055319178` 11/11, Arabic
+> benchmark `52055319208`, Security `52055404824` 5/5, Fuzz `52055412459`,
+> tagless Release dry run `52055396723` 6/6 with `release-validation` artifact
+> verified 38/38; local gate **2888 passed, 0 failed, 0 ignored**. See the top
+> of `AUDIT/CURRENT_STATE.md`, `AUDIT/WAVE22_FINAL_REPORT.md` and
+> `AUDIT/WAVE22_BLOCKER_REGISTRY.md`. The body of this report is the earlier
+> snapshot and is not rewritten.
+>
+> **Earlier supersession:** Wave 19 head `67cb620` recorded at the top of
 > `AUDIT/CURRENT_STATE.md` (2026-12-23: macOS CI consolidation `e2e10c9`,
 > hosted `macos` job green in run `51462583003`, final hosted run
 > `51466631745` 11/11 green, D-028 external HTTPS proof
