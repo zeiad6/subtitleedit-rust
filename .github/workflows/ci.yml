@@ -186,7 +186,7 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
             fontconfig fonts-dejavu-core \
-            xvfb
+            xvfb imagemagick xdotool
       - name: Build the shell
         run: cargo build --release -p subtitle-edit-desktop --locked
       - name: Generate a 1,000-row Arabic subtitle fixture
@@ -202,15 +202,22 @@ jobs:
           sys.stdout.write('\n'.join(out))
           " > fixture.srt
           wc -l fixture.srt
-      - name: Start the shell headless with the fixture
+      - name: Start the shell headless with the fixture and capture screenshots
         run: |
-          SUBTITLE_RUST_OPEN_FILE=fixture.srt xvfb-run -a ./target/release/subtitle-edit-desktop > shell.log 2>&1 &
-          PID=$!
+          set -euo pipefail
+          Xvfb :99 -screen 0 1280x820x24 -nolisten tcp > xvfb.log 2>&1 &
+          XVFB_PID=$!
+          APP_PID=""
+          trap 'if [[ -n "$APP_PID" ]]; then kill "$APP_PID" 2>/dev/null || true; fi; kill "$XVFB_PID" 2>/dev/null || true' EXIT
+          export DISPLAY=:99
+          for _ in $(seq 1 50); do
+            if xdotool getdisplaygeometry >/dev/null 2>&1; then break; fi
+            sleep 0.2
+          done
+          SUBTITLE_RUST_OPEN_FILE=fixture.srt ./target/release/subtitle-edit-desktop > shell.log 2>&1 &
+          APP_PID=$!
           sleep 15
-          if kill -0 "$PID" 2>/dev/null; then
-            echo "the shell is still running after 15 seconds"
-            kill "$PID" 2>/dev/null || true
-          else
+          if ! kill -0 "$APP_PID" 2>/dev/null; then
             echo "the shell exited before the window could be inspected"
             cat shell.log
             exit 1
@@ -220,7 +227,32 @@ jobs:
             cat shell.log
             exit 1
           fi
+          WINDOW_ID="$(xdotool search --name 'ZeidexSoft Subtitle Edit' | tail -1 || true)"
+          if [[ -z "$WINDOW_ID" ]]; then
+            echo "the shell window was not found"
+            cat shell.log
+            exit 1
+          fi
+          xdotool getwindowgeometry "$WINDOW_ID"
+          import -window "$WINDOW_ID" desktop-shell-ci.png
+          identify desktop-shell-ci.png
+          xdotool mousemove --sync 400 237
+          xdotool click 1
+          sleep 1
+          import -window "$WINDOW_ID" desktop-shell-ci-selected.png
+          identify desktop-shell-ci-selected.png
+          kill "$APP_PID" 2>/dev/null || true
+          wait "$APP_PID" 2>/dev/null || true
+          APP_PID=""
           cat shell.log
+      - name: Upload the desktop screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-shell-screenshots
+          path: |
+            desktop-shell-ci.png
+            desktop-shell-ci-selected.png
+          if-no-files-found: error
 
   # CI-04: the media and OCR integration tests run the real external tools.
   # Each of them skips itself when ffmpeg, ffprobe or Tesseract is absent,

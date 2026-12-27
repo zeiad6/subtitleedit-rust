@@ -5,20 +5,26 @@ architecture: an iced desktop shell (`subtitle-edit-desktop`) and a batch CLI
 (`subtitle-edit-cli`), built from one format registry. This is an independent
 Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 
-> **Status.** This tree is engineering in progress (Wave 21). The workspace
-> builds, its tests pass and the shell performs real editing, but the format
-> catalogue, local ASR/TTS/translation, media playback and installers are
-> incomplete. `AUDIT/` names every gap; this guide describes only what exists
-> in this tree. Wave 12 added the desktop batch converter and preferences
-> fields, RTL layout wiring, a bounded keyframe sweep and this guide; Wave 13
-> adds SCC roll-up caption loading, AWS Transcribe JSON and CCExtractor Timed
-> Transcript formats, CLI `edit`/`repair` commands and playback RGBA frame
-> streaming. Wave 21 adds the CLI `align` (local whisper.cpp forced
-> alignment) and `translate` (local `llama-completion` only, no cloud
-> provider) commands, an unsigned Linux `.deb` build and a hosted Arabic
-> benchmark workflow; forced alignment is wired into the desktop speech
-> panel (PR #54) and local translation into the desktop AI panel's Local
-> provider (PR #56), with runtime and model still user-supplied and unbundled.
+> **Status.** This tree is engineering in progress (Wave 22). The workspace
+> builds, its tests pass and the shell performs real editing; the format
+> catalogue covers 418 of the 429 upstream identifiers, local ASR/TTS/alignment
+> and translation runtimes/models are not bundled, audible playback is
+> unverified on headless hosts, and the installers are unsigned. `AUDIT/` names
+> every gap; this guide describes only what exists in this tree. Wave 12 added
+> the desktop batch converter and preferences fields, RTL layout wiring, a
+> bounded keyframe sweep and this guide; Wave 13 adds SCC roll-up caption
+> loading, AWS Transcribe JSON and CCExtractor Timed Transcript formats, CLI
+> `edit`/`repair` commands and playback RGBA frame streaming. Wave 21 adds the
+> CLI `align` (local whisper.cpp forced alignment) and `translate` (local
+> `llama-completion` only, no cloud provider) commands, an unsigned Linux
+> `.deb` build and a hosted Arabic benchmark workflow; forced alignment is
+> wired into the desktop speech panel (PR #54) and local translation into the
+> desktop AI panel's Local provider (PR #56), with runtime and model still
+> user-supplied and unbundled. Wave 22 adds the brand icon set, unsigned
+> Windows (NSIS), macOS (DMG) and Linux (`.deb`/`.rpm`) installer builders
+> wired into the tagless `Release` dry run, a positional `FILE` argument plus
+> `--version`/`--help` on the desktop binary, and screenshot capture in the
+> desktop CI job.
 
 ## Requirements
 
@@ -53,10 +59,15 @@ cargo run -p subtitle-edit-desktop              # the editor
 cargo run -p subtitle-edit-cli -- --help        # the CLI
 ```
 
-The desktop opens an empty editor, or a file named at launch:
+The desktop opens an empty editor, or a file named at launch as a positional
+argument (what a file association or launcher passes) or through
+`SUBTITLE_RUST_OPEN_FILE`. `--version` and `--help` print and exit without
+opening a window:
 
 ```sh
+cargo run -p subtitle-edit-desktop -- fixture.srt
 SUBTITLE_RUST_OPEN_FILE=fixture.srt cargo run -p subtitle-edit-desktop
+cargo run -p subtitle-edit-desktop -- --version
 ```
 
 Package and binary names are the ones in `Cargo.toml`: `subtitle-edit-cli` and
@@ -68,8 +79,8 @@ Package and binary names are the ones in `Cargo.toml`: `subtitle-edit-cli` and
 
 - **Menu → Open** uses a native file dialog (filtered to every extension the
   registry answers for), or **drag and drop** onto the window, or the
-  **recent-files strip** under the menu bar, or the `SUBTITLE_RUST_OPEN_FILE`
-  variable above.
+  **recent-files strip** under the menu bar, or a positional `FILE` argument at
+  launch, or the `SUBTITLE_RUST_OPEN_FILE` variable above.
 - A dropped path is classified by extension: `png jpg jpeg tif tiff bmp webp`
   go to the OCR panel; `mp4 m4v mkv mov webm avi wmv flv m4a mp3 wav flac ogg
   opus aac` go to the media panel; **everything else is opened as a
@@ -350,8 +361,8 @@ named in `crates/testing/tests/registry_round_trip.rs`.
 | Translation does nothing | Live provider validation is **blocked** on an API key, and no commercial endpoint is exercised by CI; only the OpenAI-compatible adapter exists for cloud endpoints. Local translation runs from the CLI `translate` command and from the desktop AI panel's Local `llama-completion` provider (with a local GGUF model; no endpoint, consent or disclosure; no cloud fallback; 4096 bytes per cue; background task with independent cancel; CLI translates in place by default) — a real CLI smoke with Qwen2.5-1.5B-Instruct Q4_K_M passed. Runtime and model are not bundled, so a missing `llama-completion` or GGUF is an explicit error; the desktop AI panel's Cloud provider still calls only its configured endpoint. |
 | ASR / TTS / forced alignment / word timings | TTS runs locally through a discovered `piper` or `espeak-ng`; the English and Arabic WAV test passes with `espeak-ng 1.52.0` locally and in hosted CI (`media-ocr` installs it), while `piper` is unverified. The ASR adapter matches real `whisper-cli` v1.9.6 (sidecar name, word-split flags and `transcription[]` offsets) and an env-gated integration test passes locally with a model; it skips loudly in hosted CI because `whisper-cli` is not installable there. Arabic ASR quality is measured on 30 FLEURS `ar_eg` clips through the adapter with `ggml-base.bin` (normalized WER 44.33%) and `ggml-tiny.bin` (57.02%); these two smallest whisper models are well behind the CrispASR baselines on the same subset (best 14.12%), so expect to bring a stronger model. Word-level forced alignment runs from the CLI `align` command and the desktop speech panel with an installed `whisper-cli` and model (language-aware with Arabic normalization, a real `whisper-cli` v1.9.6 Arabic integration test and a hosted Arabic benchmark workflow; a local smoke aligned an Arabic transcript with `ggml-base.bin`); the desktop panel reuses the ASR audio/model/language fields and previews aligned cues before inserting or replacing as one undo step. Runtime and model are not bundled; larger-model measurements and models shipped with the app remain absent or unmeasured (roadmap Phase 5). |
 | A `.stl`, `.dvbttx` or other read-only file | The matrix and `crates/testing/tests/registry_round_trip.rs` list all 47 registrations that are read-only by design — formats whose C# writer refuses or omits the data, or which are load-only (for example Adobe Premiere PrProj Xml, Final Cut Pro Image, ELRStudio Closed Caption, HBO GO, the JSON type-only loads, `spt`/`sptx`, NCI Caption, EZTitles binary, TED Caption 2.0, TSB4 and Wincaps W32). Those readers load the data; saving them is refused so a file that looks right and holds no cues cannot replace the source. |
-| Windows/macOS behaves differently | Both targets compile and test in CI, but no window is launched there; platform behaviour is unmeasured (roadmap P1.4). |
-| An installable, signed program | There are no signed installers and no Windows or macOS installers; an unsigned Linux `.deb` build/validation script and release-workflow step exist, but tag-gated publication and signing have not run. Portable archives remain the published artifacts. |
+| Windows/macOS behaves differently | Both targets compile and test in CI; the `Release` workflow also carries a Windows silent install/uninstall test and a macOS DMG mount check. No GUI window is launched on either runner, so window behaviour there is unmeasured (roadmap P1.4). |
+| Installers | Nothing is tagged or published yet (D-033). The `Release` workflow builds and validates unsigned artifacts in a tagless dry run: a Windows x64 NSIS setup (optional file associations and desktop shortcut, off by default), a macOS arm64/x64 `.dmg` with an ad-hoc signed `Subtitle Edit.app`, Linux `.deb` and `.rpm` packages carrying hicolor icons 16–512 px, and portable archives. No code signing or notarization is used (D-019), so SmartScreen and Gatekeeper warn; no AppImage is shipped; the `.rpm` is inspected with `rpm` but has not been installed on a Fedora/RHEL host; macOS Finder double-click document opening is not handled — pass the file as a CLI argument or use **Open**. See [`packaging/README.md`](../packaging/README.md). |
 | Recent list or preferences look empty | A missing, corrupt or oversized sidecar is treated as empty/default on purpose. |
 
 ## Security notes

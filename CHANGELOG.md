@@ -5,6 +5,74 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 22 — Brand icon set, unsigned desktop installers, product README and screenshot CI — 2026-12-27
+
+#### Added
+
+- Brand identity (PR #58, commits `6adca9c`, `c8fdd07`, merged `1ec32eb`):
+  deterministic raster exports (`logo-16.png` … `logo-1024.png`, `logo.ico`,
+  `logo.icns`, `logo-64.rgba`, light/dark wordmark PNGs and NSIS installer
+  BMPs) generated from the SVG masters by `assets/branding/render-icons.sh`
+  using ImageMagick 7 and a Python standard-library `.icns` assembler
+  (`assets/branding/make_icns.py`); `assets/branding/BRAND.md` documents the
+  palette, files, packaging consumers and misuse rules. `make_icns.py` derives
+  its fixed inputs from the script directory after SonarCloud flagged an
+  argv-backed path traversal; the regenerated outputs are byte-identical and
+  the PR's SonarCloud gate passed.
+- Installers and packages (PR #59, commit `f87c615`, merged `296cb6b`):
+  - `packaging/windows/subtitle-edit.nsi`: NSIS 3 Unicode machine-wide
+    installer for `%ProgramFiles%\ZeidexSoft\Subtitle Edit` with Start Menu
+    shortcuts, Add/Remove Programs registration, and optional (unchecked by
+    default) desktop shortcut and file associations for 12 extensions.
+  - `scripts/build_windows_installer.ps1`, `scripts/verify_windows_installer.ps1`:
+    build the unsigned setup and prove install → files/shortcuts/registry →
+    installed `--version`/`--help` → silent uninstall.
+  - `scripts/build_macos_dmg.sh`: `Subtitle Edit.app` (both binaries,
+    `AppIcon.icns`, `Info.plist` `com.zeidexsoft.subtitle-edit`, 11.0+,
+    document types), ad-hoc `codesign`, UDZO `.dmg` with `/Applications`
+    symlink, `hdiutil verify`, mount and run both binaries.
+  - `scripts/build_linux_rpm.sh`: unsigned `.rpm` matching the `.deb` (both
+    binaries, desktop entry, hicolor icons 16–512 px, docs; explicit
+    `AutoReqProv: no` and `Requires`). `scripts/build_linux_deb.sh` now
+    installs all eight hicolor icon sizes and `scripts/verify_linux_deb.sh`
+    checks them.
+  - `apps/desktop/src/main.rs`: positional `FILE` argument opens that subtitle
+    (with `SUBTITLE_RUST_OPEN_FILE` fallback); `--version`/`-V` and
+    `--help`/`-h` exit without opening a window; five unit tests.
+  - `.github/workflows/release.yml`: builds the setup, both DMGs, `.deb` and
+    `.rpm`; the release job validates names, metadata, contents, icons, setup
+    members, DMG `koly` trailer and extracted CLI/desktop versions. Publishing
+    remains tag-gated; no tag or release was created (D-033) and artifacts
+    stay unsigned (D-019).
+- README and docs (PR #60): README rebuilt as a product page (light/dark
+  wordmark, status badges, current real screenshot, installers, CLI,
+  architecture, measured status and limits); `docs/screenshots/` adds
+  `desktop-shell-bilingual.png`, `desktop-shell-bilingual-checks.png` and
+  their `fixture-bilingual.srt`; `docs/USER_GUIDE.md` reflects the installers,
+  desktop CLI flags and truthful Windows/macOS limits.
+
+#### Changed
+
+- `.github/workflows/ci.yml` desktop job: installs `imagemagick` and
+  `xdotool`, starts the shell on an explicit 1280×820 `Xvfb :99`, fails if the
+  shell exits early or logs a panic, captures the initial and row-2-selected
+  window with `import`, and uploads `desktop-shell-ci.png` /
+  `desktop-shell-ci-selected.png` as the `desktop-shell-screenshots` artifact.
+
+#### Verified
+
+- Local (arm64 Linux host): `cargo test --workspace --locked` → 2888 passed,
+  0 failed, 0 ignored (68 result lines); `cargo fmt --all -- --check` exit 0;
+  NSIS setup compiled (`532114` bytes, `MZ`, expected `7z l` members); Linux
+  `.rpm` built and inspected (`rpm -qip`/`rpm -qlp`: version, binaries,
+  desktop entry, docs, icons 16–512); `.deb` built and verified with all eight
+  icons; extracted release-job validation script ran to exit 0 against staged
+  stub artifacts; `bash -n` on shell builders.
+- Hosted CI on PR #58 and PR #59: all checks passed, including SonarCloud.
+- Not yet exercised when this entry was written: the new installer jobs in the
+  tagless `release.yml` dry run (no PowerShell/Windows or macOS host locally)
+  and the screenshot artifact upload in the PR #60 CI run.
+
 ### Wave 21 — Forced alignment, local translation adapter, unsigned Linux package and Arabic benchmark — 2026-12-26
 
 #### Added
