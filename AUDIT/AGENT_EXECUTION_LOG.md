@@ -1763,7 +1763,7 @@ connectivity returned, the branch was pushed and hosted verification ran:
   docs branch `docs/wave23-closeout`; new records
   `AUDIT/WAVE23_FINAL_REPORT.md`, `AUDIT/WAVE23_BLOCKER_REGISTRY.md`; updated
   `CURRENT_STATE.md`, `CURRENT_STATE_REPORT.md`, `INTEGRATION_STATE.md`,
-  `AGENT_TASK_REGISTRY.md` (W23-01..W23-10), `ENGINEERING_DECISIONS.md`
+  `AGENT_TASK_REGISTRY.md` (W23-01..W23-11), `ENGINEERING_DECISIONS.md`
   (ADR-W23-01..07), `RELEASE_READINESS.md`, `DEFECT_REGISTER.md`,
   `SESSION_CONTINUITY.md`, `CHANGELOG.md`; handoff updated atomically with
   backup. No tag, release, publication, force-push, secret exposure or test

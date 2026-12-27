@@ -466,9 +466,9 @@ merge.
   menu bar, toolbar, grid header (structured `# / Start / End / Dur / Text`),
   editor, checks callout, status bar and all seven side panels (380 px width,
   shared button hierarchy, callouts, subpanels, themed inputs) restyled in
-  `app.rs`; new `grid.col_duration`/`grid.col_text` en+ar locale keys (675 IDs
-  per catalogue, key parity tests); all panel message/localization key sets
-  verified identical to before.
+  `app.rs`; new `grid.col_number`/`grid.col_duration`/`grid.col_text` en+ar
+  locale keys (675 IDs per catalogue, key parity tests); all panel
+  message/localization key sets verified identical to before.
 - Skills: five project-scoped skills under `.agents/skills/` (23 files, 411K) +
   `skills-lock.json` (5 entries, version 2): `ui-visual-composition`,
   `ux-usability-foundations`, `ux-writing-content-design`,
@@ -506,7 +506,7 @@ merge.
 - Wave 23 records: `AUDIT/WAVE23_FINAL_REPORT.md`,
   `AUDIT/WAVE23_BLOCKER_REGISTRY.md`, updated `CURRENT_STATE.md`,
   `CURRENT_STATE_REPORT.md`, `INTEGRATION_STATE.md`, `AGENT_EXECUTION_LOG.md`,
-  `AGENT_TASK_REGISTRY.md` (W23-01..W23-10), `ENGINEERING_DECISIONS.md`
+  `AGENT_TASK_REGISTRY.md` (W23-01..W23-11), `ENGINEERING_DECISIONS.md`
   (ADR-W23-01..07), `RELEASE_READINESS.md`, `DEFECT_REGISTER.md` (D-032 note),
   `SESSION_CONTINUITY.md`, `CHANGELOG.md`; handoff updated atomically with
   backup (untracked).

@@ -747,7 +747,7 @@ preserved.
 - **Docs/records:** `AUDIT/WAVE23_FINAL_REPORT.md`,
   `AUDIT/WAVE23_BLOCKER_REGISTRY.md`, updated `CURRENT_STATE.md`,
   `CURRENT_STATE_REPORT.md`, this file, `AGENT_EXECUTION_LOG.md`,
-  `AGENT_TASK_REGISTRY.md` (W23-01..W23-10), `ENGINEERING_DECISIONS.md`
+  `AGENT_TASK_REGISTRY.md` (W23-01..W23-11), `ENGINEERING_DECISIONS.md`
   (ADR-W23-01..07), `RELEASE_READINESS.md`, `DEFECT_REGISTER.md`,
   `SESSION_CONTINUITY.md`, `CHANGELOG.md`; handoff updated atomically with
   backup (untracked).
