@@ -1,17 +1,21 @@
-//! Local speech surfaces for the editor: whisper.cpp transcription (ASR)
-//! and local text-to-speech synthesis (TTS).
+//! Local speech surfaces for the editor: whisper.cpp transcription (ASR),
+//! forced alignment of an existing document against audio, and local
+//! text-to-speech synthesis (TTS).
 //!
-//! Both run only the locally installed binaries discovered by `asr-engine`
+//! All run only the locally installed binaries discovered by `asr-engine`
 //! (`whisper-cli`) and `tts-engine` (`piper` or `espeak-ng`); nothing is
 //! downloaded and no audio or text leaves this machine. The panel supplies
-//! the model path and language for transcription and the output path for
-//! synthesis; the user picks or types the paths.
+//! the model path and language for transcription and alignment and the output
+//! path for synthesis; the user picks or types the paths.
 //!
 //! # Limits
 //!
-//! - A transcription run is bounded by the `asr-engine` process limits: a
-//!   transcript over its byte cap, a timeout or a cancellation fails the run
-//!   and leaves the document untouched.
+//! - A transcription or alignment run is bounded by the `asr-engine` process
+//!   limits: a transcript over its byte cap, a timeout or a cancellation
+//!   fails the run and leaves the document untouched.
+//! - Forced alignment keeps the reference wording and measures only the
+//!   timings; a recognizer result with no matching word is refused rather
+//!   than given invented times.
 //! - The gap that starts a new cue must be finite and between 0 and
 //!   [`MAX_GAP_MS`] milliseconds.
 //! - The panel's cue batch keeps at most [`MAX_CUES`] cues, each capped at
@@ -57,29 +61,17 @@ pub struct Transcription {
 impl Transcription {
     /// The audio file's name for the panel heading.
     pub fn display_name(&self) -> String {
-        self.audio_path
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| self.audio_path.display().to_string())
+        audio_display_name(&self.audio_path)
     }
 
     /// The panel's one-line result summary.
     pub fn summary(&self) -> String {
-        format!(
-            "{} word(s) · {} cue(s) · {}",
-            self.words,
-            self.cue_count(),
-            self.language
-        )
+        result_summary(self.words, self.cue_count(), &self.language)
     }
 
     /// The number of non-empty cues, before the insertion cap.
     pub fn cue_count(&self) -> usize {
-        self.subtitle
-            .paragraphs
-            .iter()
-            .filter(|paragraph| !paragraph.text.trim().is_empty())
-            .count()
+        cue_count(&self.subtitle)
     }
 
     /// Every non-empty cue as `(text, start_ms, end_ms)`.
@@ -88,49 +80,127 @@ impl Transcription {
     /// characters each, so an unexpectedly long transcript cannot become an
     /// unbounded document edit.
     pub fn cues(&self) -> Vec<(String, f64, f64)> {
-        self.subtitle
-            .paragraphs
-            .iter()
-            .filter_map(|paragraph| {
-                let text = paragraph.text.trim();
-                if text.is_empty() {
-                    None
-                } else {
-                    Some((
-                        truncate_chars(text, MAX_CUE_CHARS),
-                        paragraph.start_time.total_milliseconds(),
-                        paragraph.end_time.total_milliseconds(),
-                    ))
-                }
-            })
-            .take(MAX_CUES)
-            .collect()
+        subtitle_cues(&self.subtitle)
     }
 
     /// The first [`MAX_PREVIEW_CHARS`] characters of the transcript, one cue
     /// per row.
     pub fn preview(&self) -> String {
-        let mut preview = String::new();
-        let mut used = 0usize;
-        for paragraph in &self.subtitle.paragraphs {
+        subtitle_preview(&self.subtitle)
+    }
+}
+
+/// A completed forced-alignment run and the audio it came from.
+///
+/// The wording belongs to the reference transcript the user aligned; only the
+/// timings were measured from the audio.
+#[derive(Clone, Debug)]
+pub struct Alignment {
+    /// The audio or video file that was measured.
+    pub audio_path: PathBuf,
+    /// The whisper.cpp language argument used.
+    pub language: String,
+    /// The number of reference words given a measured or interpolated time.
+    pub words: usize,
+    /// The aligned cues, in document order.
+    pub subtitle: Subtitle,
+}
+
+impl Alignment {
+    /// The audio file's name for the panel heading.
+    pub fn display_name(&self) -> String {
+        audio_display_name(&self.audio_path)
+    }
+
+    /// The panel's one-line result summary.
+    pub fn summary(&self) -> String {
+        result_summary(self.words, self.cue_count(), &self.language)
+    }
+
+    /// The number of non-empty cues, before the insertion cap.
+    pub fn cue_count(&self) -> usize {
+        cue_count(&self.subtitle)
+    }
+
+    /// Every non-empty cue as `(text, start_ms, end_ms)`, capped like a
+    /// transcription's cues.
+    pub fn cues(&self) -> Vec<(String, f64, f64)> {
+        subtitle_cues(&self.subtitle)
+    }
+
+    /// The first [`MAX_PREVIEW_CHARS`] characters of the aligned text, one
+    /// cue per row.
+    pub fn preview(&self) -> String {
+        subtitle_preview(&self.subtitle)
+    }
+}
+
+/// The audio file's name for a panel heading.
+fn audio_display_name(audio_path: &Path) -> String {
+    audio_path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| audio_path.display().to_string())
+}
+
+/// The one-line result summary shared by transcription and alignment.
+fn result_summary(words: usize, cue_count: usize, language: &str) -> String {
+    format!("{words} word(s) · {cue_count} cue(s) · {language}")
+}
+
+/// The number of non-empty cues in `subtitle`.
+fn cue_count(subtitle: &Subtitle) -> usize {
+    subtitle
+        .paragraphs
+        .iter()
+        .filter(|paragraph| !paragraph.text.trim().is_empty())
+        .count()
+}
+
+/// Every non-empty cue as `(text, start_ms, end_ms)`, capped at [`MAX_CUES`]
+/// entries and [`MAX_CUE_CHARS`] characters each.
+fn subtitle_cues(subtitle: &Subtitle) -> Vec<(String, f64, f64)> {
+    subtitle
+        .paragraphs
+        .iter()
+        .filter_map(|paragraph| {
             let text = paragraph.text.trim();
             if text.is_empty() {
-                continue;
+                None
+            } else {
+                Some((
+                    truncate_chars(text, MAX_CUE_CHARS),
+                    paragraph.start_time.total_milliseconds(),
+                    paragraph.end_time.total_milliseconds(),
+                ))
             }
-            if used >= MAX_PREVIEW_CHARS {
-                break;
-            }
-            if !preview.is_empty() {
-                preview.push('\n');
-                used += 1;
-            }
-            let remaining = MAX_PREVIEW_CHARS.saturating_sub(used);
-            let piece = truncate_chars(text, remaining);
-            used += piece.chars().count();
-            preview.push_str(&piece);
+        })
+        .take(MAX_CUES)
+        .collect()
+}
+
+/// The first [`MAX_PREVIEW_CHARS`] characters of `subtitle`, one cue per row.
+fn subtitle_preview(subtitle: &Subtitle) -> String {
+    let mut preview = String::new();
+    let mut used = 0usize;
+    for paragraph in &subtitle.paragraphs {
+        let text = paragraph.text.trim();
+        if text.is_empty() {
+            continue;
         }
-        preview
+        if used >= MAX_PREVIEW_CHARS {
+            break;
+        }
+        if !preview.is_empty() {
+            preview.push('\n');
+            used += 1;
+        }
+        let remaining = MAX_PREVIEW_CHARS.saturating_sub(used);
+        let piece = truncate_chars(text, remaining);
+        used += piece.chars().count();
+        preview.push_str(&piece);
     }
+    preview
 }
 
 /// Keep at most `limit` characters of `text`.
@@ -181,6 +251,43 @@ pub fn transcribe(
         language: language.to_string(),
         gap_ms,
         words: segments.len(),
+        subtitle,
+    })
+}
+
+/// Align a reference transcript against `audio` with the locally installed
+/// whisper.cpp.
+///
+/// `model` is the whisper.cpp model file, `language` is a BCP-47 code such
+/// as `en` or `ar`, and `transcript` is the wording to keep. The recognizer
+/// only measures timings: the returned cues carry the transcript's words,
+/// split at [`forced_alignment::DEFAULT_MAX_CHARS_PER_LINE`] characters.
+/// Cancellation kills the child and returns the engine's cancelled error.
+pub fn align_transcript(
+    audio: &Path,
+    model: &Path,
+    language: &str,
+    transcript: &str,
+    cancel: Option<&Cancel>,
+) -> Result<Alignment, String> {
+    let transcript = transcript.trim();
+    if transcript.is_empty() {
+        return Err("the transcript has no text to align".to_string());
+    }
+    let language = language.trim();
+    let cli = WhisperCli::discover().map_err(|error| error.to_string())?;
+    let subtitle =
+        forced_alignment::align_with_cancel(&cli, model, audio, transcript, language, cancel)
+            .map_err(|error| error.to_string())?;
+    let words = subtitle
+        .paragraphs
+        .iter()
+        .map(|paragraph| paragraph.text.split_whitespace().count())
+        .sum();
+    Ok(Alignment {
+        audio_path: audio.to_path_buf(),
+        language: language.to_string(),
+        words,
         subtitle,
     })
 }
@@ -319,6 +426,70 @@ mod tests {
         assert!(validate_gap_ms(MAX_GAP_MS + 1.0).is_err());
         assert_eq!(validate_gap_ms(0.0), Ok(0.0));
         assert_eq!(validate_gap_ms(DEFAULT_GAP_MS), Ok(DEFAULT_GAP_MS));
+    }
+
+    #[test]
+    fn alignment_refuses_an_empty_transcript_before_discovery() {
+        let error = align_transcript(
+            Path::new("/tmp/audio.wav"),
+            Path::new("/tmp/model.bin"),
+            "en",
+            "   ",
+            None,
+        )
+        .expect_err("empty transcript");
+        assert!(error.contains("no text"), "unexpected error: {error}");
+    }
+
+    #[test]
+    fn alignment_without_a_backend_fails() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let audio = directory.path().join("audio.wav");
+        std::fs::write(&audio, b"audio").expect("the audio stages");
+        let error = align_transcript(
+            &audio,
+            &directory.path().join("model.bin"),
+            "en",
+            "hello world",
+            None,
+        )
+        .expect_err("no backend");
+        assert!(
+            error.contains("whisper") || error.contains("model"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn alignment_cues_and_preview_match_the_transcription_contract() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.add_paragraph(core::Paragraph::new(
+            1,
+            "hello world",
+            TimeCode::new(100.0),
+            TimeCode::new(800.0),
+        ));
+        subtitle.add_paragraph(core::Paragraph::new(
+            2,
+            "   ",
+            TimeCode::new(900.0),
+            TimeCode::new(950.0),
+        ));
+        let alignment = Alignment {
+            audio_path: PathBuf::from("/tmp/interview.wav"),
+            language: "en".to_string(),
+            words: 2,
+            subtitle,
+        };
+
+        assert_eq!(alignment.display_name(), "interview.wav");
+        assert_eq!(alignment.summary(), "2 word(s) · 1 cue(s) · en");
+        assert_eq!(alignment.cue_count(), 1);
+        assert_eq!(
+            alignment.cues(),
+            vec![("hello world".to_string(), 100.0, 800.0)]
+        );
+        assert_eq!(alignment.preview(), "hello world");
     }
 
     #[test]
