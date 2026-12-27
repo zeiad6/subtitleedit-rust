@@ -91,7 +91,7 @@ for binary in subtitle-edit-cli subtitle-edit-desktop; do
 done
 
 DESKTOP_FILE="$ROOT/packaging/linux/subtitle-edit.desktop"
-for icon in 32 64 128 512; do
+for icon in 16 24 32 48 64 128 256 512; do
     if [[ ! -f "$ROOT/assets/branding/logo-$icon.png" ]]; then
         echo "error: missing icon assets/branding/logo-$icon.png" >&2
         exit 1
@@ -115,7 +115,7 @@ install -d \
 install -m 0755 "$BINARY_DIR/subtitle-edit-cli" "$PKG_DIR/usr/bin/subtitle-edit-cli"
 install -m 0755 "$BINARY_DIR/subtitle-edit-desktop" "$PKG_DIR/usr/bin/subtitle-edit-desktop"
 install -m 0644 "$DESKTOP_FILE" "$PKG_DIR/usr/share/applications/subtitle-edit.desktop"
-for icon in 32 64 128 512; do
+for icon in 16 24 32 48 64 128 256 512; do
     icon_dir="$PKG_DIR/usr/share/icons/hicolor/${icon}x${icon}/apps"
     install -d "$icon_dir"
     install -m 0644 "$ROOT/assets/branding/logo-$icon.png" "$icon_dir/subtitle-edit.png"

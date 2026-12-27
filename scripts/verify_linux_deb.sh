@@ -48,9 +48,13 @@ for entry in \
     usr/bin/subtitle-edit-cli \
     usr/bin/subtitle-edit-desktop \
     usr/share/applications/subtitle-edit.desktop \
+    usr/share/icons/hicolor/16x16/apps/subtitle-edit.png \
+    usr/share/icons/hicolor/24x24/apps/subtitle-edit.png \
     usr/share/icons/hicolor/32x32/apps/subtitle-edit.png \
+    usr/share/icons/hicolor/48x48/apps/subtitle-edit.png \
     usr/share/icons/hicolor/64x64/apps/subtitle-edit.png \
     usr/share/icons/hicolor/128x128/apps/subtitle-edit.png \
+    usr/share/icons/hicolor/256x256/apps/subtitle-edit.png \
     usr/share/icons/hicolor/512x512/apps/subtitle-edit.png \
     usr/share/doc/subtitle-edit/README.md \
     usr/share/doc/subtitle-edit/LICENSE; do
