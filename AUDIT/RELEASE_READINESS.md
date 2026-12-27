@@ -1,5 +1,20 @@
 # Release Readiness — 2026-12-18 (Wave 9 full run; Wave 10–18 updates)
 
+**Wave 24 post-merge verification (2026-12-27, `main@e661374`).** PR #65
+merged as `e6613747b74aa241eb6ee1fdd063e5f8dc3ee953`. Hosted runs on that
+exact HEAD: CI `52127747553` attempt 2 11/11 PASS (attempt 1 `macos` job
+cancelled with zero steps — runner not acquired — rerun `--failed` passed),
+Arabic ASR benchmark `52127747500` PASS (30 clips, normalized WER 0.4433),
+Security `52132544633` 5/5 PASS, Fuzz `52132553207` PASS, tagless Release
+dry run `52132561500` attempt 2 6/6 PASS (attempt 1 `aarch64-apple-darwin`
+cancelled after 15 min queued with zero steps; rerun passed; attest/publish
+`SKIPPED` by design). The release job verified 38/38 `SHA256SUMS` entries
+(9 artifacts + 29 CycloneDX SBOMs) and CLI/desktop/deb version `0.1.0`.
+Record: [`AUDIT/WAVE24_MAIN_CI_VERIFICATION.md`](WAVE24_MAIN_CI_VERIFICATION.md).
+**Release readiness on the tag-gated rows is unchanged:** no version tag or
+GitHub Release (D-033 `BLOCKED_EXTERNAL_AUTHORIZATION`), installers unsigned
+(D-019), D-105, D-017/D-094, D-022/W23-L4, APP-05/W23-L1/L2 carried forward.
+
 **Wave 24 update (2026-12-27, branch `feat/design-polish-wave24` from
 `main@798a5ec`).** Desktop typography and panel polish: eight IBM Plex faces
 plus `OFL.txt` embedded in the binary (`assets/fonts/`), new type/spacing/

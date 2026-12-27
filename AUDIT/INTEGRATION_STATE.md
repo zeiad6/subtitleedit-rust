@@ -828,3 +828,20 @@ preserved.
   build succeeded and screenshots captured from it.
 - **Hosted/PR:** pending push; no tag, release, signing or workflow change.
 - **Blockers:** unchanged from Wave 23 blocker registry.
+
+## Wave 24 post-merge hosted verification (2026-12-27, `main@e661374`)
+
+- **Base:** `main` = `origin/main` =
+  `e6613747b74aa241eb6ee1fdd063e5f8dc3ee953` (merge of PR #65); no open
+  PRs; only protected untracked `.opencode/state/`, `@agent-templates`,
+  `SubtitleEdit`.
+- **Hosted on `main@e661374`:** CI `52127747553` 11/11 (attempt 2;
+  attempt 1 `macos` cancelled before runner acquisition, rerun passed),
+  Arabic benchmark `52127747500` PASS, Security `52132544633` 5/5 PASS,
+  Fuzz `52132553207` PASS, tagless Release dry run `52132561500` 6/6 PASS
+  (attempt 2; attempt 1 `aarch64-apple-darwin` cancelled after 15 min
+  queued, rerun passed; attest/publish `SKIPPED` by design).
+- **Changes:** verification-only record
+  `AUDIT/WAVE24_MAIN_CI_VERIFICATION.md` and continuity updates; no code,
+  asset, workflow, Cargo or skill change.
+- **Blockers:** unchanged.

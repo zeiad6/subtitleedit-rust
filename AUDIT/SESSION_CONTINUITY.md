@@ -596,3 +596,27 @@ merge.
 - Next action: resolve any review finding, push branch and open PR, run all
   applicable hosted workflows on final HEAD, record hosted results and final
   handoff, then owner decides on release/signing.
+
+## Wave 24 post-merge hosted verification (2026-12-27, `main@e661374`)
+
+- **State:** `main` = `origin/main` =
+  `e6613747b74aa241eb6ee1fdd063e5f8dc3ee953` (merge of PR #65); working
+  tree clean except protected untracked `.opencode/state/`,
+  `@agent-templates`, `SubtitleEdit`. No open PRs.
+- **Hosted on `main@e661374`:** CI `52127747553` attempt 2 `PASSED` 11/11
+  (attempt 1: 10/11 success, `macos` cancelled before runner acquisition;
+  `gh run rerun --failed` passed `macos` 15:36:46–15:44:27Z); Arabic ASR
+  benchmark `52127747500` `PASSED` (`clips=30 strict_wer=0.5390
+  normalized_wer=0.4433 strict_cer=0.1721 normalized_cer=0.1372`);
+  Security `52132544633` `PASSED` 5/5; Fuzz `52132553207` `PASSED` 1/1;
+  tagless Release dry run `52132561500` attempt 2 `PASSED` 6/6 (attempt 1:
+  `aarch64-apple-darwin` cancelled after 15 min queued; rerun passed
+  16:04:09–16:07:36Z, then `sbom` and `release` passed; attest/publish
+  `SKIPPED` by design).
+- **Evidence:** `AUDIT/WAVE24_MAIN_CI_VERIFICATION.md` (job timings,
+  release artifact/checksum verification, infra-cancel notes).
+- **Blockers:** unchanged — D-033/D-019 `BLOCKED_EXTERNAL_AUTHORIZATION`;
+  D-015/D-018/D-030/D-055 `BLOCKED_EXTERNAL_RESOURCE`; D-022/W23-L4,
+  D-023/D-024, D-105 open/unverified; APP-05/W23-L1/L2 `BLOCKED_TECHNICAL`;
+  D-032 SonarCloud `PARTIAL` (not required); D-017/D-094
+  `PARTIALLY_RESOLVED`.

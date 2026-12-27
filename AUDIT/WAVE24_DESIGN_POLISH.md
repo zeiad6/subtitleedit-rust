@@ -205,5 +205,7 @@ Wave 24 desktop typography and panel polish is implemented and verified on
 Linux with local gates and real release-build screenshots; an independent
 free-model review returned `APPROVE` with no Critical/Major findings
 (`AUDIT/WAVE24_INDEPENDENT_REVIEW.md`). Hosted results on the final branch
-commit are recorded in §3 and the continuity handoff. Release publication and
-signing remain owner-gated.
+commit are recorded in §3 and the continuity handoff. Post-merge hosted
+verification on `main@e661374` is recorded in
+[`AUDIT/WAVE24_MAIN_CI_VERIFICATION.md`](WAVE24_MAIN_CI_VERIFICATION.md).
+Release publication and signing remain owner-gated.

@@ -1840,3 +1840,19 @@ connectivity returned, the branch was pushed and hosted verification ran:
 - **Pending at record time:** independent review child session
   `ses_d484c1ea8ffewGeDo7Jpcmkqlt`; commit/push/PR and hosted workflow matrix
   on final HEAD; owner-gated D-033/D-019 unchanged.
+
+## Wave 24 post-merge hosted verification (2026-12-27, `main@e661374`)
+
+- **State:** `main` = `origin/main` = `e6613747b74aa241eb6ee1fdd063e5f8dc3ee953`
+  (PR #65 merge), clean except protected untracked paths; no open PRs.
+- **Runs on `main@e661374`:** CI `52127747553` attempt 2 `PASSED` 11/11
+  (attempt 1 cancelled `macos` before runner acquisition; rerun
+  `15:36:46–15:44:27Z` success); Arabic benchmark `52127747500` `PASSED`
+  (`clips=30 strict_wer=0.5390 normalized_wer=0.4433 strict_cer=0.1721
+  normalized_cer=0.1372`); Security `52132544633` `PASSED` 5/5; Fuzz
+  `52132553207` `PASSED`; tagless Release dry run `52132561500` attempt 2
+  `PASSED` 6/6 (attempt 1 `aarch64-apple-darwin` cancelled after 15 min
+  queued — rerun passed; `Attest build provenance` / `Publish GitHub
+  release` `SKIPPED` by design).
+- **Artifact validation:** recorded in `AUDIT/WAVE24_MAIN_CI_VERIFICATION.md`.
+- **Blockers:** unchanged from `AUDIT/WAVE24_DESIGN_POLISH.md` §7.
