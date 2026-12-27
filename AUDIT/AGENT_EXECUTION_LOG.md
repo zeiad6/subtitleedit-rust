@@ -1804,3 +1804,39 @@ connectivity returned, the branch was pushed and hosted verification ran:
 - **Hosted:** branch PR checks and final `main` runs (CI, Arabic,
   Security, Fuzz, tagless Release dry run) recorded in the handoff and final
   report; no tag, release, publication, force-push or secret exposure.
+
+## Wave 24 — Desktop typography, panel headers and empty-state polish (2026-12-27, base `main@798a5ec`)
+
+- **Scope and base:** Wave 24 branch `feat/design-polish-wave24` from
+  `main@798a5ecb5e4092ed7b1d8b77509e41a771e9a3ef`; all changes uncommitted in
+  `/root/Downloads/subtitleedit-rust` during execution. Untracked
+  `.opencode/state/`, `@agent-templates`, `SubtitleEdit` untouched.
+- **Typography:** eight IBM Plex TTFs + `OFL.txt` under `assets/fonts/`
+  registered via `.font(&include_bytes!(...))` in `apps/desktop/src/main.rs`
+  with `.default_font(theme::ui_font())`; `theme.rs` exposes
+  `ui_font`/`ui_medium_font`/`ui_semibold_font`/`mono_font`.
+- **Design tokens/helpers:** `theme.rs` type scale, spacing/control/input
+  paddings, `FOCUS_BORDER_WIDTH`, `FORM_LABEL_W`, borderless `empty_state`
+  style and four new tests; `app.rs` `panel_header`, `section_title`,
+  `empty_state`, `form_label` applied to all seven side panels and media
+  subviews; bars tokenized with `rtl_row`; one primary CTA per state;
+  `accent_text_style` reserved for completion messages.
+- **Evidence tooling:** `scripts/capture_desktop_screenshots.sh` `AI_X`
+  967→947 after the new toolbar spacing shifted tab centres; release build
+  rebuilt and 11 PNGs recaptured and visually inspected; hashes/bytes in
+  `docs/screenshots/README.md`.
+- **Failures recorded:** Iced mixed `[int, f32]` padding E0308
+  (`32e83c9a-…`), stale `AI_X` wrong-panel capture (`93adabba-…`), clippy
+  `assertions_on_constants` in the new theme tests (`2f73b50f-…`, fixed with
+  inline `const {}` blocks); DB 449 rows, all SELECT-verified.
+- **Local gates:** fmt check PASSED; `git diff --check` clean; desktop tests
+  328 passed/0 failed/0 ignored; clippy desktop `--all-targets -- -D warnings`
+  exit 0; workspace tests 68 result lines, 2895 passed/0 failed/0 ignored;
+  locale 675/675 identical keys; 39 relative links valid; release build
+  succeeded.
+- **Docs/records:** `AUDIT/WAVE24_DESIGN_POLISH.md`, ADR-W24-01..03 in
+  `ENGINEERING_DECISIONS.md`, `CHANGELOG.md`, `docs/design/DESIGN_SYSTEM.md`,
+  `docs/USER_GUIDE.md`, paired continuity files.
+- **Pending at record time:** independent review child session
+  `ses_d484c1ea8ffewGeDo7Jpcmkqlt`; commit/push/PR and hosted workflow matrix
+  on final HEAD; owner-gated D-033/D-019 unchanged.

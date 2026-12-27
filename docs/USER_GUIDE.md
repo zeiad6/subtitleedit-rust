@@ -5,7 +5,7 @@ architecture: an iced desktop shell (`subtitle-edit-desktop`) and a batch CLI
 (`subtitle-edit-cli`), built from one format registry. This is an independent
 Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 
-> **Status.** This tree is engineering in progress (Wave 23). The workspace
+> **Status.** This tree is engineering in progress (Wave 24). The workspace
 > builds, its tests pass and the shell performs real editing; the format
 > catalogue covers 418 of the 429 upstream identifiers, local ASR/TTS/alignment
 > and translation runtimes/models are not bundled, audible playback is
@@ -28,8 +28,11 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > desktop shell and all seven side panels, gives the grid fixed columns
 > (`#`, `Start`, `End`, `Dur`, `Text`) with BiDi-safe metadata, and adds
 > release screenshots plus a silent demo under `docs/screenshots/` and
-> `docs/media/`; the design tokens and motion constraints are documented in
-> [`docs/design/DESIGN_SYSTEM.md`](design/DESIGN_SYSTEM.md).
+> `docs/media/`. Wave 24 embeds IBM Plex Sans, IBM Plex Sans Arabic and IBM
+> Plex Mono in the desktop binary and rebuilds every side panel with shared
+> panel headers, section headings, form labels, soft inset empty states and a
+> single primary action per state; `docs/design/DESIGN_SYSTEM.md` documents
+> the tokens, bundled fonts and motion constraints.
 
 ## Requirements
 
@@ -45,7 +48,9 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
     fontconfig fonts-dejavu-core
   ```
 
-  The font packages matter: without them Arabic rows render as nothing.
+  The desktop shell embeds IBM Plex Sans, IBM Plex Sans Arabic and IBM Plex
+  Mono (`assets/fonts/`, SIL OFL 1.1) for its interface and Arabic text; the
+  font packages stay in the CI install list for system fallback glyphs.
 - **Optional external tools** — the app never bundles a codec or model:
   `ffmpeg` + `ffprobe` (waveform, still frame, sync/drift analysis, burn-in,
   media tests), `tesseract` plus its language data (OCR). Every test that needs

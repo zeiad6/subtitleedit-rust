@@ -11,14 +11,59 @@
 //! radii and button hierarchy so every screen feels like one cohesive
 //! post-production tool instead of a stack of default framework widgets.
 
+use iced::font::Weight;
 use iced::theme::Palette;
 use iced::widget::{button, checkbox, container, pick_list, text_input};
-use iced::{Background, Border, Color, Shadow, Theme};
+use iced::{Background, Border, Color, Font, Shadow, Theme};
 
 /// Consistent spacing scale (px).
 pub const SPACE_XS: f32 = 4.0;
 pub const SPACE_SM: f32 = 6.0;
 pub const SPACE_MD: f32 = 10.0;
+
+/// Type scale (px) shared by every panel and control.
+pub const TEXT_PANEL_TITLE: f32 = 15.0;
+pub const TEXT_SECTION: f32 = 12.0;
+pub const TEXT_BODY: f32 = 12.0;
+pub const TEXT_SMALL: f32 = 11.0;
+pub const TEXT_HINT: f32 = 11.0;
+
+/// Shared control paddings so buttons, inputs and pick lists line up.
+pub const CONTROL_PAD_Y: f32 = 5.0;
+pub const CONTROL_PAD_X: f32 = 10.0;
+pub const INPUT_PAD_Y: f32 = 5.0;
+pub const INPUT_PAD_X: f32 = 8.0;
+
+/// Focused input border weight, heavier than the resting hairline so keyboard
+/// focus reads as a visible state rather than a subtle color shift.
+pub const FOCUS_BORDER_WIDTH: f32 = 1.5;
+
+/// The bundled interface family (SIL OFL 1.1, see `assets/fonts/OFL.txt`).
+/// Arabic glyphs fall back to the bundled IBM Plex Sans Arabic faces.
+pub fn ui_font() -> Font {
+    Font::with_name("IBM Plex Sans")
+}
+
+/// Medium-weight UI text for controls and labels that need a touch more weight.
+pub fn ui_medium_font() -> Font {
+    Font {
+        weight: Weight::Medium,
+        ..ui_font()
+    }
+}
+
+/// Semibold UI text for panel and section headings.
+pub fn ui_semibold_font() -> Font {
+    Font {
+        weight: Weight::Semibold,
+        ..ui_font()
+    }
+}
+
+/// Tabular monospace family for timecodes and numeric metadata.
+pub fn mono_font() -> Font {
+    Font::with_name("IBM Plex Mono")
+}
 
 /// Consistent corner radii (px).
 pub const RADIUS_SM: f32 = 4.0;
@@ -32,6 +77,9 @@ pub const COL_DURATION_W: f32 = 58.0;
 
 /// Side panel fixed width (px).
 pub const SIDE_PANEL_W: f32 = 380.0;
+
+/// Fixed label column width inside side-panel forms (px).
+pub const FORM_LABEL_W: f32 = 110.0;
 
 /// Semantic palette for the active theme.
 #[derive(Clone, Copy, Debug)]
@@ -288,6 +336,23 @@ pub fn subpanel(theme: &Theme) -> container::Style {
         border: Border {
             color: t.border,
             width: 1.0,
+            radius: RADIUS_MD.into(),
+        },
+        shadow: Shadow::default(),
+        snap: false,
+    }
+}
+
+/// Quiet inset for empty and placeholder states: a soft fill with no border
+/// so it never reads as a card nested inside an already bordered panel.
+pub fn empty_state(theme: &Theme) -> container::Style {
+    let t = tokens(theme);
+    container::Style {
+        background: Some(Background::Color(t.surface_alt)),
+        text_color: Some(t.text_muted),
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
             radius: RADIUS_MD.into(),
         },
         shadow: Shadow::default(),
@@ -581,7 +646,7 @@ pub fn input(theme: &Theme, status: text_input::Status) -> text_input::Style {
     let (bg, border_color, border_width) = match status {
         text_input::Status::Active => (t.canvas, t.border, 1.0),
         text_input::Status::Hovered => (t.canvas, t.border_strong, 1.0),
-        text_input::Status::Focused { .. } => (t.canvas, t.accent, 1.5),
+        text_input::Status::Focused { .. } => (t.canvas, t.accent, FOCUS_BORDER_WIDTH),
         text_input::Status::Disabled => (t.surface_alt, t.border, 1.0),
     };
     text_input::Style {
@@ -709,5 +774,45 @@ mod tests {
     fn tokens_follow_theme_polarity() {
         assert!(is_dark(&build_theme(true)));
         assert!(!is_dark(&build_theme(false)));
+    }
+
+    #[test]
+    fn the_type_scale_keeps_a_readable_hierarchy() {
+        const {
+            assert!(TEXT_PANEL_TITLE > TEXT_SECTION);
+            assert!(TEXT_SECTION >= TEXT_BODY);
+            assert!(TEXT_BODY > TEXT_SMALL);
+            assert!(TEXT_SMALL >= TEXT_HINT);
+            assert!(TEXT_HINT >= 11.0, "hints stay legible at 11px or more");
+        }
+    }
+
+    #[test]
+    fn control_padding_lines_up_with_input_padding() {
+        assert_eq!(CONTROL_PAD_Y, INPUT_PAD_Y);
+        const {
+            assert!(CONTROL_PAD_X > INPUT_PAD_X);
+            assert!(FOCUS_BORDER_WIDTH > 1.0);
+        }
+    }
+
+    #[test]
+    fn font_helpers_target_the_bundled_plex_families() {
+        assert_eq!(ui_font().family, iced::font::Family::Name("IBM Plex Sans"));
+        assert_eq!(
+            mono_font().family,
+            iced::font::Family::Name("IBM Plex Mono")
+        );
+        assert_eq!(ui_medium_font().weight, Weight::Medium);
+        assert_eq!(ui_semibold_font().weight, Weight::Semibold);
+        assert_eq!(ui_medium_font().family, ui_font().family);
+        assert_eq!(ui_semibold_font().family, ui_font().family);
+    }
+
+    #[test]
+    fn empty_state_is_a_borderless_inset() {
+        let style = empty_state(&build_theme(true));
+        assert_eq!(style.border.width, 0.0);
+        assert!(style.background.is_some());
     }
 }

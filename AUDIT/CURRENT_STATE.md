@@ -1648,3 +1648,33 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    rejected pack D formats is still needed.
 5. Produce installers and signing when certificates and platform packaging
    toolchains are available.
+
+## Wave 24 — Desktop typography, panel headers and empty-state polish (2026-12-27, base `main@798a5ec`)
+
+- **Base:** `main` = `origin/main` =
+  `798a5ecb5e4092ed7b1d8b77509e41a771e9a3ef` (Wave 23 closeout, PR #64);
+  work on `feat/design-polish-wave24`. Untracked `.opencode/state/`,
+  `@agent-templates`, `SubtitleEdit` remain uncommitted.
+- **Product changes:** bundled IBM Plex Sans / Sans Arabic / Mono faces
+  (`assets/fonts/`, 8 TTFs + `OFL.txt`) loaded in `main.rs` with default
+  `theme::ui_font()`; new typography/control/focus/form-label tokens and
+  font helpers in `theme.rs` (+4 tests, borderless `empty_state` style); new
+  shared `panel_header`/`section_title`/`empty_state`/`form_label` helpers in
+  `app.rs` applied to all seven side panels and media preview subviews, bars
+  tokenized and RTL-aware, one primary CTA per state, `accent_text_style`
+  reserved for completion messages.
+- **Evidence:** desktop tests 328 passed / 0 failed / 0 ignored; workspace
+  tests 68 suites, 2895 passed / 0 failed / 0 ignored; clippy
+  `-p subtitle-edit-desktop --all-targets -- -D warnings` exit 0; fmt check
+  exit 0; `git diff --check` clean; locale 675/675 identical keys; release
+  build succeeded; 11 recaptured 1280×820 release screenshots with
+  bytes/SHA-256 in `docs/screenshots/README.md`; 39 relative links valid.
+- **Docs/records:** `AUDIT/WAVE24_DESIGN_POLISH.md`, `CHANGELOG.md` Wave 24,
+  `docs/design/DESIGN_SYSTEM.md` §3/§4/§6, `docs/USER_GUIDE.md` Wave 24
+  status/font note, `ENGINEERING_DECISIONS.md` ADR-W24-01..03, continuity
+  files. Error memory 449 rows (3 new verified: mixed-padding E0308,
+  stale `AI_X`, `assertions_on_constants`).
+- **Hosted/review:** branch PR and hosted run IDs pending (see handoff and
+  `AUDIT/WAVE24_DESIGN_POLISH.md`); independent review pending.
+- **Blockers:** unchanged (D-033/D-019, D-017/D-094, D-022/W23-L4,
+  APP-05/W23-L1/L2, D-105, D-030/D-055, D-015, D-018, D-023/D-024, D-032).
