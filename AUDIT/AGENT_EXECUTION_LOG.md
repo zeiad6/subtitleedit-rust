@@ -1592,3 +1592,35 @@ connectivity returned, the branch was pushed and hosted verification ran:
   `AUDIT/{INTEGRATION_STATE,SESSION_CONTINUITY,CURRENT_STATE,AGENT_TASK_REGISTRY,AGENT_EXECUTION_LOG}.md`
   and both handoff copies updated. No tag, release, publication, force-push,
   secret exposure or test disabling occurred.
+
+## Post-Wave-21 desktop forced alignment — 2026-12-27
+
+- **Scope:** coordinator wired forced alignment into the desktop speech
+  panel (`feat/desktop-forced-alignment`, base `939d7a9`, worktree
+  `/tmp/opencode/desktop-forced-alignment`; code commit `9f9ba22`, 6 files
+  +715/−78), closing the desktop caller gap for D-017/D-094 while keeping
+  runtime/model bundling and desktop local translation wiring open.
+- **Code:** `crates/forced-alignment/src/lib.rs` adds `align_with_cancel`
+  plus `a_cancelled_alignment_run_is_refused_not_guessed`;
+  `apps/desktop/src/speech.rs` adds `Alignment` and `align_transcript` with
+  shared cue/preview helpers; `apps/desktop/src/app.rs` adds alignment
+  state/messages/handlers, shared `speech_result_cues`, panel controls,
+  preview, one-undo-step insert/replace, and mutual exclusion with
+  transcription; `crates/ui-components/src/locale.rs` adds the English and
+  Arabic alignment keys; `apps/desktop/Cargo.toml` and `Cargo.lock` add the
+  path dependency.
+- **Local gate:** `cargo fmt --all -- --check`, clippy (`-p
+  subtitle-edit-desktop -p forced-alignment -p ui-components --all-targets
+  --locked -- -D warnings`) and `cargo test --workspace --locked` PASSED;
+  targeted desktop 308 + ui-components 43 + forced-alignment tests passed.
+  Clippy `type_complexity` on `speech_result_cues` was fixed with the
+  `SpeechResultCues` alias; error-memory row
+  `5033c79f-644d-49b7-8ca3-6ab6dc621562` added (DB total 435 at record time).
+- **Hosted and merge:** PR #54 head `9f9ba22` CI `52031217531` 11/11 and
+  Arabic benchmark `52031217524` success; external SonarCloud check
+  failed/cancelled (D-032, not a required gate). Merged as `a713925` at
+  2026-12-27T00:33:23Z; `main@a713925` CI `52032114105` 11/11 and Arabic
+  benchmark `52032114011` success. Root `/root/Downloads/subtitleedit-rust`
+  fast-forwarded to `main@a713925`; docs branch `docs/post-forced-alignment`
+  records the audit and handoff updates. No tag, release, publication,
+  force-push, secret exposure or test disabling occurred.

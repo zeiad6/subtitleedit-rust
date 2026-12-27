@@ -1,5 +1,12 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Post-Wave-21 — Desktop forced alignment wiring (2026-12-27, PR #54 @ `a713925`)
+
+- `crates/forced-alignment/src/lib.rs` adds `align_with_cancel(..., Option<&Cancel>)` while `align_with` delegates to it with `None`; a cancelled run refuses before guessing (new test).
+- `apps/desktop/src/speech.rs` adds `Alignment` (display name, summary, cue count, capped cues, bounded preview) and `align_transcript`, which runs the local `whisper-cli` over the current document text and keeps the reference wording.
+- `apps/desktop/src/app.rs` wires the speech panel: alignment reuses `asr_audio`/`asr_model`/`asr_language`, takes non-empty document cues as the reference transcript, runs in the background with independent busy/generation/cancel state, previews the result, and inserts or replaces cues as one undo step through the shared transcription/alignment path. Alignment is mutually exclusive with transcription and controls are disabled while the other runs. English/Arabic locale keys cover controls, status, preview, errors and cancellation.
+- Verification: PR #54 head `9f9ba22` CI `52031217531` (11/11) and Arabic benchmark `52031217524` passed; merged as `a713925` at 2026-12-27T00:33:23Z; `main@a713925` CI `52032114105` (11/11) and Arabic benchmark `52032114011` passed. SonarCloud external check failed/cancelled (D-032, not required). Local fmt/clippy/`cargo test --workspace --locked` passed; desktop 308, ui-components 43. D-017/D-094 remain PARTIAL; local translation is wired into the CLI (`1892565`) but has no desktop caller yet.
+
 ## Wave 20 — Combined AI workspace panel and explicit keyboard focus ring (2026-12-24, `engineering/wave12-integration` @ `50a15d0`)
 
 - **Combined AI workspace (`50a15d0`)**: new `apps/desktop/src/workspace.rs`
@@ -1460,8 +1467,11 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
    eligible cues from the video at their midpoints. Wave 6 adds a global
    constant-offset sync from the audio (Wave 9: two-point linear drift); Wave
    12 adds a bounded keyframe sweep that proposes cue starts without
-   extracting frames or assigning OCR text; word-level forced alignment is
-   still unbuilt (D-017).
+   extracting frames or assigning OCR text; forced alignment is built and
+   wired into the CLI (`align`, `1892565`) and desktop speech panel (PR #54,
+   `a713925`); local translation remains CLI-only and D-017/D-094 stay
+   PARTIAL for bundled runtime/model, desktop translation wiring and the
+   remaining gaps.
 3. **Media playback and audible audio output** are wired at the desktop: the
    playback transport (`0f515f0`) drives the panel's play/pause, stop and seek
    controls with a real player process (`aplay`/`paplay`/`pw-play`) or a null

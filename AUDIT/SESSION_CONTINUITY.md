@@ -1,11 +1,11 @@
-# Wave 21 — Session Continuity
+# Wave 21 + Post-Wave-21 — Session Continuity
 
-- Saved: 2026-12-26 (UTC)
+- Saved: 2026-12-27 (UTC)
 - Repository: `zeiad6/subtitleedit-rust`
-- Active worktree: `/tmp/opencode/subtitleedit-wave21`
-- Branch: `engineering/wave21-integration` @ `902424f` (PR #48 head; merged
-  into `main` as `d811e41` on 2026-12-26T21:02:45Z)
-- Root checkout: `/root/Downloads/subtitleedit-rust` — on `main` @ `2befea7`
+- Active worktree: `/tmp/opencode/desktop-forced-alignment`
+- Branch: `docs/post-forced-alignment` @ `a713925` (PR #54 merged as
+  `a713925` on 2026-12-27T00:33:23Z)
+- Root checkout: `/root/Downloads/subtitleedit-rust` — on `main` @ `a713925`
   (synced via `git fetch origin`, `git checkout main`, `git merge --ff-only
   origin/main`); untracked `.opencode/state/`, `@agent-templates`,
   `SubtitleEdit` preserved; do not commit root untracked files
@@ -298,6 +298,30 @@ merge.
   fmt, workspace clippy `-D warnings`, check, rustdoc `-D warnings` PASSED;
   real-tool CLI smoke PASSED (`/tmp/opencode/wave21-cli-smoke/`).
 
+
+## Post-Wave-21 — Desktop forced alignment (2026-12-27)
+
+- PR #54 (`feat/desktop-forced-alignment`, code `9f9ba22`, merged `a713925`)
+  wired local forced alignment into the desktop speech panel:
+  `forced_alignment::align_with_cancel` + cancellation test;
+  `speech::Alignment` + `align_transcript`; app alignment fields/messages/
+  handlers, shared `speech_result_cues`, panel align controls/status/preview/
+  insert/replace; English+Arabic locale keys; `forced-alignment` dependency
+  and `Cargo.lock` line.
+- Local gate: fmt OK, clippy OK, `cargo test --workspace --locked` OK;
+  targeted desktop 308 + ui-components 43 + forced-alignment tests passed.
+  Error-memory row `5033c79f-644d-49b7-8ca3-6ab6dc621562`
+  (`clippy::type_complexity`, fixed with `SpeechResultCues` alias) added;
+  DB total 435 at record time.
+- Hosted: PR #54 head CI `52031217531` 11/11 and Arabic `52031217524`
+  success; merged `a713925` 2026-12-27T00:33:23Z; `main@a713925` CI
+  `52032114105` 11/11 and Arabic `52032114011` success. SonarCloud external
+  check failed/cancelled (D-032, not required). Root synced to
+  `main@a713925`; worktree moved to `docs/post-forced-alignment`.
+- D-017/D-094 remain PARTIAL; local translation (`LlamaCompletion` /
+  `translate_subtitle_local_first`) is library + CLI only, no desktop caller
+  yet; runtime/model not bundled.
+
 ## Blockers and unverified items
 
 - Hosted runner availability caused cancellations before `cd4bfdf`: earlier
@@ -321,9 +345,9 @@ merge.
   binaries not executable on this arm64 host. Aggregate release validation
   first executed in `51996055721` and failed on the SIGPIPE `.deb`-check bug
   fixed in `cd4bfdf`; patched dry run `51998580954` completed success 6/6.
-- Forced alignment and local translation are wired into the CLI only
-  (`align`/`translate`, `1892565`) and still absent from the desktop;
-  runtime/model not bundled.
+- Forced alignment is wired into the CLI (`align`, `1892565`) and desktop
+  speech panel (PR #54, `a713925`); local translation is CLI-only
+  (`translate`, `1892565`) with no desktop caller; runtime/model not bundled.
 - The pause timing test
   `media-pipeline::player::tests::a_pause_freezes_presentation_and_a_resume_continues_it`
   was fixed at its root in PR #52 (`49c410b`, merged `2befea7`): `wait_until`
@@ -333,13 +357,16 @@ merge.
 
 ## Next action on resume
 
-1. Wave 21 and post-Wave-21 maintenance are merged: `main` / `origin/main` =
-   `2befea7` (PR #48 `d811e41`, PR #49 `333714e`, PR #50 `1c4d145`, PR #51
-   `49b8b1b`, PR #47 `38b3f0d`, PR #46 `305d59c`, PR #52 `2befea7`); root
-   `/root/Downloads/subtitleedit-rust` synced to `main@2befea7`; worktree
-   `/tmp/opencode/subtitleedit-wave21` fast-forwarded to `main@2befea7`.
-   `main@2befea7` CI `52025016273` and Arabic benchmark `52025016323` results
-   are recorded in `AUDIT/INTEGRATION_STATE.md`; read the handoff and that
+1. Wave 21, post-Wave-21 maintenance and desktop forced alignment are
+   merged: `main` / `origin/main` = `a713925` (PR #54; earlier PR #48
+   `d811e41`, PR #49 `333714e`, PR #50 `1c4d145`, PR #51 `49b8b1b`, PR #47
+   `38b3f0d`, PR #46 `305d59c`, PR #52 `2befea7`, PR #53 `939d7a9`); root
+   `/root/Downloads/subtitleedit-rust` synced to `main@a713925`; the worktree
+   `/tmp/opencode/desktop-forced-alignment` carries docs branch
+   `docs/post-forced-alignment`.
+   `main@a713925` CI `52032114105` and Arabic benchmark `52032114011`
+   results are recorded in `AUDIT/INTEGRATION_STATE.md` (earlier runs at
+   `2befea7` and before are recorded there too); read the handoff and that
    file for the full run matrix.
 2. Observe later `main` runs only when new commits land. If the `macos` job
    is ever moved back to an arm64 label and stalls with zero steps (~15m),

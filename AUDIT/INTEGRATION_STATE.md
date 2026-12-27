@@ -1,13 +1,12 @@
 # Wave 21 — Integration State
 
-- Recorded: 2026-12-26 (UTC)
+- Recorded: 2026-12-27 (UTC)
 - Repository: `zeiad6/subtitleedit-rust`, remote
   `https://github.com/zeiad6/subtitleedit-rust.git`
-- Active worktree: `/tmp/opencode/subtitleedit-wave21`
-- Wave 21 branch: `engineering/wave21-integration` @ `902424f` (PR #48 head;
-  merged into `main` as `d811e41`)
+- Active worktree: `/tmp/opencode/desktop-forced-alignment`
+- Current docs branch: `docs/post-forced-alignment` @ `a713925` (PR #54 merged as `a713925`)
 - Root checkout: `/root/Downloads/subtitleedit-rust` — synced to `main` @
-  `2befea7` (`git fetch origin`, `git checkout main`, `git merge --ff-only
+  `a713925` (`git fetch origin`, `git checkout main`, `git merge --ff-only
   origin/main`); untracked `.opencode/state/`, `@agent-templates`,
   `SubtitleEdit` preserved and not staged or committed
 
@@ -518,8 +517,7 @@ Pinned hosted-workflow inputs:
   repository owner); Rust tracked history clean.
 - SonarCloud fresh successful analysis (D-032 external service; last
   analysis failed/cancelled; not a required gate).
-- Desktop/CLI wiring for forced alignment and local translation; model and
-  runtime not bundled.
+- Desktop/CLI wiring for local translation (forced alignment is wired into CLI `1892565` and desktop PR #54 `a713925`); model and runtime not bundled.
 Hosted runs at `cd4bfdf` completed green (CI 11/11, Arabic benchmark,
 Security 5/5, Release 6/6). The docs-only head `322a635` benchmark
 `52000536118` succeeded; CI `52000536122` was cancelled after `media-ocr`
@@ -555,6 +553,28 @@ completed **success**. SCC parity (`fix/scc-608-styles`, PR #31 closed
 `src/scc.rs` additionally carries the roll-up loader; D-046 remains `PARTIAL`
 for the documented pop-on writer and fallback refusals. The older
 `scc-claim-*` worktrees hold obsolete scratch copies and need no merge.
+
+
+Post-Wave-21 desktop forced alignment (PR #54): `9f9ba22`
+(`feat(desktop): wire local forced alignment into the speech panel`, 6 files,
++715/−78 lines) wired forced alignment into the desktop speech panel with
+`align_with_cancel`, `speech::Alignment`/`align_transcript`, background
+busy/generation/cancel state, bounded preview, one-undo-step insert/replace
+through the shared speech-result cue path, and English/Arabic locale keys.
+Local gate passed: fmt, clippy (`-p subtitle-edit-desktop -p forced-alignment
+-p ui-components --all-targets --locked -- -D warnings`) and `cargo test
+--workspace --locked`; targeted desktop 308 + ui-components 43 +
+forced-alignment tests passed. PR #54 head `9f9ba22` CI `52031217531` 11/11
+and Arabic benchmark `52031217524` success; SonarCloud external check
+failed/cancelled (D-032, not required). Merged as `a713925` at
+2026-12-27T00:33:23Z; `main@a713925` CI `52032114105` 11/11 and Arabic
+benchmark `52032114011` success. Root synced to `main@a713925`; the worktree
+`/tmp/opencode/desktop-forced-alignment` moved to `docs/post-forced-alignment`
+for this audit commit. Error-memory row
+`5033c79f-644d-49b7-8ca3-6ab6dc621562` added (clippy `type_complexity`,
+fixed with the `SpeechResultCues` alias; DB total 435 at record time). D-017
+and D-094 remain `PARTIAL` for bundled runtime/model, desktop translation
+wiring and the remaining gaps.
 
 ## Next commands (when runners/approvals allow)
 
