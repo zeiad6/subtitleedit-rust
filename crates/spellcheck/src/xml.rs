@@ -31,7 +31,16 @@ pub enum XmlError {
     /// A tag was malformed.
     #[error("malformed XML tag: {0}")]
     Malformed(String),
+    /// Elements were nested deeper than the parser accepts.
+    #[error("XML nesting deeper than {depth} elements")]
+    TooDeep {
+        /// The deepest nesting the parser accepts.
+        depth: usize,
+    },
 }
+
+/// The deepest element nesting accepted, bounding recursion on the tree.
+const MAX_DEPTH: usize = 64;
 
 /// One node in an XML document.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,6 +226,9 @@ pub fn parse(input: &str) -> Result<Document, XmlError> {
             if self_closing {
                 attach_element(element, &mut stack, &mut root)?;
             } else {
+                if stack.len() >= MAX_DEPTH {
+                    return Err(XmlError::TooDeep { depth: MAX_DEPTH });
+                }
                 stack.push(element);
             }
             pos = tag_start + close + 1;
@@ -432,5 +444,20 @@ mod tests {
     #[test]
     fn rejects_unclosed_documents() {
         assert_eq!(parse("<words><word>x"), Err(XmlError::UnexpectedEnd));
+    }
+
+    #[test]
+    fn refuses_documents_nested_deeper_than_the_limit() {
+        let deepest_ok = format!("{}{}", "<a>".repeat(MAX_DEPTH), "</a>".repeat(MAX_DEPTH));
+        assert!(parse(&deepest_ok).is_ok());
+        let too_deep = format!(
+            "{}{}",
+            "<a>".repeat(MAX_DEPTH + 1),
+            "</a>".repeat(MAX_DEPTH + 1)
+        );
+        assert_eq!(
+            parse(&too_deep),
+            Err(XmlError::TooDeep { depth: MAX_DEPTH })
+        );
     }
 }
