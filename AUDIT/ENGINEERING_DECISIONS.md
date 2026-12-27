@@ -673,3 +673,117 @@ audit files.
   `gh release list` empty.
 - **Consequences:** D-033 remains `BLOCKED_EXTERNAL_AUTHORIZATION` until the
   owner explicitly authorizes a version tag push.
+
+## ADR-W23-01 — Desktop visual system lives in `theme.rs` with token pairs and WCAG tests
+
+- **Context:** the iced shell rendered panels with ad-hoc colours, spacing and
+  button styles; Wave 22 had a brand palette but no implemented UI token set.
+- **Decision:** add `apps/desktop/src/theme.rs` with `DARK` and `LIGHT`
+  `Tokens` (canvas, surface, alt, border, text, muted, subtle, accent, amber,
+  danger, success, soft variants, on-accent variants), geometry constants
+  (`SPACE_XS=4`, `SPACE_SM=6`, `SPACE_MD=10`, `RADIUS_SM=4`, `RADIUS_MD=6`,
+  `RADIUS_PILL=10`, `COL_NUMBER_W=46`, `COL_TIME_W=102`, `COL_DURATION_W=58`,
+  `SIDE_PANEL_W=380`; grid `app::ROW_HEIGHT=28` unchanged), style helpers (`menu_bar`, `strip_bar`,
+  `panel`, `subpanel`, `grid_header`, `status_bar`, pill/button/input/pick_list/
+  checkbox/callout/divider styles, `grid_row`) and `danger_text()`. `Theme`
+  maps iced palette roles onto the tokens; unit tests assert WCAG 2.1 AA
+  contrast (`>= 4.5:1`) for text, muted, subtle, accent, warning, danger and
+  on-accent pairs on canvas/surface/alt in both themes.
+- **Alternatives rejected:** moving tokens into `crates/ui-components` (would
+  couple a framework-neutral crate to iced types); keeping per-panel colour
+  literals (the inconsistency this wave removes).
+- **Verification:** `cargo test -p subtitle-edit-desktop` theme tests pass;
+  desktop crate total 324 passed; release captures confirm rendering.
+
+## ADR-W23-02 — Structured grid header columns and BiDi-safe metadata
+
+- **Context:** the grid header was a single joined string mixing `#`, times and
+  text; RTL row text could reorder timecodes in mixed content.
+- **Decision:** build the grid header from fixed-width cells (`COL_NUMBER_W`,
+  `COL_TIME_W` ×2, `COL_DURATION_W`, flexible text cell) using the existing
+  `grid.col_number`, `grid.col_start`, `grid.col_end` keys plus new
+  `grid.col_duration` and `grid.col_text` keys in both English and Arabic
+  catalogues (675 message IDs each). Timecode cells keep left-to-right
+  direction and the text cell shapes per row language.
+- **Verification:** locale tests pass with identical key sets; screenshots
+  `desktop-shell-bilingual.png`, `desktop-shell-bilingual-light.png`,
+  `desktop-shell-arabic-ui.png` and the demo show the columns.
+
+## ADR-W23-03 — All seven side panels share 380 px width and one button hierarchy
+
+- **Context:** panels had different widths, paddings and button sets.
+- **Decision:** `media_panel`, `ocr_panel`, `ai_panel`, `workspace_panel`,
+  `speech_panel`, `batch_panel`, `preferences_panel` use `theme::SIDE_PANEL_W`
+  (380) with `padding(10)`, a size-14 heading with `btn_ghost` close button,
+  `btn_primary` for the main action, `btn_secondary` for supporting actions,
+  `btn_ghost` for dismiss/cancel, `btn_danger` for destructive actions,
+  `callout_danger`/`callout_warning` for errors and warnings, `subpanel` for
+  previews/empty states, and themed inputs, pick lists and checkboxes. The AI
+  panel separates `Translate document` + `Translate selected` from
+  `Save AI settings` + `Cancel` into two rows.
+- **Verification:** desktop tests (message/key parity) pass; screenshots cover
+  all seven panels.
+
+## ADR-W23-04 — Motion scope is limited to state, hover and focus transitions
+
+- **Context:** the mission asks for purposeful motion; the installed iced 0.14
+  feature set has no enabled transition/animation layer, and adding one would
+  require a dependency change and a measured repaint budget.
+- **Decision:** implement immediate state transitions only (hover/active/
+  selected styles on buttons, rows, tabs and checkboxes). Document in
+  `docs/design/DESIGN_SYSTEM.md` §8 that no time-based animation is claimed
+  or faked and that screen-reader live regions remain unavailable (APP-05,
+  `BLOCKED_TECHNICAL`). No animation dependency added.
+- **Alternatives rejected:** CSS-style web animations or compositing extra
+  wrappers around iced widgets (fragile, risks input latency); adding a new
+  dependency without a measured need.
+- **Verification:** no dependency change between `f1bbbf6` and the Wave 23
+  commit (`Cargo.lock` unchanged).
+
+## ADR-W23-05 — Design/UX skills installed project-scoped with a lockfile
+
+- **Context:** the mission requires specific skills to be evaluated and
+  installed verifiably without duplicating global skills or trusting
+  third-party code blindly.
+- **Decision:** audit candidate sources in `/tmp/opencode/skill-audit`
+  (license, size, sha256, Markdown-only, no scripts/hooks), skip skills
+  byte-identical to already-installed global skills (`frontend-design`,
+  `create-readme`) and Copilot-only candidates, then install five skills with
+  `npx --yes skills add … -p -a opencode -y --no-telemetry --no-gitignore`:
+  `hueyexe/frontend-agent-skills` (`ui-visual-composition`,
+  `ux-usability-foundations`, `ux-writing-content-design`,
+  `accessibility-inclusive-design` @ `2841c079…`, MIT) and
+  `emilkowalski/skills` (`emil-design-eng` @ `3ee2f065…`, MIT). Commit
+  `.agents/skills/` and `skills-lock.json`; record inventory in
+  `docs/design/SKILLS_INVENTORY.md`.
+- **Alternatives rejected:** global installs (not reproducible per project),
+  duplicate copies of identical skills, untrusted skills with scripts.
+- **Verification:** `npx --yes skills list -a opencode` lists all five;
+  files are Markdown-only, no symlinks/executables.
+
+## ADR-W23-06 — Screenshots and demo come from the release build over Xvfb
+
+- **Context:** Wave 22 screenshots came from the debug CI build and only two
+  surfaces; the mission requires real captures for every implemented panel
+  plus an animated demonstration.
+- **Decision:** `scripts/capture_desktop_screenshots.sh` (11 sessions with
+  clean HOME/config under `/tmp/se-shots`, `preferences.json` written only for
+  AI/Arabic sessions) and `scripts/capture_desktop_demo.sh` (record 170 frames
+  at 12 fps, encode GIF/MP4/WebM + poster) drive the release binary on Xvfb
+  at 1280×820. `xdotool mousemove` is called without `--sync`, because `--sync`
+  stalled ~16 s when the pointer already sat at the target coordinates (error
+  memory `c22b54b5…`). Both scripts clean `/tmp/se-shots` on exit.
+- **Verification:** 11 PNGs 1280×820 8-bit sRGB with sizes/SHA-256 in
+  `docs/screenshots/README.md`; demo outputs with ffprobe/gifsicle evidence
+  and hashes in `docs/media/README.md`; frames visually checked.
+
+## ADR-W23-07 — Wordmark SVG uses a centered 680×240 viewBox rendered by rsvg-convert
+
+- **Context:** `render-icons.sh` used ImageMagick for wordmarks; rasters were
+  inconsistent with the master SVG scale/padding.
+- **Decision:** crop wordmark masters to a centered `680×240` viewBox, render
+  light/dark PNGs at 1020×360 with `rsvg-convert` (Pango/Cairo) when present
+  and fall back to ImageMagick; keep icons on the deterministic existing
+  pipeline. Update `assets/branding/BRAND.md` and README hero width to 440.
+- **Verification:** committed PNGs are 1020×360; icon exports untouched;
+  README renders wordmark in `<picture>`.

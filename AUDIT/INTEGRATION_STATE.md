@@ -693,3 +693,85 @@ gh workflow run release.yml --ref main -f dry_run=true
 Root checkout must stay on `main` @ `16fa6e2` (or a later docs-only closeout
 merge) with untracked `.opencode/state/`, `@agent-templates` and `SubtitleEdit`
 preserved.
+
+## Wave 23 — Desktop visual design system, UX and skills (2026-12-27)
+
+- **Code HEAD:** `main` / `origin/main` = `bf910d3` (PR #62 merge,
+  2026-12-27T08:14:50Z; branch `feat/visual-design-ux-overhaul`, head `7ebca61`,
+  58 files, +10568/−644); pre-Wave-23 base `ffb4540`; closeout branch
+  `docs/wave23-closeout`. Zero open PRs; no tags or releases.
+- **Design system:** `apps/desktop/src/theme.rs` (713 lines) defines `DARK`/
+  `LIGHT` `Tokens` (dark canvas `#071522`, surface `#0B1F33`, surface-alt
+  `#102A43`, accent `#14B8A6`, amber `#F59E0B`, primary text `#F1F5F9`; tuned
+  `text_subtle` and `danger_text`), spatial/geometry constants (`SPACE_*`, `RADIUS_*`,
+  `COL_*_W`, `SIDE_PANEL_W=380`; `app::ROW_HEIGHT=28`), style helpers and WCAG 2.1
+  AA contrast unit tests. Shell, grid header (`# / Start / End / Dur / Text`,
+  BiDi-safe timecodes), editor, status bar and all seven side panels restyled
+  with shared button hierarchy, callouts, subpanels and themed inputs; AI
+  panel has two action rows. Locale catalogues 675 IDs each (new
+  `grid.col_number`, `grid.col_duration`, `grid.col_text` en+ar).
+- **Skills:** five project-scoped skills in `.agents/skills/` (23 files, 411K)
+  with `skills-lock.json` (5 entries, version 2); sources `hueyexe/
+  frontend-agent-skills` @ `2841c079…` (MIT, 4 skills) and
+  `emilkowalski/skills` @ `3ee2f065…` (MIT, `emil-design-eng`); duplicates
+  skipped and documented in `docs/design/SKILLS_INVENTORY.md`.
+- **Screenshots and demo:** 11 real 1280×820 8-bit sRGB release-build captures
+  in `docs/screenshots/` (bytes/SHA-256 in `docs/screenshots/README.md`;
+  fixture 868 B `ce1da6c9…`; historical `desktop-shell-1000-rows.png`
+  preserved); `docs/media/` GIF 249,337 B `ec8572a3…` (14 frames, 14.2 s),
+  MP4 279,223 B `6534de08…` (170 frames, 14.166667 s, 12 fps), WebM 245,609 B
+  `247ee302…`, poster 140,662 B `3195f0c2…`; timeline/evidence in
+  `docs/media/README.md`; capture scripts under `scripts/` (no `--sync` in
+  `xdotool mousemove`; fixed `/tmp/se-shots` scratch cleaned on exit).
+- **Docs:** `docs/design/DESIGN_SYSTEM.md`, `docs/design/SKILLS_INVENTORY.md`,
+  README `## Demo` + links, `docs/USER_GUIDE.md`, `CHANGELOG.md`, wordmark
+  re-render (centered 680×240 viewBox, 1020×360, `rsvg-convert` preferred) and
+  `assets/branding/BRAND.md`; 42 relative links checked, 0 broken.
+- **Hosted on PR #62 head `7ebca61`:** CI `52079135314` 11/11; Arabic
+  `52079135265` PASS (30 clips, normalized WER 0.4433); desktop artifact
+  `desktop-shell-screenshots` ID 17963284528 (233,991 B); SonarCloud external
+  check cancelled/failed (D-032, not required).
+- **Hosted on `main@bf910d3`:** CI `52079992364` 11/11;
+  Arabic `52079992401` PASS; Security `52080091451`
+  5/5 PASS; Fuzz `52080098531` PASS;
+  tagless Release dry run `52080105051` 6/6 PASS (attest/publish SKIPPED).
+  Release evidence: `release-validation` artifact ID 17964288368 (99,023,459 B;
+  39 files: 9 deliverables + 29 SBOMs + `SHA256SUMS`); local
+  `sha256sum -c SHA256SUMS` 38/38 OK; details in
+  `AUDIT/WAVE23_FINAL_REPORT.md` §2.3.
+- **Local gate:** `cargo test --workspace --locked --no-fail-fast` **2891
+  passed, 0 failed, 0 ignored, 68 result lines** (`/tmp/opencode/wave23-tests.log`;
+  desktop 324, ui-components 43); clippy `-D warnings` exit 0; fmt check exit
+  0; `git diff --check` exit 0; `Cargo.lock` unchanged vs `ffb4540`; error DB
+  444 rows with five Wave 23 entries.
+- **Docs/records:** `AUDIT/WAVE23_FINAL_REPORT.md`,
+  `AUDIT/WAVE23_BLOCKER_REGISTRY.md`, updated `CURRENT_STATE.md`,
+  `CURRENT_STATE_REPORT.md`, this file, `AGENT_EXECUTION_LOG.md`,
+  `AGENT_TASK_REGISTRY.md` (W23-01..W23-11), `ENGINEERING_DECISIONS.md`
+  (ADR-W23-01..07), `RELEASE_READINESS.md`, `DEFECT_REGISTER.md`,
+  `SESSION_CONTINUITY.md`, `CHANGELOG.md`; handoff updated atomically with
+  backup (untracked).
+- **Status:** D-033 tag/publication `BLOCKED_EXTERNAL_AUTHORIZATION`; D-019
+  signing blocked on owner certificates; D-017/D-094 remain PARTIAL; D-032
+  PARTIAL; D-105 OPEN; APP-05 and time-based motion
+  `BLOCKED_TECHNICAL` (documented scope); hardware audio, GPU/paid inference,
+  interactive Windows/macOS GUI and `.rpm` install on an RPM distro remain
+  unverified/blocked.
+
+### Wave 23 next commands
+
+```bash
+cd /root/Downloads/subtitleedit-rust
+git fetch origin && git status --short --branch
+gh run list --branch main --limit 10
+# Only after explicit owner authorization for a release:
+# git tag v0.1.0 && git push origin v0.1.0
+# (then verify Attest build provenance + Publish GitHub release and compare
+#  published SHA-256 values with AUDIT/WAVE23_FINAL_REPORT.md)
+# Optional tagless re-validation (never publishes):
+gh workflow run release.yml --ref main -f dry_run=true
+```
+
+Root checkout must stay on `main` @ `bf910d3` (or a later docs-only closeout
+merge) with untracked `.opencode/state/`, `@agent-templates` and `SubtitleEdit`
+preserved.

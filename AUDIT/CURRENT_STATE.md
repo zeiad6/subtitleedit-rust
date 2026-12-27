@@ -1,5 +1,73 @@
 # Current State — ZeidexSoft Subtitle Edit
 
+## Wave 23 — Desktop visual design system, UX, skills, screenshots and demo (2026-12-27, `main@bf910d3`)
+
+- **Merged PR (merge commit, 0 open):** #62 `bf910d3` from branch
+  `feat/visual-design-ux-overhaul`, head `7ebca61`, 58 files, +10568/−644,
+  merged 2026-12-27T08:14:50Z; pre-Wave-23 base `ffb4540`. Closeout docs PR from
+  `docs/wave23-closeout` (this file and companions); recorded in
+  `AUDIT/WAVE23_FINAL_REPORT.md`. No tags or releases.
+- **Design system (`apps/desktop/src/theme.rs`, 713 lines):** `DARK`/`LIGHT`
+  `Tokens` (canvas `#071522`, surface `#0B1F33`, surface-alt `#102A43`, teal
+  accent `#14B8A6`, amber `#F59E0B`, primary text `#F1F5F9`; contrast-tuned
+  `text_subtle` `#8FA6BB` /
+  `#566679` and `danger_text()` `#F37272` / `#B91C1C`), spatial and column
+  geometry constants (`SPACE_*`, `RADIUS_*`, `COL_NUMBER_W=46`,
+  `COL_TIME_W=102`, `COL_DURATION_W=58`, `SIDE_PANEL_W=380`; grid row height
+  stays `app::ROW_HEIGHT=28`), reusable styles and WCAG 2.1 AA contrast unit
+  tests.
+  Menu bar, toolbar, grid header (`# / Start / End / Dur / Text`, BiDi-safe
+  timecodes), editor, checks callout, status bar and all seven side panels
+  restyled on the tokens at 380 px with shared button hierarchy, callouts,
+  subpanels and themed inputs; AI panel splits translate/save actions into two
+  rows. Locale catalogues 675 IDs each (new `grid.col_number`,
+  `grid.col_duration`, `grid.col_text` in English and Arabic; panel key sets
+  unchanged); `docs/design/DESIGN_SYSTEM.md`.
+- **Skills:** five project-scoped skills under `.agents/skills/` (23 files,
+  411K) + `skills-lock.json` (5 entries, version 2): `hueyexe/
+  frontend-agent-skills` (`ui-visual-composition`, `ux-usability-foundations`,
+  `ux-writing-content-design`, `accessibility-inclusive-design` @ `2841c079…`,
+  MIT) and `emilkowalski/skills` (`emil-design-eng` @ `3ee2f065…`, MIT);
+  Markdown-only, listed by `npx skills list -a opencode`; duplicates
+  (`anthropics/skills/frontend-design`, `github/awesome-copilot/create-readme`)
+  and Copilot-only candidate skipped in `docs/design/SKILLS_INVENTORY.md`.
+- **Screenshots and demo:** 11 real unedited 1280×820 8-bit sRGB release-build
+  captures in `docs/screenshots/` with recipe/bytes/SHA-256
+  (`docs/screenshots/README.md`; fixture 868 B sha256 `ce1da6c9…`; historical
+  `desktop-shell-1000-rows.png` untouched); silent 14.2 s walkthrough in
+  `docs/media/`: GIF 249,337 B `ec8572a3…` (14 frames), MP4 279,223 B
+  `6534de08…` (170 frames, 14.166667 s), WebM 245,609 B `247ee302…`, poster
+  140,662 B `3195f0c2…`; capture scripts
+  `scripts/capture_desktop_screenshots.sh` and
+  `scripts/capture_desktop_demo.sh` (no `xdotool mousemove --sync`; fixed
+  `/tmp/se-shots` scratch cleaned on exit).
+- **Docs/branding:** README `## Demo` poster + GIF/MP4/WebM links, badges,
+  hero `<picture>` wordmark, limits refresh; `docs/USER_GUIDE.md` Wave 23
+  status/table/675 IDs/links; `CHANGELOG.md` Wave 23 entry; wordmark masters
+  centered on a 680×240 viewBox and rendered 1020×360 with `rsvg-convert`
+  preferred; 42 relative markdown links checked, 0 broken.
+- **Local gate:** `cargo test --workspace --locked --no-fail-fast` — **2891
+  passed, 0 failed, 0 ignored, 68 result lines** (`/tmp/opencode/wave23-tests.log`;
+  desktop crate 324, ui-components 43); clippy `-D warnings` exit 0; fmt check
+  exit 0; `git diff --check` exit 0; `Cargo.lock` unchanged vs `ffb4540`;
+  error DB 444 rows (five Wave 23 entries SELECT-verified).
+- **Hosted on PR #62 head `7ebca61`:** CI `52079135314` 11/11 (desktop artifact
+  `desktop-shell-screenshots` ID 17963284528, 233,991 B), Arabic ASR benchmark
+  `52079135265` PASS (30 clips, normalized WER 0.4433, strict 0.5390);
+  SonarCloud external check cancelled/failed (D-032, not required).
+- **Hosted on `main@bf910d3`:** CI `52079992364` 11/11,
+  Arabic `52079992401` PASS, Security `52080091451` 5/5 PASS,
+  Fuzz `52080098531` PASS, tagless Release dry run
+  `52080105051` 6/6 PASS (attest/publish SKIPPED). Details in
+  `AUDIT/WAVE23_FINAL_REPORT.md` §2.2.
+- **Status:** D-033 tag/publication and D-019 signing
+  `BLOCKED_EXTERNAL_AUTHORIZATION`; D-017/D-094 `PARTIALLY_RESOLVED`; D-032
+  `PARTIAL`; D-105 `OPEN`; APP-05 and time-based motion `BLOCKED_TECHNICAL`
+  (state/hover/focus transitions only, documented in ADR-W23-04 /
+  DESIGN_SYSTEM §8); hardware audio, GPU/paid inference, interactive
+  Windows/macOS GUI and `.rpm` install on RPM distro remain
+  unverified/blocked; details in `AUDIT/WAVE23_BLOCKER_REGISTRY.md`.
+
 ## Wave 22 — Branding, unsigned installers, product README and screenshot CI (2026-12-27, `main@16fa6e2`)
 
 - **Merged PRs (all merge commits, 0 open):** #54 `a713925` desktop forced alignment; #55 `5491ff9` docs; #56 `40a6c1d` desktop local translation; #57 `f1bbbf6` docs; #58 `1ec32eb` brand icon set/wordmarks/installer artwork (head `c8fdd07`); #59 `296cb6b` unsigned Windows/macOS/Linux installers + desktop CLI flags (head `f87c615`); #60 `16fa6e2` README product page + real screenshots + screenshot CI (head `2d18d6c`). Closeout docs PR from branch `docs/wave22-closeout` (this file and companions); recorded in `AUDIT/WAVE22_FINAL_REPORT.md`.

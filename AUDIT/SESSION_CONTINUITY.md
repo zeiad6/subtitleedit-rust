@@ -449,3 +449,70 @@ merge.
   tests, local runtime/model distribution decisions (D-017/D-094), and D-030/
   D-055 upstream reviews. Never tag, publish, force-push or reveal secrets
   without explicit owner approval.
+
+## Wave 23 — Desktop visual design system, UX and skills overhaul (2026-12-27)
+
+- `main` / `origin/main` = `bf910d35bf2bdaa4298f8f0ff0d3323e67f18858` (PR #62
+  merge, 2026-12-27T08:14:50Z); pre-Wave-23 base `ffb4540` (PR #61). Root
+  `/root/Downloads/subtitleedit-rust` synced on `main` @ `bf910d3`; closeout
+  docs branch `docs/wave23-closeout` carries the audit updates (this file and
+  companions). Untracked `.opencode/state/`, `@agent-templates`, `SubtitleEdit`
+  preserved.
+- Merged PR: #62 `bf910d3` (branch `feat/visual-design-ux-overhaul`, head
+  `7ebca61`, 58 files, +10568/−644); 0 open PRs; no tags/releases
+  (`git tag -l` and `gh release list` empty).
+- Product code: `apps/desktop/src/theme.rs` (713 lines: `DARK`/`LIGHT` tokens,
+  geometry constants, styles, `danger_text`, WCAG 2.1 AA contrast unit tests);
+  menu bar, toolbar, grid header (structured `# / Start / End / Dur / Text`),
+  editor, checks callout, status bar and all seven side panels (380 px width,
+  shared button hierarchy, callouts, subpanels, themed inputs) restyled in
+  `app.rs`; new `grid.col_number`/`grid.col_duration`/`grid.col_text` en+ar
+  locale keys (675 IDs per catalogue, key parity tests); all panel
+  message/localization key sets verified identical to before.
+- Skills: five project-scoped skills under `.agents/skills/` (23 files, 411K) +
+  `skills-lock.json` (5 entries, version 2): `ui-visual-composition`,
+  `ux-usability-foundations`, `ux-writing-content-design`,
+  `accessibility-inclusive-design` (`hueyexe/frontend-agent-skills` @
+  `2841c079…`, MIT) and `emil-design-eng` (`emilkowalski/skills` @
+  `3ee2f065…`, MIT); Markdown-only; `npx skills list -a opencode` lists all
+  five; skipped duplicates/rejections documented in
+  `docs/design/SKILLS_INVENTORY.md`.
+- Docs/media: `docs/design/DESIGN_SYSTEM.md`,
+  `docs/design/SKILLS_INVENTORY.md`; 11 real release-build 1280×820 screenshots
+  with bytes/SHA-256 (`docs/screenshots/README.md`); silent 14.2 s demo GIF
+  (249,337 B), MP4 (279,223 B), WebM (245,609 B), poster (140,662 B) with
+  timeline/evidence (`docs/media/README.md`); capture scripts
+  `scripts/capture_desktop_screenshots.sh` and
+  `scripts/capture_desktop_demo.sh` (no `xdotool mousemove --sync`, fixed
+  `/tmp/se-shots` scratch); README `## Demo`, `docs/USER_GUIDE.md` Wave 23
+  updates, `CHANGELOG.md` entry, wordmark re-render (1020×360 from centered
+  680×240 viewBox, `rsvg-convert` preferred).
+- Hosted on PR #62 head `7ebca61`: CI `52079135314` 11/11, Arabic
+  `52079135265` PASS (30 clips, normalized WER 0.4433, strict 0.5390);
+  desktop artifact `desktop-shell-screenshots` ID 17963284528 (233,991 B, two
+  1280×820 PNGs); SonarCloud external check cancelled/failed (D-032, not
+  required).
+- Hosted on `main@bf910d3`: CI `52079992364` 11/11, Arabic
+  `52079992401` PASS, Security `52080091451` 5/5 PASS, Fuzz
+  `52080098531` PASS, Release dry run `52080105051`
+  6/6 PASS (tagless; attest/publish SKIPPED). Details in
+  `AUDIT/WAVE23_FINAL_REPORT.md` §2.2.
+- Local gate: `cargo test --workspace --locked --no-fail-fast` 68 suites,
+  **2891 passed, 0 failed, 0 ignored** (`/tmp/opencode/wave23-tests.log`;
+  desktop 324); workspace clippy `-D warnings` exit 0
+  (`/tmp/opencode/clippy-workspace-final.log`); fmt check exit 0;
+  `git diff --check` exit 0; 42 relative links valid; error memory 444 rows
+  (five Wave 23 rows).
+- Wave 23 records: `AUDIT/WAVE23_FINAL_REPORT.md`,
+  `AUDIT/WAVE23_BLOCKER_REGISTRY.md`, updated `CURRENT_STATE.md`,
+  `CURRENT_STATE_REPORT.md`, `INTEGRATION_STATE.md`, `AGENT_EXECUTION_LOG.md`,
+  `AGENT_TASK_REGISTRY.md` (W23-01..W23-11), `ENGINEERING_DECISIONS.md`
+  (ADR-W23-01..07), `RELEASE_READINESS.md`, `DEFECT_REGISTER.md` (D-032 note),
+  `SESSION_CONTINUITY.md`, `CHANGELOG.md`; handoff updated atomically with
+  backup (untracked).
+- Next action: owner decides on `v0.1.0` tag/publication (D-033) and signing
+  identities (D-019); otherwise continue with real-host Windows/macOS GUI
+  smoke tests and RPM-distro install (D-022/W23-L4), local runtime/model
+  distribution decisions (D-017/D-094), Apple-event handling (D-105) and
+  D-030/D-055 upstream reviews. Never tag, publish, force-push or reveal
+  secrets without explicit owner approval.

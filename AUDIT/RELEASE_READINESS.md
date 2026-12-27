@@ -1,5 +1,26 @@
 # Release Readiness — 2026-12-18 (Wave 9 full run; Wave 10–18 updates)
 
+**Wave 23 update (2026-12-27, `main@bf910d3`).** Desktop visual design system,
+all-panel UX restyle, project-scoped design/UX skills, 11 real release
+screenshots and a silent 14.2 s demo (GIF/MP4/WebM + poster) merged in PR #62
+(`7ebca61`, merge `bf910d3`, 58 files, +10568/−644); `docs/design/
+DESIGN_SYSTEM.md`, `docs/design/SKILLS_INVENTORY.md`, `docs/media/README.md`
+and an updated README/USER_GUIDE/CHANGELOG ship with it. Local gate **2891
+passed, 0 failed, 0 ignored** (68 result lines; desktop 324); clippy
+`-D warnings` and fmt clean; `Cargo.lock` unchanged; 42 relative links valid.
+Hosted on `main@bf910d3`: CI `52079992364` 11/11, Arabic
+`52079992401` PASS (30 clips, normalized WER 0.4433), Security `52080091451`
+5/5 PASS, Fuzz `52080098531` PASS,
+tagless Release dry run `52080105051` 6/6 PASS
+(attest/publish SKIPPED). **The repository is still not release-ready on the
+tag-gated rows:** no version tag or GitHub Release exists (D-033
+`BLOCKED_EXTERNAL_AUTHORIZATION`), installers are unsigned (D-019), macOS
+Finder double-click document opening is not handled (D-105), AppImage is not
+shipped, the `.rpm` has not been installed on an RPM distro, interactive
+Windows/macOS GUI behaviour is unmeasured (D-022/W23-L4), and time-based UI
+motion/screen-reader live regions remain `BLOCKED_TECHNICAL` (W23-L1,
+APP-05). Wave 22 snapshot below is preserved.
+
 **Wave 22 update (2026-12-27, `main@16fa6e2`).** Branding, unsigned
 installers, product README and screenshot CI merged (PR #58/#59/#60; earlier
 #54/#56 wiring). Hosted runs on `main@16fa6e2`: CI `52055319178` 11/11 with

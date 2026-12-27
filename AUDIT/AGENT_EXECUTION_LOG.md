@@ -1720,3 +1720,51 @@ connectivity returned, the branch was pushed and hosted verification ran:
   continuity files, `DEFECT_REGISTER.md` (D-105 new; D-019/D-022 → PARTIAL),
   `CHANGELOG.md`, and handoff (backed up before atomic replace). No tag,
   release, publication, force-push, secret exposure or test disabling.
+
+## Wave 23 — Desktop visual design, UX and skills overhaul (2026-12-27, `main@bf910d3`)
+
+- **PR #62 `bf910d3` (head `7ebca61`):** 58 files, +10568/−644. Added
+  `apps/desktop/src/theme.rs` (713 lines: `DARK`/`LIGHT` tokens, geometry
+  constants, styles, `danger_text`, WCAG 2.1 AA contrast tests); restyled menu
+  bar, toolbar, grid header (`# / Start / End / Dur / Text`, BiDi-safe),
+  editor, checks callout, status bar and all seven panels (380 px width,
+  shared button hierarchy, callouts, subpanels, themed inputs, two-row AI
+  actions); new en+ar locale keys `grid.col_number`/`grid.col_duration`/
+  `grid.col_text` (675 IDs per catalogue, key parity); five project-scoped
+  skills in `.agents/skills/` + `skills-lock.json` (`hueyexe/
+  frontend-agent-skills` @ `2841c079…`, `emilkowalski/skills` @ `3ee2f065…`;
+  duplicates/Copilot-only candidates skipped in `docs/design/
+  SKILLS_INVENTORY.md`); `docs/design/DESIGN_SYSTEM.md`; 11 real release-build
+  screenshots; silent 14.2 s GIF/MP4/WebM demo + poster in `docs/media/`;
+  capture scripts (`xdotool mousemove` without `--sync`; fixed `/tmp/se-shots`
+  scratch); README/USER_GUIDE/CHANGELOG updates; wordmark re-render.
+- **Hosted on PR #62 head `7ebca61`:** CI `52079135314` 11/11 (desktop job
+  uploaded `desktop-shell-screenshots` artifact ID 17963284528, 233,991 B,
+  two 1280×820 8-bit sRGB PNGs verified); Arabic ASR benchmark `52079135265`
+  PASS (30 clips, normalized WER 0.4433, strict 0.5390); SonarCloud external
+  check cancelled/failed (D-032, not required). PR merged as `bf910d3` at
+  2026-12-27T08:14:50Z.
+- **Error memory:** five new rows SELECT-verified (DB 444): `f7b457e0…`
+  `[SKILLS_NO_MATCHING_SKILLS]`, `79fd917d…` E0255 `pick_list`/`checkbox`
+  collision, `0705d217…` release build killed at 900 s shell timeout,
+  `cc7339f7…` `[SKILLS_UNKNOWN_OPTION] --no-telemetry`, `c22b54b5…` xdotool
+  `mousemove --sync` ~16 s hang.
+- **Local gate:** `cargo test --workspace --locked --no-fail-fast` **2891
+  passed, 0 failed, 0 ignored, 68 result lines** (`/tmp/opencode/wave23-tests.log`;
+  desktop crate 324); workspace clippy `-D warnings` exit 0; fmt check exit 0;
+  `git diff --check` exit 0; 42 relative markdown links valid; demo/screenshot
+  hashes and dimensions verified; `Cargo.lock` unchanged from `ffb4540`.
+- **Hosted final matrix on `main@bf910d3`:** CI `52079992364`
+  11/11; Arabic `52079992401` PASS; Security `52080091451`
+  5/5 PASS; Fuzz `52080098531` PASS;
+  tagless Release dry run `52080105051` 6/6 PASS
+  (attest/publish SKIPPED).
+- **Root sync and records:** root checkout on `main` @ `bf910d3`; closeout
+  docs branch `docs/wave23-closeout`; new records
+  `AUDIT/WAVE23_FINAL_REPORT.md`, `AUDIT/WAVE23_BLOCKER_REGISTRY.md`; updated
+  `CURRENT_STATE.md`, `CURRENT_STATE_REPORT.md`, `INTEGRATION_STATE.md`,
+  `AGENT_TASK_REGISTRY.md` (W23-01..W23-11), `ENGINEERING_DECISIONS.md`
+  (ADR-W23-01..07), `RELEASE_READINESS.md`, `DEFECT_REGISTER.md`,
+  `SESSION_CONTINUITY.md`, `CHANGELOG.md`; handoff updated atomically with
+  backup. No tag, release, publication, force-push, secret exposure or test
+  disabling.

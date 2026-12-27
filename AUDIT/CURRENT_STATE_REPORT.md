@@ -1,6 +1,19 @@
 # Current State Report — ZeidexSoft Subtitle Edit (Rust)
 
-> **Superseded (Wave 22, 2026-12-27):** the latest code state is
+> **Superseded (Wave 23, 2026-12-27):** the latest code state is
+> `main@bf910d3` (PR #62 merge, 2026-12-27T08:14:50Z). See the top of
+> `AUDIT/CURRENT_STATE.md`,
+> `AUDIT/WAVE23_FINAL_REPORT.md` and `AUDIT/WAVE23_BLOCKER_REGISTRY.md`. The
+> Wave 23 change adds the desktop design system (`apps/desktop/src/theme.rs`),
+> restyled shell and all seven panels, project-scoped design/UX skills,
+> 11 real release screenshots and a 14.2 s demo (GIF/MP4/WebM + poster);
+> local gate **2891 passed, 0 failed, 0 ignored**; hosted runs on
+> `main@bf910d3`: CI `52079992364` 11/11, Arabic
+> `52079992401` PASS, Security `52080091451` 5/5 PASS, Fuzz
+> `52080098531` PASS, tagless Release dry run `52080105051`
+> 6/6 PASS. No tag or release exists (D-033).
+>
+> **Earlier supersession (Wave 22, 2026-12-27):** the latest code state is
 > `main@16fa6e2` (PR #60 merge) on hosted CI `52055319178` 11/11, Arabic
 > benchmark `52055319208`, Security `52055404824` 5/5, Fuzz `52055412459`,
 > tagless Release dry run `52055396723` 6/6 with `release-validation` artifact
