@@ -54,6 +54,9 @@ use ui_components::rtl::{
 
 const MEDIA_SUMMARY_SEPARATOR: &str = " · ";
 
+/// The capped cues from the last speech result and the uncapped total.
+type SpeechResultCues = (Vec<(String, f64, f64)>, usize);
+
 /// Rows above which the grid stops building all of them.
 ///
 /// The 10,000-row prototype number kept here: a real subtitle file is smaller,
@@ -355,6 +358,16 @@ pub struct DesktopApp {
     asr_generation: u64,
     /// The cancellation flag of the transcription running, if any.
     asr_cancel: Option<Cancel>,
+    /// Whether forced alignment is running.
+    align_busy: bool,
+    /// Why the last forced alignment failed, or an empty string.
+    align_error: String,
+    /// The last completed forced-alignment run.
+    alignment: Option<speech::Alignment>,
+    /// A generation counter that makes a stale alignment harmless.
+    align_generation: u64,
+    /// The cancellation flag of the alignment running, if any.
+    align_cancel: Option<Cancel>,
     /// The text the next synthesis speaks.
     tts_text: String,
     /// The WAV file the next synthesis writes, as typed.
@@ -720,6 +733,12 @@ pub enum Message {
     AsrInsertCues,
     /// Replace the whole document with the transcribed cues.
     AsrReplaceDocument,
+    /// Align the open document's text against the chosen audio.
+    RunAlign,
+    /// Abandon the forced alignment in flight.
+    CancelAlign,
+    /// The background forced alignment finished.
+    AlignFinished(u64, Result<speech::Alignment, String>),
     /// The synthesis text changed.
     TtsTextChanged(String),
     /// The synthesis output path changed.
@@ -904,6 +923,11 @@ impl DesktopApp {
             asr: None,
             asr_generation: 0,
             asr_cancel: None,
+            align_busy: false,
+            align_error: String::new(),
+            alignment: None,
+            align_generation: 0,
+            align_cancel: None,
             tts_text: String::new(),
             tts_output: String::new(),
             tts_busy: false,
@@ -2035,6 +2059,12 @@ impl DesktopApp {
                 self.replace_document_with_asr();
                 Task::none()
             }
+            Message::RunAlign => self.run_align(),
+            Message::CancelAlign => {
+                self.cancel_align();
+                Task::none()
+            }
+            Message::AlignFinished(generation, result) => self.align_finished(generation, result),
             Message::TtsTextChanged(value) => {
                 self.tts_text = value;
                 Task::none()
@@ -4058,6 +4088,13 @@ impl DesktopApp {
         self.asr_busy = false;
         self.asr = None;
         self.asr_error.clear();
+        if let Some(cancel) = self.align_cancel.take() {
+            cancel.cancel();
+        }
+        self.align_generation = self.align_generation.wrapping_add(1);
+        self.align_busy = false;
+        self.alignment = None;
+        self.align_error.clear();
         self.show_speech = true;
         self.show_media = false;
         self.show_ocr = false;
@@ -4074,8 +4111,8 @@ impl DesktopApp {
 
     /// Run whisper.cpp over the chosen file as a background task.
     fn run_asr(&mut self) -> Task<Message> {
-        if self.asr_busy {
-            self.status = self.t("speech.already_running");
+        if self.asr_busy || self.align_busy {
+            self.status = self.t("speech.busy");
             return Task::none();
         }
         let Some(audio) = self.asr_audio.clone() else {
@@ -4106,6 +4143,8 @@ impl DesktopApp {
         let model = PathBuf::from(model_text);
         self.asr_busy = true;
         self.asr_error.clear();
+        self.alignment = None;
+        self.align_error.clear();
         self.asr_generation = self.asr_generation.wrapping_add(1);
         let generation = self.asr_generation;
         let task_error = self.t("error.task_transcription");
@@ -4188,18 +4227,145 @@ impl DesktopApp {
         }
     }
 
-    /// Insert the transcribed cues after the selected row, as one undo step.
+    /// Align the open document's text against the chosen audio as a
+    /// background task.
+    fn run_align(&mut self) -> Task<Message> {
+        if self.asr_busy || self.align_busy {
+            self.status = self.t("speech.busy");
+            return Task::none();
+        }
+        let Some(audio) = self.asr_audio.clone() else {
+            self.align_error = self.t("speech.needs_audio");
+            self.status = self.align_error.clone();
+            return Task::none();
+        };
+        let model_text = self.asr_model.trim().to_string();
+        if model_text.is_empty() {
+            self.align_error = self.t("speech.needs_model");
+            self.status = self.align_error.clone();
+            return Task::none();
+        }
+        let language = self.asr_language.trim().to_string();
+        if language.is_empty() {
+            self.align_error = self.t("speech.needs_language");
+            self.status = self.align_error.clone();
+            return Task::none();
+        }
+        let transcript = self
+            .document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.trim())
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if transcript.is_empty() {
+            self.align_error = self.t("speech.align.needs_transcript");
+            self.status = self.align_error.clone();
+            return Task::none();
+        }
+        let model = PathBuf::from(model_text);
+        self.align_busy = true;
+        self.align_error.clear();
+        self.asr = None;
+        self.asr_error.clear();
+        self.align_generation = self.align_generation.wrapping_add(1);
+        let generation = self.align_generation;
+        let task_error = self.t("error.task_alignment");
+        let cancel = Self::replace_cancel(&mut self.align_cancel);
+        self.status = self.tf(
+            "speech.align.running_path",
+            &[("path", &audio.display().to_string())],
+        );
+        Task::perform(
+            async move {
+                // whisper.cpp is an external process; see the analysis path.
+                tokio::task::spawn_blocking(move || {
+                    speech::align_transcript(&audio, &model, &language, &transcript, Some(&cancel))
+                })
+                .await
+                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+            },
+            move |result| Message::AlignFinished(generation, result),
+        )
+    }
+
+    fn align_finished(
+        &mut self,
+        generation: u64,
+        result: Result<speech::Alignment, String>,
+    ) -> Task<Message> {
+        if generation != self.align_generation {
+            return Task::none();
+        }
+        self.align_busy = false;
+        self.align_cancel = None;
+        match result {
+            Ok(alignment) => {
+                let name = alignment.display_name();
+                let summary = alignment.summary();
+                let cues = alignment.cue_count();
+                self.alignment = Some(alignment);
+                self.asr = None;
+                self.align_error.clear();
+                self.status = if cues == 0 {
+                    self.tf(
+                        "speech.align.result_no_cues",
+                        &[("name", &name), ("summary", &summary)],
+                    )
+                } else {
+                    self.tf(
+                        "speech.align.result",
+                        &[("name", &name), ("summary", &summary)],
+                    )
+                };
+            }
+            Err(error) => {
+                self.alignment = None;
+                self.align_error = error.clone();
+                self.status = self.tf("speech.align.error", &[("error", &error)]);
+            }
+        }
+        Task::none()
+    }
+
+    /// Stop the alignment in flight; its late result is ignored.
+    fn cancel_align(&mut self) {
+        if !self.align_busy {
+            return;
+        }
+        self.align_generation = self.align_generation.wrapping_add(1);
+        self.align_busy = false;
+        if let Some(cancel) = self.align_cancel.take() {
+            cancel.cancel();
+        }
+        self.status = self.t("speech.align.cancelled");
+    }
+
+    /// The cues from the last transcription or alignment result, with the
+    /// uncapped count for the status message.
+    fn speech_result_cues(&self) -> Option<SpeechResultCues> {
+        if let Some(transcription) = &self.asr {
+            Some((transcription.cues(), transcription.cue_count()))
+        } else {
+            self.alignment
+                .as_ref()
+                .map(|alignment| (alignment.cues(), alignment.cue_count()))
+        }
+    }
+
+    /// Insert the transcribed or aligned cues after the selected row, as one
+    /// undo step.
     fn insert_asr_cues(&mut self) {
-        let Some(transcription) = self.asr.as_ref() else {
+        let Some((cues, total)) = self.speech_result_cues() else {
             self.status = self.t("speech.run_first");
             return;
         };
-        let cues = transcription.cues();
         if cues.is_empty() {
             self.status = self.t("speech.no_text_to_insert");
             return;
         }
-        let total = transcription.cue_count();
         let first_start = cues[0].1;
         let entries: Vec<(String, f64, f64)> = cues;
         let Some(index) = self.document.insert_cues(self.selected, &entries) else {
@@ -4226,13 +4392,13 @@ impl DesktopApp {
         };
     }
 
-    /// Replace the whole document with the transcribed cues, as one undo step.
+    /// Replace the whole document with the transcribed or aligned cues, as
+    /// one undo step.
     fn replace_document_with_asr(&mut self) {
-        let Some(transcription) = self.asr.as_ref() else {
+        let Some((cues, _)) = self.speech_result_cues() else {
             self.status = self.t("speech.run_first");
             return;
         };
-        let cues = transcription.cues();
         if cues.is_empty() {
             self.status = self.t("speech.no_text_to_insert");
             return;
@@ -6447,10 +6613,9 @@ impl DesktopApp {
             })
             .unwrap_or_else(|| self.t("speech.audio_none"));
         body = body.push(text(audio_label).size(12));
-        body = body.push(
-            button(text(self.t("speech.open_audio")))
-                .on_press_maybe((!self.asr_busy).then_some(Message::OpenSpeechAudio)),
-        );
+        body = body.push(button(text(self.t("speech.open_audio"))).on_press_maybe(
+            (!self.asr_busy && !self.align_busy).then_some(Message::OpenSpeechAudio),
+        ));
         body = body.push(
             row![
                 text(self.t("speech.model")).size(11),
@@ -6480,10 +6645,21 @@ impl DesktopApp {
         );
         body = body.push(
             row![
-                button(text(self.t("speech.transcribe")))
-                    .on_press_maybe((!self.asr_busy).then_some(Message::RunAsr)),
+                button(text(self.t("speech.transcribe"))).on_press_maybe(
+                    (!self.asr_busy && !self.align_busy).then_some(Message::RunAsr)
+                ),
                 button(text(self.t("speech.cancel")))
                     .on_press_maybe(self.asr_busy.then_some(Message::CancelAsr)),
+            ]
+            .spacing(6),
+        );
+        body = body.push(
+            row![
+                button(text(self.t("speech.align.button"))).on_press_maybe(
+                    (!self.asr_busy && !self.align_busy).then_some(Message::RunAlign)
+                ),
+                button(text(self.t("speech.align.cancel")))
+                    .on_press_maybe(self.align_busy.then_some(Message::CancelAlign)),
             ]
             .spacing(6),
         );
@@ -6532,8 +6708,40 @@ impl DesktopApp {
                 ))
                 .size(10),
             );
-        } else {
+        } else if self.alignment.is_none() && !self.align_busy && self.align_error.is_empty() {
             body = body.push(text(self.t("speech.panel_hint")).size(12));
+        }
+
+        if self.align_busy {
+            body = body.push(text(self.t("speech.align.running")).size(12));
+        } else if !self.align_error.is_empty() {
+            body = body.push(text(&self.align_error).size(12));
+        } else if let Some(alignment) = &self.alignment {
+            body = body.push(text(alignment.summary()).size(11));
+            let preview = alignment.preview();
+            if preview.is_empty() {
+                body = body.push(text(self.t("speech.no_text")).size(12));
+            } else {
+                body = body.push(text(self.t("speech.preview")).size(11));
+                body = body.push(
+                    container(scrollable(text(preview).size(12)))
+                        .width(Length::Fill)
+                        .height(Length::Fixed(150.0))
+                        .padding(4)
+                        .style(container::rounded_box),
+                );
+            }
+            body = body.push(
+                row![
+                    button(text(self.t("speech.insert_cues"))).on_press(Message::AsrInsertCues),
+                    button(text(self.t("speech.replace_document")))
+                        .on_press(Message::AsrReplaceDocument),
+                ]
+                .spacing(6),
+            );
+            body = body.push(text(self.t("speech.align.description")).size(10));
+        } else {
+            body = body.push(text(self.t("speech.align.hint")).size(10));
         }
 
         body = body.push(text(self.t("speech.tts.title")).size(12));
@@ -9561,6 +9769,105 @@ mod tests {
         assert!(!app.asr_busy);
         assert!(app.asr.is_some());
         assert!(app.status.contains("Transcribed"), "{}", app.status);
+    }
+
+    fn aligned_cues() -> speech::Alignment {
+        let mut subtitle = core::Subtitle::empty();
+        subtitle.add_paragraph(core::Paragraph::new(
+            1,
+            "hello world",
+            core::TimeCode::new(100.0),
+            core::TimeCode::new(900.0),
+        ));
+        speech::Alignment {
+            audio_path: PathBuf::from("/tmp/interview.wav"),
+            language: "en".to_string(),
+            words: 2,
+            subtitle,
+        }
+    }
+
+    #[test]
+    fn alignment_without_audio_model_language_or_document_text_is_refused_before_a_task_starts() {
+        let mut app = DesktopApp::new();
+        app.asr_model = "/tmp/model.bin".to_string();
+        let _ = app.update(Message::RunAlign);
+        assert!(!app.align_busy);
+        assert!(app.align_error.contains("audio"), "{}", app.align_error);
+
+        app.set_speech_audio(PathBuf::from("/tmp/interview.wav"));
+        app.asr_model.clear();
+        let _ = app.update(Message::RunAlign);
+        assert!(!app.align_busy);
+        assert!(app.align_error.contains("model"), "{}", app.align_error);
+
+        app.asr_model = "/tmp/model.bin".to_string();
+        let _ = app.update(Message::RunAlign);
+        assert!(!app.align_busy);
+        assert!(app.align_error.contains("text"), "{}", app.align_error);
+
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "hello world");
+        app.asr_language.clear();
+        let _ = app.update(Message::RunAlign);
+        assert!(!app.align_busy);
+        assert!(app.align_error.contains("language"), "{}", app.align_error);
+    }
+
+    #[test]
+    fn aligned_cues_insert_after_the_selection_and_replace_the_document() {
+        let mut app = DesktopApp::new();
+        app.document.insert_after(0);
+        app.document.set_paragraph_text(0, "existing");
+        app.alignment = Some(aligned_cues());
+
+        let _ = app.update(Message::AsrInsertCues);
+        assert_eq!(app.document.paragraph_count(), 2);
+        assert_eq!(app.selected, Some(1));
+        assert_eq!(
+            app.document.paragraph(1).map(|p| p.text.as_str()),
+            Some("hello world")
+        );
+
+        let _ = app.update(Message::AsrReplaceDocument);
+        assert_eq!(app.document.paragraph_count(), 1);
+        assert_eq!(
+            app.document.paragraph(0).map(|p| p.text.as_str()),
+            Some("hello world")
+        );
+        assert_eq!(app.selected, None);
+    }
+
+    #[test]
+    fn a_stale_alignment_result_is_ignored() {
+        let mut app = DesktopApp::new();
+        app.align_busy = true;
+        app.align_generation = 3;
+        let _ = app.update(Message::AlignFinished(2, Err("late failure".to_string())));
+        assert!(app.align_busy);
+        assert!(!app.align_error.contains("late"), "{}", app.align_error);
+
+        let _ = app.update(Message::AlignFinished(3, Ok(aligned_cues())));
+        assert!(!app.align_busy);
+        assert!(app.alignment.is_some());
+        assert!(app.status.contains("Aligned"), "{}", app.status);
+    }
+
+    #[test]
+    fn cancelling_alignment_clears_busy_and_ignores_the_late_result() {
+        let mut app = DesktopApp::new();
+        let cancel = Cancel::new();
+        app.align_busy = true;
+        app.align_cancel = Some(cancel.clone());
+        app.align_generation = 4;
+
+        let _ = app.update(Message::CancelAlign);
+        assert!(!app.align_busy);
+        assert!(cancel.is_cancelled());
+        assert_eq!(app.status, app.t("speech.align.cancelled"));
+
+        let _ = app.update(Message::AlignFinished(4, Ok(aligned_cues())));
+        assert!(app.alignment.is_none());
     }
 
     #[test]

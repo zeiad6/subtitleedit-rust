@@ -38,7 +38,7 @@
 use asr_engine::WordSegment;
 use asr_engine::asr_error;
 use asr_engine::runtime::WhisperCli;
-use core::{Paragraph, Subtitle, TimeCode};
+use core::{Cancel, Paragraph, Subtitle, TimeCode};
 use std::path::{Path, PathBuf};
 
 /// Environment variable naming the whisper.cpp model used for alignment.
@@ -166,6 +166,23 @@ pub fn align_with(
     transcript: &str,
     language: &str,
 ) -> Result<Subtitle, forced_alignment_error::Error> {
+    align_with_cancel(cli, model, audio_path, transcript, language, None)
+}
+
+/// Align with an explicit provider and model, cancelling the recognizer run
+/// when `cancel` is set.
+///
+/// [`align_with`] is this function with no cancellation flag. A cancelled
+/// run kills the recognizer child and returns an alignment error; no timing
+/// is invented for the cancelled run.
+pub fn align_with_cancel(
+    cli: &WhisperCli,
+    model: &Path,
+    audio_path: &Path,
+    transcript: &str,
+    language: &str,
+    cancel: Option<&Cancel>,
+) -> Result<Subtitle, forced_alignment_error::Error> {
     check_inputs(audio_path, transcript, language)?;
     if transcript.trim().is_empty() {
         return Ok(Subtitle::empty());
@@ -184,7 +201,7 @@ pub fn align_with(
         .with_language(language)
         .map_err(map_asr_error)?;
     let recognized = provider
-        .transcribe_file(audio_path, None, None, None)
+        .transcribe_file(audio_path, None, None, cancel)
         .map_err(map_asr_error)?;
     let aligned = align_segments(transcript, &recognized)?;
     Ok(paragraphs_from_segments(
@@ -860,5 +877,33 @@ mod tests {
         .expect("anchors");
         assert_eq!(aligned[1].start_ms, 400.0);
         assert_eq!(aligned[1].end_ms, 900.0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cancelled_alignment_run_is_refused_not_guessed() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let tool = directory.path().join("whisper-cli");
+        let model = directory.path().join("model.bin");
+        fs::write(&model, "a model").expect("the model stages");
+        let audio = directory.path().join("speech.wav");
+        fs::write(&audio, "audio").expect("the audio stages");
+        write_fake_script(
+            &tool,
+            &fake_whisper_script(
+                r#"{"transcription":[{"offsets":{"from":0,"to":400},"text":" one"}]}"#,
+            ),
+        );
+        let provider = WhisperCli::new(&tool);
+        let cancel = Cancel::new();
+        cancel.cancel();
+
+        let error = align_with_cancel(&provider, &model, &audio, "one two", "en", Some(&cancel))
+            .expect_err("a cancelled run has no measured timings");
+
+        assert!(
+            error.to_string().contains("cancelled"),
+            "the cancellation is reported: {error}"
+        );
     }
 }

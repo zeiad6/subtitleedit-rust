@@ -3084,6 +3084,10 @@ impl Localization {
             LocalizedMessage::Simple("a transcription run is already in flight".to_string()),
         );
         cat.insert(
+            MessageId::new("speech.busy"),
+            LocalizedMessage::Simple("a speech run is already in flight".to_string()),
+        );
+        cat.insert(
             MessageId::new("speech.needs_audio"),
             LocalizedMessage::Simple("choose an audio or video file first".to_string()),
         );
@@ -3123,11 +3127,59 @@ impl Localization {
         );
         cat.insert(
             MessageId::new("speech.run_first"),
-            LocalizedMessage::Simple("run a transcription first".to_string()),
+            LocalizedMessage::Simple("run a transcription or alignment first".to_string()),
         );
         cat.insert(
             MessageId::new("speech.no_text_to_insert"),
-            LocalizedMessage::Simple("the transcript has no cues to insert".to_string()),
+            LocalizedMessage::Simple("the result has no cues to insert".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.title"),
+            LocalizedMessage::Simple("Align document to audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.button"),
+            LocalizedMessage::Simple("Align document to audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.cancel"),
+            LocalizedMessage::Simple("Cancel alignment".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.running"),
+            LocalizedMessage::Simple("Aligning the document text against the audio…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.running_path"),
+            LocalizedMessage::Simple("Aligning document text against {path}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.needs_transcript"),
+            LocalizedMessage::Simple("the document has no text to align".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.result"),
+            LocalizedMessage::Simple("Aligned {name}: {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.result_no_cues"),
+            LocalizedMessage::Simple("Aligned {name}: {summary} — no cues to insert".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.error"),
+            LocalizedMessage::Simple("Alignment failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.cancelled"),
+            LocalizedMessage::Simple("Alignment cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.hint"),
+            LocalizedMessage::Simple("Keeps the document's wording and measures only the timings. Set the audio, model and language above; the whole document is the reference transcript.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.description"),
+            LocalizedMessage::Simple("The wording stays as written in the document; only the timings come from the audio. Nothing is written until you press Insert cues or Replace document.".to_string()),
         );
         cat.insert(
             MessageId::new("speech.inserted_some"),
@@ -3162,6 +3214,10 @@ impl Localization {
         cat.insert(
             MessageId::new("error.task_transcription"),
             LocalizedMessage::Simple("the transcription task failed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_alignment"),
+            LocalizedMessage::Simple("the alignment task failed".to_string()),
         );
         cat.insert(
             MessageId::new("error.task_synthesis"),
@@ -5934,6 +5990,10 @@ impl Localization {
             LocalizedMessage::Simple("هناك عملية نسخ جارية بالفعل".to_string()),
         );
         cat.insert(
+            MessageId::new("speech.busy"),
+            LocalizedMessage::Simple("هناك عملية صوت جارية بالفعل".to_string()),
+        );
+        cat.insert(
             MessageId::new("speech.needs_audio"),
             LocalizedMessage::Simple("اختر ملف صوت أو فيديو أولاً".to_string()),
         );
@@ -5971,11 +6031,59 @@ impl Localization {
         );
         cat.insert(
             MessageId::new("speech.run_first"),
-            LocalizedMessage::Simple("شغّل النسخ أولاً".to_string()),
+            LocalizedMessage::Simple("شغّل النسخ أو المحاذاة أولاً".to_string()),
         );
         cat.insert(
             MessageId::new("speech.no_text_to_insert"),
-            LocalizedMessage::Simple("لا كيوهات في التفريغ للإدراج".to_string()),
+            LocalizedMessage::Simple("لا كيوهات في النتيجة للإدراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.title"),
+            LocalizedMessage::Simple("محاذاة المستند مع الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.button"),
+            LocalizedMessage::Simple("حاذِ المستند مع الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.cancel"),
+            LocalizedMessage::Simple("إلغاء المحاذاة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.running"),
+            LocalizedMessage::Simple("جارٍ محاذاة نص المستند مع الصوت…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.running_path"),
+            LocalizedMessage::Simple("جارٍ محاذاة نص المستند مع {path}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.needs_transcript"),
+            LocalizedMessage::Simple("لا نص في المستند لمحاذاته".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.result"),
+            LocalizedMessage::Simple("حُوذي {name}: {summary}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.result_no_cues"),
+            LocalizedMessage::Simple("حُوذي {name}: {summary} — لا كيوهات للإدراج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.error"),
+            LocalizedMessage::Simple("فشلت المحاذاة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.cancelled"),
+            LocalizedMessage::Simple("أُلغيت المحاذاة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.hint"),
+            LocalizedMessage::Simple("يحافظ على صياغة المستند ويقيس التوقيتات فقط. حدد الصوت والنموذج واللغة أعلاه؛ المستند كله هو النص المرجعي.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("speech.align.description"),
+            LocalizedMessage::Simple("تبقى الصياغة كما في المستند؛ التوقيتات فقط من الصوت. لا شيء يُكتب حتى تضغط إدراج الكيوهات أو استبدال المستند.".to_string()),
         );
         cat.insert(
             MessageId::new("speech.inserted_some"),
@@ -6008,6 +6116,10 @@ impl Localization {
         cat.insert(
             MessageId::new("error.task_transcription"),
             LocalizedMessage::Simple("فشلت مهمة النسخ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_alignment"),
+            LocalizedMessage::Simple("فشلت مهمة المحاذاة".to_string()),
         );
         cat.insert(
             MessageId::new("error.task_synthesis"),

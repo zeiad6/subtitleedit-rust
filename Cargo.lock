@@ -3791,6 +3791,7 @@ dependencies = [
  "audio-engine",
  "cloud-providers",
  "core",
+ "forced-alignment",
  "iced",
  "media-pipeline",
  "ocr-engine",
