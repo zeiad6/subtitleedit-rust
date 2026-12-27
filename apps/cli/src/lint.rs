@@ -405,10 +405,10 @@ pub fn expand_patterns(patterns: &[String]) -> Vec<String> {
 pub fn match_file_pattern(name: &str, pattern: &str) -> bool {
     #[cfg(windows)]
     {
-        return match_chars(
+        match_chars(
             &name.to_lowercase().chars().collect::<Vec<_>>(),
             &pattern.to_lowercase().chars().collect::<Vec<_>>(),
-        );
+        )
     }
     #[cfg(not(windows))]
     {
