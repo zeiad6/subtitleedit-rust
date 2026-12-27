@@ -372,10 +372,17 @@ pub struct Preferences {
     pub shortcuts: BTreeMap<String, String>,
     /// UI language (en or ar).
     pub language: String,
+    /// Which translation backend the AI panel runs.
+    pub ai_provider: TranslationProviderKind,
     /// OpenAI-compatible base URL for the AI panel.
     pub ai_endpoint: String,
     /// Chat model used by the AI panel.
     pub ai_model: String,
+    /// `llama-completion` executable or command name for local translation;
+    /// empty resolves the environment variable and `PATH`.
+    pub ai_llama_binary: String,
+    /// Local GGUF model path; empty resolves `SUBTITLE_RUST_LLAMA_MODEL`.
+    pub ai_llama_model: String,
     /// Environment variable that holds the bearer token, never the token.
     pub ai_credential_env: String,
     /// Source language, or `auto`.
@@ -417,6 +424,19 @@ pub struct Preferences {
     pub batch_overwrite: bool,
 }
 
+/// Where the AI panel runs its translation.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum TranslationProviderKind {
+    /// An OpenAI-compatible endpoint behind the privacy gate.
+    #[default]
+    Cloud,
+    /// A local `llama-completion` process with a local GGUF model.
+    Local,
+}
+
 /// Where the AI panel resolves a bearer token from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -449,8 +469,11 @@ impl Default for Preferences {
                 })
                 .collect(),
             language: "en".to_string(),
+            ai_provider: TranslationProviderKind::Cloud,
             ai_endpoint: String::new(),
             ai_model: "gpt-4o-mini".to_string(),
+            ai_llama_binary: String::new(),
+            ai_llama_model: String::new(),
             ai_credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
             ai_source: "auto".to_string(),
             ai_target: "ar".to_string(),
@@ -533,6 +556,8 @@ impl Preferences {
         if self.ai_model.is_empty() {
             self.ai_model = "gpt-4o-mini".to_string();
         }
+        self.ai_llama_binary = self.ai_llama_binary.trim().to_string();
+        self.ai_llama_model = self.ai_llama_model.trim().to_string();
         self.ai_credential_env = self.ai_credential_env.trim().to_string();
         self.ai_source = self.ai_source.trim().to_string();
         if self.ai_source.is_empty() {
@@ -636,8 +661,11 @@ impl Preferences {
             autosave_secs,
             shortcuts,
             language: "en".to_string(),
+            ai_provider: TranslationProviderKind::Cloud,
             ai_endpoint: String::new(),
             ai_model: "gpt-4o-mini".to_string(),
+            ai_llama_binary: String::new(),
+            ai_llama_model: String::new(),
             ai_credential_env: "SUBTITLE_RUST_AI_API_KEY".to_string(),
             ai_source: "auto".to_string(),
             ai_target: "ar".to_string(),
@@ -1102,6 +1130,8 @@ mod tests {
         let preferences = Preferences {
             ai_endpoint: "  not a url  ".to_string(),
             ai_model: "   ".to_string(),
+            ai_llama_binary: "  /opt/llama-completion  ".to_string(),
+            ai_llama_model: "  /models/qwen.gguf  ".to_string(),
             ai_credential_env: "  KEY  ".to_string(),
             ai_source: String::new(),
             ai_target: "  ".to_string(),
@@ -1111,10 +1141,43 @@ mod tests {
 
         assert!(preferences.ai_endpoint.is_empty());
         assert_eq!(preferences.ai_model, "gpt-4o-mini");
+        assert_eq!(preferences.ai_llama_binary, "/opt/llama-completion");
+        assert_eq!(preferences.ai_llama_model, "/models/qwen.gguf");
         assert_eq!(preferences.ai_credential_env, "KEY");
         assert_eq!(preferences.ai_source, "auto");
         assert_eq!(preferences.ai_target, "ar");
         assert!(!preferences.ai_cloud_consent);
+        assert_eq!(
+            preferences.ai_provider,
+            TranslationProviderKind::Cloud,
+            "the provider defaults to the cloud path"
+        );
+    }
+
+    #[test]
+    fn local_translation_settings_survive_a_save_and_a_load() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let preferences = Preferences {
+            ai_provider: TranslationProviderKind::Local,
+            ai_llama_binary: "/opt/llama.cpp/llama-completion".to_string(),
+            ai_llama_model: "/models/qwen2.5.gguf".to_string(),
+            ..Preferences::default()
+        };
+        preferences.save(&path).expect("the preferences save");
+
+        let loaded = Preferences::load(&path);
+        assert_eq!(loaded.ai_provider, TranslationProviderKind::Local);
+        assert_eq!(loaded.ai_llama_binary, "/opt/llama.cpp/llama-completion");
+        assert_eq!(loaded.ai_llama_model, "/models/qwen2.5.gguf");
+
+        // An older file without the provider fields keeps the cloud default.
+        let old_path = directory.path().join("old.json");
+        std::fs::write(&old_path, br#"{"dark":false}"#).expect("the old file writes");
+        let old = Preferences::load(&old_path);
+        assert_eq!(old.ai_provider, TranslationProviderKind::Cloud);
+        assert!(old.ai_llama_binary.is_empty());
+        assert!(old.ai_llama_model.is_empty());
     }
 
     #[test]

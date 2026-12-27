@@ -193,6 +193,10 @@ pub enum FocusTarget {
     AiEndpoint,
     /// The AI model field.
     AiModel,
+    /// The local llama-completion path field.
+    AiLlamaBinary,
+    /// The local GGUF model path field.
+    AiLlamaModel,
     /// The AI credential variable field.
     AiCredential,
     /// The AI source language field.
@@ -240,6 +244,8 @@ impl FocusTarget {
             Self::BatchTarget => Id::new("focus.batch.target"),
             Self::AiEndpoint => Id::new("focus.ai.endpoint"),
             Self::AiModel => Id::new("focus.ai.model"),
+            Self::AiLlamaBinary => Id::new("focus.ai.llama_binary"),
+            Self::AiLlamaModel => Id::new("focus.ai.llama_model"),
             Self::AiCredential => Id::new("focus.ai.credential"),
             Self::AiSource => Id::new("focus.ai.source"),
             Self::AiTarget => Id::new("focus.ai.target"),
@@ -290,6 +296,8 @@ pub fn focus_ring(open: WhichPanel) -> Vec<FocusTarget> {
             ring.extend([
                 FocusTarget::AiEndpoint,
                 FocusTarget::AiModel,
+                FocusTarget::AiLlamaBinary,
+                FocusTarget::AiLlamaModel,
                 FocusTarget::AiCredential,
                 FocusTarget::AiSource,
                 FocusTarget::AiTarget,
@@ -667,6 +675,8 @@ mod tests {
             FocusTarget::BatchTarget,
             FocusTarget::AiEndpoint,
             FocusTarget::AiModel,
+            FocusTarget::AiLlamaBinary,
+            FocusTarget::AiLlamaModel,
             FocusTarget::AiCredential,
             FocusTarget::AiSource,
             FocusTarget::AiTarget,
@@ -704,6 +714,8 @@ mod tests {
             &[
                 FocusTarget::AiEndpoint,
                 FocusTarget::AiModel,
+                FocusTarget::AiLlamaBinary,
+                FocusTarget::AiLlamaModel,
                 FocusTarget::AiCredential,
                 FocusTarget::AiSource,
                 FocusTarget::AiTarget,
