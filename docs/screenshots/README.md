@@ -1,5 +1,55 @@
 Desktop shell — smoke-test evidence
 
+## Bilingual desktop shell (captured 2026-12-27)
+
+`desktop-shell-bilingual.png` and `desktop-shell-bilingual-checks.png` are
+captures of the debug desktop binary built from this tree on the local arm64
+Linux development host, not mock-ups. They show the current shell after Wave 21
+and the packaging/CLI work, with a temporary copy of `fixture-bilingual.srt`
+(eight cues, four English and four Arabic) open through the positional `FILE`
+argument:
+
+```sh
+mkdir -p /tmp/opencode/screenshots
+cp docs/screenshots/fixture-bilingual.srt /tmp/opencode/screenshots/sample.srt
+Xvfb :97 -screen 0 1280x820x24 -nolisten tcp &
+# The capture used a local Cargo target directory; substitute your own debug build path.
+DISPLAY=:97 LANG=C.UTF-8 \
+  /tmp/opencode/w13-integration-target/debug/subtitle-edit-desktop \
+  /tmp/opencode/screenshots/sample.srt &
+WID=$(DISPLAY=:97 xdotool search --name 'ZeidexSoft Subtitle Edit' | tail -1)
+DISPLAY=:97 import -window "$WID" initial.png
+DISPLAY=:97 xdotool mousemove --sync 400 237 && DISPLAY=:97 xdotool click 1   # select row 2
+DISPLAY=:97 import -window "$WID" desktop-shell-bilingual.png
+DISPLAY=:97 xdotool mousemove --sync 325 118 && DISPLAY=:97 xdotool click 1   # Checks button
+DISPLAY=:97 import -window "$WID" desktop-shell-bilingual-checks.png
+```
+
+The two committed images remain unedited `import` output at 1280×820, 8-bit
+sRGB:
+
+- `desktop-shell-bilingual.png` (125,777 bytes, SHA-256
+  `c46e3e4986d4876413761d1fa88b88d1abc25c451e939efc28025632566e0dc9`): the
+  toolbar reports **"8 paragraphs"**, the recent strip holds `sample.srt`, row 2
+  is selected (Arabic, with shaped right-to-left glyphs and reversed visual
+  order of the timecode arrows), the editor shows its text and timing fields,
+  and the status bar reads `Opened …/sample.srt` and `saved`.
+- `desktop-shell-bilingual-checks.png` (122,042 bytes, SHA-256
+  `462b4ebfd17a48bb431beca6236aab76e519edc5d956c17b7402a47f6ed915b7`): the
+  same document with the **Timing and text checks** panel open, showing one
+  real warning produced by the validation engine — `Cue 8 line 1 has 46
+  characters (maximum 43)` — and its **Fix all** / **Close** buttons.
+- `fixture-bilingual.srt` (868 bytes, SHA-256
+  `ce1da6c925f75b3829ef40e98d43a2bef84cb563bdfa67512d7798c6a0eba1d8`) is the
+  SubRip fixture, not a screenshot input; open it to reproduce the state.
+
+Neither image shows a loaded video, waveform, OCR/AI panel output, light theme,
+or an audible playback run. The status bar path records the temporary sample
+location because the capture opened a copy of `fixture-bilingual.srt` outside
+the repository; the checks panel is real output for the opened file.
+
+## Earlier capture — 1,000-row smoke test
+
 `desktop-shell-1000-rows.png` is a screenshot of the shell itself, captured
 under a virtual display with the 1,000-row Arabic fixture open. It is not a
 mock-up and it is not a rendering of a design: it is the running binary.
