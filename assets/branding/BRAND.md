@@ -25,9 +25,9 @@ project, and it does not imply endorsement by it.
 | Off-white | `#F8FAFC` | Caption lines, light wordmark |
 | Ink | `#0B1F33` | Text on light surfaces |
 
-Teal and amber are accents, not equal halves: use one per composition. The
-palette has not been contrast-tested against every theme; the desktop shell uses
-iced's theme colours for controls and this palette only for brand artwork.
+The desktop shell applies this palette in both dark and light modes through
+`apps/desktop/src/theme.rs`, with WCAG 2.1 AA contrast unit tests for primary,
+muted, accent, and warning pairs.
 
 ## Typography
 
@@ -48,14 +48,15 @@ iced's theme colours for controls and this palette only for brand artwork.
 | `logo-64.rgba` | Raw 64 × 64 RGBA pixels embedded as the desktop window icon |
 | `wordmark-dark.svg` | Wordmark on light surfaces |
 | `wordmark-light.svg` | Wordmark on dark surfaces |
-| `wordmark-dark.png`, `wordmark-light.png` | 1200 px PNG previews of the wordmarks |
+| `wordmark-dark.png`, `wordmark-light.png` | 1020 × 360 PNG exports of the centered 680 × 240 wordmarks |
 | `installer/wizard-banner.svg` | NSIS welcome/finish page artwork (164 × 314) |
 | `installer/header.svg` | NSIS header strip (150 × 57) |
 | `installer/wizard-banner.bmp`, `installer/header.bmp` | 24-bit BMP exports for NSIS, with PNG previews beside them |
 
 Every export is generated from the SVG masters by `render-icons.sh`
-(ImageMagick 7 for raster output, Python 3 standard library for the `.icns`
-container) and written at 8-bit depth. Do not edit an export by hand: change the
+(ImageMagick 7 for icons/BMPs, `rsvg-convert` when available for crisp
+wordmark kerning, and Python 3 standard library for the `.icns` container)
+and written at 8-bit depth. Do not edit an export by hand: change the
 SVG master and run:
 
 ```sh
