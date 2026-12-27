@@ -31,7 +31,7 @@ done
 	logo-128.png logo-256.png logo.ico
 
 # macOS: modern PNG-based ICNS built from the same exports.
-python3 make_icns.py logo.icns . logo
+python3 make_icns.py
 
 # winit's Icon::from_rgba wants straight 8-bit RGBA, width * height * 4 bytes.
 "$MAGICK" -background none logo.svg -resize 64x64 -depth 8 "rgba:logo-64.rgba"
@@ -41,8 +41,8 @@ for scheme in dark light; do
 	"$MAGICK" -background none "wordmark-${scheme}.svg" -resize 1200x320 -depth 8 -strip "wordmark-${scheme}.png"
 done
 
-# Installer artwork: Inno Setup reads the BMP exports (24-bit), and the PNGs
-# are kept beside them for previews and other packagers.
+# Installer artwork: NSIS reads the BMP exports (24-bit), and the PNGs are
+# kept beside them for previews and other packagers.
 mkdir -p installer
 for entry in "wizard-banner 164 314" "header 150 57"; do
 	set -- $entry

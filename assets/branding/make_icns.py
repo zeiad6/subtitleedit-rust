@@ -6,15 +6,17 @@ entry carries an already-rendered PNG, so no Apple-only tool (iconutil) is
 needed to regenerate the file on Linux. Keeping the container assembly here
 keeps `render-icons.sh` the single source of every export.
 
-Usage: make_icns.py <output.icns> <png-dir> <prefix>
+The inputs and the output are fixed names beside this script: `render-icons.sh`
+changes into the branding directory, renders `logo-<size>.png` and this script
+packs them into `logo.icns`. There are no path arguments to resolve.
 """
 
 import struct
 import sys
 from pathlib import Path
 
-# (OSType, pixel size, filename suffix). Both the 1x and 2x slots are filled
-# from the same square exports: 16/32/64/128/256/512/1024.
+# (OSType, pixel size). Both the 1x and 2x slots are filled from the same
+# square exports: 16/32/64/128/256/512/1024.
 SLOTS = [
     (b"icp4", 16),
     (b"icp5", 32),
@@ -29,18 +31,14 @@ SLOTS = [
     (b"ic14", 512),
 ]
 
+HERE = Path(__file__).resolve().parent
+OUTPUT = HERE / "logo.icns"
+
 
 def main() -> int:
-    if len(sys.argv) != 4:
-        print(__doc__, file=sys.stderr)
-        return 2
-    output = Path(sys.argv[1])
-    png_dir = Path(sys.argv[2])
-    prefix = sys.argv[3]
-
     entries: list[bytes] = []
     for os_type, size in SLOTS:
-        path = png_dir / f"{prefix}-{size}.png"
+        path = HERE / f"logo-{size}.png"
         data = path.read_bytes()
         if data[:8] != b"\x89PNG\r\n\x1a\n":
             print(f"not a PNG: {path}", file=sys.stderr)
@@ -49,8 +47,8 @@ def main() -> int:
 
     body = b"".join(entries)
     container = b"icns" + struct.pack(">I", len(body) + 8) + body
-    output.write_bytes(container)
-    print(f"wrote {output} ({len(container)} bytes, {len(entries)} entries)")
+    OUTPUT.write_bytes(container)
+    print(f"wrote {OUTPUT} ({len(container)} bytes, {len(entries)} entries)")
     return 0
 
 
