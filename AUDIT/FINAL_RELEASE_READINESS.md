@@ -222,8 +222,15 @@ Local gates on this tree: fmt, `git diff --check`, workspace check, clippy
 failed / 0 ignored**, script `bash -n`, YAML parse, and the throwaway-key
 signing selftest all passed (`AUDIT/FINAL_TEST_EVIDENCE.md` §11.1). Release
 package builds and Docker/Wine emulation were not run locally (cloud-only
-direction; host has no Docker daemon and is arm64). Hosted Release dry run
-results are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.
+direction; host has no Docker daemon and is arm64). Hosted verification:
+tagless Release dry run `52897539106` on `e03afad` passed **6/6** — cloud
+Linux/Windows builds, SBOM, Wine emulator, clean Ubuntu 26.04/Fedora 44
+install checks, and `release` validation/selftest/`UNSIGNED` gate/ephemeral
+manifest dry run; `release-validation` artifact `18301579110` (37 files, all
+`SHA256SUMS` entries OK); push CI `52897535050` 11/11 and Arabic ASR
+`52897535011` 1/1. Earlier dry runs exposed and fixed the Ubuntu 26.04
+`wineserver` path, Fedora 43 glibc 2.42 incompatibility (`D-120`) and Wine
+prefix cleanup race. Full results: `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.
 
 ### 8.3 Remaining owner/external blockers
 
@@ -233,6 +240,8 @@ results are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.
 - Owner authorization remains required for a version tag/GitHub Release
   (`D-033`) and OS Authenticode/Developer ID signing and notarization
   (`D-019`).
+- Linux release binaries require glibc 2.43 (`D-120`); supporting Ubuntu 24.04
+  or Fedora 43 would need an older build base or a static/musl build.
 - Desktop trust anchor/feed pinning, rotation adoption and transparency log
   remain `D-117` `PARTIAL`; interactive Windows/macOS GUI verification remains
   `D-022`; carried blockers D-015, D-018, D-030, D-055, D-105, APP-05, D-032

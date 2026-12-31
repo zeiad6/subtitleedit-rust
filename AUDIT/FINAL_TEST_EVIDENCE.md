@@ -501,4 +501,28 @@ Second hosted `workflow_dispatch` `dry_run=true` on `1d4dc37`
 | `emulator-linux` | success | Clean `ubuntu:26.04` `.deb` install and clean `fedora:44` `.rpm` install both passed, including installed CLI/desktop `--version`, desktop entry and all eight icon sizes. |
 | `release` | skipped | `needs` includes `emulator-windows`; skipped until that job is green. |
 
-The third dry run after the cleanup fix is recorded below.
+Third hosted `workflow_dispatch` `dry_run=true` on `e03afad`
+(Release run `52897539106`, 2026-12-31): **success, all 6/6 jobs**.
+
+| Job | Result | Observed evidence |
+|---|---|---|
+| `build (x86_64-unknown-linux-gnu)` | success | Linux archive, `.deb`, `.rpm` built in the cloud on the runner |
+| `build (x86_64-pc-windows-msvc)` | success | Windows archive and NSIS installer built in the cloud on the runner |
+| `emulator test (Wine, Windows x64)` | success | Script printed `portable CLI and desktop answered under Wine`, `installed files present`, `uninstall registry entry present`, `installed binaries answered under Wine`, and `Wine verification passed: portable archive, installer, installed binaries and uninstall`; the job ended cleanly, so the prefix cleanup fix worked. |
+| `emulator test (clean distro containers, Linux x64)` | success | Script printed `clean Ubuntu 26.04 install verified` and `clean Fedora 44 install verified` (installed CLI/desktop `--version`, desktop entry and all eight icon sizes). |
+| `sbom` | success | CycloneDX JSON uploaded |
+| `release` | success | Signing selftest PASS (`selftest: PASS: signing tooling verified with throwaway owner keys`, including rejected unprovisioned unsigned/tampered/wrong-key cases and passphrase-protected key); `Validate release artifacts` printed `✓ All checksums verified` and `✓ All artifact validation passed`; the signing gate emitted the explicit `UNSIGNED` warning and ran `scripts/release_verify.sh --allow-unsigned` (`release_verify: checksums verified`); `release_dryrun: PASS` with an ephemeral key (signed envelope 1298 bytes, signature/trust-anchor/tamper checks, both Linux and Windows artifacts); uploaded the `release-validation` artifact. |
+
+Artifact verification: downloaded `release-validation` (artifact ID
+`18301579110`, 63,456,294 bytes; GitHub upload digest
+`d62e29b962e1aa0a1fef85513834296a5789e3e9c709c67e02c16befed860499`) to
+`/tmp/opencode/release-validation-52897539106`: 37 files including a 36-line
+`SHA256SUMS` (the checksum file itself is not listed); `sha256sum -c
+SHA256SUMS` reported `OK` for all 36 listed entries (5 artifacts: Linux
+`.deb`/`.rpm`/tar.gz and Windows setup/zip, plus 31 SBOMs). `SHA256SUMS` sha256 is
+`4631e36259491672e35b1381cf8b88a8684d65bd3c1b10fdd5449a5f5ac22c8c`.
+
+Push-triggered runs on `e03afad` also passed: `CI 52897535050` success
+**11/11** and `Arabic ASR benchmark 52897535011` success 1/1. No tag or GitHub
+Release exists (`git tag -l` empty; `gh release list` empty); no local release
+package was built.

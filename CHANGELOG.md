@@ -52,10 +52,16 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 - Owner signing keys and GitHub secrets are not provisioned: the public trust
   policy is empty, no real signatures exist, and no tag or release was created
-  (`D-019`, `D-033`, `D-118`, `D-119`).
-- Cloud emulator jobs are pending a hosted run on this commit; they do not
-  verify interactive Windows/macOS GUI behaviour or Authenticode/notarization
-  (`D-019`, `D-022`). The repository has no Android/iOS targets.
+  (`D-019`, `D-033`, `D-118`).
+- Hosted verification of this hardening passed: tagless Release dry run
+  `52897539106` on `e03afad` was 6/6 (cloud builds, SBOM, Wine emulator,
+  clean Ubuntu 26.04/Fedora 44 containers, release validation with signing
+  selftest and `UNSIGNED` dry-run gate, ephemeral manifest dry run,
+  `release-validation` artifact upload), with CI `52897535050` 11/11 and
+  Arabic ASR `52897535011` 1/1. Wine/container checks do not verify
+  interactive Windows/macOS GUI behaviour or Authenticode/notarization
+  (`D-019`, `D-022`). Linux binaries require glibc 2.43 (`D-120`). The
+  repository has no Android/iOS targets.
 
 ## [Unreleased]
 

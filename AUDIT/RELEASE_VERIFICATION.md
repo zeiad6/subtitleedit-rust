@@ -80,4 +80,13 @@ differs as follows:
   over the Linux/Windows archives only.
 - **Publication/attestation:** unchanged — tag-gated publication, attestation
   skipped in dry run; no tag has been pushed and no GitHub Release exists.
-- **Hosted result:** recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.
+- **Hosted result:** tagless dry run `52897539106` on `e03afad` passed
+  **6/6** (cloud Linux/Windows builds, SBOM, Wine emulator, clean Ubuntu
+  26.04/Fedora 44 containers, release validation + signing selftest +
+  `UNSIGNED` dry-run gate + ephemeral manifest dry run) and uploaded
+  `release-validation` artifact `18301579110` (37 files, 36-line
+  `SHA256SUMS`, all entries OK); push CI `52897535050` 11/11. Earlier dry runs
+  exposed the Wine `wineserver` path, Fedora 43 glibc 2.42 vs binary glibc
+  2.43 (`D-120`) and a Wine prefix cleanup race, all fixed. Linux binaries
+  therefore require glibc 2.43 or newer. Full details:
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.

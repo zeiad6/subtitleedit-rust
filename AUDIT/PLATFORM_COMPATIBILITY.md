@@ -294,5 +294,10 @@ Windows/macOS package and runtime success does not prove code signing/notarizati
   `.deb` in a clean pinned `ubuntu:26.04` container and the `.rpm` in a clean
   pinned `fedora:44` container, checking binaries, desktop entry and icons.
 - The repository contains no Android/iOS targets; emulator scope is the
-  Wine/container release checks above. Hosted verification is recorded in
+  Wine/container release checks above. Hosted verification: tagless Release
+  dry run `52897539106` on `e03afad` passed 6/6 (Wine Windows emulator,
+  clean Ubuntu 26.04 `.deb` and Fedora 44 `.rpm` containers, release
+  validation/signing selftest/`UNSIGNED` gate). Linux binaries built on
+  Ubuntu 26.04 require glibc 2.43 (`D-120`), so the clean Fedora emulator uses
+  Fedora 44; Fedora 43 failed with `GLIBC_2.43 not found`. Full results are in
   `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.

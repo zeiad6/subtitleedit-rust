@@ -204,6 +204,7 @@ record.
 | Wine/container emulation is not native GUI/OS trust verification | Open (`D-022`, `D-019`) | Wine does not prove window behaviour, DirectWrite fonts or SmartScreen; containers are x64 emulated/limited environments and start only CLI/GUI version/help checks, not an interactive desktop session. |
 | Selftest and release signing depend on `debsigs`, `rpmsign`, `gpg` in the runner image | Operational | The workflow installs `debsigs`/`gnupg`; Ubuntu runner `rpm` provides `rpmsign`/`rpmkeys`. Hosted dry run verifies tool availability. |
 | macOS `.dmg` no longer produced by releases | Owner decision | Users on macOS have no release package from this workflow; macOS build/test remains in CI and `scripts/build_macos_dmg.sh` is available manually. Documented in README/USER_GUIDE/packaging README. |
+| Linux binaries require glibc 2.43 | Documented (`D-120`, `PARTIAL`) | Built on the Ubuntu 26.04 runner; packages install but the desktop binary fails to start on Fedora 43/Ubuntu 24.04 (`GLIBC_2.43 not found`). Fedora emulator is pinned to `fedora:44` (glibc 2.43). |
 
 ### 10.3 Verdict
 
@@ -213,5 +214,6 @@ owner direction. The design avoids committed secrets and keeps the public
 policy non-secret. Confidence is limited by the unprovisioned owner keys,
 the absence of a live signed feed, and emulator coverage that excludes native
 GUI interaction; these remain tracked as `D-019`, `D-022`, `D-033`, `D-117`,
-`D-118`, `D-119`. Local throwaway-key selftest and unit gates pass; hosted
+`D-118` and `D-120` (`D-119` is FIXED after hosted run `52897539106` on
+`e03afad` passed 6/6). Local throwaway-key selftest and unit gates pass; hosted
 workflow behavior is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.
