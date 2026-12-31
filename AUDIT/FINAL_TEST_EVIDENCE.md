@@ -350,3 +350,49 @@ The dispatch commands were `gh workflow run security.yml --ref main`,
 CI and Arabic ASR benchmark runs were created by the push itself. Evidence
 snapshots live in `/tmp/opencode/mission-hosted-runs.json` and
 `/tmp/opencode/mission-release-final.json` (not committed).
+
+## 10. Follow-up remediation evidence — D-113..D-117 (2026-12-31)
+
+Base `main@b1be8cc`; uncommitted follow-up tree before the follow-up commit
+contains the code and documentation changes listed below. All commands were
+run on this host (`rustc 1.100.0`, Linux aarch64) after the last code edit.
+
+### 10.1 Code and unit-test evidence
+
+| Defect | Code change | Tests run and observed |
+|---|---|---|
+| D-113 | `apps/desktop/src/spell.rs::replace_all_word` rewrites only `split_words` tokens equal to the target word (token boundaries, punctuation preserved). | `replace_all_word_respects_token_boundaries_and_punctuation`; full `spell` test module in the desktop run. |
+| D-114 | `SpellError` (typed) + cloneable `SpellFailure` through `Message::SpellcheckFinished`; `app.rs::spell_error_text` maps variants to EN+AR `spell.error.*` keys wrapped by existing `spell.error`/`spell.add_word_error`. | `helper_errors_are_structured`, `spell_errors_are_localized_in_arabic`; locale parity tests (`english_and_arabic_catalogues_have_identical_key_sets`, `every_message_keeps_placeholder_parity_across_languages`, `arabic_catalogue_has_all_required_messages`). |
+| D-115 | `UpdateProblem`, `UpdateFlowError`, `UpdateResource` in `app.rs`; fetch/verify/install/rollback handlers return typed errors mapped through EN+AR `update.error.*`/`update.resource.*` keys; raw detail only as fallback. | `update_actions_refuse_while_offline_and_validate_inputs` and update-center tests; locale parity tests. |
+| D-116 | `crates/updater`: `PendingUpdate`/`PendingUpdateLaunch`, `<target>.pending-update` marker (schema 1, ≤4096 bytes, validated), `write/read/clear_pending_update[_at]`, `begin_pending_update_launch[_at]` (`Trial`/`NeedsRollback`), `confirm_pending_update` (discard backup + clear marker), `rollback_pending_update`, `install_verified_update` (refuse existing marker, roll back on marker-write failure). `main.rs`: `startup_state`, `rollback_and_relaunch[_with]`. `app.rs`: `UpdateHealth`, `adopt_pending_update_launch[_at]`, `update_health_tick_at`, 30 s window, 60 s retry, 1 s poll subscription, install via `install_verified_update`, manual rollback clears marker. EN+AR keys `update.health_trial`, `update.health_confirmed`, `update.health_hint`, `update.health_error`, `update.history_confirmed`, `update.error.pending_update_exists`, `update.error.invalid_pending_update`. | Updater: `pending_update_markers_are_validated_and_bounded`, `pending_update_install_launches_and_confirms`, `abandoned_pending_update_rolls_back_to_backup` (21 updater tests passed). Desktop: `main::tests::startup_without_a_pending_marker_boots_normally`, `main::tests::startup_counts_a_trial_launch_and_requests_rollback_on_the_second`, `main::tests::relaunch::rollback_relaunches_the_restored_binary_with_its_arguments` (Linux script fixture spawns restored script with `movie.srt`, marker/backup gone), `main::tests::relaunch::rollback_reports_failure_when_the_restored_binary_cannot_spawn`, `app::tests::pending_update_trial_is_confirmed_after_the_health_window`, `app::tests::failed_pending_confirmation_keeps_the_trial_and_retries`. |
+| D-117 | `UpdateManifest`: mandatory strict-UTC `expires_at` (`YYYY-MM-DDTHH:MM:SSZ`), optional `key_id`, optional `next_trust_anchor`; `validate_manifest` enforces `expires_at > published_at`, lifetime ≤ 365 days, key-id shape, 32-byte distinct next anchor; `check_for_update_at` rejects expired (`ManifestExpired`) and >24 h future (`ManifestNotYetValid`); `VerifiedManifest.next_key_fingerprint` surfaced without adoption; `release_dryrun` defaults to now/+90 days and accepts `--expires-at`, `--key-id`, `--next-trust-anchor`. | Updater: `utc_timestamps_round_trip_and_reject_invalid_shapes`, `manifest_freshness_is_mandatory_and_enforced_at_check_time`, `key_metadata_and_next_anchor_rotation_are_validated_and_not_adopted` (21 updater tests passed). `release_dryrun` PASS with default published/expires. |
+
+### 10.2 Local gates (all run after the final code edit)
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `cargo fmt --check` | exit 0 |
+| Workspace tests | `cargo test --workspace --locked --no-fail-fast` | exit 0; **3005 passed, 0 failed, 0 ignored** (72 result lines; desktop 364, ui-components 43, updater 21); log `/tmp/opencode/d116-workspace-tests.log` |
+| Desktop + updater re-run after `main.rs` test/clippy fix | `cargo test -p subtitle-edit-desktop -p updater --locked` | desktop 364 passed; updater 21 passed; exit 0 |
+| Check | `cargo check --workspace --all-targets --locked` | exit 0 |
+| Clippy | `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | exit 0 (initial run caught a never-read `StartupState::Rollback` field and three `std::fs::read*` calls in the new Linux tests, fixed by using the version in the degraded diagnostic and `fsutil::read_capped`; log `/tmp/opencode/d116-gates.log`) |
+| Rustdoc | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | exit 0 |
+| Deny | `cargo deny check` | exit 0: `advisories ok, bans ok, licenses ok, sources ok` |
+| Audit | `cargo audit` | exit 0: same 5 pre-existing allowed warnings (RUSTSEC-2026-0192, -0371, -0370, -0372, -0253); no new advisory |
+| Secrets | `gitleaks git --no-banner --redact` | exit 0: 550 commits scanned, ~22.60 MB, no leaks found |
+| Updater dry run | `cargo run --locked --quiet -p updater --example release_dryrun -- --version 0.1.0 --artifact ...` (4 dummy artifacts, default timestamps) | exit 0: PASS, signed envelope 2034 bytes, 4 targets `0.0.0 -> 0.1.0`, SHA-256/size match, tamper and wrong-anchor rejection; log `/tmp/opencode/d116-dryrun.log` |
+
+### 10.3 Honest limits
+
+- Not run: a live signed-feed download → verify → install → restart →
+  health-confirm/rollback cycle in a real desktop GUI session (Linux Xvfb,
+  Windows or macOS). The desktop health window and start-up rollback/relaunch
+  are covered by unit tests with temporary targets and shell-script fixtures.
+- Residual: a binary that fails before `main` runs is not recovered by an
+  external watchdog; pending markers are unsigned local state; no pinned
+  production feed/trust anchor, automated rotation adoption or transparency
+  log (`D-117` remains `PARTIAL`).
+- No release tag, publication, signing or notarization was performed
+  (`D-033`/`D-019`). Hosted workflow results for the follow-up commit are
+  recorded in the follow-up documentation commit to `main` after the runs
+  complete.

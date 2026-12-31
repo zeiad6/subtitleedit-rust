@@ -72,11 +72,160 @@ pub(crate) struct UpdateOffer {
     artifact: updater::Artifact,
 }
 
+/// A trial launch of an installed update awaiting health confirmation.
+#[derive(Clone, Debug)]
+pub(crate) struct UpdateHealth {
+    /// The version installed and now on trial.
+    version: String,
+    /// The executable path the pending marker belongs to.
+    target: PathBuf,
+    /// When the next health confirmation attempt is due.
+    deadline: Instant,
+}
+
+/// The resource an update request is fetching, for localized error text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UpdateResource {
+    /// The signed manifest envelope.
+    Manifest,
+    /// The platform update artifact.
+    Artifact,
+}
+
+/// A cloneable snapshot of an `updater` crate error.
+///
+/// Keeps each variant so the UI can localize it; only the I/O source string
+/// is raw detail carried as a fallback.
+#[derive(Clone, Debug)]
+pub(crate) enum UpdateProblem {
+    ManifestTooLarge,
+    MalformedEnvelope,
+    InvalidEncoding,
+    InvalidPublicKey,
+    InvalidSignature,
+    InvalidManifest,
+    UnsupportedSchema(u32),
+    ManifestExpired {
+        expires_at: String,
+    },
+    ManifestNotYetValid {
+        published_at: String,
+    },
+    ChannelMismatch {
+        expected: updater::Channel,
+        found: updater::Channel,
+    },
+    NoArtifactForTarget {
+        platform: updater::Platform,
+        arch: updater::Arch,
+    },
+    InsecureUrl,
+    SizeMismatch {
+        expected: u64,
+        actual: u64,
+    },
+    DigestMismatch,
+    UnsafeFileName(String),
+    BackupExists(PathBuf),
+    PendingUpdateExists(PathBuf),
+    InvalidPendingUpdate,
+    NoBackup(PathBuf),
+    PackageManaged(PathBuf),
+    Io {
+        path: PathBuf,
+        error: String,
+    },
+}
+
+impl From<updater::UpdateError> for UpdateProblem {
+    fn from(error: updater::UpdateError) -> Self {
+        match error {
+            updater::UpdateError::ManifestTooLarge => Self::ManifestTooLarge,
+            updater::UpdateError::MalformedEnvelope(_) => Self::MalformedEnvelope,
+            updater::UpdateError::InvalidEncoding { .. } => Self::InvalidEncoding,
+            updater::UpdateError::InvalidPublicKey => Self::InvalidPublicKey,
+            updater::UpdateError::InvalidSignature => Self::InvalidSignature,
+            updater::UpdateError::InvalidManifest(_) => Self::InvalidManifest,
+            updater::UpdateError::UnsupportedSchema(schema) => Self::UnsupportedSchema(schema),
+            updater::UpdateError::ManifestExpired { expires_at } => {
+                Self::ManifestExpired { expires_at }
+            }
+            updater::UpdateError::ManifestNotYetValid { published_at } => {
+                Self::ManifestNotYetValid { published_at }
+            }
+            updater::UpdateError::ChannelMismatch { expected, found } => {
+                Self::ChannelMismatch { expected, found }
+            }
+            updater::UpdateError::NoArtifactForTarget { platform, arch } => {
+                Self::NoArtifactForTarget { platform, arch }
+            }
+            updater::UpdateError::InsecureUrl(_) => Self::InsecureUrl,
+            updater::UpdateError::SizeMismatch { expected, actual } => {
+                Self::SizeMismatch { expected, actual }
+            }
+            updater::UpdateError::DigestMismatch { .. } => Self::DigestMismatch,
+            updater::UpdateError::UnsafeFileName(name) => Self::UnsafeFileName(name),
+            updater::UpdateError::BackupExists(path) => Self::BackupExists(path),
+            updater::UpdateError::PendingUpdateExists(path) => Self::PendingUpdateExists(path),
+            updater::UpdateError::InvalidPendingUpdate(_) => Self::InvalidPendingUpdate,
+            updater::UpdateError::NoBackup(path) => Self::NoBackup(path),
+            updater::UpdateError::PackageManaged(path) => Self::PackageManaged(path),
+            updater::UpdateError::Io { path, source, .. } => Self::Io {
+                path,
+                error: source.to_string(),
+            },
+        }
+    }
+}
+
+/// A structured failure from the desktop update flow.
+///
+/// Errors from the `updater` crate keep their variants so the UI can localize
+/// each one; only raw transport, task and I/O detail is carried as a fallback
+/// string.
+#[derive(Clone, Debug)]
+pub(crate) enum UpdateFlowError {
+    /// The updater crate rejected the manifest, artifact or target.
+    Updater(UpdateProblem),
+    /// The HTTPS client could not be constructed.
+    Client(String),
+    /// A manifest or artifact request returned a non-success status.
+    Request {
+        resource: UpdateResource,
+        status: u16,
+    },
+    /// A response declared a byte length above the allowed limit.
+    DeclaredTooLarge {
+        resource: UpdateResource,
+        size: u64,
+        limit: u64,
+    },
+    /// A streamed response body exceeded its byte limit.
+    BodyTooLarge {
+        resource: UpdateResource,
+        limit: u64,
+    },
+    /// An artifact response declared more bytes than the manifest entry.
+    UnexpectedArtifactLength { declared: u64, expected: u64 },
+    /// Reading a response body failed.
+    Body(String),
+    /// The running executable path could not be resolved.
+    CurrentExe(String),
+    /// A blocking task was cancelled or panicked.
+    Task(String),
+}
+
+impl From<updater::UpdateError> for UpdateFlowError {
+    fn from(error: updater::UpdateError) -> Self {
+        Self::Updater(error.into())
+    }
+}
+
 /// What a background manifest check produced; `Ok(None)` is up to date.
-type UpdateCheckResult = Result<Option<UpdateOffer>, String>;
+pub(crate) type UpdateCheckResult = Result<Option<UpdateOffer>, UpdateFlowError>;
 
 /// The backup path written by a background install.
-type UpdateInstallResult = Result<PathBuf, String>;
+pub(crate) type UpdateInstallResult = Result<PathBuf, UpdateFlowError>;
 
 /// Download phase: bytes are still arriving.
 const UPDATE_PHASE_DOWNLOAD: u8 = 0;
@@ -88,6 +237,12 @@ const UPDATE_HISTORY_CAP: usize = 8;
 const UPDATE_PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 /// Periodic background check cadence when a feed and trust anchor are set.
 const UPDATE_PERIODIC_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+/// How long an updated binary runs before its launch is confirmed healthy.
+const UPDATE_HEALTH_WINDOW: Duration = Duration::from_secs(30);
+/// Delay before retrying a failed health confirmation.
+const UPDATE_HEALTH_RETRY_INTERVAL: Duration = Duration::from_secs(60);
+/// How often the pending health deadline is polled.
+const UPDATE_HEALTH_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Rows above which the grid stops building all of them.
 ///
@@ -558,6 +713,8 @@ pub struct DesktopApp {
     update_pending_total: u64,
     /// Update centre history for this session, oldest first.
     update_history: Vec<String>,
+    /// The pending trial launch awaiting post-window confirmation, if any.
+    update_health: Option<UpdateHealth>,
     /// Whether the spell-check panel occupies the right side.
     show_spellcheck: bool,
     /// The spell-check language code, as typed.
@@ -905,9 +1062,11 @@ pub enum Message {
     /// Restore the previous binary from its backup.
     RollbackUpdate,
     /// The rollback finished.
-    UpdateRollbackFinished(Result<(), String>),
+    UpdateRollbackFinished(Result<(), UpdateFlowError>),
     /// Refresh the download progress label while an update is busy.
     UpdateProgressTick,
+    /// Poll the pending-update health window and confirm when it elapses.
+    UpdateHealthTick,
     /// Dismiss the offered version until the next explicit check.
     RemindUpdateLater,
     /// A periodic automatic check ticked while a feed is configured.
@@ -927,7 +1086,7 @@ pub enum Message {
     /// Scan the open document with the configured backend.
     RunSpellcheck,
     /// The background spell scan finished.
-    SpellcheckFinished(u64, Result<Vec<spell::SpellIssue>, String>),
+    SpellcheckFinished(u64, Result<Vec<spell::SpellIssue>, spell::SpellFailure>),
     /// Replace one finding with a suggestion, by finding index.
     SpellApplySuggestion(usize, String),
     /// Replace every occurrence of one finding's word.
@@ -958,46 +1117,37 @@ fn blocking_task_error(operation: &str, error: tokio::task::JoinError) -> String
     }
 }
 
-/// The backup path an install keeps beside the running binary.
-///
-/// It sits in the same directory as the target so replacing the target is an
-/// atomic rename, and it carries a fixed suffix so a stale backup from an
-/// earlier install is detected rather than overwritten.
-fn update_backup_path(target: &Path) -> PathBuf {
-    let name = target
-        .file_name()
-        .map(|name| name.to_string_lossy().to_string())
-        .unwrap_or_else(|| "subtitle-edit-desktop".to_string());
-    target.with_file_name(format!("{name}.previous"))
-}
-
 /// Fetch the signed manifest envelope from an HTTPS URL.
 ///
 /// The manifest is fetched in bounded chunks so a hostile or misconfigured
 /// server cannot make the shell allocate more than
 /// [`updater::MAX_MANIFEST_BYTES`], and redirects are capped so a feed cannot
 /// bounce the client through an unbounded chain.
-async fn fetch_manifest_bytes(url: String) -> Result<Vec<u8>, String> {
+async fn fetch_manifest_bytes(url: String) -> Result<Vec<u8>, UpdateFlowError> {
     let response = https_client()?
         .get(&url)
         .send()
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| UpdateFlowError::Body(error.to_string()))?;
     if !response.status().is_success() {
-        return Err(format!("manifest request returned {}", response.status()));
+        return Err(UpdateFlowError::Request {
+            resource: UpdateResource::Manifest,
+            status: response.status().as_u16(),
+        });
     }
     if let Some(length) = response.content_length()
         && length > updater::MAX_MANIFEST_BYTES as u64
     {
-        return Err(format!(
-            "manifest is {length} bytes, larger than the {} byte limit",
-            updater::MAX_MANIFEST_BYTES
-        ));
+        return Err(UpdateFlowError::DeclaredTooLarge {
+            resource: UpdateResource::Manifest,
+            size: length,
+            limit: updater::MAX_MANIFEST_BYTES as u64,
+        });
     }
     read_bounded(
         response,
         updater::MAX_MANIFEST_BYTES as u64,
-        "manifest",
+        UpdateResource::Manifest,
         None,
     )
     .await
@@ -1012,54 +1162,69 @@ async fn fetch_artifact_bytes(
     url: String,
     expected_size: u64,
     progress: std::sync::Arc<std::sync::atomic::AtomicU64>,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, UpdateFlowError> {
     if expected_size > updater::MAX_ARTIFACT_BYTES {
-        return Err(format!(
-            "artifact declares {expected_size} bytes, larger than the {} byte limit",
-            updater::MAX_ARTIFACT_BYTES
-        ));
+        return Err(UpdateFlowError::DeclaredTooLarge {
+            resource: UpdateResource::Artifact,
+            size: expected_size,
+            limit: updater::MAX_ARTIFACT_BYTES,
+        });
     }
     let response = https_client()?
         .get(&url)
         .send()
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| UpdateFlowError::Body(error.to_string()))?;
     if !response.status().is_success() {
-        return Err(format!("artifact request returned {}", response.status()));
+        return Err(UpdateFlowError::Request {
+            resource: UpdateResource::Artifact,
+            status: response.status().as_u16(),
+        });
     }
     if let Some(length) = response.content_length()
         && length > expected_size
     {
-        return Err(format!(
-            "artifact response declares {length} bytes, expected {expected_size}"
-        ));
+        return Err(UpdateFlowError::UnexpectedArtifactLength {
+            declared: length,
+            expected: expected_size,
+        });
     }
-    read_bounded(response, expected_size, "artifact", Some(&progress)).await
+    read_bounded(
+        response,
+        expected_size,
+        UpdateResource::Artifact,
+        Some(&progress),
+    )
+    .await
 }
 
 /// An HTTPS-only HTTP client with bounded redirects and timeouts.
-fn https_client() -> Result<reqwest::Client, String> {
+fn https_client() -> Result<reqwest::Client, UpdateFlowError> {
     reqwest::Client::builder()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::limited(3))
         .timeout(Duration::from_secs(60))
         .connect_timeout(Duration::from_secs(10))
         .build()
-        .map_err(|error| error.to_string())
+        .map_err(|error| UpdateFlowError::Client(error.to_string()))
 }
 
 /// Read a response body while refusing to exceed `limit` bytes.
 async fn read_bounded(
     mut response: reqwest::Response,
     limit: u64,
-    what: &str,
+    resource: UpdateResource,
     progress: Option<&std::sync::atomic::AtomicU64>,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, UpdateFlowError> {
     let mut bytes: Vec<u8> = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| UpdateFlowError::Body(error.to_string()))?
+    {
         let total = bytes.len() as u64 + chunk.len() as u64;
         if total > limit {
-            return Err(format!("{what} exceeds the {limit} byte limit"));
+            return Err(UpdateFlowError::BodyTooLarge { resource, limit });
         }
         bytes.extend_from_slice(&chunk);
         if let Some(progress) = progress {
@@ -1296,6 +1461,7 @@ impl DesktopApp {
             update_pending_version: String::new(),
             update_pending_total: 0,
             update_history: Vec::new(),
+            update_health: None,
             show_spellcheck: false,
             spell_language,
             spell_folder,
@@ -2588,6 +2754,10 @@ impl DesktopApp {
                 self.refresh_update_progress();
                 Task::none()
             }
+            Message::UpdateHealthTick => {
+                self.update_health_tick_at(Instant::now());
+                Task::none()
+            }
             Message::RemindUpdateLater => {
                 if self.update_available.take().is_some() {
                     self.update_error.clear();
@@ -2745,7 +2915,13 @@ impl DesktopApp {
         }
         let url = self.update_url.trim().to_string();
         if let Err(error) = updater::validate_artifact_url(&url) {
-            self.update_error = self.tf("update.invalid_url", &[("error", &error.to_string())]);
+            self.update_error = self.tf(
+                "update.invalid_url",
+                &[(
+                    "error",
+                    &self.update_problem_text(&UpdateProblem::from(error)),
+                )],
+            );
             self.status = self.update_error.clone();
             return Task::none();
         }
@@ -2753,7 +2929,10 @@ impl DesktopApp {
         if let Err(error) = updater::trust_anchor_fingerprint(&anchor) {
             self.update_error = self.tf(
                 "update.invalid_trust_anchor",
-                &[("error", &error.to_string())],
+                &[(
+                    "error",
+                    &self.update_problem_text(&UpdateProblem::from(error)),
+                )],
             );
             self.status = self.update_error.clone();
             return Task::none();
@@ -2780,8 +2959,7 @@ impl DesktopApp {
         Task::perform(
             async move {
                 let bytes = fetch_manifest_bytes(url).await?;
-                let verified =
-                    updater::verify_manifest(&bytes, &anchor).map_err(|error| error.to_string())?;
+                let verified = updater::verify_manifest(&bytes, &anchor)?;
                 let notes = verified.manifest.notes.clone();
                 match updater::check_for_update(
                     &verified.manifest,
@@ -2789,9 +2967,7 @@ impl DesktopApp {
                     channel,
                     platform,
                     arch,
-                )
-                .map_err(|error| error.to_string())?
-                {
+                )? {
                     updater::CheckOutcome::UpdateAvailable { version, artifact } => {
                         Ok(Some(UpdateOffer {
                             version,
@@ -2838,9 +3014,211 @@ impl DesktopApp {
             Err(error) => {
                 self.update_available = None;
                 self.update_status.clear();
-                self.update_error = self.tf("update.error", &[("error", &error)]);
+                self.update_error = self.tf(
+                    "update.error",
+                    &[("error", &self.update_flow_error_text(&error))],
+                );
                 self.status = self.update_error.clone();
                 self.record_update_history(self.t("update.history_error"));
+            }
+        }
+    }
+
+    /// Render an updater failure snapshot through the locale catalogue.
+    fn update_problem_text(&self, error: &UpdateProblem) -> String {
+        match error {
+            UpdateProblem::ManifestTooLarge => self.t("update.error.manifest_too_large"),
+            UpdateProblem::MalformedEnvelope => self.t("update.error.malformed_envelope"),
+            UpdateProblem::InvalidEncoding => self.t("update.error.invalid_encoding"),
+            UpdateProblem::InvalidPublicKey => self.t("update.error.public_key"),
+            UpdateProblem::InvalidSignature => self.t("update.error.signature"),
+            UpdateProblem::InvalidManifest => self.t("update.error.invalid_manifest"),
+            UpdateProblem::UnsupportedSchema(schema) => self.tf(
+                "update.error.unsupported_schema",
+                &[("schema", &schema.to_string())],
+            ),
+            UpdateProblem::ManifestExpired { expires_at } => self.tf(
+                "update.error.manifest_expired",
+                &[("expires_at", expires_at)],
+            ),
+            UpdateProblem::ManifestNotYetValid { published_at } => self.tf(
+                "update.error.manifest_not_yet_valid",
+                &[("published_at", published_at)],
+            ),
+            UpdateProblem::ChannelMismatch { expected, found } => self.tf(
+                "update.error.channel_mismatch",
+                &[
+                    ("expected", &expected.to_string()),
+                    ("found", &found.to_string()),
+                ],
+            ),
+            UpdateProblem::NoArtifactForTarget { platform, arch } => self.tf(
+                "update.error.no_artifact",
+                &[
+                    ("platform", &platform.to_string()),
+                    ("arch", &arch.to_string()),
+                ],
+            ),
+            UpdateProblem::InsecureUrl => self.t("update.error.insecure_url"),
+            UpdateProblem::SizeMismatch { expected, actual } => self.tf(
+                "update.error.size",
+                &[
+                    ("expected", &expected.to_string()),
+                    ("actual", &actual.to_string()),
+                ],
+            ),
+            UpdateProblem::DigestMismatch => self.t("update.error.digest"),
+            UpdateProblem::UnsafeFileName(name) => {
+                self.tf("update.error.unsafe_file_name", &[("name", name)])
+            }
+            UpdateProblem::BackupExists(path) => {
+                let path = path.display().to_string();
+                self.tf("update.error.backup_exists", &[("path", &path)])
+            }
+            UpdateProblem::PendingUpdateExists(path) => {
+                let path = path.display().to_string();
+                self.tf("update.error.pending_update_exists", &[("path", &path)])
+            }
+            UpdateProblem::InvalidPendingUpdate => self.t("update.error.invalid_pending_update"),
+            UpdateProblem::NoBackup(path) => {
+                let path = path.display().to_string();
+                self.tf("update.error.no_backup", &[("path", &path)])
+            }
+            UpdateProblem::PackageManaged(path) => {
+                let path = path.display().to_string();
+                self.tf("update.error.package_managed", &[("path", &path)])
+            }
+            UpdateProblem::Io { path, error } => {
+                let path = path.display().to_string();
+                self.tf("update.error.io", &[("path", &path), ("error", error)])
+            }
+        }
+    }
+
+    /// Render a structured update-flow failure through the locale catalogue.
+    fn update_flow_error_text(&self, error: &UpdateFlowError) -> String {
+        match error {
+            UpdateFlowError::Updater(error) => self.update_problem_text(error),
+            UpdateFlowError::Client(detail) | UpdateFlowError::Body(detail) => {
+                self.tf("update.error.fetch", &[("error", detail)])
+            }
+            UpdateFlowError::Request { resource, status } => {
+                let resource = self.update_resource_label(*resource);
+                self.tf(
+                    "update.error.request",
+                    &[("resource", &resource), ("status", &status.to_string())],
+                )
+            }
+            UpdateFlowError::DeclaredTooLarge {
+                resource,
+                size,
+                limit,
+            } => {
+                let resource = self.update_resource_label(*resource);
+                self.tf(
+                    "update.error.too_large",
+                    &[
+                        ("resource", &resource),
+                        ("size", &size.to_string()),
+                        ("limit", &limit.to_string()),
+                    ],
+                )
+            }
+            UpdateFlowError::BodyTooLarge { resource, limit } => {
+                let resource = self.update_resource_label(*resource);
+                self.tf(
+                    "update.error.body_too_large",
+                    &[("resource", &resource), ("limit", &limit.to_string())],
+                )
+            }
+            UpdateFlowError::UnexpectedArtifactLength { declared, expected } => self.tf(
+                "update.error.artifact_length",
+                &[
+                    ("declared", &declared.to_string()),
+                    ("expected", &expected.to_string()),
+                ],
+            ),
+            UpdateFlowError::CurrentExe(detail) => {
+                self.tf("update.error.current_exe", &[("error", detail)])
+            }
+            UpdateFlowError::Task(detail) => self.tf("update.error.task", &[("error", detail)]),
+        }
+    }
+
+    /// The localized noun for one fetched update resource.
+    fn update_resource_label(&self, resource: UpdateResource) -> String {
+        match resource {
+            UpdateResource::Manifest => self.t("update.resource.manifest"),
+            UpdateResource::Artifact => self.t("update.resource.artifact"),
+        }
+    }
+
+    /// Adopt the trial launch that `main` recorded when this process started.
+    pub(crate) fn adopt_pending_update_launch(
+        &mut self,
+        target: &Path,
+        pending: &updater::PendingUpdate,
+    ) {
+        self.adopt_pending_update_launch_at(target, pending, Instant::now());
+    }
+
+    /// [`Self::adopt_pending_update_launch`] with an explicit start instant.
+    pub(crate) fn adopt_pending_update_launch_at(
+        &mut self,
+        target: &Path,
+        pending: &updater::PendingUpdate,
+        now: Instant,
+    ) {
+        self.update_health = Some(UpdateHealth {
+            version: pending.version.clone(),
+            target: target.to_path_buf(),
+            deadline: now + UPDATE_HEALTH_WINDOW,
+        });
+        self.update_backup = Some(updater::rollback_backup_path(target));
+        self.update_error.clear();
+        self.update_status = self.tf("update.health_trial", &[("version", &pending.version)]);
+        self.status = self.update_status.clone();
+    }
+
+    /// Confirm a trial update once its health window has elapsed.
+    ///
+    /// Confirmation discards the rollback backup and clears the pending
+    /// marker. A disk failure is reported through the localized update error
+    /// wrapper and retried after [`UPDATE_HEALTH_RETRY_INTERVAL`].
+    fn update_health_tick_at(&mut self, now: Instant) {
+        let Some(pending) = self.update_health.clone() else {
+            return;
+        };
+        if now < pending.deadline {
+            return;
+        }
+        match updater::confirm_pending_update(&pending.target) {
+            Ok(confirmed) => {
+                self.update_health = None;
+                self.update_backup = None;
+                self.update_error.clear();
+                if confirmed {
+                    self.update_status =
+                        self.tf("update.health_confirmed", &[("version", &pending.version)]);
+                    let entry =
+                        self.tf("update.history_confirmed", &[("version", &pending.version)]);
+                    self.record_update_history(entry);
+                } else {
+                    self.update_status.clear();
+                }
+                self.status = self.update_status.clone();
+            }
+            Err(error) => {
+                self.update_status.clear();
+                let problem = UpdateProblem::from(error);
+                self.update_error = self.tf(
+                    "update.health_error",
+                    &[("error", &self.update_problem_text(&problem))],
+                );
+                self.status = self.update_error.clone();
+                if let Some(state) = self.update_health.as_mut() {
+                    state.deadline = now + UPDATE_HEALTH_RETRY_INTERVAL;
+                }
             }
         }
     }
@@ -2899,20 +3277,29 @@ impl DesktopApp {
         let version = offer.version;
         let artifact = offer.artifact;
         if let Err(error) = updater::validate_artifact_url(&artifact.url) {
-            self.update_error = self.tf("update.invalid_url", &[("error", &error.to_string())]);
+            self.update_error = self.tf(
+                "update.invalid_url",
+                &[(
+                    "error",
+                    &self.update_problem_text(&UpdateProblem::from(error)),
+                )],
+            );
             self.status = self.update_error.clone();
             return Task::none();
         }
         let target = match std::env::current_exe() {
             Ok(path) => path,
             Err(error) => {
-                self.update_error =
-                    self.tf("update.install_error", &[("error", &error.to_string())]);
+                let error = UpdateFlowError::CurrentExe(error.to_string());
+                self.update_error = self.tf(
+                    "update.install_error",
+                    &[("error", &self.update_flow_error_text(&error))],
+                );
                 self.status = self.update_error.clone();
                 return Task::none();
             }
         };
-        let backup = update_backup_path(&target);
+        let install_version = version.clone();
         self.update_busy = true;
         self.update_error.clear();
         self.update_downloaded
@@ -2934,12 +3321,16 @@ impl DesktopApp {
                     fetch_artifact_bytes(artifact.url.clone(), artifact.size, progress).await?;
                 phase.store(UPDATE_PHASE_INSTALL, std::sync::atomic::Ordering::Relaxed);
                 tokio::task::spawn_blocking(move || {
-                    updater::apply_verified_update(&artifact, &bytes, &target, &backup)
-                        .map(|()| backup)
-                        .map_err(|error| error.to_string())
+                    updater::install_verified_update(&artifact, &bytes, &target, &install_version)
+                        .map_err(UpdateFlowError::from)
                 })
                 .await
-                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+                .unwrap_or_else(|error| {
+                    Err(UpdateFlowError::Task(blocking_task_error(
+                        &task_error,
+                        error,
+                    )))
+                })
             },
             move |result| Message::UpdateDownloadFinished(generation, result),
         )
@@ -2972,7 +3363,10 @@ impl DesktopApp {
             }
             Err(error) => {
                 self.update_status.clear();
-                self.update_error = self.tf("update.install_error", &[("error", &error)]);
+                self.update_error = self.tf(
+                    "update.install_error",
+                    &[("error", &self.update_flow_error_text(&error))],
+                );
                 self.status = self.update_error.clone();
             }
         }
@@ -2991,8 +3385,11 @@ impl DesktopApp {
         let target = match std::env::current_exe() {
             Ok(path) => path,
             Err(error) => {
-                self.update_error =
-                    self.tf("update.rollback_error", &[("error", &error.to_string())]);
+                let error = UpdateFlowError::CurrentExe(error.to_string());
+                self.update_error = self.tf(
+                    "update.rollback_error",
+                    &[("error", &self.update_flow_error_text(&error))],
+                );
                 self.status = self.update_error.clone();
                 return Task::none();
             }
@@ -3005,20 +3402,27 @@ impl DesktopApp {
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    updater::rollback(&target, &backup).map_err(|error| error.to_string())
+                    updater::rollback(&target, &backup).map_err(UpdateFlowError::from)?;
+                    updater::clear_pending_update(&target).map_err(UpdateFlowError::from)
                 })
                 .await
-                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+                .unwrap_or_else(|error| {
+                    Err(UpdateFlowError::Task(blocking_task_error(
+                        &task_error,
+                        error,
+                    )))
+                })
             },
             Message::UpdateRollbackFinished,
         )
     }
 
-    fn update_rollback_finished(&mut self, result: Result<(), String>) {
+    fn update_rollback_finished(&mut self, result: Result<(), UpdateFlowError>) {
         self.update_busy = false;
         match result {
             Ok(()) => {
                 self.update_backup = None;
+                self.update_health = None;
                 self.update_error.clear();
                 self.update_status = self.t("update.rolled_back");
                 self.status = self.update_status.clone();
@@ -3026,7 +3430,10 @@ impl DesktopApp {
             }
             Err(error) => {
                 self.update_status.clear();
-                self.update_error = self.tf("update.rollback_error", &[("error", &error)]);
+                self.update_error = self.tf(
+                    "update.rollback_error",
+                    &[("error", &self.update_flow_error_text(&error))],
+                );
                 self.status = self.update_error.clone();
             }
         }
@@ -3097,9 +3504,15 @@ impl DesktopApp {
             async move {
                 tokio::task::spawn_blocking(move || {
                     spell::scan_texts(&language, &folder, &binary, &texts)
+                        .map_err(spell::SpellFailure::from)
                 })
                 .await
-                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+                .unwrap_or_else(|error| {
+                    Err(spell::SpellFailure::Internal(blocking_task_error(
+                        &task_error,
+                        error,
+                    )))
+                })
             },
             move |result| Message::SpellcheckFinished(generation, result),
         )
@@ -3108,7 +3521,7 @@ impl DesktopApp {
     fn spellcheck_finished(
         &mut self,
         generation: u64,
-        result: Result<Vec<spell::SpellIssue>, String>,
+        result: Result<Vec<spell::SpellIssue>, spell::SpellFailure>,
     ) {
         if generation != self.spell_generation {
             return;
@@ -3129,8 +3542,37 @@ impl DesktopApp {
             Err(error) => {
                 self.spell_issues.clear();
                 self.spell_status.clear();
-                self.spell_error = self.tf("spell.error", &[("error", &error)]);
+                self.spell_error =
+                    self.tf("spell.error", &[("error", &self.spell_error_text(&error))]);
                 self.status = self.spell_error.clone();
+            }
+        }
+    }
+
+    /// Render a structured spell-check failure through the locale catalogue.
+    ///
+    /// Backend detail is English-only, so each known kind maps to its own
+    /// localized sentence; only an unexpected task failure keeps raw detail.
+    fn spell_error_text(&self, error: &spell::SpellFailure) -> String {
+        match error {
+            spell::SpellFailure::MissingLanguage => self.t("spell.error.missing_language"),
+            spell::SpellFailure::BackendNotFound => self.t("spell.error.backend_not_found"),
+            spell::SpellFailure::BinaryNotFile(path) => {
+                let path = path.display().to_string();
+                self.tf("spell.error.binary_not_file", &[("path", &path)])
+            }
+            spell::SpellFailure::ProbeBackend => self.t("spell.error.probe_backend"),
+            spell::SpellFailure::FolderNotDirectory(path) => {
+                let path = path.display().to_string();
+                self.tf("spell.error.folder_not_directory", &[("path", &path)])
+            }
+            spell::SpellFailure::LoadLanguage => self.t("spell.error.load_language"),
+            spell::SpellFailure::AddMissingFolder => self.t("spell.error.add_missing_folder"),
+            spell::SpellFailure::AddMissingLanguage => self.t("spell.error.add_missing_language"),
+            spell::SpellFailure::AddDictionary => self.t("spell.error.add_dictionary"),
+            spell::SpellFailure::Scan => self.t("spell.error.scan"),
+            spell::SpellFailure::Internal(detail) => {
+                self.tf("spell.error.internal", &[("error", detail)])
             }
         }
     }
@@ -3218,7 +3660,9 @@ impl DesktopApp {
         let Some(issue) = self.spell_issues.get(index).cloned() else {
             return;
         };
-        match spell::add_user_word(&self.spell_folder, &self.spell_language, &issue.word) {
+        match spell::add_user_word(&self.spell_folder, &self.spell_language, &issue.word)
+            .map_err(spell::SpellFailure::from)
+        {
             Ok(()) => {
                 self.spell_issues.retain(|found| found.word != issue.word);
                 self.spell_error.clear();
@@ -3227,7 +3671,10 @@ impl DesktopApp {
             }
             Err(error) => {
                 self.spell_status.clear();
-                self.spell_error = self.tf("spell.add_word_error", &[("error", &error)]);
+                self.spell_error = self.tf(
+                    "spell.add_word_error",
+                    &[("error", &self.spell_error_text(&error))],
+                );
                 self.status = self.spell_error.clone();
             }
         }
@@ -6633,6 +7080,12 @@ impl DesktopApp {
             // Progress polling stops as soon as the update operation ends.
             subscriptions.push(
                 iced::time::every(UPDATE_PROGRESS_INTERVAL).map(|_| Message::UpdateProgressTick),
+            );
+        }
+        if self.update_health.is_some() {
+            // Poll only while a trial launch still awaits health confirmation.
+            subscriptions.push(
+                iced::time::every(UPDATE_HEALTH_POLL_INTERVAL).map(|_| Message::UpdateHealthTick),
             );
         }
         if !self.offline_mode
@@ -10257,11 +10710,12 @@ impl DesktopApp {
                         Some(Message::RollbackUpdate)
                     }),
             );
-            body = body.push(
-                text(self.t("update.restart_hint"))
-                    .size(theme::TEXT_SMALL)
-                    .style(muted_text_style),
-            );
+            let hint = if self.update_health.is_some() {
+                self.t("update.health_hint")
+            } else {
+                self.t("update.restart_hint")
+            };
+            body = body.push(text(hint).size(theme::TEXT_SMALL).style(muted_text_style));
         }
         if !self.update_history.is_empty() {
             let mut history = column![
@@ -14862,12 +15316,17 @@ mod tests {
         assert!(app.update_backup.is_none());
         assert_eq!(app.update_status, app.t("update.rolled_back"));
 
-        let _ = app.update(Message::UpdateRollbackFinished(Err(
-            "disk error".to_string()
-        )));
+        let _ = app.update(Message::UpdateRollbackFinished(Err(UpdateFlowError::Body(
+            "disk error".to_string(),
+        ))));
         assert!(
             app.update_error.starts_with("Could not roll back"),
             "{}",
+            app.update_error
+        );
+        assert!(
+            app.update_error.contains("disk error"),
+            "raw I/O detail stays as fallback: {}",
             app.update_error
         );
     }
@@ -15045,12 +15504,48 @@ mod tests {
 
         let _ = app.update(Message::SpellcheckFinished(
             2,
-            Err("dictionary missing".to_string()),
+            Err(spell::SpellFailure::MissingLanguage),
         ));
         assert!(app.spell_issues.is_empty());
         assert_eq!(
             app.spell_error,
-            app.tf("spell.error", &[("error", "dictionary missing")])
+            app.tf(
+                "spell.error",
+                &[("error", &app.t("spell.error.missing_language"))]
+            )
+        );
+    }
+
+    #[test]
+    fn spell_errors_are_localized_in_arabic() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let mut app = DesktopApp::new();
+        // Switching language persists the preferences: redirect the save so
+        // this test never rewrites the user's real settings.
+        app.preferences_path = Some(directory.path().join("preferences.json"));
+        let _ = app.update(Message::PreferenceLanguageChanged(Language::Ar));
+        app.spell_generation = 1;
+        app.spell_busy = true;
+        let _ = app.update(Message::SpellcheckFinished(
+            1,
+            Err(spell::SpellFailure::BinaryNotFile(PathBuf::from(
+                "/tmp/missing",
+            ))),
+        ));
+        assert_eq!(
+            app.spell_error,
+            app.tf(
+                "spell.error",
+                &[(
+                    "error",
+                    &app.tf("spell.error.binary_not_file", &[("path", "/tmp/missing")])
+                )]
+            )
+        );
+        assert!(
+            !app.spell_error.contains("spell-checker path"),
+            "no raw English helper text in Arabic UI: {}",
+            app.spell_error
         );
     }
 
@@ -15226,7 +15721,10 @@ mod tests {
             )
         );
         app.update_busy = true;
-        let _ = app.update(Message::UpdateCheckFinished(7, Err("boom".to_string())));
+        let _ = app.update(Message::UpdateCheckFinished(
+            7,
+            Err(UpdateFlowError::Updater(UpdateProblem::InvalidSignature)),
+        ));
         assert_eq!(
             app.update_history.last().map(String::as_str),
             Some(app.t("update.history_error").as_str())
@@ -15275,5 +15773,95 @@ mod tests {
             Some("entry 9")
         );
         assert!(app.document.is_dirty());
+    }
+
+    #[test]
+    fn pending_update_trial_is_confirmed_after_the_health_window() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let target = directory.path().join("subtitle-edit-desktop");
+        let backup = updater::rollback_backup_path(&target);
+        std::fs::write(&target, b"new binary").expect("target");
+        std::fs::write(&backup, b"old binary").expect("backup");
+        let pending = updater::write_pending_update_at(&target, "0.2.0", 100).expect("marker");
+        let mut app = DesktopApp::new();
+        let start = Instant::now();
+        app.adopt_pending_update_launch_at(&target, &pending, start);
+        assert_eq!(app.update_backup, Some(backup.clone()));
+        assert_eq!(
+            app.update_status,
+            app.tf("update.health_trial", &[("version", "0.2.0")])
+        );
+
+        app.update_health_tick_at(start + UPDATE_HEALTH_WINDOW / 2);
+        assert!(
+            app.update_health.is_some(),
+            "the update stays on trial before the window elapses"
+        );
+        assert!(backup.exists(), "the backup survives until confirmation");
+        assert!(updater::pending_update_path(&target).exists());
+
+        app.update_health_tick_at(start + UPDATE_HEALTH_WINDOW);
+        assert!(app.update_health.is_none());
+        assert!(app.update_backup.is_none());
+        assert!(!backup.exists(), "confirmation discards the backup");
+        assert!(!updater::pending_update_path(&target).exists());
+        assert_eq!(
+            app.update_status,
+            app.tf("update.health_confirmed", &[("version", "0.2.0")])
+        );
+        assert_eq!(
+            app.update_history.last().map(String::as_str),
+            Some(
+                app.tf("update.history_confirmed", &[("version", "0.2.0")])
+                    .as_str()
+            )
+        );
+    }
+
+    #[test]
+    fn failed_pending_confirmation_keeps_the_trial_and_retries() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let target = directory.path().join("subtitle-edit-desktop");
+        let backup = updater::rollback_backup_path(&target);
+        std::fs::write(&target, b"new binary").expect("target");
+        // A directory where the backup file should be makes discarding fail.
+        std::fs::create_dir_all(&backup).expect("backup directory");
+        let pending = updater::write_pending_update_at(&target, "0.2.0", 100).expect("marker");
+        let mut app = DesktopApp::new();
+        let start = Instant::now();
+        app.adopt_pending_update_launch_at(&target, &pending, start);
+
+        app.update_health_tick_at(start + UPDATE_HEALTH_WINDOW);
+        assert!(
+            app.update_health.is_some(),
+            "a failed confirm stays on trial"
+        );
+        assert!(updater::pending_update_path(&target).exists());
+        assert!(
+            app.update_error
+                .starts_with("Could not confirm the update:"),
+            "{}",
+            app.update_error
+        );
+        let deadline = app
+            .update_health
+            .as_ref()
+            .map(|health| health.deadline)
+            .expect("retry deadline");
+        assert_eq!(
+            deadline,
+            start + UPDATE_HEALTH_WINDOW + UPDATE_HEALTH_RETRY_INTERVAL
+        );
+        app.update_health_tick_at(deadline - Duration::from_secs(1));
+        assert_eq!(
+            app.update_health.as_ref().map(|health| health.deadline),
+            Some(deadline),
+            "the retry waits for the retry interval"
+        );
+        std::fs::remove_dir_all(&backup).expect("remove blocking directory");
+        app.update_health_tick_at(deadline);
+        assert!(app.update_health.is_none());
+        assert!(app.update_error.is_empty());
+        assert!(!updater::pending_update_path(&target).exists());
     }
 }

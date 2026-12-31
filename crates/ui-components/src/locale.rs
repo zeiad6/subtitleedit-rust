@@ -3650,6 +3650,154 @@ impl Localization {
             LocalizedMessage::Simple("Update check failed: {error}".to_string()),
         );
         cat.insert(
+            MessageId::new("update.resource.manifest"),
+            LocalizedMessage::Simple("manifest".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.resource.artifact"),
+            LocalizedMessage::Simple("artifact".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.fetch"),
+            LocalizedMessage::Simple("The network request failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.request"),
+            LocalizedMessage::Simple("The {resource} request returned status {status}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.too_large"),
+            LocalizedMessage::Simple(
+                "The {resource} is {size} bytes, larger than the {limit} byte limit".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.body_too_large"),
+            LocalizedMessage::Simple("The {resource} exceeds the {limit} byte limit".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.artifact_length"),
+            LocalizedMessage::Simple(
+                "The artifact response declares {declared} bytes, expected {expected}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.current_exe"),
+            LocalizedMessage::Simple(
+                "Could not locate the running application binary: {error}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.task"),
+            LocalizedMessage::Simple("The background update task stopped: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.manifest_too_large"),
+            LocalizedMessage::Simple(
+                "The update manifest is larger than the allowed limit".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.malformed_envelope"),
+            LocalizedMessage::Simple("The update envelope is malformed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_encoding"),
+            LocalizedMessage::Simple("The update response is not valid base64".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.public_key"),
+            LocalizedMessage::Simple(
+                "The update trust anchor is not a valid Ed25519 public key".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.signature"),
+            LocalizedMessage::Simple("The update manifest signature is invalid".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_manifest"),
+            LocalizedMessage::Simple("The update manifest is invalid".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.unsupported_schema"),
+            LocalizedMessage::Simple(
+                "The update manifest uses unsupported schema {schema}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.manifest_expired"),
+            LocalizedMessage::Simple("The update manifest expired at {expires_at}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.manifest_not_yet_valid"),
+            LocalizedMessage::Simple(
+                "The update manifest is not valid until {published_at}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.channel_mismatch"),
+            LocalizedMessage::Simple(
+                "The update manifest is for the {found} channel, not {expected}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.no_artifact"),
+            LocalizedMessage::Simple("No update artifact for {platform}/{arch}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.insecure_url"),
+            LocalizedMessage::Simple(
+                "The update URL must be an https URL without embedded credentials".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.size"),
+            LocalizedMessage::Simple(
+                "The downloaded artifact is {actual} bytes, expected {expected}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.digest"),
+            LocalizedMessage::Simple(
+                "The downloaded artifact digest does not match the manifest".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.unsafe_file_name"),
+            LocalizedMessage::Simple("The artifact file name is unsafe: {name}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.backup_exists"),
+            LocalizedMessage::Simple("A rollback backup already exists at {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.pending_update_exists"),
+            LocalizedMessage::Simple(
+                "A pending update marker already exists at {path}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_pending_update"),
+            LocalizedMessage::Simple("The pending update marker is invalid".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.no_backup"),
+            LocalizedMessage::Simple("No rollback backup exists at {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.package_managed"),
+            LocalizedMessage::Simple(
+                "The installation at {path} is managed by a package manager; update it through the system package manager or installer".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.io"),
+            LocalizedMessage::Simple(
+                "Could not complete the file operation on {path}: {error}".to_string(),
+            ),
+        );
+        cat.insert(
             MessageId::new("update.up_to_date"),
             LocalizedMessage::Simple("Version {version} is up to date".to_string()),
         );
@@ -3694,6 +3842,26 @@ impl Localization {
         cat.insert(
             MessageId::new("update.restart_hint"),
             LocalizedMessage::Simple("Restart the app to run the new version.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.health_trial"),
+            LocalizedMessage::Simple(
+                "Version {version} is on trial; it is confirmed automatically after the health check".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.health_confirmed"),
+            LocalizedMessage::Simple("Version {version} confirmed healthy".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.health_hint"),
+            LocalizedMessage::Simple(
+                "This version is on trial. It is confirmed automatically once the health check passes.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.health_error"),
+            LocalizedMessage::Simple("Could not confirm the update: {error}".to_string()),
         );
         cat.insert(
             MessageId::new("update.install_error"),
@@ -3774,6 +3942,10 @@ impl Localization {
             LocalizedMessage::Simple("Update check failed".to_string()),
         );
         cat.insert(
+            MessageId::new("update.history_confirmed"),
+            LocalizedMessage::Simple("{version} confirmed healthy".to_string()),
+        );
+        cat.insert(
             MessageId::new("spell.title"),
             LocalizedMessage::Simple("Spell check".to_string()),
         );
@@ -3836,6 +4008,59 @@ impl Localization {
         cat.insert(
             MessageId::new("spell.error"),
             LocalizedMessage::Simple("Spell check failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.missing_language"),
+            LocalizedMessage::Simple(
+                "Enter a language code before scanning (for example en_US)".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.error.backend_not_found"),
+            LocalizedMessage::Simple(
+                "No spell checker was found on PATH; install enchant, hunspell or aspell"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.error.binary_not_file"),
+            LocalizedMessage::Simple("The spell-checker path {path} is not a file".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.probe_backend"),
+            LocalizedMessage::Simple(
+                "The spell checker could not answer the test word".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.error.folder_not_directory"),
+            LocalizedMessage::Simple("The dictionary folder {path} is not a directory".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.load_language"),
+            LocalizedMessage::Simple("The language dictionaries could not be loaded".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.add_missing_folder"),
+            LocalizedMessage::Simple("Set a dictionary folder before adding words".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.add_missing_language"),
+            LocalizedMessage::Simple("Enter a language code before adding a word".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.add_dictionary"),
+            LocalizedMessage::Simple("The user dictionary could not be updated".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.scan"),
+            LocalizedMessage::Simple("The scan could not finish".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.internal"),
+            LocalizedMessage::Simple(
+                "The background task stopped unexpectedly: {error}".to_string(),
+            ),
         );
         cat.insert(
             MessageId::new("spell.stale"),
@@ -7074,6 +7299,136 @@ impl Localization {
             LocalizedMessage::Simple("فشل التحقق من التحديث: {error}".to_string()),
         );
         cat.insert(
+            MessageId::new("update.resource.manifest"),
+            LocalizedMessage::Simple("البيان".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.resource.artifact"),
+            LocalizedMessage::Simple("الحزمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.fetch"),
+            LocalizedMessage::Simple("فشل طلب الشبكة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.request"),
+            LocalizedMessage::Simple("طلب {resource} أعاد الحالة {status}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.too_large"),
+            LocalizedMessage::Simple(
+                "حجم {resource} هو {size} بايت، أكبر من الحد {limit} بايت".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.body_too_large"),
+            LocalizedMessage::Simple("{resource} يتجاوز الحد {limit} بايت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.artifact_length"),
+            LocalizedMessage::Simple(
+                "استجابة الحزمة تعلن {declared} بايت، والمتوقع {expected}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.current_exe"),
+            LocalizedMessage::Simple("تعذّر تحديد مسار التطبيق الجاري: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.task"),
+            LocalizedMessage::Simple("توقفت مهمة التحديث الخلفية: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.manifest_too_large"),
+            LocalizedMessage::Simple("بيان التحديث أكبر من الحد المسموح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.malformed_envelope"),
+            LocalizedMessage::Simple("مغلّف التحديث غير صالح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_encoding"),
+            LocalizedMessage::Simple("استجابة التحديث ليست Base64 صالحة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.public_key"),
+            LocalizedMessage::Simple("مرساة الثقة ليست مفتاح Ed25519 عاماً صالحاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.signature"),
+            LocalizedMessage::Simple("توقيع بيان التحديث غير صالح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_manifest"),
+            LocalizedMessage::Simple("بيان التحديث غير صالح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.unsupported_schema"),
+            LocalizedMessage::Simple("بيان التحديث يستخدم مخططاً غير مدعوم {schema}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.manifest_expired"),
+            LocalizedMessage::Simple("انتهت صلاحية بيان التحديث في {expires_at}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.manifest_not_yet_valid"),
+            LocalizedMessage::Simple("بيان التحديث غير صالح قبل {published_at}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.channel_mismatch"),
+            LocalizedMessage::Simple("بيان التحديث لقناة {found} وليس {expected}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.no_artifact"),
+            LocalizedMessage::Simple("لا توجد حزمة تحديث لـ {platform}/{arch}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.insecure_url"),
+            LocalizedMessage::Simple(
+                "يجب أن يكون رابط التحديث https دون بيانات اعتماد مضمّنة".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.size"),
+            LocalizedMessage::Simple(
+                "حجم الحزمة المنزّلة {actual} بايت، والمتوقع {expected}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.digest"),
+            LocalizedMessage::Simple("بصمة الحزمة المنزّلة لا تطابق البيان".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.unsafe_file_name"),
+            LocalizedMessage::Simple("اسم ملف الحزمة غير آمن: {name}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.backup_exists"),
+            LocalizedMessage::Simple("توجد نسخة احتياطية للاسترجاع بالفعل في {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.pending_update_exists"),
+            LocalizedMessage::Simple("توجد علامة تحديث معلّق بالفعل في {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_pending_update"),
+            LocalizedMessage::Simple("علامة التحديث المعلّق غير صالحة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.no_backup"),
+            LocalizedMessage::Simple("لا توجد نسخة احتياطية للاسترجاع في {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.package_managed"),
+            LocalizedMessage::Simple(
+                "التثبيت في {path} تديره حزمة النظام؛ حدّثه عبر مدير الحزم أو المثبّت".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.io"),
+            LocalizedMessage::Simple("تعذّر إكمال عملية الملف على {path}: {error}".to_string()),
+        );
+        cat.insert(
             MessageId::new("update.up_to_date"),
             LocalizedMessage::Simple("الإصدار {version} محدّث".to_string()),
         );
@@ -7118,6 +7473,26 @@ impl Localization {
         cat.insert(
             MessageId::new("update.restart_hint"),
             LocalizedMessage::Simple("أعد تشغيل التطبيق لتشغيل الإصدار الجديد.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.health_trial"),
+            LocalizedMessage::Simple(
+                "الإصدار {version} تحت التجربة؛ سيُثبَّت تلقائياً بعد فحص السلامة".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.health_confirmed"),
+            LocalizedMessage::Simple("تم تأكيد سلامة الإصدار {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.health_hint"),
+            LocalizedMessage::Simple(
+                "هذا الإصدار تحت التجربة. سيُثبَّت تلقائياً بعد نجاح فحص السلامة.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.health_error"),
+            LocalizedMessage::Simple("تعذّر تأكيد التحديث: {error}".to_string()),
         );
         cat.insert(
             MessageId::new("update.install_error"),
@@ -7200,6 +7575,10 @@ impl Localization {
             LocalizedMessage::Simple("فشل فحص التحديثات".to_string()),
         );
         cat.insert(
+            MessageId::new("update.history_confirmed"),
+            LocalizedMessage::Simple("تم تأكيد سلامة {version}".to_string()),
+        );
+        cat.insert(
             MessageId::new("spell.title"),
             LocalizedMessage::Simple("التدقيق الإملائي".to_string()),
         );
@@ -7262,6 +7641,52 @@ impl Localization {
         cat.insert(
             MessageId::new("spell.error"),
             LocalizedMessage::Simple("فشل التدقيق الإملائي: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.missing_language"),
+            LocalizedMessage::Simple("أدخل رمز لغة قبل الفحص (مثل en_US)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.backend_not_found"),
+            LocalizedMessage::Simple(
+                "لم يُعثر على مدقق إملائي في PATH؛ ثبّت enchant أو hunspell أو aspell".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.error.binary_not_file"),
+            LocalizedMessage::Simple("مسار المدقق الإملائي {path} ليس ملفاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.probe_backend"),
+            LocalizedMessage::Simple("تعذّر على المدقق الإملائي اختبار الكلمة التجريبية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.folder_not_directory"),
+            LocalizedMessage::Simple("مجلد القاموس {path} ليس مجلداً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.load_language"),
+            LocalizedMessage::Simple("تعذّر تحميل قواميس اللغة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.add_missing_folder"),
+            LocalizedMessage::Simple("حدّد مجلد قاموس قبل إضافة الكلمات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.add_missing_language"),
+            LocalizedMessage::Simple("أدخل رمز لغة قبل إضافة كلمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.add_dictionary"),
+            LocalizedMessage::Simple("تعذّر تحديث قاموس المستخدم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.scan"),
+            LocalizedMessage::Simple("تعذّر إكمال الفحص".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.internal"),
+            LocalizedMessage::Simple("توقفت المهمة الخلفية بشكل غير متوقع: {error}".to_string()),
         );
         cat.insert(
             MessageId::new("spell.stale"),

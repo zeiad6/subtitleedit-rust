@@ -1,13 +1,13 @@
 # Update System
 
-Status: engineering reference for the updater mission work on top of baseline `22ce4df` (written 2026-12-29; verified locally 2026-12-30 — see §11; commit and hosted-run evidence recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9). Sections 1–10 describe observed code/workflow behavior.
+Status: engineering reference for the updater mission work on top of baseline `22ce4df` (written 2026-12-29; verified locally 2026-12-30 — see §11; updated 2026-12-31 for D-113..D-117 remediation — see §12; commit and hosted-run evidence recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9–§10). Sections 1–10 describe observed code/workflow behavior.
 
 ## 1. Overview
 
 The update system is split into two layers:
 
-- `crates/updater` — a small, no-network library that parses/verifies signed update manifests, validates/selects artifacts, verifies downloaded bytes, stages artifacts, and applies/rolls back file replacements.
-- `apps/desktop` — the Iced desktop update center that owns network fetches, user configuration, offline gating, progress state, and install/rollback actions.
+- `crates/updater` — a small, no-network library that parses/verifies signed update manifests (including freshness/expiry and rotation metadata), validates/selects artifacts, verifies downloaded bytes, stages artifacts, applies/rolls back file replacements, and records/validates the pending-update launch marker.
+- `apps/desktop` — the Iced desktop update center that owns network fetches, user configuration, offline gating, progress state, install/rollback actions, the post-update health window, and start-up pending-update recovery.
 
 The updater crate performs **no network I/O**. The desktop fetches bytes, then passes them to the crate for verification and install decisions.
 
@@ -21,6 +21,11 @@ The updater crate performs **no network I/O**. The desktop fetches bytes, then p
 | `MAX_MANIFEST_BYTES` | `262144` (256 KiB) | Max envelope size accepted/read. |
 | `MAX_ARTIFACT_BYTES` | `536870912` (512 MiB) | Max artifact size accepted/read. |
 | `MAX_SIGNATURE_BYTES` | `64` | Decoded Ed25519 signature size. |
+| `MAX_MANIFEST_LIFETIME_SECS` | `31536000` (365 days) | Max allowed `expires_at - published_at`. |
+| `DEFAULT_MANIFEST_LIFETIME_SECS` | `7776000` (90 days) | Release-tooling default manifest lifetime. |
+| `MAX_CLOCK_SKEW_SECS` | `86400` (24 h) | Max tolerated future `published_at` vs local clock. |
+| `MAX_PENDING_UPDATE_BYTES` | `4096` | Max pending-update marker read size. |
+| `PENDING_UPDATE_SCHEMA` | `1` | Only accepted pending-update marker schema. |
 
 ### Core types
 
@@ -30,10 +35,12 @@ The updater crate performs **no network I/O**. The desktop fetches bytes, then p
 | `Platform` (`Linux`, `Windows`, `Macos`) | Target OS; serde rename `snake_case`; `current()`, `parse()` (`macos`/`darwin` accepted), `as_str()`. |
 | `Arch` (`X8664`, `Aarch64`) | Target CPU; serde renames `x86_64`, `aarch64`; `current()`, `parse()` (`amd64`/`arm64` accepted), `as_str()`. |
 | `Artifact` | Manifest artifact: `platform`, `arch`, `url`, `sha256`, `size`, `archive` (default empty). Methods: `file_name()`, `has_valid_digest_shape()`. |
-| `UpdateManifest` | Payload: `schema`, `version`, `channel`, `published_at` (default), `notes` (default), `notes_url` (default), `min_supported_version` (default), `mandatory` (default false), `artifacts`. Methods: `parsed_version()`, `artifact_for()`. |
-| `VerifiedManifest` | Verified result: `manifest`, `payload_sha256`, `key_fingerprint`. |
+| `UpdateManifest` | Payload: `schema`, `version`, `channel`, `published_at` (default), `expires_at` (mandatory, non-empty after parsing), `key_id` (default empty), `next_trust_anchor` (default empty), `notes` (default), `notes_url` (default), `min_supported_version` (default), `mandatory` (default false), `artifacts`. Methods: `parsed_version()`, `artifact_for()`. |
+| `VerifiedManifest` | Verified result: `manifest`, `payload_sha256`, `key_fingerprint`, `next_key_fingerprint` (set only when a valid `next_trust_anchor` differs from the signing key; surfaced for rotation diagnostics, never adopted). |
 | `CheckOutcome` | `UpdateAvailable { version, artifact }` or `UpToDate { version }`; `is_update_available()`. |
-| `UpdateError` | Typed failures (manifest/signature/URL/size/digest/target/IO/package-managed/backup). |
+| `UpdateError` | Typed failures (manifest/signature/URL/size/digest/target/IO/package-managed/backup, plus `ManifestExpired`, `ManifestNotYetValid`, `PendingUpdateExists`, `InvalidPendingUpdate`). |
+| `PendingUpdate` | Marker record: `schema`, `version`, `target` (path string), `backup` (path string), `installed_at_unix`, `launch_attempts` (default 0), `first_launch_at_unix` (default none). |
+| `PendingUpdateLaunch` | Start-up classification: `None`, `Trial(PendingUpdate)`, `NeedsRollback(PendingUpdate)`. |
 
 ### Functions
 
@@ -45,7 +52,9 @@ The updater crate performs **no network I/O**. The desktop fetches bytes, then p
 | `generate_key_pair()` | Release-tooling/test helper: generates Ed25519 PKCS#8 key + base64 public key. |
 | `validate_manifest(manifest)` | Enforces schema/version/artifact/URL/digest/size/target-uniqueness/min-supported rules. |
 | `validate_artifact_url(url)` | Accepts only `https://` URLs with host, no whitespace/control chars, no embedded credentials. |
-| `check_for_update(manifest, current_version, channel, platform, arch)` | Validates manifest, enforces channel match and semver comparison, selects target artifact. |
+| `check_for_update(manifest, current_version, channel, platform, arch)` | Freshness check against the local clock, then [`check_for_update_at`]. |
+| `check_for_update_at(manifest, current_version, channel, platform, arch, now_unix)` | Validates manifest, refuses `now >= expires_at` (`ManifestExpired`) and `now + MAX_CLOCK_SKEW_SECS < published_at` (`ManifestNotYetValid`), enforces channel match and semver comparison, selects target artifact. |
+| `parse_utc_timestamp` / `format_utc_timestamp` | Strict `YYYY-MM-DDTHH:MM:SSZ` UTC timestamp helpers. |
 | `sha256_hex(bytes)` | Lowercase SHA-256 hex. |
 | `verify_artifact_bytes(artifact, bytes)` | Enforces digest shape, exact size, max size, SHA-256 match. |
 | `is_safe_file_name(name)` | Allows single path component `[A-Za-z0-9._-]`, len 1..=128, no leading `.`/`-`, no `..`. |
@@ -55,6 +64,14 @@ The updater crate performs **no network I/O**. The desktop fetches bytes, then p
 | `apply_verified_update(artifact, bytes, target, backup)` | Full local install: refuse package-managed/existing backup, verify bytes, stage temp file next to target, copy Unix mode bits, apply staged, cleanup temp on failure. |
 | `rollback(target, backup)` | Restores backup; moves failing target aside as `*.rollback-failed` during swap. |
 | `discard_backup(backup)` | Removes backup; missing backup is OK. |
+| `rollback_backup_path(target)` / `pending_update_path(target)` | Sibling paths `<name>.previous` and `<name>.pending-update`. |
+| `write_pending_update[_at](target, version[, installed_at_unix])` | Creates the marker with `create_new` (refuses overwrite as `PendingUpdateExists`), records target/backup paths and `launch_attempts = 0`. |
+| `read_pending_update(target)` | Bounded read, JSON parse and strict validation (schema, semver version, target/backup match, non-negative timestamps); missing marker returns `Ok(None)`. |
+| `clear_pending_update(target)` | Removes the marker; missing marker is OK. |
+| `begin_pending_update_launch[_at](target[, now_unix])` | Classifies start-up: no marker -> `None`; `launch_attempts == 0` -> rewrites atomically with `launch_attempts = 1` and `first_launch_at_unix = now` -> `Trial`; `launch_attempts >= 1` -> `NeedsRollback` without modifying the tree. |
+| `confirm_pending_update(target)` | Healthy-launch confirmation: discards `<target>.previous` and clears the marker; returns `false` when no marker existed. |
+| `rollback_pending_update(target)` | Restores `<target>.previous` over `target` via [`rollback`] and clears the marker; no marker is a no-op. |
+| `install_verified_update(artifact, bytes, target, version)` | Refuses an existing marker (`PendingUpdateExists`), runs [`apply_verified_update`], writes the pending marker, and rolls the install back (removing the marker) if writing the marker fails. Returns the backup path. |
 
 ## 3. Signed envelope and manifest format
 
@@ -75,6 +92,9 @@ The signature covers the exact decoded payload bytes (no canonicalization). Mani
   "version": "0.2.0",
   "channel": "stable",
   "published_at": "2026-12-28T00:00:00Z",
+  "expires_at": "2027-03-28T00:00:00Z",
+  "key_id": "release-2026q4",
+  "next_trust_anchor": "<optional base64 32-byte Ed25519 public key>",
   "notes": "Release notes",
   "notes_url": "https://example.com/releases/v0.2.0",
   "min_supported_version": "0.1.0",
@@ -96,23 +116,33 @@ Observed serialized names:
 - `channel`: `stable` | `beta` | `nightly`
 - `platform`: `linux` | `windows` | `macos`
 - `arch`: `x86_64` | `aarch64`
+- `published_at`/`expires_at`: strict `YYYY-MM-DDTHH:MM:SSZ`; `expires_at` must be after `published_at` and within `MAX_MANIFEST_LIFETIME_SECS`
+- `key_id`: optional rotation-diagnostic label, `1..=64` characters of `[A-Za-z0-9._-]` (empty allowed)
+- `next_trust_anchor`: optional base64 32-byte Ed25519 public key, must differ from the signing key
 
 ## 4. Signing and verification model
 
 - Algorithm: Ed25519 via `ring`.
 - Trust anchor: base64 32-byte public key supplied by caller (`verify_manifest`, `trust_anchor_fingerprint`). The desktop stores it in `Preferences.update_trust_anchor` (user-editable).
 - Private key: never embedded in repo; `sign_envelope` / `generate_key_pair` are tooling helpers that take/generate keys outside application state.
-- Verification checks: envelope size, base64 decoding, signature length/value, schema, semver, channel/target selection rules, HTTPS URLs, digest shape, artifact size.
-- Not present: key rotation metadata, manifest expiry/freshness signature timestamp enforcement, transparency log.
+- Verification checks: envelope size, base64 decoding, signature length/value, schema, semver, channel/target selection rules, HTTPS URLs, digest shape, artifact size, mandatory strict UTC `published_at`/`expires_at` (expiry after publish, lifetime <= 365 days), optional `key_id` shape, optional `next_trust_anchor` (32-byte base64 key, different from the signing key).
+- Freshness at check time (`check_for_update[_at]`): refuses `now >= expires_at` as `ManifestExpired` and `published_at` more than 24 h in the local future as `ManifestNotYetValid`.
+- Rotation metadata is diagnostic only: `VerifiedManifest.next_key_fingerprint` is surfaced when a valid next anchor is present, but the envelope is still verified only by the configured trust anchor; the next anchor is never adopted automatically.
+- Not present: transparency log, pinned production feed/anchor, automated key-rotation workflow.
 
 ## 5. Check -> download -> verify -> stage -> apply -> rollback
 
-1. **Check** (`DesktopApp::start_update_check`): refuse if offline/busy; validate URL and trust anchor; detect current platform/arch; fetch manifest bytes over HTTPS (`fetch_manifest_bytes`); `verify_manifest`; `check_for_update` against current `CARGO_PKG_VERSION` and selected channel.
-2. **Download** (`DesktopApp::download_update`): refuse if offline/busy/no offer; validate artifact URL; resolve `current_exe` and backup path (`<name>.previous`); fetch artifact bytes bounded by declared size (`fetch_artifact_bytes`) with progress counter.
-3. **Verify + stage + apply** (`updater::apply_verified_update`): re-verify artifact bytes, refuse package-managed target or existing backup, stage temp file beside target (`subtitle-edit-update-<pid>.tmp`), copy Unix mode bits, atomically replace target and keep backup.
-4. **UI result**: success stores backup path, clears offer, sets restart hint/status; failure surfaces error.
-5. **Rollback** (`DesktopApp::rollback_update` -> `updater::rollback`): manual user action; restores backup over current target. No automatic post-launch health check.
-6. **Backup discard**: `updater::discard_backup` exists but desktop does not call it in the inspected code paths.
+1. **Check** (`DesktopApp::start_update_check`): refuse if offline/busy; validate URL and trust anchor; detect current platform/arch; fetch manifest bytes over HTTPS (`fetch_manifest_bytes`); `verify_manifest`; `check_for_update` (expiry/clock-skew policy against current time) against current `CARGO_PKG_VERSION` and selected channel.
+2. **Download** (`DesktopApp::download_update`): refuse if offline/busy/no offer; validate artifact URL; fetch artifact bytes bounded by declared size (`fetch_artifact_bytes`) with progress counter; resolve `current_exe` on the blocking worker.
+3. **Verify + stage + apply + marker** (`updater::install_verified_update`): refuses an existing pending marker, re-verifies artifact bytes, refuses package-managed target or existing backup, stages temp file beside target (`subtitle-edit-update-<pid>.tmp`), copies Unix mode bits, atomically replaces target and keeps `<name>.previous`, then writes the `<name>.pending-update` marker; if the marker write fails the replacement is rolled back and the marker removed. Returns the backup path.
+4. **UI result**: success stores the backup path, clears the offer, sets restart hint/status; failure surfaces a localized error (D-115).
+5. **Start-up classification** (`main.rs` -> `updater::begin_pending_update_launch(current_exe)`):
+   - no marker -> normal boot;
+   - marker with `launch_attempts == 0` -> atomically rewritten with `launch_attempts = 1` and `first_launch_at_unix`, returned as `Trial`; the app adopts the trial and starts a health window;
+   - marker with `launch_attempts >= 1` -> `NeedsRollback`; `rollback_and_relaunch` calls `rollback_pending_update` (restores backup, clears marker) and spawns the restored binary with the original arguments, then exits. If rollback or spawn fails the current process keeps running degraded and prints a diagnostic to stderr.
+6. **Health confirmation** (`DesktopApp::adopt_pending_update_launch`, `UpdateHealthTick`): the app polls once per second while a trial is pending; after `UPDATE_HEALTH_WINDOW` (30 s) it calls `confirm_pending_update` (discard backup, clear marker), records a confirmed-history entry, and stops polling. A failure is shown through the localized `update.health_error` wrapper and retried after `UPDATE_HEALTH_RETRY_INTERVAL` (60 s).
+7. **Manual rollback** (`DesktopApp::rollback_update`): restores `rollback` over current target and clears the pending marker; also clears the in-memory health state.
+8. **Residual limit**: a binary that crashes or is killed before `main` runs cannot be recovered by the marker alone — there is no external watchdog/launcher. An operator launches the app again; the next `main` start sees `launch_attempts >= 1` and rolls back/relaunches.
 
 ### Package-managed guard
 
@@ -122,12 +152,13 @@ Observed serialized names:
 
 Observed UI/state behavior (`apps/desktop/src/app.rs`, `crates/ui-components/src/locale.rs`):
 
-- **Entry points / actions**: `ToggleUpdateCenter`, `UpdateUrlChanged`, `UpdateTrustAnchorChanged`, `UpdateChannelPicked`, `CheckForUpdate`, `DownloadUpdate`, `RollbackUpdate`, `RemindUpdateLater`, periodic `PeriodicUpdateCheck`, progress tick `UpdateProgressTick`.
+- **Entry points / actions**: `ToggleUpdateCenter`, `UpdateUrlChanged`, `UpdateTrustAnchorChanged`, `UpdateChannelPicked`, `CheckForUpdate`, `DownloadUpdate`, `RollbackUpdate`, `RemindUpdateLater`, periodic `PeriodicUpdateCheck`, progress tick `UpdateProgressTick`, health tick `UpdateHealthTick`.
 - **Configuration fields** (persisted in preferences): `update_manifest_url`, `update_channel` (parsed to `updater::Channel`, default stable), `update_trust_anchor`.
 - **Check now**: validates inputs, fetches/verifies manifest, shows available/up-to-date/error state.
 - **Periodic check**: every 6 hours (`Duration::from_secs(6 * 60 * 60)`) when update center is not open, no update is busy, offline mode is off, and URL+trust anchor are both non-empty.
 - **Progress**: shared atomic counters/phase (`UPDATE_PHASE_DOWNLOAD` / `UPDATE_PHASE_INSTALL`), periodic UI refresh; status includes download percent and verifying/installing text.
-- **Install/Rollback**: install available only when offer exists and not busy/offline; rollback available when backup exists.
+- **Install/Rollback**: install available only when offer exists and not busy/offline; rollback available when a backup path is known (including a trial launch adopted at start-up).
+- **Pending trial**: a `Trial` start-up sets status `update.health_trial`, shows `update.health_hint`, and enables the rollback action until the health confirmation succeeds.
 - **Remind later**: clears current offer (`update_available.take()`), sets reminded status; session-only (not persisted).
 - **Session history**: in-memory `update_history`, capped to 8 entries (`UPDATE_HISTORY_CAP`), newest retained.
 - **Badge/state**: `has_update_available()` drives update badge; update center is a right-side panel (`show_update_center`).
@@ -167,10 +198,10 @@ A live comparison/compilation was **not** run in this environment (crates.io acc
 
 ## 10. Known limitations and maintenance notes
 
-- Trust anchor provisioning/rotation is manual; desktop accepts user-pasted base64 public key.
-- Manifest URL is manual; no baked-in pinned feed.
-- No automatic post-install health check or automatic rollback.
-- `discard_backup` exists in crate but desktop does not call it; backup lifecycle is manual/implicit.
+- Trust anchor provisioning is manual; desktop accepts user-pasted base64 public key. `next_trust_anchor`/`key_id` are validated and surfaced (`next_key_fingerprint`) but rotation is not automated and the next anchor is not adopted.
+- Manifest URL is manual; no baked-in pinned production feed or trust anchor.
+- Post-install health check and automatic rollback cover a process that reaches `main`, fails to confirm within 30 s, and is started again; a binary that never reaches `main`, or whose restored binary cannot be spawned, is not recovered by an external watchdog (start-up prints a diagnostic and continues degraded).
+- Pending marker fields are not covered by a signature; they are local state in the user-writable executable directory, validated against the active executable path and bounded in size (4096 bytes).
 - Session update history and "remind later" are not persisted.
 - Package-managed detection is heuristic (common paths only).
 - Update applies to current executable path model; it does not install OS packages/store updates.
@@ -206,3 +237,10 @@ A live comparison/compilation was **not** run in this environment (crates.io acc
 - Known limitations in §10 are unchanged and tracked as D-113..D-117 in
   `AUDIT/DEFECT_REGISTER.md`; `AUDIT/UPDATE_SECURITY_REVIEW.md` §8 records
   the updated verdict.
+
+## 12. Remediation record — 2026-12-31 (D-113..D-117)
+
+- **D-117 (manifest freshness and rotation metadata):** `UpdateManifest` gained `expires_at` (mandatory), `key_id` and `next_trust_anchor`; `validate_manifest` enforces strict UTC timestamps, `expires_at > published_at`, a 365-day maximum lifetime, the optional `key_id` shape and a valid 32-byte base64 `next_trust_anchor` that differs from the signing key. `check_for_update_at` refuses expired (`ManifestExpired`) and >24 h future-dated (`ManifestNotYetValid`) manifests; `VerifiedManifest.next_key_fingerprint` surfaces a valid next anchor without adopting it. `release_dryrun` defaults to `published_at = now`, `expires_at = published_at + 90 days` and accepts `--expires-at`, `--key-id`, `--next-trust-anchor`.
+- **D-116 (pending-update health check and auto-rollback):** `install_verified_update` writes a `<target>.pending-update` marker after a verified replace; `begin_pending_update_launch` counts the first launch as `Trial` and a second unconfirmed launch as `NeedsRollback`; `confirm_pending_update` discards the backup and clears the marker; `rollback_pending_update` restores the backup and clears the marker. `main.rs` classifies at start-up and rolls back + relaunches the restored binary with the original arguments when needed; `DesktopApp` adopts a trial, polls a 30 s health window, confirms, and retries a failed confirmation after 60 s with localized errors. Manual rollback clears the marker too.
+- **D-113/D-114/D-115:** spell-check token-boundary change-all, typed/localized spell errors, and typed/localized updater errors; all new strings are in EN and AR catalogues.
+- **Residual limits (unchanged verdict for the release goal):** no pinned production feed/anchor, no automated rotation workflow, no transparency log, no external watchdog for binaries that never reach `main`, and no live signed-feed GUI upgrade/relaunch test on Windows/macOS or a Linux desktop session. The Linux `main.rs` start-up path and restored-binary relaunch are covered by unit tests using script fixtures; the desktop app's trial/confirmation logic is covered by `app.rs` tests with a temporary target directory. Verification counts are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §10 and defect statuses in `AUDIT/DEFECT_REGISTER.md`.

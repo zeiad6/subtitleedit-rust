@@ -134,3 +134,38 @@ runner capacity with zero steps and was rerun. Details and run IDs are in
 `AUDIT/FINAL_TEST_EVIDENCE.md` §9. This does not change the
 `PARTIALLY_COMPLETE` verdict or the remaining D-113..D-117 / D-019 / D-033
 gaps.
+
+## 9. Remediation update — 2026-12-31 (D-113..D-117)
+
+This section supersedes the corresponding rows in §2–§4 and §6 for the
+mission follow-up commit on `main`. The original review text above is kept
+as the 2026-12-29 record.
+
+### 9.1 Changed controls (code-mapped)
+
+| Requirement | Change / symbol (observed) | Evidence |
+|---|---|---|
+| Manifest freshness / expiry | `UpdateManifest.expires_at` is mandatory in `validate_manifest`: strict UTC `YYYY-MM-DDTHH:MM:SSZ` for `published_at`/`expires_at`, `expires_at > published_at`, lifetime <= `MAX_MANIFEST_LIFETIME_SECS` (365 days). `check_for_update_at` refuses `now >= expires_at` as `ManifestExpired` and `now + MAX_CLOCK_SKEW_SECS < published_at` as `ManifestNotYetValid`; `check_for_update` calls it with the local clock. | `crates/updater/src/lib.rs`: `MAX_MANIFEST_LIFETIME_SECS`, `MAX_CLOCK_SKEW_SECS`, `validate_manifest`, `check_for_update_at`, tests `utc_timestamps_round_trip_and_reject_invalid_shapes`, `manifest_freshness_is_mandatory_and_enforced_at_check_time`. |
+| Key-rotation metadata | `UpdateManifest.key_id` (optional 1..=64 chars `[A-Za-z0-9._-]`) and `UpdateManifest.next_trust_anchor` (optional 32-byte base64 Ed25519 key, must differ from signing key). `VerifiedManifest.next_key_fingerprint` surfaces the next anchor fingerprint; verification still uses only the configured trust anchor and never adopts the next anchor. | `crates/updater/src/lib.rs`: `is_valid_key_id`, `verify_manifest`; test `key_metadata_and_next_anchor_rotation_are_validated_and_not_adopted`. |
+| Pending-update health / auto-rollback / backup cleanup | `install_verified_update` refuses an existing marker, applies the verified update, writes `<target>.pending-update` (rolls back if marker write fails). `begin_pending_update_launch` classifies start-up: `Trial` (first launch, rewrites `launch_attempts: 0 -> 1` atomically with `first_launch_at_unix`) or `NeedsRollback` (second unconfirmed launch). `confirm_pending_update` discards `<target>.previous` and clears the marker; `rollback_pending_update` restores the backup and clears the marker. Desktop `main.rs` rolls back and respawns the restored binary with original arguments on `NeedsRollback`; the app adopts `Trial`, polls a 30 s health window (`UpdateHealthTick`), confirms via `confirm_pending_update`, retries a failed confirmation after 60 s with localized error, and manual rollback also clears the marker. | `crates/updater/src/lib.rs`: `PendingUpdate`, `PendingUpdateLaunch`, `write_pending_update[_at]`, `read_pending_update`, `clear_pending_update`, `begin_pending_update_launch[_at]`, `confirm_pending_update`, `rollback_pending_update`, `install_verified_update`; tests `pending_update_markers_are_validated_and_bounded`, `pending_update_install_launches_and_confirms`, `abandoned_pending_update_rolls_back_to_backup`. `apps/desktop/src/main.rs`: `startup_state`, `rollback_and_relaunch[_with]`, tests incl. script-fixture relaunch. `apps/desktop/src/app.rs`: `adopt_pending_update_launch[_at]`, `update_health_tick_at`, tests `pending_update_trial_is_confirmed_after_the_health_window`, `failed_pending_confirmation_keeps_the_trial_and_retries`. |
+| Localized spell/update errors (D-114/D-115) | `SpellError`/`SpellFailure` and `UpdateProblem`/`UpdateFlowError`/`UpdateResource` snapshots carry typed variants to the UI; `spell_error_text` / `update_problem_text` / `update_flow_error_text` map variants to EN+AR locale keys; raw transport/I/O detail remains only as fallback text. | `apps/desktop/src/spell.rs`, `apps/desktop/src/app.rs`, `crates/ui-components/src/locale.rs`; desktop tests `spell_errors_are_localized_in_arabic`, `update_actions_refuse_while_offline_and_validate_inputs`; EN/AR key parity tests. |
+| Spell change-all token boundary (D-113) | `replace_all_word` replaces only whole token occurrences, so changing `teh` does not rewrite `tehran`. | `apps/desktop/src/spell.rs`; tests `replace_all_word_respects_token_boundaries_and_punctuation`, `helper_errors_are_structured`. |
+
+### 9.2 Residual risks after remediation
+
+| Gap / risk | Status | Why it matters |
+|---|---|---|
+| Trust anchor and manifest URL still user-editable, no pinned production feed/anchor | Open (D-117 `PARTIAL`) | Users can misconfigure; a malicious endpoint plus matching key would be trusted by that client. Freshness now bounds replay to the manifest lifetime (<=365 days); default release tooling uses 90 days. |
+| Key rotation is metadata only; no automated adoption workflow | Open (D-117) | `next_key_fingerprint` helps operators stage rotation manually; the old anchor remains authoritative until a new binary/config is shipped. |
+| Binaries that fail before `main` runs cannot self-trigger rollback | Open (D-116 residual) | Marker counting happens in `main`; a binary that never reaches `main` needs the user to start the app woken/retried or external installer/watchdog recovery. Documented in `docs/engineering/UPDATE_SYSTEM.md` §5/§10. |
+| Rollback-and-relaunch path not exercised in a real GUI desktop session | Unverified on host | Linux unit tests spawn a restored script fixture with arguments; no Windows/macOS rename/spawn test and no full signed-feed download -> restart -> confirm/rollback GUI cycle. |
+| Pending marker is unsigned local state | Accepted residual | Located beside the user-writable executable, bounded to 4096 bytes, JSON-validated with schema/version/target/backup/timestamp checks; an attacker who can write there can already replace the binary. |
+| No manifest transparency log | Open (D-117 residual) | No external append-only record of published manifests. |
+| OS code signing/notarization (D-019), independent audit, release tag/publication (D-033) | External blockers | Unchanged. |
+
+### 9.3 Test evidence
+
+See `AUDIT/FINAL_TEST_EVIDENCE.md` §10 for exact local command results
+(updater 21 tests, desktop 364 tests, ui-components 43 tests, workspace
+totals, fmt/clippy/rustdoc/deny/audit/gitleaks/dry-run). Hosted workflow
+results for the follow-up commit are recorded there after push.

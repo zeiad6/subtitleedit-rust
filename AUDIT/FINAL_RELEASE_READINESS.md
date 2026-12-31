@@ -139,11 +139,14 @@ notarization was performed (D-033/D-019 remain owner-gated).
 
 - Five-menu bar (File/Edit/View/Tools/Help), 35-command registry, searchable
   command palette (`Ctrl/Cmd+Shift+P`) and EN/AR locale at 788 identical keys.
-- `crates/updater` (15 tests) with the desktop Update center, offline by
+- `crates/updater` (21 tests) with the desktop Update center, offline by
   default; release workflow pinned to Rust 1.100.0 with a signed-manifest
-  dry-run step; local `release_dryrun` example PASS.
-- Desktop spell-check panel and preferences (D-108 `PARTIAL`); D-113..D-117
-  recorded.
+  dry-run step; local `release_dryrun` example PASS. Follow-up on 2026-12-31
+  added manifest freshness/expiry + rotation metadata (D-117) and
+  pending-update health check/auto-rollback/backup cleanup (D-116).
+- Desktop spell-check panel and preferences (D-108 `PARTIAL`); D-113/D-114/
+  D-115 fixed in code, D-116 fixed with pre-main-crash residual, D-117
+  `PARTIAL` (no pinned production anchor/feed).
 - `zbus`/`zvariant` lockfile bump to 5.19.2 / 5.15.2 clears
   RUSTSEC-2026-0740/-0741; stale `RUSTSEC-2026-0724` ignore removed;
   `cargo deny check` and `cargo audit` exit 0 with 5 pre-existing allowed
@@ -156,11 +159,11 @@ notarization was performed (D-033/D-019 remain owner-gated).
 
 | Item | Status | Note |
 |---|---|---|
-| D-113 — change-all substring replacement | OPEN (Medium) | Recorded in defect register |
-| D-114 — English-only spell helper errors | OPEN (Low) | Recorded in defect register |
-| D-115 — English-only updater error detail | OPEN (Low) | Recorded in defect register |
-| D-116 — manual rollback, unused `discard_backup`, no health check | OPEN (Medium) | Recorded in defect register |
-| D-117 — no expiry/key-rotation metadata, user-supplied trust anchor | OPEN (Medium) | No pinned production anchor/feed |
+| D-113 — change-all substring replacement | FIXED | Token-boundary `replace_all_word` + tests |
+| D-114 — English-only spell helper errors | FIXED | Typed `SpellError`/`SpellFailure`, EN+AR `spell.error.*` keys, Arabic UI test |
+| D-115 — English-only updater error detail | FIXED | Typed `UpdateProblem`/`UpdateFlowError`, EN+AR `update.error.*` keys |
+| D-116 — manual rollback, unused `discard_backup`, no health check | FIXED (residual documented) | Pending-update marker, 30 s health confirmation, auto rollback + relaunch at start-up, backup discard; a binary that never reaches `main` still needs a later launch/external watchdog |
+| D-117 — no expiry/key-rotation metadata, user-supplied trust anchor | PARTIAL | Expiry/clock-skew and rotation metadata validated and surfaced; no pinned production anchor/feed, no automated rotation adoption |
 | D-108 / D-110 — spell-check parity | PARTIAL / OPEN | No per-word undo/UseAlways, no rewrite, no bundled dictionaries |
 | D-112 — CLI subset of `seconv` | OPEN | 12 subcommands / 23 flags vs 10 / 121 options |
 | D-019 / D-033 — signing, notarization, tag/release | BLOCKED_EXTERNAL_AUTHORIZATION | Unchanged |
@@ -169,13 +172,17 @@ notarization was performed (D-033/D-019 remain owner-gated).
 
 ### 7.3 Added criteria before a first public release
 
-5. Complete the updater trust chain: pinned trust-anchor provisioning and
-   rotation, manifest expiry metadata, signed-feed end-to-end test on a
-   disposable portable install (download → verify → stage → apply → relaunch),
-   post-install health check and backup cleanup (D-116, D-117), and localized
-   updater errors (D-115).
+5. Complete the updater trust chain: pinned production trust-anchor
+   provisioning and rotation workflow, signed-feed end-to-end test on a
+   disposable portable install (download → verify → stage → apply → relaunch
+   → health confirm/rollback) on a real desktop OS, and a decision on
+   external-watchdog recovery for binaries that never reach `main`. Code-level
+   expiry/rotation metadata (D-117) and in-app health check/auto-rollback/
+   backup cleanup (D-116) and localized updater errors (D-115) are implemented
+   and unit-tested.
 6. Exercise the spell-check panel against a real configured dictionary folder
-   on a desktop machine and close D-113/D-114.
+   on a desktop machine (the token-boundary change-all D-113 and localized
+   errors D-114 are implemented and unit-tested).
 7. Hosted Security/CodeQL/SBOM, Fuzz and tagless Release dry-run results are
    green on mission commit `d1f36ab` (`AUDIT/FINAL_TEST_EVIDENCE.md` §9).
    Re-run the same workflows on any later release commit before publishing.

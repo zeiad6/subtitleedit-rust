@@ -196,8 +196,8 @@ ignore. Details of the updater threat model are in
 | Surface | Evidence (code read) | Security notes |
 |---|---|---|
 | Command registry / menu / palette | `apps/desktop/src/commands.rs` (35 commands, ids unique, 4 tests); `apps/desktop/src/app.rs` (`menu_bar`, `menu_dropdown`, `palette_overlay`, `handle_palette_command`); `a11y.rs` shortcut capture | No new file, process, network or shell entry point: every command resolves to an existing `Message`; unavailable commands render disabled. Palette filtering is in-memory over static labels/keywords. `Ctrl/Cmd+Shift+P` is handled globally by `overlay_key_message` (toggles the palette; iced's `listen_with` sees the key even after a text field captured it), arrow/Enter/Escape handling is guarded in `update`, and ordinary shortcut bindings are suppressed while a menu or palette is open (`subscription` `overlay_open`). |
-| Desktop spell-check panel | `apps/desktop/src/spell.rs` (5 tests); `apps/desktop/src/app.rs` (`spellcheck_panel`, scan/apply/change-all/ignore/add handlers); `preferences.rs` sanitization | Uses the existing `spellcheck` crate and its local backend resolution (`enchant-2`/`hunspell`/`aspell`, configured binary path). Spawns a local child process with argument lists (no shell); no network I/O. The only write is the user-dictionary add inside the configured dictionary folder through the `spellcheck` crate. Paths and language come from the preferences/user input and are not used to escape a destination path by this module. Residual issues: D-113 (substring replace-all), D-114 (English-only helper error text), D-110 (upstream internals absent). |
-| Updater crate and Update center | `crates/updater/src/lib.rs` (15 tests), `apps/desktop/src/app.rs` update handlers, `preferences.rs` update fields, `release.yml` dry-run step | Reviewed in `AUDIT/UPDATE_SECURITY_REVIEW.md`: Ed25519 signature verified over exact payload bytes with `ring`, HTTPS-only artifact URLs, SHA-256 + exact size checks, schema/channel/target/semver validation, bounded reads, safe file names, staging with `create_new`, package-managed path refusal, no embedded key, offline gating. The crate has no network I/O; the desktop performs HTTPS GET with `reqwest`. Residual risks: user-supplied URL/key (no pinned production anchor), no expiry/key-rotation metadata, manual rollback and unused `discard_backup` (D-116, D-117). |
+| Desktop spell-check panel | `apps/desktop/src/spell.rs` (5 tests); `apps/desktop/src/app.rs` (`spellcheck_panel`, scan/apply/change-all/ignore/add handlers); `preferences.rs` sanitization | Uses the existing `spellcheck` crate and its local backend resolution (`enchant-2`/`hunspell`/`aspell`, configured binary path). Spawns a local child process with argument lists (no shell); no network I/O. The only write is the user-dictionary add inside the configured dictionary folder through the `spellcheck` crate. Paths and language come from the preferences/user input and are not used to escape a destination path by this module. Residual issues at mission review: D-113, D-114 (both fixed 2026-12-31; see §10.5) and D-110 (upstream internals absent). |
+| Updater crate and Update center | `crates/updater/src/lib.rs` (15 tests), `apps/desktop/src/app.rs` update handlers, `preferences.rs` update fields, `release.yml` dry-run step | Reviewed in `AUDIT/UPDATE_SECURITY_REVIEW.md`: Ed25519 signature verified over exact payload bytes with `ring`, HTTPS-only artifact URLs, SHA-256 + exact size checks, schema/channel/target/semver validation, bounded reads, safe file names, staging with `create_new`, package-managed path refusal, no embedded key, offline gating. The crate has no network I/O; the desktop performs HTTPS GET with `reqwest`. Residual risks at mission review: user-supplied URL/key (no pinned production anchor), no expiry/key-rotation metadata, manual rollback and unused `discard_backup` (D-116, D-117). D-116 and most of D-117 were remediated on 2026-12-31; pinned production anchor/feed and automated rotation adoption remain open (§10.5). |
 | Settings | `apps/desktop/src/preferences.rs` | New fields (`update_manifest_url`, `update_channel`, `update_trust_anchor`, `spell_language`, `spell_dictionary_folder`, `spell_binary`) are plain strings persisted in `preferences.json` with the existing sanitization tests (`update_and_spell_preferences_round_trip_and_sanitize`). No secrets are stored; no API keys or signing keys are added. `offline_mode` remains `true` by default. |
 | Workflow | `.github/workflows/release.yml` | Release job toolchain pinned to Rust 1.100.0; signed-manifest dry-run step uses an ephemeral Ed25519 key generated inside the job and runs `cargo run --locked -p updater --example release_dryrun`; already tag/dry-run gated with `contents: read`. YAML parsed successfully with PyYAML on 2026-12-30. |
 
@@ -223,7 +223,39 @@ Recorded in `AUDIT/DEFECT_REGISTER.md`: D-113 (substring change-all), D-114
 (English-only spell helper errors), D-115 (English updater error detail in
 localized wrapper), D-116 (manual rollback / unused `discard_backup` /
 `BackupExists`), D-117 (no expiry/key-rotation metadata or pinned anchor).
-None is critical or high; D-116 and D-117 are medium.
+None is critical or high; D-116 and D-117 are medium. Remediation status as of
+2026-12-31: D-113/D-114/D-115 fixed; D-116 fixed with a pre-`main`-failure
+residual; D-117 `PARTIAL` (pinned production anchor/feed, automated rotation
+adoption and transparency log remain open).
+
+### 10.5 Post-review remediation (2026-12-31)
+
+- Spell-check change-all now rewrites whole word tokens (`replace_all_word`),
+  fixing the substring over-replacement (D-113). Spell helper and update
+  center errors are typed snapshots mapped to EN+AR locale keys
+  (`SpellError`/`SpellFailure`, `UpdateProblem`/`UpdateFlowError`), with raw
+  transport/I/O detail only as a fallback (D-114/D-115).
+- Updater manifest validation adds mandatory `expires_at` (strict UTC, after
+  `published_at`, lifetime ≤ 365 days), 24 h future clock-skew rejection at
+  check time, optional `key_id` shape validation and optional 32-byte
+  `next_trust_anchor` (validated, surfaced as `next_key_fingerprint`, never
+  auto-adopted). Evidence: `crates/updater/src/lib.rs` tests named in
+  `AUDIT/UPDATE_SECURITY_REVIEW.md` §9.1. No pinned production feed/anchor or
+  transparency log exists (D-117 `PARTIAL`).
+- Pending updates: `install_verified_update` writes a bounded, validated
+  `<target>.pending-update` marker after the verified replace and rolls back
+  if marker writing fails; `begin_pending_update_launch` classifies `Trial`
+  (first launch) vs `NeedsRollback` (unconfirmed second launch);
+  `confirm_pending_update` discards `<target>.previous` and clears the marker;
+  `rollback_pending_update` restores the backup and clears the marker. Desktop
+  `main.rs` rolls back and respawns the restored binary with original
+  arguments (stderr diagnostic + degraded start on spawn failure); the app
+  confirms after a 30 s health window and retries failures after 60 s with a
+  localized error; manual rollback clears the marker (D-116). Residual: a
+  binary that never reaches `main` is not recovered by an external watchdog;
+  no real GUI signed-feed upgrade/restart cycle was run on Windows/macOS or a
+  Linux desktop session (Linux `main.rs` paths are covered by script-fixture
+  unit tests).
 
 ### 10.4 Limits
 

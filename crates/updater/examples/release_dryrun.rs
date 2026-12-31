@@ -20,9 +20,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use updater::{
-    Arch, Artifact, Channel, CheckOutcome, MAX_ARTIFACT_BYTES, Platform, SCHEMA_VERSION,
-    UpdateError, UpdateManifest, check_for_update, generate_key_pair, is_safe_file_name,
-    sha256_hex, sign_envelope, trust_anchor_fingerprint, validate_manifest, verify_artifact_bytes,
+    Arch, Artifact, Channel, CheckOutcome, DEFAULT_MANIFEST_LIFETIME_SECS, MAX_ARTIFACT_BYTES,
+    Platform, SCHEMA_VERSION, UpdateError, UpdateManifest, check_for_update, format_utc_timestamp,
+    generate_key_pair, is_safe_file_name, now_unix_seconds, parse_utc_timestamp, sha256_hex,
+    sign_envelope, trust_anchor_fingerprint, validate_manifest, verify_artifact_bytes,
     verify_manifest,
 };
 
@@ -45,7 +46,14 @@ OPTIONS:
   --channel <stable|beta|nightly>  Manifest channel (default: stable)
   --base-url <https-url>          Download base URL; defaults to the GitHub
                                   release for --version
-  --published-at <text>           Informational timestamp
+  --published-at <UTC time>       Strict UTC timestamp (YYYY-MM-DDTHH:MM:SSZ);
+                                  defaults to now
+  --expires-at <UTC time>         Strict UTC expiry after published-at;
+                                  defaults to published-at + 90 days
+  --key-id <label>                Optional signing-key label (1..=64 of
+                                  [A-Za-z0-9._-])
+  --next-trust-anchor <base64>    Optional future Ed25519 public key announced
+                                  for key rotation
   --notes <text>                  Release notes
   --notes-url <https-url>         Full release notes URL
   --min-supported-version <semver>
@@ -67,6 +75,9 @@ struct Options {
     channel: Channel,
     base_url: Option<String>,
     published_at: String,
+    expires_at: Option<String>,
+    key_id: String,
+    next_trust_anchor: String,
     notes: String,
     notes_url: String,
     min_supported_version: String,
@@ -99,6 +110,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
         return Ok(());
     };
     validate_manifest_inputs(&options)?;
+    let published_at = resolve_published_at(&options.published_at)?;
+    let expires_at = resolve_expires_at(&published_at, options.expires_at.as_deref())?;
 
     let base_url = options
         .base_url
@@ -109,7 +122,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
         schema: SCHEMA_VERSION,
         version: options.version.clone(),
         channel: options.channel,
-        published_at: options.published_at.clone(),
+        published_at,
+        expires_at,
+        key_id: options.key_id.clone(),
+        next_trust_anchor: options.next_trust_anchor.clone(),
         notes: options.notes.clone(),
         notes_url: options.notes_url.clone(),
         min_supported_version: options.min_supported_version.clone(),
@@ -152,6 +168,28 @@ fn validate_manifest_inputs(options: &Options) -> Result<(), String> {
         return Err("at least one --artifact <platform/arch>=<path> is required".to_string());
     }
     Ok(())
+}
+
+fn resolve_published_at(value: &str) -> Result<String, String> {
+    if value.is_empty() {
+        return format_utc_timestamp(now_unix_seconds())
+            .ok_or_else(|| "the system clock is not representable as a UTC timestamp".to_string());
+    }
+    let parsed = parse_utc_timestamp(value)
+        .ok_or_else(|| format!("--published-at must be YYYY-MM-DDTHH:MM:SSZ, got '{value}'"))?;
+    format_utc_timestamp(parsed).ok_or_else(|| format!("--published-at is out of range: '{value}'"))
+}
+
+fn resolve_expires_at(published_at: &str, value: Option<&str>) -> Result<String, String> {
+    let Some(value) = value else {
+        let published = parse_utc_timestamp(published_at)
+            .ok_or_else(|| format!("invalid published timestamp '{published_at}'"))?;
+        return format_utc_timestamp(published.saturating_add(DEFAULT_MANIFEST_LIFETIME_SECS))
+            .ok_or_else(|| "the default manifest expiry is out of range".to_string());
+    };
+    let parsed = parse_utc_timestamp(value)
+        .ok_or_else(|| format!("--expires-at must be YYYY-MM-DDTHH:MM:SSZ, got '{value}'"))?;
+    format_utc_timestamp(parsed).ok_or_else(|| format!("--expires-at is out of range: '{value}'"))
 }
 
 fn verify_signature(
@@ -355,6 +393,9 @@ fn parse_args(args: Vec<String>) -> Result<Option<Options>, String> {
         channel: Channel::Stable,
         base_url: None,
         published_at: String::new(),
+        expires_at: None,
+        key_id: String::new(),
+        next_trust_anchor: String::new(),
         notes: String::new(),
         notes_url: String::new(),
         min_supported_version: String::new(),
@@ -375,6 +416,13 @@ fn parse_args(args: Vec<String>) -> Result<Option<Options>, String> {
             "--base-url" => options.base_url = Some(next_value(&mut iter, "--base-url")?),
             "--published-at" => {
                 options.published_at = next_value(&mut iter, "--published-at")?;
+            }
+            "--expires-at" => {
+                options.expires_at = Some(next_value(&mut iter, "--expires-at")?);
+            }
+            "--key-id" => options.key_id = next_value(&mut iter, "--key-id")?,
+            "--next-trust-anchor" => {
+                options.next_trust_anchor = next_value(&mut iter, "--next-trust-anchor")?;
             }
             "--notes" => options.notes = next_value(&mut iter, "--notes")?,
             "--notes-url" => options.notes_url = next_value(&mut iter, "--notes-url")?,

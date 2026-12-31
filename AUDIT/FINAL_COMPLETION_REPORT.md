@@ -333,15 +333,17 @@ TRANSFORMATION, TOOLCHAIN MODERNIZATION & SECURE AUTO-UPDATES", base
 
 ### 10.2 Remaining gaps and status
 
-- `PARTIALLY_COMPLETED`. Remaining: D-113..D-117 (updater substring/UX
-  gaps: English-only updater error detail, manual rollback/unused
-  `discard_backup`/no health check, no expiry/key-rotation metadata or pinned
-  trust anchor), D-108/D-110 (spell-check parity), D-112 (CLI subset), and
-  carried blockers D-015, D-018, D-030, D-055, D-105, D-022, APP-05, D-032.
-- Not claimed: live signed-feed download/stage/relaunch, Windows/macOS rename
-  semantics, real dictionary scan, audio playback, OCR/AI/speech runs, GPU
-  rendering, screen-reader output, independent second-model review,
-  tag/release/signing (D-033/D-019).
+- `PARTIALLY_COMPLETED`. Post-mission remediation on 2026-12-31 fixed
+  D-113/D-114/D-115 in code, D-116 with a pre-`main`-failure residual, and
+  D-117 to `PARTIAL` (expiry/rotation metadata implemented; no pinned
+  production feed/trust anchor or automated rotation adoption). Remaining:
+  D-117 pinned production anchor/feed and rotation workflow, D-108/D-110
+  (spell-check parity), D-112 (CLI subset), and carried blockers D-015,
+  D-018, D-030, D-055, D-105, D-022, APP-05, D-032.
+- Not claimed: live signed-feed download/stage/relaunch in a real GUI session,
+  Windows/macOS rename/spawn semantics, real dictionary scan, audio playback,
+  OCR/AI/speech runs, GPU rendering, screen-reader output, independent
+  second-model review, tag/release/signing (D-033/D-019).
 - Hosted runs on mission commit `d1f36ab` all succeeded on 2026-12-31: CI
   `52870483397` (11/11), Arabic ASR `52870483426` (1/1), Security
   `52870503191` (5/5), Fuzz `52870511110` (1/1), tagless Release dry run

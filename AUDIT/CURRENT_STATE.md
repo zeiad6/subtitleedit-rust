@@ -1755,6 +1755,30 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   arm64 job to runner capacity and was rerun) all succeeded —
   `AUDIT/FINAL_TEST_EVIDENCE.md` §9.
 - **Status:** `PARTIALLY_COMPLETED` — verified local work shipped, but
-  D-113..D-117 (updater/trust-chain gaps), D-108/D-110 (spell-check parity),
-  D-112 (CLI subset) and the carried external/technical blockers remain.
-  No tag, release, signing or publication was performed (D-033/D-019).
+  D-108/D-110 (spell-check parity), D-112 (CLI subset), the post-review
+  residuals for D-116 (pre-`main` failures) and D-117 (pinned production
+  feed/trust anchor, automated rotation), and the carried external/technical
+  blockers remain. No tag, release, signing or publication was performed
+  (D-033/D-019).
+
+### Follow-up remediation (2026-12-31, base `b1be8cc`)
+
+- **D-113/D-114/D-115 fixed:** token-boundary spell change-all; typed
+  `SpellError`/`SpellFailure` and `UpdateProblem`/`UpdateFlowError` mapped to
+  new EN+AR locale keys instead of raw English detail.
+- **D-116 fixed with residual:** `<target>.pending-update` marker; start-up
+  `Trial`/`NeedsRollback` classification; `main.rs` restores and relaunches
+  the backup binary with the original arguments; desktop adopts a trial,
+  confirms after a 30 s health window, retries failed confirmation after
+  60 s, discards the backup on confirm and clears the marker on rollback.
+  Residual: a binary that never reaches `main` cannot self-trigger rollback.
+- **D-117 partial:** mandatory `expires_at` (strict UTC, max 365-day
+  lifetime), 24 h future clock-skew rejection, validated `key_id` and
+  non-adopted `next_trust_anchor` surfaced as `next_key_fingerprint`;
+  `release_dryrun` defaults to now/+90 days. No pinned production
+  feed/anchor, automated rotation or transparency log.
+- **Evidence:** workspace tests 3005 passed / 0 failed / 0 ignored (72 result
+  lines; desktop 364, ui-components 43, updater 21); fmt, check, clippy
+  `-D warnings`, rustdoc, deny, audit, gitleaks and `release_dryrun` pass —
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §10. Hosted runs for the follow-up commit
+  recorded there after push.

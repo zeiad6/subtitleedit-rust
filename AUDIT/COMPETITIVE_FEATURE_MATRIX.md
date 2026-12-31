@@ -280,3 +280,20 @@ Audit records consulted: `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md`, `AUDIT/FINAL_C
 Upstream presence check: `/root/Downloads/Subtitle/src` exists (contains `libse`, `ui`, `seconv`, etc.); static rough count command used: `classes inheriting SubtitleFormat = 395` (Python scan 2026-12-29; method differs from FP-001 identifier count).
 
 Static counts produced in this audit (2026-12-29): desktop command IDs 35 (5 categories); updater `#[test]` count 15; updater `.rs` files 2; spellcheck crate `#[test]` count 28; Rust CLI 12 named subcommands / 23 long flags; workspace crates/apps 29/2 (filesystem); locale `update.*` key matches 104 and `spell.*` 62 (rg count, includes EN/AR entries). These counts are source-static and not runtime proof.
+
+## Remediation note — 2026-12-31 (D-113..D-117)
+
+- **D-113/D-114/D-115 fixed:** spell-check change-all is token-boundary;
+  spell and update-center errors are typed and localized through EN+AR keys.
+- **D-116 fixed with residual:** pending-update marker, 30 s health
+  confirmation, backup discard on confirm, start-up rollback and relaunch with
+  original arguments; a binary that never reaches `main` still needs a later
+  launch or external watchdog. No end-to-end signed-feed download/restart
+  cycle on a real desktop OS was run.
+- **D-117 `PARTIAL`:** mandatory `expires_at`/max 365-day lifetime, 24 h
+  future clock-skew rejection, validated `key_id`/`next_trust_anchor` surfaced
+  as `next_key_fingerprint` without adoption; no pinned production feed/trust
+  anchor, automated rotation adoption, or transparency log.
+- Local evidence: workspace tests 3005 passed / 0 failed / 0 ignored (desktop
+  364, ui-components 43, updater 21); fmt/check/clippy/rustdoc/deny/audit/
+  gitleaks/release dry run pass — `AUDIT/FINAL_TEST_EVIDENCE.md` §10.

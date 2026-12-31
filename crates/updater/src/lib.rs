@@ -47,6 +47,21 @@ pub const MAX_MANIFEST_BYTES: usize = 256 * 1024;
 pub const MAX_ARTIFACT_BYTES: u64 = 512 * 1024 * 1024;
 /// Maximum decoded signature size, in bytes.
 pub const MAX_SIGNATURE_BYTES: usize = 64;
+/// Maximum lifetime a manifest may declare between `published_at` and
+/// `expires_at`, in seconds (365 days).
+///
+/// This caps the replay window of a legitimately signed manifest served by a
+/// hostile or stale mirror.
+pub const MAX_MANIFEST_LIFETIME_SECS: i64 = 365 * 24 * 60 * 60;
+/// Default manifest lifetime used by release tooling, in seconds (90 days).
+pub const DEFAULT_MANIFEST_LIFETIME_SECS: i64 = 90 * 24 * 60 * 60;
+/// Maximum accepted clock skew when checking `published_at` against the local
+/// clock, in seconds (24 hours).
+pub const MAX_CLOCK_SKEW_SECS: i64 = 24 * 60 * 60;
+/// Maximum size of a pending-update marker file, in bytes.
+pub const MAX_PENDING_UPDATE_BYTES: usize = 4096;
+/// Version of the pending-update marker format.
+pub const PENDING_UPDATE_SCHEMA: u32 = 1;
 
 /// A release channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -246,9 +261,27 @@ pub struct UpdateManifest {
     pub version: String,
     /// The channel this release belongs to.
     pub channel: Channel,
-    /// Publication timestamp, informational.
+    /// Publication timestamp, RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`).
     #[serde(default)]
     pub published_at: String,
+    /// Expiry timestamp, RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`).
+    ///
+    /// A verified manifest at or past this instant is refused by
+    /// [`check_for_update`], which bounds replay of an old signed manifest.
+    #[serde(default)]
+    pub expires_at: String,
+    /// Optional label identifying the signing key for operators and rotation
+    /// diagnostics. The cryptographic identity is still the verified key
+    /// fingerprint; this value is not trusted for authorization.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub key_id: String,
+    /// Optional base64 Ed25519 public key announced for a future key rotation.
+    ///
+    /// Validated when present and surfaced as
+    /// [`VerifiedManifest::next_key_fingerprint`]; clients never adopt it
+    /// automatically.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub next_trust_anchor: String,
     /// Release notes, informational.
     #[serde(default)]
     pub notes: String,
@@ -278,6 +311,153 @@ impl UpdateManifest {
             .iter()
             .find(|artifact| artifact.platform == platform && artifact.arch == arch)
     }
+
+    /// The parsed `published_at` timestamp as Unix seconds.
+    pub fn published_unix(&self) -> Result<i64, UpdateError> {
+        parse_utc_timestamp(&self.published_at).ok_or_else(|| {
+            UpdateError::InvalidManifest(format!(
+                "published_at is not a UTC RFC 3339 timestamp: {}",
+                self.published_at
+            ))
+        })
+    }
+
+    /// The parsed `expires_at` timestamp as Unix seconds.
+    pub fn expires_unix(&self) -> Result<i64, UpdateError> {
+        parse_utc_timestamp(&self.expires_at).ok_or_else(|| {
+            UpdateError::InvalidManifest(format!(
+                "expires_at is not a UTC RFC 3339 timestamp: {}",
+                self.expires_at
+            ))
+        })
+    }
+}
+
+/// Parse `YYYY-MM-DDTHH:MM:SSZ` into Unix seconds.
+///
+/// The format is a strict UTC subset of RFC 3339 so release tooling and
+/// clients agree on one unambiguous representation without a date crate.
+pub fn parse_utc_timestamp(text: &str) -> Option<i64> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 20
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+        || bytes[19] != b'Z'
+    {
+        return None;
+    }
+    let digits = |start: usize, end: usize| -> Option<i64> {
+        let slice = &bytes[start..end];
+        if slice.iter().any(|byte| !byte.is_ascii_digit()) {
+            return None;
+        }
+        let mut value = 0i64;
+        for byte in slice {
+            value = value * 10 + i64::from(byte - b'0');
+        }
+        Some(value)
+    };
+    let year = digits(0, 4)?;
+    let month = digits(5, 7)?;
+    let day = digits(8, 10)?;
+    let hour = digits(11, 13)?;
+    let minute = digits(14, 16)?;
+    let second = digits(17, 19)?;
+    if !(1970..=9999).contains(&year)
+        || !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 59
+    {
+        return None;
+    }
+    let max_day = days_in_month(year, month as u32);
+    if day > i64::from(max_day) {
+        return None;
+    }
+    let days = days_from_civil(year, month as u32, day as u32);
+    Some(days * 86_400 + hour * 3600 + minute * 60 + second)
+}
+
+/// Format Unix seconds as `YYYY-MM-DDTHH:MM:SSZ` (UTC).
+///
+/// Returns `None` outside years 1970..=9999.
+pub fn format_utc_timestamp(unix_seconds: i64) -> Option<String> {
+    if unix_seconds < 0 {
+        return None;
+    }
+    let days = unix_seconds.div_euclid(86_400);
+    let seconds_of_day = unix_seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    if !(1970..=9999).contains(&year) {
+        return None;
+    }
+    let hour = seconds_of_day / 3600;
+    let minute = (seconds_of_day % 3600) / 60;
+    let second = seconds_of_day % 60;
+    Some(format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z"
+    ))
+}
+
+/// Current wall-clock time as Unix seconds (0 if the clock is before 1970).
+pub fn now_unix_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn is_leap_year(year: i64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn days_in_month(year: i64, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+/// Days since 1970-01-01 for a proleptic Gregorian date.
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = (year - era * 400) as u64;
+    let month_index = if month > 2 { month - 3 } else { month + 9 } as u64;
+    let day_of_year = (153 * month_index + 2) / 5 + u64::from(day) - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era as i64 - 719_468
+}
+
+/// Proleptic Gregorian `(year, month, day)` for days since 1970-01-01.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let shifted = days + 719_468;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146_096
+    } / 146_097;
+    let day_of_era = (shifted - era * 146_097) as u64;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era as i64 + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
+    let month = if month_prime < 10 {
+        month_prime + 3
+    } else {
+        month_prime - 9
+    } as u32;
+    (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
 /// A manifest whose signature and structure have been verified.
@@ -289,6 +469,9 @@ pub struct VerifiedManifest {
     pub payload_sha256: String,
     /// SHA-256 of the trust anchor bytes, as lowercase hex.
     pub key_fingerprint: String,
+    /// Fingerprint of the manifest's announced next trust anchor, when it
+    /// carries a valid `next_trust_anchor` key.
+    pub next_key_fingerprint: Option<String>,
 }
 
 /// The outcome of checking a verified manifest for a running client.
@@ -315,6 +498,39 @@ impl CheckOutcome {
     }
 }
 
+/// Metadata recorded next to the executable after a verified install, until
+/// a later launch confirms the new binary starts cleanly.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingUpdate {
+    /// Must equal [`PENDING_UPDATE_SCHEMA`].
+    pub schema: u32,
+    /// The version that was installed and is awaiting a healthy launch.
+    pub version: String,
+    /// The executable this marker belongs to, as a UTF-8-lossy path string.
+    pub target: String,
+    /// The rollback backup path holding the previous binary.
+    pub backup: String,
+    /// Unix seconds when the install completed.
+    pub installed_at_unix: i64,
+    /// How many launches have started for this pending update.
+    #[serde(default)]
+    pub launch_attempts: u32,
+    /// Unix seconds when the first trial launch began, if one has.
+    #[serde(default)]
+    pub first_launch_at_unix: Option<i64>,
+}
+
+/// What the start-up check found beside the running executable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PendingUpdateLaunch {
+    /// No pending-update record is present.
+    None,
+    /// First launch of an installed update; confirm once the app is healthy.
+    Trial(PendingUpdate),
+    /// A prior trial launch never confirmed; restore the rollback backup.
+    NeedsRollback(PendingUpdate),
+}
+
 /// Why an update operation was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
@@ -339,6 +555,18 @@ pub enum UpdateError {
     /// The payload failed structural validation.
     #[error("the update manifest is invalid: {0}")]
     InvalidManifest(String),
+    /// The manifest's declared validity window has ended.
+    #[error("the update manifest expired at {expires_at}")]
+    ManifestExpired {
+        /// The declared expiry timestamp.
+        expires_at: String,
+    },
+    /// The manifest is dated further in the future than clock skew allows.
+    #[error("the update manifest is not valid before {published_at}")]
+    ManifestNotYetValid {
+        /// The declared publication timestamp.
+        published_at: String,
+    },
     /// The payload used a schema this crate does not understand.
     #[error("unsupported update manifest schema {0}")]
     UnsupportedSchema(u32),
@@ -392,6 +620,12 @@ pub enum UpdateError {
         "the update cannot replace the package-managed installation at {0}; use the system package manager or the platform installer"
     )]
     PackageManaged(PathBuf),
+    /// A pending-update marker already exists at this path.
+    #[error("a previous update is still awaiting confirmation at {0}")]
+    PendingUpdateExists(PathBuf),
+    /// The pending-update marker could not be understood.
+    #[error("the pending update record is invalid: {0}")]
+    InvalidPendingUpdate(String),
     /// A filesystem operation failed.
     #[error("failed to {operation} {path}: {source}")]
     Io {
@@ -475,10 +709,26 @@ pub fn verify_manifest(
     validate_manifest(&manifest)?;
     let payload_sha256 = hex::encode(Sha256::digest(&payload));
     let key_fingerprint = hex::encode(Sha256::digest(&public_key));
+    let next_key_fingerprint = if manifest.next_trust_anchor.is_empty() {
+        None
+    } else {
+        let next = trust_anchor_fingerprint(&manifest.next_trust_anchor).map_err(|_| {
+            UpdateError::InvalidManifest(
+                "next_trust_anchor is not a 32-byte base64 Ed25519 public key".to_string(),
+            )
+        })?;
+        if next == key_fingerprint {
+            return Err(UpdateError::InvalidManifest(
+                "next_trust_anchor must differ from the signing key".to_string(),
+            ));
+        }
+        Some(next)
+    };
     Ok(VerifiedManifest {
         manifest,
         payload_sha256,
         key_fingerprint,
+        next_key_fingerprint,
     })
 }
 
@@ -517,11 +767,50 @@ pub fn generate_key_pair() -> Result<(Vec<u8>, String), UpdateError> {
 }
 
 /// Validate a manifest payload's structure and policies.
+///
+/// Freshness policy: `published_at` and `expires_at` are mandatory strict UTC
+/// timestamps (`YYYY-MM-DDTHH:MM:SSZ`), `expires_at` must be after
+/// `published_at`, and the declared lifetime may not exceed
+/// [`MAX_MANIFEST_LIFETIME_SECS`]. [`check_for_update`] additionally refuses a
+/// manifest at or past `expires_at`, or one published more than
+/// [`MAX_CLOCK_SKEW_SECS`] in the local future.
+///
+/// Rotation metadata: `key_id` is an optional safe label (`[A-Za-z0-9._-]`,
+/// at most 64 characters) and `next_trust_anchor` is an optional base64
+/// 32-byte Ed25519 public key. Neither changes which anchor signed the
+/// manifest; the announced key is only surfaced as
+/// [`VerifiedManifest::next_key_fingerprint`] and is never adopted
+/// automatically.
 pub fn validate_manifest(manifest: &UpdateManifest) -> Result<(), UpdateError> {
     if manifest.schema != SCHEMA_VERSION {
         return Err(UpdateError::UnsupportedSchema(manifest.schema));
     }
     manifest.parsed_version()?;
+    let published = manifest.published_unix()?;
+    let expires = manifest.expires_unix()?;
+    if expires <= published {
+        return Err(UpdateError::InvalidManifest(
+            "expires_at must be after published_at".to_string(),
+        ));
+    }
+    if expires - published > MAX_MANIFEST_LIFETIME_SECS {
+        return Err(UpdateError::InvalidManifest(format!(
+            "manifest lifetime exceeds the {} second maximum",
+            MAX_MANIFEST_LIFETIME_SECS
+        )));
+    }
+    if !manifest.key_id.is_empty() && !is_valid_key_id(&manifest.key_id) {
+        return Err(UpdateError::InvalidManifest(
+            "key_id must be 1..=64 characters of [A-Za-z0-9._-]".to_string(),
+        ));
+    }
+    if !manifest.next_trust_anchor.is_empty()
+        && decode_public_key(&manifest.next_trust_anchor).is_err()
+    {
+        return Err(UpdateError::InvalidManifest(
+            "next_trust_anchor is not a 32-byte base64 Ed25519 public key".to_string(),
+        ));
+    }
     if manifest.artifacts.is_empty() {
         return Err(UpdateError::InvalidManifest(
             "the manifest lists no artifacts".to_string(),
@@ -597,11 +886,22 @@ pub fn validate_artifact_url(url: &str) -> Result<(), UpdateError> {
     Ok(())
 }
 
+/// True when `key_id` is a safe rotation-diagnostic label.
+fn is_valid_key_id(key_id: &str) -> bool {
+    !key_id.is_empty()
+        && key_id.len() <= 64
+        && key_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
 /// Decide whether a verified manifest offers a newer release for `current`.
 ///
 /// The manifest channel must match `channel`; a stable client never accepts a
 /// beta manifest and vice versa. A missing artifact for the target is an error
-/// rather than silently falling back to another platform.
+/// rather than silently falling back to another platform. Freshness is checked
+/// against the system clock; use [`check_for_update_at`] for a deterministic
+/// clock.
 pub fn check_for_update(
     manifest: &UpdateManifest,
     current_version: &str,
@@ -609,7 +909,38 @@ pub fn check_for_update(
     platform: Platform,
     arch: Arch,
 ) -> Result<CheckOutcome, UpdateError> {
+    check_for_update_at(
+        manifest,
+        current_version,
+        channel,
+        platform,
+        arch,
+        now_unix_seconds(),
+    )
+}
+
+/// [`check_for_update`] with an explicit Unix clock, for deterministic tests.
+pub fn check_for_update_at(
+    manifest: &UpdateManifest,
+    current_version: &str,
+    channel: Channel,
+    platform: Platform,
+    arch: Arch,
+    now_unix: i64,
+) -> Result<CheckOutcome, UpdateError> {
     validate_manifest(manifest)?;
+    let published = manifest.published_unix()?;
+    let expires = manifest.expires_unix()?;
+    if now_unix >= expires {
+        return Err(UpdateError::ManifestExpired {
+            expires_at: manifest.expires_at.clone(),
+        });
+    }
+    if now_unix.saturating_add(MAX_CLOCK_SKEW_SECS) < published {
+        return Err(UpdateError::ManifestNotYetValid {
+            published_at: manifest.published_at.clone(),
+        });
+    }
     if manifest.channel != channel {
         return Err(UpdateError::ChannelMismatch {
             expected: channel,
@@ -842,6 +1173,294 @@ pub fn discard_backup(backup: &Path) -> Result<(), UpdateError> {
     }
 }
 
+fn sibling_with_suffix(target: &Path, suffix: &str) -> PathBuf {
+    let name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "subtitle-edit-desktop".to_string());
+    target.with_file_name(format!("{name}{suffix}"))
+}
+
+/// The rollback backup path kept beside `target` after an install.
+pub fn rollback_backup_path(target: &Path) -> PathBuf {
+    sibling_with_suffix(target, ".previous")
+}
+
+/// The pending-update marker path kept beside `target` after an install.
+pub fn pending_update_path(target: &Path) -> PathBuf {
+    sibling_with_suffix(target, ".pending-update")
+}
+
+fn encode_pending_update(record: &PendingUpdate) -> Result<Vec<u8>, UpdateError> {
+    let bytes = serde_json::to_vec_pretty(record)
+        .map_err(|error| UpdateError::InvalidPendingUpdate(error.to_string()))?;
+    if bytes.len() > MAX_PENDING_UPDATE_BYTES {
+        return Err(UpdateError::InvalidPendingUpdate(format!(
+            "the pending update record exceeds {MAX_PENDING_UPDATE_BYTES} bytes"
+        )));
+    }
+    Ok(bytes)
+}
+
+fn validate_pending_update(record: &PendingUpdate, target: &Path) -> Result<(), UpdateError> {
+    if record.schema != PENDING_UPDATE_SCHEMA {
+        return Err(UpdateError::InvalidPendingUpdate(format!(
+            "unsupported pending update schema {}",
+            record.schema
+        )));
+    }
+    if record.version.trim().is_empty()
+        || record.version.trim() != record.version
+        || Version::parse(&record.version).is_err()
+    {
+        return Err(UpdateError::InvalidPendingUpdate(format!(
+            "invalid pending update version {}",
+            record.version
+        )));
+    }
+    if record.target != target.to_string_lossy() {
+        return Err(UpdateError::InvalidPendingUpdate(
+            "the pending update marker names a different executable".to_string(),
+        ));
+    }
+    if record.backup != rollback_backup_path(target).to_string_lossy() {
+        return Err(UpdateError::InvalidPendingUpdate(
+            "the pending update marker names an unexpected backup path".to_string(),
+        ));
+    }
+    if record.installed_at_unix < 0 {
+        return Err(UpdateError::InvalidPendingUpdate(
+            "the pending update install timestamp is negative".to_string(),
+        ));
+    }
+    if record.first_launch_at_unix.is_some_and(|value| value < 0) {
+        return Err(UpdateError::InvalidPendingUpdate(
+            "the pending update launch timestamp is negative".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn validated_pending_version(version: &str) -> Result<String, UpdateError> {
+    let trimmed = version.trim();
+    if trimmed.is_empty() || Version::parse(trimmed).is_err() {
+        return Err(UpdateError::InvalidPendingUpdate(format!(
+            "invalid pending update version {version}"
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Record that `version` was installed next to `target` and awaits a launch
+/// health check.
+///
+/// The marker is created with `create_new(true)` so an existing pending update
+/// is refused as [`UpdateError::PendingUpdateExists`] instead of overwritten.
+pub fn write_pending_update(target: &Path, version: &str) -> Result<PendingUpdate, UpdateError> {
+    write_pending_update_at(target, version, now_unix_seconds())
+}
+
+/// [`write_pending_update`] with an explicit installation timestamp.
+pub fn write_pending_update_at(
+    target: &Path,
+    version: &str,
+    installed_at_unix: i64,
+) -> Result<PendingUpdate, UpdateError> {
+    if installed_at_unix < 0 {
+        return Err(UpdateError::InvalidPendingUpdate(
+            "the pending update install timestamp is negative".to_string(),
+        ));
+    }
+    let record = PendingUpdate {
+        schema: PENDING_UPDATE_SCHEMA,
+        version: validated_pending_version(version)?,
+        target: target.to_string_lossy().into_owned(),
+        backup: rollback_backup_path(target).to_string_lossy().into_owned(),
+        installed_at_unix,
+        launch_attempts: 0,
+        first_launch_at_unix: None,
+    };
+    let bytes = encode_pending_update(&record)?;
+    let marker = pending_update_path(target);
+    let mut file = match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&marker)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            return Err(UpdateError::PendingUpdateExists(marker));
+        }
+        Err(error) => return Err(UpdateError::io("create", &marker, error)),
+    };
+    use std::io::Write as _;
+    if let Err(error) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&marker);
+        return Err(UpdateError::io("write", &marker, error));
+    }
+    Ok(record)
+}
+
+fn read_pending_bytes(marker: &Path) -> Result<Option<Vec<u8>>, UpdateError> {
+    let file = match fs::File::open(marker) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(UpdateError::io("read", marker, error)),
+    };
+    let declared = file
+        .metadata()
+        .map_err(|error| UpdateError::io("stat", marker, error))?
+        .len();
+    if declared > MAX_PENDING_UPDATE_BYTES as u64 {
+        return Err(UpdateError::InvalidPendingUpdate(format!(
+            "the pending update record exceeds {MAX_PENDING_UPDATE_BYTES} bytes"
+        )));
+    }
+    use std::io::Read as _;
+    let mut limited = file.take(MAX_PENDING_UPDATE_BYTES as u64 + 1);
+    let mut bytes = Vec::with_capacity(declared as usize);
+    let mut buffer = [0u8; 256];
+    loop {
+        let read = limited
+            .read(&mut buffer)
+            .map_err(|error| UpdateError::io("read", marker, error))?;
+        if read == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&buffer[..read]);
+        if bytes.len() > MAX_PENDING_UPDATE_BYTES {
+            return Err(UpdateError::InvalidPendingUpdate(format!(
+                "the pending update record exceeds {MAX_PENDING_UPDATE_BYTES} bytes"
+            )));
+        }
+    }
+    Ok(Some(bytes))
+}
+
+/// Read the pending-update marker beside `target`, if one exists.
+pub fn read_pending_update(target: &Path) -> Result<Option<PendingUpdate>, UpdateError> {
+    let marker = pending_update_path(target);
+    let Some(bytes) = read_pending_bytes(&marker)? else {
+        return Ok(None);
+    };
+    let record: PendingUpdate = serde_json::from_slice(&bytes)
+        .map_err(|error| UpdateError::InvalidPendingUpdate(error.to_string()))?;
+    validate_pending_update(&record, target)?;
+    Ok(Some(record))
+}
+
+fn replace_file_atomic(path: &Path, bytes: &[u8]) -> Result<(), UpdateError> {
+    let mut temporary = path.as_os_str().to_os_string();
+    temporary.push(".tmp");
+    let temporary = PathBuf::from(temporary);
+    fs::write(&temporary, bytes).map_err(|error| UpdateError::io("write", &temporary, error))?;
+    if let Err(error) = fs::rename(&temporary, path) {
+        if fs::remove_file(path).is_err() && path.exists() {
+            let _ = fs::remove_file(&temporary);
+            return Err(UpdateError::io("replace", path, error));
+        }
+        if let Err(second) = fs::rename(&temporary, path) {
+            let _ = fs::remove_file(&temporary);
+            return Err(UpdateError::io("replace", path, second));
+        }
+    }
+    Ok(())
+}
+
+/// Classify the pending-update marker at start-up and count the launch attempt.
+///
+/// A marker with no recorded launch is a first trial: it is rewritten with
+/// `launch_attempts = 1` and returned as [`PendingUpdateLaunch::Trial`]. A
+/// marker that already recorded a launch means the prior process never reached
+/// health confirmation and is returned as [`PendingUpdateLaunch::NeedsRollback`]
+/// without modifying the tree.
+pub fn begin_pending_update_launch(target: &Path) -> Result<PendingUpdateLaunch, UpdateError> {
+    begin_pending_update_launch_at(target, now_unix_seconds())
+}
+
+/// [`begin_pending_update_launch`] with an explicit trial-start clock.
+pub fn begin_pending_update_launch_at(
+    target: &Path,
+    now_unix: i64,
+) -> Result<PendingUpdateLaunch, UpdateError> {
+    if now_unix < 0 {
+        return Err(UpdateError::InvalidPendingUpdate(
+            "the pending update launch timestamp is negative".to_string(),
+        ));
+    }
+    let Some(mut record) = read_pending_update(target)? else {
+        return Ok(PendingUpdateLaunch::None);
+    };
+    if record.launch_attempts >= 1 {
+        return Ok(PendingUpdateLaunch::NeedsRollback(record));
+    }
+    record.launch_attempts = 1;
+    record.first_launch_at_unix = Some(now_unix);
+    let bytes = encode_pending_update(&record)?;
+    replace_file_atomic(&pending_update_path(target), &bytes)?;
+    Ok(PendingUpdateLaunch::Trial(record))
+}
+
+/// Remove the pending-update marker; an already-missing marker is a no-op.
+pub fn clear_pending_update(target: &Path) -> Result<(), UpdateError> {
+    let marker = pending_update_path(target);
+    match fs::remove_file(&marker) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(UpdateError::io("remove", &marker, error)),
+    }
+}
+
+/// Confirm a healthy launch: discard the rollback backup and clear the marker.
+///
+/// Returns `false` when no pending-update marker existed.
+pub fn confirm_pending_update(target: &Path) -> Result<bool, UpdateError> {
+    if read_pending_update(target)?.is_none() {
+        return Ok(false);
+    }
+    discard_backup(&rollback_backup_path(target))?;
+    clear_pending_update(target)?;
+    Ok(true)
+}
+
+/// Restore the rollback backup for a pending update and clear its marker.
+pub fn rollback_pending_update(target: &Path) -> Result<(), UpdateError> {
+    if read_pending_update(target)?.is_none() {
+        return Ok(());
+    }
+    rollback(target, &rollback_backup_path(target))?;
+    clear_pending_update(target)
+}
+
+/// Install a verified update and record the pending-launch marker.
+///
+/// Verifies and replaces `target` through [`apply_verified_update`] using
+/// [`rollback_backup_path`], then writes the pending-update marker. If the
+/// marker cannot be written, the replacement is rolled back before returning
+/// the error so a later launch cannot mistake an untracked binary for a
+/// confirmed install. A pre-existing marker is refused before touching files.
+pub fn install_verified_update(
+    artifact: &Artifact,
+    bytes: &[u8],
+    target: &Path,
+    version: &str,
+) -> Result<PathBuf, UpdateError> {
+    validated_pending_version(version)?;
+    let backup = rollback_backup_path(target);
+    let marker = pending_update_path(target);
+    if marker.exists() {
+        return Err(UpdateError::PendingUpdateExists(marker));
+    }
+    apply_verified_update(artifact, bytes, target, &backup)?;
+    if let Err(error) = write_pending_update(target, version) {
+        let _ = rollback(target, &backup);
+        let _ = fs::remove_file(&marker);
+        return Err(error);
+    }
+    Ok(backup)
+}
+
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)] // Tests write and re-read small fixture files they create.
 mod tests {
@@ -860,12 +1479,19 @@ mod tests {
         }
     }
 
+    fn test_now() -> i64 {
+        parse_utc_timestamp("2026-12-29T00:00:00Z").expect("a valid test timestamp")
+    }
+
     fn manifest(payload: &[u8]) -> UpdateManifest {
         UpdateManifest {
             schema: SCHEMA_VERSION,
             version: "0.2.0".to_string(),
             channel: Channel::Stable,
             published_at: "2026-12-28T00:00:00Z".to_string(),
+            expires_at: "2027-03-28T00:00:00Z".to_string(),
+            key_id: "release-test".to_string(),
+            next_trust_anchor: String::new(),
             notes: "Test release".to_string(),
             notes_url: "https://example.com/releases/v0.2.0".to_string(),
             min_supported_version: "0.1.0".to_string(),
@@ -889,12 +1515,13 @@ mod tests {
         assert_eq!(verified.manifest.version, "0.2.0");
         assert_eq!(verified.payload_sha256.len(), 64);
         assert_eq!(verified.key_fingerprint.len(), 64);
-        let outcome = check_for_update(
+        let outcome = check_for_update_at(
             &verified.manifest,
             CURRENT,
             Channel::Stable,
             Platform::Linux,
             Arch::X8664,
+            test_now(),
         )
         .expect("a supported check");
         match outcome {
@@ -905,12 +1532,13 @@ mod tests {
             }
             other => panic!("expected an available update, got {other:?}"),
         }
-        let up_to_date = check_for_update(
+        let up_to_date = check_for_update_at(
             &verified.manifest,
             "0.2.0",
             Channel::Stable,
             Platform::Linux,
             Arch::X8664,
+            test_now(),
         )
         .expect("a supported check");
         assert_eq!(
@@ -999,23 +1627,25 @@ mod tests {
         let mut beta = manifest(payload);
         beta.channel = Channel::Beta;
         assert!(matches!(
-            check_for_update(
+            check_for_update_at(
                 &beta,
                 CURRENT,
                 Channel::Stable,
                 Platform::Linux,
-                Arch::X8664
+                Arch::X8664,
+                test_now()
             ),
             Err(UpdateError::ChannelMismatch { .. })
         ));
         let stable = manifest(payload);
         assert!(matches!(
-            check_for_update(
+            check_for_update_at(
                 &stable,
                 CURRENT,
                 Channel::Stable,
                 Platform::Windows,
-                Arch::X8664
+                Arch::X8664,
+                test_now()
             ),
             Err(UpdateError::NoArtifactForTarget { .. })
         ));
@@ -1042,11 +1672,12 @@ mod tests {
             validate_manifest(&bad_min),
             Err(UpdateError::InvalidManifest(_))
         ));
-        let legacy = r#"{
+        let minimal = r#"{
             "schema": 1,
             "version": "0.2.0",
             "channel": "stable",
             "published_at": "2026-12-28T00:00:00Z",
+            "expires_at": "2027-03-28T00:00:00Z",
             "artifacts": [{
                 "platform": "linux",
                 "arch": "x86_64",
@@ -1056,12 +1687,14 @@ mod tests {
                 "archive": "tar.gz"
             }]
         }"#;
-        let parsed: UpdateManifest = serde_json::from_str(legacy).expect("legacy manifest");
+        let parsed: UpdateManifest = serde_json::from_str(minimal).expect("minimal manifest");
         assert!(parsed.notes.is_empty());
         assert!(parsed.notes_url.is_empty());
         assert!(parsed.min_supported_version.is_empty());
+        assert!(parsed.key_id.is_empty());
+        assert!(parsed.next_trust_anchor.is_empty());
         assert!(!parsed.mandatory);
-        validate_manifest(&parsed).expect("legacy manifest remains valid");
+        validate_manifest(&parsed).expect("minimal manifest remains valid");
     }
 
     #[test]
@@ -1262,5 +1895,304 @@ mod tests {
         assert_eq!(Arch::parse("riscv64"), None);
         assert!(Platform::current().is_some());
         assert!(Arch::current().is_some());
+    }
+    #[test]
+    fn utc_timestamps_round_trip_and_reject_invalid_shapes() {
+        for text in [
+            "1970-01-01T00:00:00Z",
+            "2024-02-29T23:59:59Z",
+            "2026-12-28T00:00:00Z",
+            "2027-03-28T00:00:00Z",
+            "9999-12-31T23:59:59Z",
+        ] {
+            let parsed = parse_utc_timestamp(text).expect("valid timestamp");
+            assert_eq!(format_utc_timestamp(parsed).as_deref(), Some(text));
+        }
+        assert_eq!(parse_utc_timestamp("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(format_utc_timestamp(-1), None);
+        for bad in [
+            "",
+            "2026-12-28T00:00:00",
+            "2026-12-28 00:00:00Z",
+            "2026-12-28T00:00:00+00:00",
+            "2026-02-29T00:00:00Z",
+            "2026-13-01T00:00:00Z",
+            "2026-12-32T00:00:00Z",
+            "2026-12-28T24:00:00Z",
+            "2026-12-28T00:60:00Z",
+            "2026-12-28T00:00:60Z",
+        ] {
+            assert_eq!(parse_utc_timestamp(bad), None, "should reject {bad:?}");
+        }
+    }
+
+    #[test]
+    fn manifest_freshness_is_mandatory_and_enforced_at_check_time() {
+        let payload = b"new binary bytes";
+        let mut missing_expiry = manifest(payload);
+        missing_expiry.expires_at = String::new();
+        assert!(matches!(
+            validate_manifest(&missing_expiry),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+        let mut bad_published = manifest(payload);
+        bad_published.published_at = "2026-12-28T00:00:00+00:00".to_string();
+        assert!(matches!(
+            validate_manifest(&bad_published),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+        let mut reversed = manifest(payload);
+        reversed.expires_at = reversed.published_at.clone();
+        assert!(matches!(
+            validate_manifest(&reversed),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+        let published = parse_utc_timestamp("2026-12-28T00:00:00Z").unwrap();
+        let expires = parse_utc_timestamp("2027-03-28T00:00:00Z").unwrap();
+        let mut too_long = manifest(payload);
+        too_long.expires_at =
+            format_utc_timestamp(published + MAX_MANIFEST_LIFETIME_SECS + 1).unwrap();
+        assert!(matches!(
+            validate_manifest(&too_long),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+        let mut at_limit = manifest(payload);
+        at_limit.expires_at = format_utc_timestamp(published + MAX_MANIFEST_LIFETIME_SECS).unwrap();
+        validate_manifest(&at_limit).expect("the maximum lifetime itself is allowed");
+
+        let valid = manifest(payload);
+        let check = |now: i64| {
+            check_for_update_at(
+                &valid,
+                CURRENT,
+                Channel::Stable,
+                Platform::Linux,
+                Arch::X8664,
+                now,
+            )
+        };
+        assert!(
+            check(published)
+                .expect("published instant is valid")
+                .is_update_available()
+        );
+        assert!(
+            check(expires - 1)
+                .expect("one second before expiry is valid")
+                .is_update_available()
+        );
+        assert!(matches!(
+            check(expires),
+            Err(UpdateError::ManifestExpired { .. })
+        ));
+        assert!(matches!(
+            check(expires + 1),
+            Err(UpdateError::ManifestExpired { .. })
+        ));
+        assert!(check(published - MAX_CLOCK_SKEW_SECS).is_ok());
+        assert!(matches!(
+            check(published - MAX_CLOCK_SKEW_SECS - 1),
+            Err(UpdateError::ManifestNotYetValid { .. })
+        ));
+    }
+
+    #[test]
+    fn key_metadata_and_next_anchor_rotation_are_validated_and_not_adopted() {
+        let payload = b"new binary bytes";
+        let (_next_private, next_public) = generate_key_pair().unwrap();
+        let mut bad_key = manifest(payload);
+        bad_key.key_id = "bad key id".to_string();
+        assert!(matches!(
+            validate_manifest(&bad_key),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+        bad_key.key_id = "a".repeat(65);
+        assert!(matches!(
+            validate_manifest(&bad_key),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+        let mut bad_anchor = manifest(payload);
+        bad_anchor.next_trust_anchor = "not-a-key".to_string();
+        assert!(matches!(
+            validate_manifest(&bad_anchor),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+
+        let (pkcs8, public) = generate_key_pair().unwrap();
+        let mut self_anchor = manifest(payload);
+        self_anchor.key_id = "release-2026q4".to_string();
+        self_anchor.next_trust_anchor = public.clone();
+        let bytes = serde_json::to_vec(&self_anchor).unwrap();
+        let envelope = sign_envelope(&bytes, &pkcs8).unwrap();
+        assert!(matches!(
+            verify_manifest(&envelope, &public),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+
+        let mut rotating = manifest(payload);
+        rotating.key_id = "release-2026q4".to_string();
+        rotating.next_trust_anchor = next_public.clone();
+        let bytes = serde_json::to_vec(&rotating).unwrap();
+        let envelope = sign_envelope(&bytes, &pkcs8).unwrap();
+        let verified = verify_manifest(&envelope, &public).unwrap();
+        assert_eq!(verified.manifest.key_id, "release-2026q4");
+        assert_eq!(
+            verified.next_key_fingerprint,
+            Some(trust_anchor_fingerprint(&next_public).unwrap())
+        );
+        assert_eq!(
+            verified.key_fingerprint,
+            trust_anchor_fingerprint(&public).unwrap()
+        );
+        // The announced anchor is surfaced only; verification still uses the
+        // pinned anchor, so the future key cannot verify this envelope yet.
+        assert!(matches!(
+            verify_manifest(&envelope, &next_public),
+            Err(UpdateError::InvalidSignature)
+        ));
+    }
+
+    #[test]
+    fn pending_update_install_launches_and_confirms() {
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("subtitle-edit-desktop");
+        let payload = b"new binary bytes";
+        let entry = artifact(payload);
+        fs::write(&target, b"old binary").unwrap();
+        let backup = install_verified_update(&entry, payload, &target, "0.2.0").unwrap();
+        assert_eq!(backup, rollback_backup_path(&target));
+        assert_eq!(fs::read(&target).unwrap(), payload);
+        assert_eq!(fs::read(&backup).unwrap(), b"old binary");
+        let record = read_pending_update(&target).unwrap().unwrap();
+        assert_eq!(record.schema, PENDING_UPDATE_SCHEMA);
+        assert_eq!(record.version, "0.2.0");
+        assert_eq!(record.launch_attempts, 0);
+        assert!(matches!(
+            install_verified_update(&entry, payload, &target, "0.2.1"),
+            Err(UpdateError::PendingUpdateExists(_))
+        ));
+        let mut expected_trial = record.clone();
+        expected_trial.launch_attempts = 1;
+        expected_trial.first_launch_at_unix = Some(200);
+        assert_eq!(
+            begin_pending_update_launch_at(&target, 200).unwrap(),
+            PendingUpdateLaunch::Trial(expected_trial)
+        );
+        let stored = read_pending_update(&target).unwrap().unwrap();
+        assert_eq!(stored.launch_attempts, 1);
+        assert_eq!(stored.first_launch_at_unix, Some(200));
+        assert!(confirm_pending_update(&target).unwrap());
+        assert!(!backup.exists());
+        assert_eq!(read_pending_update(&target).unwrap(), None);
+        assert!(!confirm_pending_update(&target).unwrap());
+        assert_eq!(
+            begin_pending_update_launch(&target).unwrap(),
+            PendingUpdateLaunch::None
+        );
+    }
+
+    #[test]
+    fn abandoned_pending_update_rolls_back_to_backup() {
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("subtitle-edit-desktop");
+        let payload = b"new binary bytes";
+        let entry = artifact(payload);
+        fs::write(&target, b"old binary").unwrap();
+        install_verified_update(&entry, payload, &target, "0.2.0").unwrap();
+        assert!(matches!(
+            begin_pending_update_launch_at(&target, 200).unwrap(),
+            PendingUpdateLaunch::Trial(_)
+        ));
+        assert!(matches!(
+            begin_pending_update_launch_at(&target, 300).unwrap(),
+            PendingUpdateLaunch::NeedsRollback(record) if record.version == "0.2.0" && record.launch_attempts == 1
+        ));
+        assert!(read_pending_update(&target).unwrap().is_some());
+        rollback_pending_update(&target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"old binary");
+        assert!(!rollback_backup_path(&target).exists());
+        assert_eq!(read_pending_update(&target).unwrap(), None);
+        assert_eq!(
+            begin_pending_update_launch(&target).unwrap(),
+            PendingUpdateLaunch::None
+        );
+    }
+
+    #[test]
+    fn pending_update_markers_are_validated_and_bounded() {
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("app");
+        let marker = pending_update_path(&target);
+        assert_eq!(marker, directory.path().join("app.pending-update"));
+        assert_eq!(
+            rollback_backup_path(&target),
+            directory.path().join("app.previous")
+        );
+        fs::write(&marker, b"not json").unwrap();
+        assert!(matches!(
+            read_pending_update(&target),
+            Err(UpdateError::InvalidPendingUpdate(_))
+        ));
+        fs::write(
+            &marker,
+            format!(
+                r#"{{"schema":{},"version":"bad","installed_at_unix":1,"launch_attempts":0}}"#,
+                PENDING_UPDATE_SCHEMA
+            ),
+        )
+        .unwrap();
+        assert!(matches!(
+            read_pending_update(&target),
+            Err(UpdateError::InvalidPendingUpdate(_))
+        ));
+        fs::write(
+            &marker,
+            format!(
+                r#"{{"schema":{},"version":"0.2.0","installed_at_unix":1,"launch_attempts":0}}"#,
+                PENDING_UPDATE_SCHEMA + 1
+            ),
+        )
+        .unwrap();
+        assert!(matches!(
+            read_pending_update(&target),
+            Err(UpdateError::InvalidPendingUpdate(_))
+        ));
+        fs::write(&marker, vec![b' '; MAX_PENDING_UPDATE_BYTES + 1]).unwrap();
+        assert!(matches!(
+            read_pending_update(&target),
+            Err(UpdateError::InvalidPendingUpdate(_))
+        ));
+        clear_pending_update(&target).unwrap();
+        let record = write_pending_update_at(&target, "0.2.0", 100).unwrap();
+        assert_eq!(record.installed_at_unix, 100);
+        assert_eq!(record.launch_attempts, 0);
+        assert_eq!(record.first_launch_at_unix, None);
+        assert_eq!(record.target, target.to_string_lossy());
+        assert_eq!(
+            record.backup,
+            rollback_backup_path(&target).to_string_lossy()
+        );
+        assert!(matches!(
+            write_pending_update(&target, "0.2.1"),
+            Err(UpdateError::PendingUpdateExists(_))
+        ));
+        // A marker copied beside another executable is refused.
+        let other = directory.path().join("other");
+        fs::copy(&marker, pending_update_path(&other)).unwrap();
+        assert!(matches!(
+            read_pending_update(&other),
+            Err(UpdateError::InvalidPendingUpdate(_))
+        ));
+        fs::remove_file(pending_update_path(&other)).unwrap();
+        clear_pending_update(&target).unwrap();
+        assert!(matches!(
+            write_pending_update(&target, "not-a-version"),
+            Err(UpdateError::InvalidPendingUpdate(_))
+        ));
+        assert!(matches!(
+            write_pending_update_at(&target, "0.2.0", -1),
+            Err(UpdateError::InvalidPendingUpdate(_))
+        ));
+        rollback_pending_update(&target).expect("no marker means nothing to roll back");
     }
 }

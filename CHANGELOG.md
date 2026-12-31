@@ -5,6 +5,52 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Defect remediation — updater trust chain, spell-check boundaries, localized errors — 2026-12-31
+
+#### Added
+
+- `crates/updater`: pending-update marker `<target>.pending-update` (schema 1,
+  bounded 4096 bytes, target/backup/version/timestamp validation) with
+  `write_pending_update[_at]`, `read_pending_update`, `clear_pending_update`,
+  `begin_pending_update_launch[_at]` (`Trial`/`NeedsRollback`),
+  `confirm_pending_update` (discard `<target>.previous` + clear marker),
+  `rollback_pending_update` and `install_verified_update` (refuses an existing
+  marker; rolls back if writing the marker fails). 21 updater tests.
+- Desktop start-up recovery (`apps/desktop/src/main.rs`): a second unconfirmed
+  launch rolls back and respawns the restored binary with the original
+  arguments (stderr diagnostic and degraded start if spawn fails). The app
+  adopts a `Trial`, polls a 30 s health window, confirms (discards backup and
+  records history) and retries a failed confirmation after 60 s.
+- Manifest freshness and rotation metadata (`crates/updater`): mandatory
+  strict-UTC `expires_at`, max 365-day lifetime, 24 h future clock-skew
+  rejection (`ManifestExpired`/`ManifestNotYetValid`), optional `key_id` and
+  `next_trust_anchor` validation; a valid next anchor is surfaced as
+  `VerifiedManifest.next_key_fingerprint` but never adopted automatically.
+  `release_dryrun` defaults to `published_at = now`, `expires_at = now + 90
+  days` and accepts `--expires-at`, `--key-id`, `--next-trust-anchor`.
+- Typed/localized errors for spell-check (`SpellError`/`SpellFailure`) and the
+  update center (`UpdateProblem`/`UpdateFlowError`/`UpdateResource`) mapped to
+  new English+Arabic locale keys.
+
+#### Fixed
+
+- Spell-check **Change all** now replaces whole word tokens (`replace_all_word`)
+  instead of substrings (`D-113`).
+- Spell-check helper errors and update center error detail are localized in
+  both English and Arabic (`D-114`, `D-115`).
+- Manual update rollback clears the pending marker; successful confirmation
+  discards the backup (`D-116`).
+
+#### Not done (recorded gaps)
+
+- No pinned production update feed/trust anchor and no automated key-rotation
+  adoption or transparency log (`D-117` `PARTIAL`); a binary that never reaches
+  `main` cannot self-trigger rollback (`D-116` residual); no end-to-end signed
+  feed download/restart cycle on a real desktop OS.
+- Upstream `UseAlways.xml`, `ChangeAllDictionary` rewrite, `NoBreakAfterList`
+  and UTF-16 indices remain unimplemented (`D-110`).
+- No tag or release (`D-033`); installers unsigned (`D-019`).
+
 ### Product engineering, UI/UX transformation, toolchain modernization & secure auto-updates — 2026-12-30
 
 #### Added
