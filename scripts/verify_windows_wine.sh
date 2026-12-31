@@ -117,11 +117,28 @@ fi
 [[ -n "$VERSION" ]] || { echo "error: could not read workspace version" >&2; exit 1; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/subtitle-edit-wine.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
 export WINEPREFIX="$WORK/wineprefix"
 export WINEARCH=win64
 export WINEDEBUG="${WINEDEBUG:--all}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
+
+# Wine services can still be flushing the prefix when the script finishes; a
+# plain `rm -rf` then fails with "Directory not empty" and turns a passing run
+# into a failure. Kill this prefix's wineserver, wait, and retry the removal.
+cleanup() {
+    set +e
+    if [[ -n "${WINESERVER:-}" ]]; then
+        timeout 30 "$WINESERVER" -k >/dev/null 2>&1
+        timeout 30 "$WINESERVER" -w >/dev/null 2>&1
+    fi
+    for _ in 1 2 3 4 5; do
+        rm -rf "$WORK" 2>/dev/null && return 0
+        sleep 1
+    done
+    rm -rf "$WORK" >/dev/null 2>&1
+    return 0
+}
+trap cleanup EXIT
 
 run_wine() {
     local log="$1"

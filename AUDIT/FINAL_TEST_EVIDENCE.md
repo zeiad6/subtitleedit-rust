@@ -488,3 +488,17 @@ First hosted `workflow_dispatch` `dry_run=true` on `927f23b`
 Push-triggered `CI 52895056637` passed **11/11** and `Arabic ASR benchmark
 52895056502` passed 1/1 on `927f23b`. The second hosted dry run after the two
 emulator fixes is recorded below.
+
+Second hosted `workflow_dispatch` `dry_run=true` on `1d4dc37`
+(Release run `52896667972`, 2026-12-31):
+
+| Job | Result | Observed evidence |
+|---|---|---|
+| `build (x86_64-unknown-linux-gnu)` | success | Linux archive, `.deb`, `.rpm` built in the cloud on the runner |
+| `build (x86_64-pc-windows-msvc)` | success | Windows archive and NSIS installer built in the cloud on the runner |
+| `sbom` | success | CycloneDX JSON uploaded |
+| `emulator-windows` | **failure (cleanup only)** | `wineserver` resolution fix worked; the script printed `portable CLI and desktop answered under Wine`, `installed binaries answered under Wine`, and `Wine verification passed: portable archive, installer, installed binaries and uninstall`. The job then failed in the `EXIT` trap: `rm: cannot remove '/tmp/subtitle-edit-wine.FtaTWL/wineprefix': Directory not empty` while Wine services were still flushing the prefix. Fixed by stopping the private prefix's wineserver (`-k`, `-w`) and retrying removal in the trap (error-memory row `81c0e4a0-37b5-42e9-8261-fb3a25e609e4`, logged 2026-12-31). |
+| `emulator-linux` | success | Clean `ubuntu:26.04` `.deb` install and clean `fedora:44` `.rpm` install both passed, including installed CLI/desktop `--version`, desktop entry and all eight icon sizes. |
+| `release` | skipped | `needs` includes `emulator-windows`; skipped until that job is green. |
+
+The third dry run after the cleanup fix is recorded below.
