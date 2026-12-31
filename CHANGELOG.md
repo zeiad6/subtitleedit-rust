@@ -107,7 +107,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - README and `docs/USER_GUIDE.md` document menus, palette, spell-check panel
   and update center.
 
-#### Not done (recorded gaps)
+#### Not done at the 2026-12-30 mission (historical; D-113..D-117 superseded by the 2026-12-31 remediation entry above)
 
 - No production update feed, pinned trust anchor/rotation metadata or manifest
   expiry; rollback remains manual and `discard_backup` is unused (D-116,

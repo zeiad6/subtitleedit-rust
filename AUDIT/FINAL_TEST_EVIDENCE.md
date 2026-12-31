@@ -353,9 +353,12 @@ snapshots live in `/tmp/opencode/mission-hosted-runs.json` and
 
 ## 10. Follow-up remediation evidence — D-113..D-117 (2026-12-31)
 
-Base `main@b1be8cc`; uncommitted follow-up tree before the follow-up commit
-contains the code and documentation changes listed below. All commands were
-run on this host (`rustc 1.100.0`, Linux aarch64) after the last code edit.
+Base `main@b1be8cc`; the follow-up code and documentation changes were
+committed as `fd4023f` and pushed to `origin/main`, then a cross-platform
+test-fixture fix was committed as `78b3b2e`. Except where noted, commands
+below were run on this host (`rustc 1.100.0`, Linux aarch64) on the `fd4023f`
+tree after its last code edit; the portable test-fixture fix in `78b3b2e` was
+re-verified locally (§10.2) and on hosted Linux/macOS/Windows CI (§10.4).
 
 ### 10.1 Code and unit-test evidence
 
@@ -372,8 +375,9 @@ run on this host (`rustc 1.100.0`, Linux aarch64) after the last code edit.
 | Gate | Command | Result |
 |---|---|---|
 | Format | `cargo fmt --check` | exit 0 |
-| Workspace tests | `cargo test --workspace --locked --no-fail-fast` | exit 0; **3005 passed, 0 failed, 0 ignored** (72 result lines; desktop 364, ui-components 43, updater 21); log `/tmp/opencode/d116-workspace-tests.log` |
+| Workspace tests | `cargo test --workspace --locked --no-fail-fast` | exit 0 on `fd4023f`: **3005 passed, 0 failed, 0 ignored** (72 result lines; desktop 364, ui-components 43, updater 21); log `/tmp/opencode/d116-workspace-tests.log`. Re-run after the portable fixture fix on `78b3b2e`: same totals, log `/tmp/opencode/final-workspace-tests.log`. |
 | Desktop + updater re-run after `main.rs` test/clippy fix | `cargo test -p subtitle-edit-desktop -p updater --locked` | desktop 364 passed; updater 21 passed; exit 0 |
+| Focused re-checks after the `78b3b2e` fixture fix | `cargo fmt --all -- --check`; `cargo test -p subtitle-edit-desktop --bin subtitle-edit-desktop spell::tests --locked`; `cargo clippy -p subtitle-edit-desktop --all-targets --locked --offline -- -D warnings` | fmt exit 0; 7 spell tests passed; clippy exit 0 |
 | Check | `cargo check --workspace --all-targets --locked` | exit 0 |
 | Clippy | `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | exit 0 (initial run caught a never-read `StartupState::Rollback` field and three `std::fs::read*` calls in the new Linux tests, fixed by using the version in the degraded diagnostic and `fsutil::read_capped`; log `/tmp/opencode/d116-gates.log`) |
 | Rustdoc | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | exit 0 |
@@ -393,6 +397,39 @@ run on this host (`rustc 1.100.0`, Linux aarch64) after the last code edit.
   production feed/trust anchor, automated rotation adoption or transparency
   log (`D-117` remains `PARTIAL`).
 - No release tag, publication, signing or notarization was performed
-  (`D-033`/`D-019`). Hosted workflow results for the follow-up commit are
-  recorded in the follow-up documentation commit to `main` after the runs
-  complete.
+  (`D-033`/`D-019`). Hosted workflow results for the follow-up commits are
+  recorded in §10.4 and in the follow-up documentation commit to `main`.
+
+### 10.4 Hosted runs for the follow-up commits
+
+The follow-up code and docs were committed as `fd4023f` and pushed to
+`origin/main` on 2026-12-31 01:58Z; CI and Arabic ASR started by push, and
+Security, Fuzz and tagless Release dry run were dispatched with
+`gh workflow run ... --ref main` (`-f dry_run=true` for Release).
+
+**First follow-up commit `fd4023f`:**
+
+| Workflow | Run ID | Event | Result | Jobs |
+|---|---|---|---|---|
+| CI | `52882720611` | push | **failure** | 9/11 success; `macos` and `test (windows-latest)` failed in `spell::tests::helper_errors_are_structured` because the new D-114 test used `/bin/true`, absent on those runners, so `scan_texts` returned `BinaryNotFile` before the folder check |
+| Arabic ASR benchmark | `52882720638` | push | success | 1/1 `arabic-benchmark` |
+| Security | `52882723942` | workflow_dispatch | cancelled | 4/5 success; superseded by the rerun dispatch on the fixed commit |
+| Fuzz | `52882730191` | workflow_dispatch | success | 1/1 `fuzz-smoke` |
+| Release (tagless dry run) | `52882737771` | workflow_dispatch, `dry_run=true` | success | 6/6: `build` x4 targets, `sbom`, `release` |
+
+The failing test fixture was replaced with a temp-file backend fixture in
+`78b3b2e` (saved in error-memory row `9169111e-6e38-4d32-ae95-d40e7101340c`).
+
+**Final code commit `78b3b2e0d37ebbf4306007ab3462aa36d7334b66`:** all hosted
+workflows succeeded on that exact commit:
+
+| Workflow | Run ID | Event | Result | Jobs (all `success`) | URL |
+|---|---|---|---|---|---|
+| CI | `52884008076` | push | success | 11/11: `fmt`, `check` (ubuntu/windows), `clippy` (ubuntu/windows), `test` (ubuntu/windows), `macos`, `media-ocr`, `benchmark`, `desktop` | https://github.com/zeiad6/subtitleedit-rust/actions/runs/52884008076 |
+| Arabic ASR benchmark | `52884007981` | push | success | 1/1: `arabic-benchmark` | https://github.com/zeiad6/subtitleedit-rust/actions/runs/52884007981 |
+| Security | `52884018574` | workflow_dispatch | success | 5/5: `audit`, `codeql`, `deny`, `gitleaks`, `sbom` | https://github.com/zeiad6/subtitleedit-rust/actions/runs/52884018574 |
+| Fuzz | `52884025524` | workflow_dispatch | success | 1/1: `fuzz-smoke` | https://github.com/zeiad6/subtitleedit-rust/actions/runs/52884025524 |
+| Release (tagless dry run) | `52884033424` | workflow_dispatch, `dry_run=true` | success | 6/6: `build` x4 targets, `sbom`, `release`; in `release`, `Validate release artifacts`, `Dry-run signed update manifest (ephemeral key, no publish)` and `Upload validation artifacts (dry run evidence)` succeeded | https://github.com/zeiad6/subtitleedit-rust/actions/runs/52884033424 |
+
+`git tag -l` and `gh release list` remained empty; no tag, release, signing
+or publication was created.

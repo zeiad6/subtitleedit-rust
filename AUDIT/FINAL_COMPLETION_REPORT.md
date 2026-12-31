@@ -351,3 +351,10 @@ TRANSFORMATION, TOOLCHAIN MODERNIZATION & SECURE AUTO-UPDATES", base
   attempt 1 lost the macOS arm64 build job to runner capacity and was
   rerun, publish/attest skipped by design) — `AUDIT/FINAL_TEST_EVIDENCE.md`
   §9. `git tag -l` and `gh release list` remain empty.
+- Hosted runs on the follow-up commit `78b3b2e` all succeeded on 2026-12-31:
+  CI `52884008076` 11/11 (including macOS and Windows test jobs), Arabic ASR
+  `52884007981` 1/1, Security `52884018574` 5/5, Fuzz `52884025524` 1/1 and
+  tagless Release dry run `52884033424` 6/6 with the signed-manifest dry-run
+  step succeeded. The first follow-up commit `fd4023f` had CI run
+  `52882720611` fail 9/11 because a new test used `/bin/true`, fixed in
+  `78b3b2e` — `AUDIT/FINAL_TEST_EVIDENCE.md` §10.4.

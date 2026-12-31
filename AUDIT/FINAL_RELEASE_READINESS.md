@@ -169,6 +169,7 @@ notarization was performed (D-033/D-019 remain owner-gated).
 | D-019 / D-033 — signing, notarization, tag/release | BLOCKED_EXTERNAL_AUTHORIZATION | Unchanged |
 | D-015, D-018, D-030, D-055, D-105, D-022, APP-05, D-032 | BLOCKED_EXTERNAL_RESOURCE / BLOCKED_TECHNICAL / PARTIAL | Unchanged |
 | Hosted CI/Security/Fuzz/Release dry run on mission commit `d1f36ab` | PASS (2026-12-31) | CI `52870483397` 11/11, Arabic `52870483426` 1/1, Security `52870503191` 5/5, Fuzz `52870511110` 1/1, tagless Release dry run `52870519156` attempt 2 6/6 including the signed-manifest dry-run step (attempt 1 lost the macOS arm64 build job to runner capacity and was rerun; publish/attest skipped by design); `AUDIT/FINAL_TEST_EVIDENCE.md` §9 |
+| Hosted runs on follow-up commit `78b3b2e` | PASS (2026-12-31) | CI `52884008076` 11/11 (incl. macOS and Windows test jobs), Arabic ASR `52884007981` 1/1, Security `52884018574` 5/5, Fuzz `52884025524` 1/1, tagless Release dry run `52884033424` 6/6 with the signed-manifest dry-run step succeeded; the earlier `fd4023f` CI failure (9/11) was a `/bin/true` test fixture fixed in `78b3b2e` — `AUDIT/FINAL_TEST_EVIDENCE.md` §10.4; no tag/release created |
 
 ### 7.3 Added criteria before a first public release
 

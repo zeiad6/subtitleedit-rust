@@ -1780,5 +1780,14 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 - **Evidence:** workspace tests 3005 passed / 0 failed / 0 ignored (72 result
   lines; desktop 364, ui-components 43, updater 21); fmt, check, clippy
   `-D warnings`, rustdoc, deny, audit, gitleaks and `release_dryrun` pass —
-  `AUDIT/FINAL_TEST_EVIDENCE.md` §10. Hosted runs for the follow-up commit
-  recorded there after push.
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §10.
+- **Hosted follow-up:** follow-up commit `fd4023f` pushed; its CI run
+  `52882720611` succeeded 9/11 jobs but `macos` and
+  `test (windows-latest)` failed in `spell::tests::helper_errors_are_structured`
+  because the test fixture used `/bin/true` (absent on those runners). Fixed
+  with a temp-file fixture in `78b3b2e`; local workspace tests reran clean
+  (3005 passed) and all hosted runs on `78b3b2e` succeeded: CI
+  `52884008076` 11/11, Arabic ASR `52884007981` 1/1, Security
+  `52884018574` 5/5, Fuzz `52884025524` 1/1, tagless Release dry run
+  `52884033424` 6/6 — `AUDIT/FINAL_TEST_EVIDENCE.md` §10.4. No tag or
+  release created.
