@@ -5,6 +5,73 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Product engineering, UI/UX transformation, toolchain modernization & secure auto-updates — 2026-12-30
+
+#### Added
+
+- Desktop command registry (`apps/desktop/src/commands.rs`): 35 commands in
+  five `CommandCategory` menus (File, Edit, View, Tools, Help), each mapped to
+  an existing shell message, with English/Arabic labels and search keywords;
+  4 unit tests for the registry and filtering.
+- Desktop menu bar with dropdowns and a searchable command palette
+  (`Ctrl/Cmd+Shift+P`, palette button, type-to-filter over label/id/keywords,
+  `Arrow Up`/`Arrow Down`/`Enter`/`Escape`). Unavailable commands are disabled
+  and configurable shortcuts are shown beside their labels.
+- Desktop spell-check panel (`apps/desktop/src/spell.rs`, View menu and
+  palette entries): background scan of cue texts over the `spellcheck` crate
+  and an installed `enchant-2`/`hunspell`/`aspell` backend, suggestion list,
+  single replacement, replace-all (one undo step), ignore, and
+  user-dictionary add; preferences `spell_language`,
+  `spell_dictionary_folder`, `spell_binary`; 5 helper tests. No dictionary
+  data is bundled and no network I/O is performed.
+- New `crates/updater` library crate (29th library crate): in-process updater
+  engine with Ed25519-signed manifest envelopes verified over the exact
+  payload bytes (`ring`), HTTPS-only URL validation, schema/version/channel/
+  platform checks, SHA-256 + exact-size artifact verification, bounded reads
+  (256 KiB manifest / 512 MiB artifact), safe staging with `create_new`,
+  staged apply with backup and manual rollback, and package-managed path
+  refusal; no network I/O in the crate; 15 unit tests.
+- `crates/updater/examples/release_dryrun.rs`: signs a manifest with an
+  ephemeral Ed25519 key and verifies all four desktop targets, tamper
+  rejection and wrong-anchor rejection; wired into `release.yml` as a
+  non-publishing dry-run step.
+- Desktop **Update center** panel: manifest URL, channel, Ed25519 trust
+  anchor, check/download/install progress, update badge, session history (cap
+  8), **Remind later**, **Roll back**, offline-mode gating and a 6-hour
+  periodic check when configured; preferences `update_manifest_url`,
+  `update_channel`, `update_trust_anchor`.
+- Engineering references `docs/engineering/UPDATE_SYSTEM.md` and
+  `docs/engineering/INSTALLED_SKILLS.md`; mission audit records
+  `AUDIT/{FINAL_PROJECT_BASELINE,PREVIOUS_PROMPTS_RECOVERY,COMPETITIVE_FEATURE_MATRIX,TOOLCHAIN_EVALUATION,PERFORMANCE_FINAL,UPDATE_SECURITY_REVIEW}.md`.
+
+#### Changed
+
+- `Cargo.lock`: `zbus` 5.19.0 → 5.19.2, `zbus_macros` 5.19.0 → 5.19.2,
+  `zvariant` 5.15.1 → 5.15.2, `zvariant_utils` 4.2.0 → 4.2.1, resolving
+  RUSTSEC-2026-0740 and RUSTSEC-2026-0741.
+- `deny.toml`: removed the obsolete `RUSTSEC-2026-0724` ignore (`ignore = []`).
+- `.github/workflows/release.yml`: pinned the release job toolchain to Rust
+  1.100.0 and added the signed-manifest dry-run step (ephemeral key; no
+  publish).
+- `apps/desktop/src/a11y.rs`: new `update_center` and `spellcheck` panel
+  states and dismissal targets; `theme.rs` menu/popup/modal styles;
+  `preferences.rs` new persisted fields with sanitization.
+- Locale catalogue now 788 message IDs per language (English + Arabic) with
+  the new menu, palette, spell-check and update strings.
+- README and `docs/USER_GUIDE.md` document menus, palette, spell-check panel
+  and update center.
+
+#### Not done (recorded gaps)
+
+- No production update feed, pinned trust anchor/rotation metadata or manifest
+  expiry; rollback remains manual and `discard_backup` is unused (D-116,
+  D-117); no end-to-end signed-feed update on a disposable install.
+- Spell-check panel replace-all uses exact substring replacement rather than
+  word boundaries (D-113); helper errors are English-only (D-114); upstream
+  `UseAlways.xml`, `ChangeAllDictionary` rewrite, `NoBreakAfterList` and UTF-16
+  indices remain unimplemented (D-110).
+- No tag or release (D-033); installers unsigned (D-019).
+
 ### Final product completion and upstream parity — 2026-12-27
 
 #### Added

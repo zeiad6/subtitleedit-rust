@@ -30,10 +30,13 @@ cloud-providers = { path = "../../crates/cloud-providers" }
 local-providers = { path = "../../crates/local-providers" }
 translation-engine = { path = "../../crates/translation-engine" }
 ui-components = { path = "../../crates/ui-components" }
+updater = { path = "../../crates/updater" }
+spellcheck = { path = "../../crates/spellcheck" }
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 rfd = "0.18.0"
+reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { workspace = true, features = ["rt", "macros", "time"] }
 
 iced = { version = "=0.14.0", default-features = false, features = [

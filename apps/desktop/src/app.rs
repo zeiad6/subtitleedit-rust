@@ -18,21 +18,22 @@ use crate::workspace;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use iced::alignment::Horizontal;
+use iced::alignment::{Horizontal, Vertical};
 use iced::widget::canvas::{self, Canvas, Frame as CanvasFrame, Geometry};
 use iced::widget::image::Handle as ImageHandle;
 use iced::widget::scrollable::Viewport;
 use iced::widget::space;
 use iced::widget::{
-    Column, Row, Space, button, checkbox, column, container, image as image_widget, pick_list, row,
-    scrollable, slider, text, text_input,
+    Column, Row, Space, button, checkbox, column, container, image as image_widget, mouse_area,
+    opaque, pick_list, row, scrollable, slider, stack, text, text_input,
 };
-use iced::{Alignment, Element, Length, Point, Size, Subscription, Task, Theme};
+use iced::{Alignment, Element, Length, Padding, Point, Size, Subscription, Task, Theme};
 
 use crate::batch::{
     self, BatchError, BatchFailure, BatchOutcome, BatchReport, BatchSkip, BatchTarget,
 };
 use crate::burn::{self, BurnReport};
+use crate::commands::{self, Command, CommandCategory};
 use crate::document::{Document, DocumentError};
 use crate::media::{self, MediaAsset};
 use crate::ocr::{self, OcrAsset};
@@ -43,6 +44,7 @@ use crate::preferences::{
 use crate::recent::{RecentFiles, recent_path};
 use crate::recovery::{Autosave, DEFAULT_INTERVAL, RecoveryEntry, RecoveryMeta, RecoveryStore};
 use crate::speech;
+use crate::spell;
 use crate::theme;
 use crate::translate::{self, TranslationConfig, TranslationReport};
 use subtitle_engine::repair::RepairReport;
@@ -59,12 +61,43 @@ const MEDIA_SUMMARY_SEPARATOR: &str = " · ";
 /// The capped cues from the last speech result and the uncapped total.
 type SpeechResultCues = (Vec<(String, f64, f64)>, usize);
 
+/// A newer release offered by the signed manifest.
+#[derive(Clone, Debug)]
+pub(crate) struct UpdateOffer {
+    /// The release version.
+    version: String,
+    /// The release notes carried in the verified manifest.
+    notes: String,
+    /// The artifact for this target.
+    artifact: updater::Artifact,
+}
+
+/// What a background manifest check produced; `Ok(None)` is up to date.
+type UpdateCheckResult = Result<Option<UpdateOffer>, String>;
+
+/// The backup path written by a background install.
+type UpdateInstallResult = Result<PathBuf, String>;
+
+/// Download phase: bytes are still arriving.
+const UPDATE_PHASE_DOWNLOAD: u8 = 0;
+/// Install phase: bytes are verified, staged and swapped into place.
+const UPDATE_PHASE_INSTALL: u8 = 1;
+/// Most session update-history entries kept in the update center.
+const UPDATE_HISTORY_CAP: usize = 8;
+/// How often the download progress label refreshes while an update runs.
+const UPDATE_PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
+/// Periodic background check cadence when a feed and trust anchor are set.
+const UPDATE_PERIODIC_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+
 /// Rows above which the grid stops building all of them.
 ///
 /// The 10,000-row prototype number kept here: a real subtitle file is smaller,
 /// but a converted batch file is not, and building 10,000 widgets is where an
 /// unvirtualized list falls over.
 const ROW_HEIGHT: f32 = 28.0;
+
+/// Height of the top menu bar, used to drop menus and click-catchers below it.
+const MENU_BAR_OFFSET: f32 = 42.0;
 
 /// The extensions both file dialogs offer, aliases included.
 ///
@@ -487,6 +520,62 @@ pub struct DesktopApp {
     workspace_error: String,
     /// The input that last received explicit keyboard focus.
     focused_target: Option<FocusTarget>,
+    /// The top-level menu currently dropped down, if any.
+    open_menu: Option<CommandCategory>,
+    /// Whether the command palette overlay is open.
+    show_palette: bool,
+    /// The command palette search query.
+    palette_query: String,
+    /// The highlighted row in the filtered palette results.
+    palette_selection: usize,
+    /// Whether the update center occupies the right side.
+    show_update_center: bool,
+    /// The signed update manifest URL, as typed.
+    update_url: String,
+    /// The release channel the update center accepts.
+    update_channel: updater::Channel,
+    /// The base64 Ed25519 public key used as the trust anchor, as typed.
+    update_trust_anchor: String,
+    /// Whether an update check or install is in flight.
+    update_busy: bool,
+    /// Why the last update operation failed, or an empty string.
+    update_error: String,
+    /// What the last update operation answered.
+    update_status: String,
+    /// A newer release version and its artifact, once a check found one.
+    update_available: Option<UpdateOffer>,
+    /// The backup path a verified install left behind, if one ran.
+    update_backup: Option<PathBuf>,
+    /// A generation counter that makes a stale update result harmless.
+    update_generation: u64,
+    /// Bytes downloaded so far for the artifact in flight.
+    update_downloaded: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    /// Worker phase of the update in flight (download or verified install).
+    update_phase: std::sync::Arc<std::sync::atomic::AtomicU8>,
+    /// The version the artifact in flight will install.
+    update_pending_version: String,
+    /// The offered artifact size, for the download progress percentage.
+    update_pending_total: u64,
+    /// Update centre history for this session, oldest first.
+    update_history: Vec<String>,
+    /// Whether the spell-check panel occupies the right side.
+    show_spellcheck: bool,
+    /// The spell-check language code, as typed.
+    spell_language: String,
+    /// The dictionary folder, as typed.
+    spell_folder: String,
+    /// The spell-checker binary, as typed.
+    spell_binary: String,
+    /// Whether a spell scan is in flight.
+    spell_busy: bool,
+    /// Why the last spell operation failed, or an empty string.
+    spell_error: String,
+    /// What the last spell operation answered.
+    spell_status: String,
+    /// Findings from the last completed scan.
+    spell_issues: Vec<spell::SpellIssue>,
+    /// A generation counter that makes a stale scan result harmless.
+    spell_generation: u64,
 }
 
 /// What the user did.
@@ -779,6 +868,74 @@ pub enum Message {
     DriftDetectionLoaded(u64, Result<audio_engine::DriftAnalysis, String>),
     /// Apply the measured drift correction to every cue in one undo step.
     ApplyDriftCorrection,
+    /// Open or close a top-level menu.
+    MenuToggled(CommandCategory),
+    /// Close any open top-level menu.
+    MenuClosed,
+    /// Run a menu or command-palette command by its registry id.
+    RunCommand(&'static str),
+    /// Show or hide the command palette.
+    ToggleCommandPalette,
+    /// The command palette query changed.
+    PaletteQueryChanged(String),
+    /// Move the palette highlight by a signed step.
+    PaletteNavigate(i32),
+    /// Run the highlighted palette command.
+    PaletteSubmit,
+    /// Run the palette command at a clicked row.
+    PaletteRun(usize),
+    /// Close the palette or the open menu without touching any panel.
+    PaletteClose,
+    /// Show or hide the update center.
+    ToggleUpdateCenter,
+    /// The update manifest URL changed.
+    UpdateUrlChanged(String),
+    /// The update trust anchor changed.
+    UpdateTrustAnchorChanged(String),
+    /// A release channel was picked.
+    UpdateChannelPicked(updater::Channel),
+    /// Fetch and verify the signed update manifest.
+    CheckForUpdate,
+    /// The background manifest check finished.
+    UpdateCheckFinished(u64, UpdateCheckResult),
+    /// Download, verify and install the offered update.
+    DownloadUpdate,
+    /// The background download finished.
+    UpdateDownloadFinished(u64, UpdateInstallResult),
+    /// Restore the previous binary from its backup.
+    RollbackUpdate,
+    /// The rollback finished.
+    UpdateRollbackFinished(Result<(), String>),
+    /// Refresh the download progress label while an update is busy.
+    UpdateProgressTick,
+    /// Dismiss the offered version until the next explicit check.
+    RemindUpdateLater,
+    /// A periodic automatic check ticked while a feed is configured.
+    PeriodicUpdateCheck,
+    /// Show or hide the spell-check panel.
+    ToggleSpellcheck,
+    /// The spell-check language changed.
+    SpellLanguageChanged(String),
+    /// The dictionary folder changed.
+    SpellFolderChanged(String),
+    /// The spell-checker binary changed.
+    SpellBinaryChanged(String),
+    /// Pick the dictionary folder with the native dialog.
+    SpellChooseFolder,
+    /// Pick the spell-checker binary with the native dialog.
+    SpellChooseBinary,
+    /// Scan the open document with the configured backend.
+    RunSpellcheck,
+    /// The background spell scan finished.
+    SpellcheckFinished(u64, Result<Vec<spell::SpellIssue>, String>),
+    /// Replace one finding with a suggestion, by finding index.
+    SpellApplySuggestion(usize, String),
+    /// Replace every occurrence of one finding's word.
+    SpellChangeAll(usize, String),
+    /// Remove one finding from the list without editing.
+    SpellIgnore(usize),
+    /// Add one finding's word to the user dictionary.
+    SpellAddWord(usize),
 }
 
 /// Turn a blocking task's `JoinError` into the user-visible error string.
@@ -799,6 +956,117 @@ fn blocking_task_error(operation: &str, error: tokio::task::JoinError) -> String
         }
         Err(cancelled) => format!("{operation}: {cancelled}"),
     }
+}
+
+/// The backup path an install keeps beside the running binary.
+///
+/// It sits in the same directory as the target so replacing the target is an
+/// atomic rename, and it carries a fixed suffix so a stale backup from an
+/// earlier install is detected rather than overwritten.
+fn update_backup_path(target: &Path) -> PathBuf {
+    let name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| "subtitle-edit-desktop".to_string());
+    target.with_file_name(format!("{name}.previous"))
+}
+
+/// Fetch the signed manifest envelope from an HTTPS URL.
+///
+/// The manifest is fetched in bounded chunks so a hostile or misconfigured
+/// server cannot make the shell allocate more than
+/// [`updater::MAX_MANIFEST_BYTES`], and redirects are capped so a feed cannot
+/// bounce the client through an unbounded chain.
+async fn fetch_manifest_bytes(url: String) -> Result<Vec<u8>, String> {
+    let response = https_client()?
+        .get(&url)
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("manifest request returned {}", response.status()));
+    }
+    if let Some(length) = response.content_length()
+        && length > updater::MAX_MANIFEST_BYTES as u64
+    {
+        return Err(format!(
+            "manifest is {length} bytes, larger than the {} byte limit",
+            updater::MAX_MANIFEST_BYTES
+        ));
+    }
+    read_bounded(
+        response,
+        updater::MAX_MANIFEST_BYTES as u64,
+        "manifest",
+        None,
+    )
+    .await
+}
+
+/// Fetch the offered update artifact from an HTTPS URL.
+///
+/// The read is capped at the smaller of the declared artifact size and the
+/// crate's absolute artifact ceiling; the caller still verifies size and
+/// SHA-256 before staging, so a truncated or altered download never installs.
+async fn fetch_artifact_bytes(
+    url: String,
+    expected_size: u64,
+    progress: std::sync::Arc<std::sync::atomic::AtomicU64>,
+) -> Result<Vec<u8>, String> {
+    if expected_size > updater::MAX_ARTIFACT_BYTES {
+        return Err(format!(
+            "artifact declares {expected_size} bytes, larger than the {} byte limit",
+            updater::MAX_ARTIFACT_BYTES
+        ));
+    }
+    let response = https_client()?
+        .get(&url)
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("artifact request returned {}", response.status()));
+    }
+    if let Some(length) = response.content_length()
+        && length > expected_size
+    {
+        return Err(format!(
+            "artifact response declares {length} bytes, expected {expected_size}"
+        ));
+    }
+    read_bounded(response, expected_size, "artifact", Some(&progress)).await
+}
+
+/// An HTTPS-only HTTP client with bounded redirects and timeouts.
+fn https_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .timeout(Duration::from_secs(60))
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|error| error.to_string())
+}
+
+/// Read a response body while refusing to exceed `limit` bytes.
+async fn read_bounded(
+    mut response: reqwest::Response,
+    limit: u64,
+    what: &str,
+    progress: Option<&std::sync::atomic::AtomicU64>,
+) -> Result<Vec<u8>, String> {
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+        let total = bytes.len() as u64 + chunk.len() as u64;
+        if total > limit {
+            return Err(format!("{what} exceeds the {limit} byte limit"));
+        }
+        bytes.extend_from_slice(&chunk);
+        if let Some(progress) = progress {
+            progress.store(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    Ok(bytes)
 }
 
 impl DesktopApp {
@@ -840,6 +1108,13 @@ impl DesktopApp {
         let batch_output_dir = preferences.batch_output_dir.clone();
         let batch_target = preferences.batch_target.clone();
         let batch_overwrite = preferences.batch_overwrite;
+        let update_url = preferences.update_manifest_url.clone();
+        let update_channel = updater::Channel::parse(&preferences.update_channel)
+            .unwrap_or(updater::Channel::Stable);
+        let update_trust_anchor = preferences.update_trust_anchor.clone();
+        let spell_language = preferences.spell_language.clone();
+        let spell_folder = preferences.spell_dictionary_folder.clone();
+        let spell_binary = preferences.spell_binary.clone();
         let recovery = RecoveryStore::default_store();
         let recoveries = recovery
             .as_ref()
@@ -1000,6 +1275,36 @@ impl DesktopApp {
             workspace_run: None,
             workspace_error: String::new(),
             focused_target: None,
+            open_menu: None,
+            show_palette: false,
+            palette_query: String::new(),
+            palette_selection: 0,
+            show_update_center: false,
+            update_url,
+            update_channel,
+            update_trust_anchor,
+            update_busy: false,
+            update_error: String::new(),
+            update_status: String::new(),
+            update_available: None,
+            update_backup: None,
+            update_generation: 0,
+            update_downloaded: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            update_phase: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(
+                UPDATE_PHASE_DOWNLOAD,
+            )),
+            update_pending_version: String::new(),
+            update_pending_total: 0,
+            update_history: Vec::new(),
+            show_spellcheck: false,
+            spell_language,
+            spell_folder,
+            spell_binary,
+            spell_busy: false,
+            spell_error: String::new(),
+            spell_status: String::new(),
+            spell_issues: Vec::new(),
+            spell_generation: 0,
         }
     }
 
@@ -1079,6 +1384,8 @@ impl DesktopApp {
             preferences: self.show_preferences,
             batch: self.show_batch,
             workspace: self.show_workspace,
+            update_center: self.show_update_center,
+            spellcheck: self.show_spellcheck,
             issues: self.show_issues,
             ai: self.show_ai,
             speech: self.show_speech,
@@ -1708,6 +2015,8 @@ impl DesktopApp {
                     self.show_ai = false;
                     self.show_batch = false;
                     self.show_workspace = false;
+                    self.show_update_center = false;
+                    self.show_spellcheck = false;
                     Task::none()
                 } else {
                     if let Some(player) = self.playback.as_ref() {
@@ -1728,6 +2037,8 @@ impl DesktopApp {
                     self.show_ai = false;
                     self.show_batch = false;
                     self.show_workspace = false;
+                    self.show_update_center = false;
+                    self.show_spellcheck = false;
                     self.focus_panel_entry(WhichPanel::Ocr)
                 } else {
                     self.focus_after_close(WhichPanel::Ocr)
@@ -1742,6 +2053,8 @@ impl DesktopApp {
                     self.show_ai = false;
                     self.show_batch = false;
                     self.show_workspace = false;
+                    self.show_update_center = false;
+                    self.show_spellcheck = false;
                     self.shortcut_edits = self.preferences.shortcuts.clone();
                     self.preferences_autosave = self.preferences.autosave_secs.to_string();
                     self.reload_validation_fields();
@@ -1760,6 +2073,8 @@ impl DesktopApp {
                     self.show_preferences = false;
                     self.show_batch = false;
                     self.show_workspace = false;
+                    self.show_update_center = false;
+                    self.show_spellcheck = false;
                     self.focus_panel_entry(WhichPanel::Ai)
                 } else {
                     self.focus_after_close(WhichPanel::Ai)
@@ -1931,6 +2246,8 @@ impl DesktopApp {
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.show_workspace = false;
+                    self.show_update_center = false;
+                    self.show_spellcheck = false;
                     self.batch_error.clear();
                     self.focus_panel_entry(WhichPanel::Batch)
                 } else {
@@ -1946,6 +2263,8 @@ impl DesktopApp {
                     self.show_preferences = false;
                     self.show_ai = false;
                     self.show_batch = false;
+                    self.show_update_center = false;
+                    self.show_spellcheck = false;
                     self.workspace_error.clear();
                     Task::none()
                 } else {
@@ -1981,6 +2300,8 @@ impl DesktopApp {
                     WhichPanel::Preferences => self.show_preferences = false,
                     WhichPanel::Batch => self.show_batch = false,
                     WhichPanel::Workspace => self.show_workspace = false,
+                    WhichPanel::UpdateCenter => self.show_update_center = false,
+                    WhichPanel::Spellcheck => self.show_spellcheck = false,
                     WhichPanel::Issues => self.show_issues = false,
                     WhichPanel::Ai => self.show_ai = false,
                     WhichPanel::Speech => self.show_speech = false,
@@ -2061,6 +2382,8 @@ impl DesktopApp {
                     self.show_ai = false;
                     self.show_batch = false;
                     self.show_workspace = false;
+                    self.show_update_center = false;
+                    self.show_spellcheck = false;
                     self.focus_panel_entry(WhichPanel::Speech)
                 } else {
                     self.focus_after_close(WhichPanel::Speech)
@@ -2143,6 +2466,769 @@ impl DesktopApp {
             Message::ApplyDriftCorrection => {
                 self.apply_drift_correction();
                 Task::none()
+            }
+            Message::MenuToggled(category) => {
+                if self.open_menu == Some(category) {
+                    self.open_menu = None;
+                } else {
+                    self.open_menu = Some(category);
+                    self.show_palette = false;
+                }
+                Task::none()
+            }
+            Message::MenuClosed => {
+                self.open_menu = None;
+                Task::none()
+            }
+            Message::RunCommand(id) => self.run_command(id),
+            Message::ToggleCommandPalette => {
+                self.show_palette = !self.show_palette;
+                if self.show_palette {
+                    self.open_menu = None;
+                    self.palette_query.clear();
+                    self.palette_selection = 0;
+                    self.focus_target(FocusTarget::PaletteQuery)
+                } else {
+                    self.close_palette_focus()
+                }
+            }
+            Message::PaletteQueryChanged(value) => {
+                self.palette_query = value;
+                self.palette_selection = 0;
+                Task::none()
+            }
+            Message::PaletteNavigate(step) => {
+                if !self.show_palette {
+                    return Task::none();
+                }
+                let len = self.palette_results().len();
+                if len == 0 {
+                    self.palette_selection = 0;
+                    return Task::none();
+                }
+                let current = self.palette_selection.min(len - 1) as i32;
+                let next = (current + step).rem_euclid(len as i32);
+                self.palette_selection = next as usize;
+                Task::none()
+            }
+            Message::PaletteSubmit => {
+                if !self.show_palette {
+                    return Task::none();
+                }
+                let index = self.palette_selection;
+                self.submit_palette_at(index)
+            }
+            Message::PaletteRun(index) => {
+                if !self.show_palette {
+                    return Task::none();
+                }
+                self.submit_palette_at(index)
+            }
+            Message::PaletteClose => {
+                if self.show_palette {
+                    self.show_palette = false;
+                    self.close_palette_focus()
+                } else {
+                    self.open_menu = None;
+                    Task::none()
+                }
+            }
+            Message::ToggleUpdateCenter => {
+                self.show_update_center = !self.show_update_center;
+                if self.show_update_center {
+                    self.show_preferences = false;
+                    self.show_batch = false;
+                    self.show_workspace = false;
+                    self.show_ai = false;
+                    self.show_speech = false;
+                    self.show_ocr = false;
+                    self.show_media = false;
+                    self.show_spellcheck = false;
+                    self.update_error.clear();
+                    self.focus_panel_entry(WhichPanel::UpdateCenter)
+                } else {
+                    self.focus_after_close(WhichPanel::UpdateCenter)
+                }
+            }
+            Message::UpdateUrlChanged(value) => {
+                self.update_url = value;
+                self.update_error.clear();
+                Task::none()
+            }
+            Message::UpdateTrustAnchorChanged(value) => {
+                self.update_trust_anchor = value;
+                self.update_error.clear();
+                Task::none()
+            }
+            Message::UpdateChannelPicked(channel) => {
+                if self.update_channel != channel {
+                    self.update_channel = channel;
+                    self.update_available = None;
+                    self.update_status.clear();
+                    self.update_error.clear();
+                }
+                Task::none()
+            }
+            Message::CheckForUpdate => self.start_update_check(),
+            Message::UpdateCheckFinished(generation, result) => {
+                self.update_check_finished(generation, result);
+                Task::none()
+            }
+            Message::DownloadUpdate => self.download_update(),
+            Message::UpdateDownloadFinished(generation, result) => {
+                self.update_download_finished(generation, result);
+                Task::none()
+            }
+            Message::RollbackUpdate => self.rollback_update(),
+            Message::UpdateRollbackFinished(result) => {
+                self.update_rollback_finished(result);
+                Task::none()
+            }
+            Message::UpdateProgressTick => {
+                self.refresh_update_progress();
+                Task::none()
+            }
+            Message::RemindUpdateLater => {
+                if self.update_available.take().is_some() {
+                    self.update_error.clear();
+                    self.update_status = self.t("update.reminded");
+                    self.status = self.update_status.clone();
+                }
+                Task::none()
+            }
+            Message::PeriodicUpdateCheck => {
+                if self.offline_mode
+                    || self.update_busy
+                    || self.update_url.trim().is_empty()
+                    || self.update_trust_anchor.trim().is_empty()
+                {
+                    Task::none()
+                } else {
+                    self.start_update_check()
+                }
+            }
+            Message::ToggleSpellcheck => {
+                self.show_spellcheck = !self.show_spellcheck;
+                if self.show_spellcheck {
+                    self.show_preferences = false;
+                    self.show_batch = false;
+                    self.show_workspace = false;
+                    self.show_ai = false;
+                    self.show_speech = false;
+                    self.show_ocr = false;
+                    self.show_media = false;
+                    self.show_update_center = false;
+                    self.spell_error.clear();
+                    self.focus_panel_entry(WhichPanel::Spellcheck)
+                } else {
+                    self.focus_after_close(WhichPanel::Spellcheck)
+                }
+            }
+            Message::SpellLanguageChanged(value) => {
+                self.spell_language = value;
+                self.spell_error.clear();
+                Task::none()
+            }
+            Message::SpellFolderChanged(value) => {
+                self.spell_folder = value;
+                self.spell_error.clear();
+                Task::none()
+            }
+            Message::SpellBinaryChanged(value) => {
+                self.spell_binary = value;
+                self.spell_error.clear();
+                Task::none()
+            }
+            Message::SpellChooseFolder => self.spell_choose_folder(),
+            Message::SpellChooseBinary => self.spell_choose_binary(),
+            Message::RunSpellcheck => self.run_spellcheck(),
+            Message::SpellcheckFinished(generation, result) => {
+                self.spellcheck_finished(generation, result);
+                Task::none()
+            }
+            Message::SpellApplySuggestion(index, replacement) => {
+                self.spell_apply_suggestion(index, replacement);
+                Task::none()
+            }
+            Message::SpellChangeAll(index, replacement) => {
+                self.spell_change_all(index, replacement);
+                Task::none()
+            }
+            Message::SpellIgnore(index) => {
+                self.spell_ignore(index);
+                Task::none()
+            }
+            Message::SpellAddWord(index) => {
+                self.spell_add_word(index);
+                Task::none()
+            }
+        }
+    }
+
+    /// Commands the palette currently offers: the registry filtered by the
+    /// query and by availability (draft commands appear only with a recovery).
+    fn palette_results(&self) -> Vec<&'static Command> {
+        commands::filter_commands(&self.palette_query, |key| self.t(key))
+            .into_iter()
+            .filter(|command| self.command_available(command.id))
+            .collect()
+    }
+
+    /// Whether a command can run in the current state.
+    fn command_available(&self, id: &str) -> bool {
+        match id {
+            "file.restore-draft" | "file.discard-draft" => !self.recoveries.is_empty(),
+            _ => true,
+        }
+    }
+
+    /// Run the command at `index` in the current palette results and close the
+    /// palette.
+    fn submit_palette_at(&mut self, index: usize) -> Task<Message> {
+        let results = self.palette_results();
+        let Some(command) = results.get(index).copied() else {
+            return Task::none();
+        };
+        self.show_palette = false;
+        let focus = self.close_palette_focus();
+        let run = self.run_command(command.id);
+        Task::batch(vec![focus, run])
+    }
+
+    /// Move focus out of the palette's query field when the overlay closes.
+    fn close_palette_focus(&mut self) -> Task<Message> {
+        if self.focused_target != Some(FocusTarget::PaletteQuery) {
+            return Task::none();
+        }
+        let open = dismissal_target(self.panel_states());
+        match a11y::panel_entry_target(open) {
+            Some(target) => self.focus_target(target),
+            None => self.focus_target(FocusTarget::Editor),
+        }
+    }
+
+    /// Dispatch one registry command through the shell's existing messages.
+    fn run_command(&mut self, id: &'static str) -> Task<Message> {
+        // Choosing a menu entry runs its command and dismisses the dropdown;
+        // leaving the menu open would sit on top of the panel it just opened.
+        self.open_menu = None;
+        match message_for_command(id) {
+            Some(message) => self.update(message),
+            None => {
+                self.status = self.tf("status.unknown_command", &[("id", id)]);
+                Task::none()
+            }
+        }
+    }
+
+    /// Refuse update work while the offline gate is on or another operation is
+    /// running. Returns the error text when refused.
+    fn update_operation_refusal(&mut self) -> Option<String> {
+        let refusal = if self.offline_mode {
+            Some(self.t("update.offline_refused"))
+        } else if self.update_busy {
+            Some(self.t("update.already_busy"))
+        } else {
+            None
+        };
+        if let Some(reason) = &refusal {
+            self.update_error = reason.clone();
+            self.status = reason.clone();
+        }
+        refusal
+    }
+
+    /// Fetch, verify and compare the signed update manifest in the background.
+    fn start_update_check(&mut self) -> Task<Message> {
+        if self.update_operation_refusal().is_some() {
+            return Task::none();
+        }
+        let url = self.update_url.trim().to_string();
+        if let Err(error) = updater::validate_artifact_url(&url) {
+            self.update_error = self.tf("update.invalid_url", &[("error", &error.to_string())]);
+            self.status = self.update_error.clone();
+            return Task::none();
+        }
+        let anchor = self.update_trust_anchor.trim().to_string();
+        if let Err(error) = updater::trust_anchor_fingerprint(&anchor) {
+            self.update_error = self.tf(
+                "update.invalid_trust_anchor",
+                &[("error", &error.to_string())],
+            );
+            self.status = self.update_error.clone();
+            return Task::none();
+        }
+        let Some(platform) = updater::Platform::current() else {
+            self.update_error = self.t("update.unsupported_platform");
+            self.status = self.update_error.clone();
+            return Task::none();
+        };
+        let Some(arch) = updater::Arch::current() else {
+            self.update_error = self.t("update.unsupported_platform");
+            self.status = self.update_error.clone();
+            return Task::none();
+        };
+        let channel = self.update_channel;
+        let current_version = env!("CARGO_PKG_VERSION").to_string();
+        self.update_busy = true;
+        self.update_error.clear();
+        self.update_available = None;
+        self.update_status = self.t("update.checking");
+        self.status = self.update_status.clone();
+        self.update_generation = self.update_generation.wrapping_add(1);
+        let generation = self.update_generation;
+        Task::perform(
+            async move {
+                let bytes = fetch_manifest_bytes(url).await?;
+                let verified =
+                    updater::verify_manifest(&bytes, &anchor).map_err(|error| error.to_string())?;
+                let notes = verified.manifest.notes.clone();
+                match updater::check_for_update(
+                    &verified.manifest,
+                    &current_version,
+                    channel,
+                    platform,
+                    arch,
+                )
+                .map_err(|error| error.to_string())?
+                {
+                    updater::CheckOutcome::UpdateAvailable { version, artifact } => {
+                        Ok(Some(UpdateOffer {
+                            version,
+                            notes,
+                            artifact,
+                        }))
+                    }
+                    updater::CheckOutcome::UpToDate { .. } => Ok(None),
+                }
+            },
+            move |result| Message::UpdateCheckFinished(generation, result),
+        )
+    }
+
+    fn update_check_finished(&mut self, generation: u64, result: UpdateCheckResult) {
+        if generation != self.update_generation {
+            return;
+        }
+        self.update_busy = false;
+        match result {
+            Ok(Some(offer)) => {
+                let version = offer.version.clone();
+                self.update_available = Some(offer);
+                self.update_error.clear();
+                self.update_status = self.tf("update.available", &[("version", &version)]);
+                self.status = self.update_status.clone();
+                let entry = self.tf("update.history_available", &[("version", &version)]);
+                self.record_update_history(entry);
+            }
+            Ok(None) => {
+                self.update_available = None;
+                self.update_error.clear();
+                self.update_status = self.tf(
+                    "update.up_to_date",
+                    &[("version", env!("CARGO_PKG_VERSION"))],
+                );
+                self.status = self.update_status.clone();
+                let entry = self.tf(
+                    "update.history_up_to_date",
+                    &[("version", env!("CARGO_PKG_VERSION"))],
+                );
+                self.record_update_history(entry);
+            }
+            Err(error) => {
+                self.update_available = None;
+                self.update_status.clear();
+                self.update_error = self.tf("update.error", &[("error", &error)]);
+                self.status = self.update_error.clone();
+                self.record_update_history(self.t("update.history_error"));
+            }
+        }
+    }
+
+    /// Append one session update-history entry, keeping the newest entries.
+    fn record_update_history(&mut self, entry: String) {
+        if self.update_history.len() >= UPDATE_HISTORY_CAP {
+            self.update_history.remove(0);
+        }
+        self.update_history.push(entry);
+    }
+
+    /// Refresh the status line from the download counters shared with the
+    /// background task, and report the install phase once bytes are complete.
+    fn refresh_update_progress(&mut self) {
+        if !self.update_busy || self.update_pending_total == 0 {
+            return;
+        }
+        let phase = self.update_phase.load(std::sync::atomic::Ordering::Relaxed);
+        let next = if phase == UPDATE_PHASE_INSTALL {
+            self.tf(
+                "update.verifying",
+                &[("version", &self.update_pending_version)],
+            )
+        } else {
+            let downloaded = self
+                .update_downloaded
+                .load(std::sync::atomic::Ordering::Relaxed)
+                .min(self.update_pending_total);
+            let percent = downloaded.saturating_mul(100) / self.update_pending_total;
+            self.tf(
+                "update.progress",
+                &[
+                    ("version", &self.update_pending_version),
+                    ("percent", &percent.to_string()),
+                ],
+            )
+        };
+        if next != self.update_status {
+            self.status = next.clone();
+            self.update_status = next;
+        }
+    }
+
+    /// Download the offered artifact, re-verify it, and install it atomically
+    /// beside the running binary after keeping a rollback backup.
+    fn download_update(&mut self) -> Task<Message> {
+        if self.update_operation_refusal().is_some() {
+            return Task::none();
+        }
+        let Some(offer) = self.update_available.clone() else {
+            self.update_error = self.t("update.nothing_to_install");
+            self.status = self.update_error.clone();
+            return Task::none();
+        };
+        let version = offer.version;
+        let artifact = offer.artifact;
+        if let Err(error) = updater::validate_artifact_url(&artifact.url) {
+            self.update_error = self.tf("update.invalid_url", &[("error", &error.to_string())]);
+            self.status = self.update_error.clone();
+            return Task::none();
+        }
+        let target = match std::env::current_exe() {
+            Ok(path) => path,
+            Err(error) => {
+                self.update_error =
+                    self.tf("update.install_error", &[("error", &error.to_string())]);
+                self.status = self.update_error.clone();
+                return Task::none();
+            }
+        };
+        let backup = update_backup_path(&target);
+        self.update_busy = true;
+        self.update_error.clear();
+        self.update_downloaded
+            .store(0, std::sync::atomic::Ordering::Relaxed);
+        self.update_phase
+            .store(UPDATE_PHASE_DOWNLOAD, std::sync::atomic::Ordering::Relaxed);
+        self.update_pending_version = version.clone();
+        self.update_pending_total = artifact.size;
+        self.update_status = self.tf("update.downloading", &[("version", &version)]);
+        self.status = self.update_status.clone();
+        self.update_generation = self.update_generation.wrapping_add(1);
+        let generation = self.update_generation;
+        let task_error = self.t("error.task_update_download");
+        let progress = self.update_downloaded.clone();
+        let phase = self.update_phase.clone();
+        Task::perform(
+            async move {
+                let bytes =
+                    fetch_artifact_bytes(artifact.url.clone(), artifact.size, progress).await?;
+                phase.store(UPDATE_PHASE_INSTALL, std::sync::atomic::Ordering::Relaxed);
+                tokio::task::spawn_blocking(move || {
+                    updater::apply_verified_update(&artifact, &bytes, &target, &backup)
+                        .map(|()| backup)
+                        .map_err(|error| error.to_string())
+                })
+                .await
+                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+            },
+            move |result| Message::UpdateDownloadFinished(generation, result),
+        )
+    }
+
+    fn update_download_finished(&mut self, generation: u64, result: UpdateInstallResult) {
+        if generation != self.update_generation {
+            return;
+        }
+        self.update_busy = false;
+        self.update_pending_version.clear();
+        self.update_pending_total = 0;
+        self.update_phase
+            .store(UPDATE_PHASE_DOWNLOAD, std::sync::atomic::Ordering::Relaxed);
+        match result {
+            Ok(backup) => {
+                let version = self
+                    .update_available
+                    .take()
+                    .map(|offer| offer.version)
+                    .unwrap_or_default();
+                self.update_backup = Some(backup);
+                self.update_error.clear();
+                self.update_status = self.tf("update.installed", &[("version", &version)]);
+                self.status = self.update_status.clone();
+                if !version.is_empty() {
+                    let entry = self.tf("update.history_installed", &[("version", &version)]);
+                    self.record_update_history(entry);
+                }
+            }
+            Err(error) => {
+                self.update_status.clear();
+                self.update_error = self.tf("update.install_error", &[("error", &error)]);
+                self.status = self.update_error.clone();
+            }
+        }
+    }
+
+    /// Restore the previous binary from the backup kept by the last install.
+    fn rollback_update(&mut self) -> Task<Message> {
+        if self.update_busy {
+            return Task::none();
+        }
+        let Some(backup) = self.update_backup.clone() else {
+            self.update_error = self.t("update.no_backup");
+            self.status = self.update_error.clone();
+            return Task::none();
+        };
+        let target = match std::env::current_exe() {
+            Ok(path) => path,
+            Err(error) => {
+                self.update_error =
+                    self.tf("update.rollback_error", &[("error", &error.to_string())]);
+                self.status = self.update_error.clone();
+                return Task::none();
+            }
+        };
+        self.update_busy = true;
+        self.update_error.clear();
+        self.update_status = self.t("update.rolling_back");
+        self.status = self.update_status.clone();
+        let task_error = self.t("error.task_update");
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    updater::rollback(&target, &backup).map_err(|error| error.to_string())
+                })
+                .await
+                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+            },
+            Message::UpdateRollbackFinished,
+        )
+    }
+
+    fn update_rollback_finished(&mut self, result: Result<(), String>) {
+        self.update_busy = false;
+        match result {
+            Ok(()) => {
+                self.update_backup = None;
+                self.update_error.clear();
+                self.update_status = self.t("update.rolled_back");
+                self.status = self.update_status.clone();
+                self.record_update_history(self.t("update.history_rollback"));
+            }
+            Err(error) => {
+                self.update_status.clear();
+                self.update_error = self.tf("update.rollback_error", &[("error", &error)]);
+                self.status = self.update_error.clone();
+            }
+        }
+    }
+
+    /// Pick the dictionary folder with the native dialog.
+    fn spell_choose_folder(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
+        let picked = rfd::FileDialog::new()
+            .set_title(self.t("dialog.spell_folder"))
+            .pick_folder();
+        if let Some(path) = picked {
+            self.spell_folder = path.display().to_string();
+            self.spell_error.clear();
+        } else {
+            self.status = self.t("spell.folder_cancelled");
+        }
+        self.focus_after_dialog(saved)
+    }
+
+    /// Pick the spell-checker binary with the native dialog.
+    fn spell_choose_binary(&mut self) -> Task<Message> {
+        let saved = self.focused_target;
+        let picked = rfd::FileDialog::new()
+            .set_title(self.t("dialog.spell_binary"))
+            .pick_file();
+        if let Some(path) = picked {
+            self.spell_binary = path.display().to_string();
+            self.spell_error.clear();
+        } else {
+            self.status = self.t("spell.binary_cancelled");
+        }
+        self.focus_after_dialog(saved)
+    }
+
+    /// Scan every paragraph with the configured local backend in the
+    /// background. A failed scan is reported as an error, never as clean.
+    fn run_spellcheck(&mut self) -> Task<Message> {
+        if self.spell_busy {
+            self.status = self.t("spell.already_running");
+            return Task::none();
+        }
+        let texts: Vec<String> = self
+            .document
+            .subtitle()
+            .paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text.clone())
+            .collect();
+        if texts.is_empty() {
+            self.spell_issues.clear();
+            self.spell_error = self.t("spell.needs_document");
+            self.status = self.spell_error.clone();
+            return Task::none();
+        }
+        let language = self.spell_language.trim().to_string();
+        let folder = self.spell_folder.trim().to_string();
+        let binary = self.spell_binary.trim().to_string();
+        self.spell_busy = true;
+        self.spell_error.clear();
+        self.spell_issues.clear();
+        self.spell_status = self.t("spell.running");
+        self.status = self.spell_status.clone();
+        self.spell_generation = self.spell_generation.wrapping_add(1);
+        let generation = self.spell_generation;
+        let task_error = self.t("error.task_spell");
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    spell::scan_texts(&language, &folder, &binary, &texts)
+                })
+                .await
+                .unwrap_or_else(|error| Err(blocking_task_error(&task_error, error)))
+            },
+            move |result| Message::SpellcheckFinished(generation, result),
+        )
+    }
+
+    fn spellcheck_finished(
+        &mut self,
+        generation: u64,
+        result: Result<Vec<spell::SpellIssue>, String>,
+    ) {
+        if generation != self.spell_generation {
+            return;
+        }
+        self.spell_busy = false;
+        match result {
+            Ok(issues) => {
+                let count = issues.len();
+                self.spell_issues = issues;
+                self.spell_error.clear();
+                self.spell_status = if count == 0 {
+                    self.t("spell.clean")
+                } else {
+                    self.tf("spell.found", &[("count", &count.to_string())])
+                };
+                self.status = self.spell_status.clone();
+            }
+            Err(error) => {
+                self.spell_issues.clear();
+                self.spell_status.clear();
+                self.spell_error = self.tf("spell.error", &[("error", &error)]);
+                self.status = self.spell_error.clone();
+            }
+        }
+    }
+
+    /// Replace one finding with a suggestion and keep the remaining findings in
+    /// that paragraph addressable after the text length change.
+    fn spell_apply_suggestion(&mut self, index: usize, replacement: String) {
+        let Some(issue) = self.spell_issues.get(index).cloned() else {
+            return;
+        };
+        let Some(paragraph) = self.document.paragraph(issue.paragraph_index) else {
+            self.spell_issues.remove(index);
+            return;
+        };
+        let Some(updated) =
+            spell::replace_word_at(&paragraph.text, issue.char_index, &issue.word, &replacement)
+        else {
+            self.spell_issues.remove(index);
+            self.spell_error = self.t("spell.stale");
+            self.spell_status.clear();
+            self.status = self.spell_error.clone();
+            return;
+        };
+        self.document
+            .set_paragraph_text(issue.paragraph_index, updated);
+        self.refresh_editor();
+        self.spell_issues.remove(index);
+        let word_chars = issue.word.chars().count();
+        let edit_end = issue.char_index.saturating_add(word_chars);
+        let delta = replacement.chars().count() as isize - word_chars as isize;
+        for other in &mut self.spell_issues {
+            if other.paragraph_index == issue.paragraph_index && other.char_index >= edit_end {
+                other.char_index = (other.char_index as isize + delta).max(0) as usize;
+            }
+        }
+        self.spell_error.clear();
+        self.spell_status = self.tf(
+            "spell.applied",
+            &[("word", &issue.word), ("replacement", &replacement)],
+        );
+        self.status = self.spell_status.clone();
+    }
+
+    /// Replace every occurrence of one finding's word in one undo step.
+    fn spell_change_all(&mut self, index: usize, replacement: String) {
+        let Some(issue) = self.spell_issues.get(index).cloned() else {
+            return;
+        };
+        let mut edits = Vec::new();
+        for (paragraph_index, paragraph) in self.document.subtitle().paragraphs.iter().enumerate() {
+            if let Some(updated) =
+                spell::replace_all_word(&paragraph.text, &issue.word, &replacement)
+            {
+                edits.push((paragraph_index, updated));
+            }
+        }
+        let changed = self.document.replace_texts(&edits);
+        if changed == 0 {
+            self.spell_issues.remove(index);
+            self.spell_error = self.t("spell.stale");
+            self.spell_status.clear();
+            self.status = self.spell_error.clone();
+            return;
+        }
+        self.spell_issues.retain(|found| found.word != issue.word);
+        self.refresh_editor();
+        self.spell_error.clear();
+        self.spell_status = self.tf("spell.changed_all", &[("word", &issue.word)]);
+        self.status = self.spell_status.clone();
+    }
+
+    /// Drop one finding without touching the document.
+    fn spell_ignore(&mut self, index: usize) {
+        let Some(issue) = self.spell_issues.get(index).cloned() else {
+            return;
+        };
+        self.spell_issues.remove(index);
+        self.spell_error.clear();
+        self.spell_status = self.tf("spell.ignored", &[("word", &issue.word)]);
+        self.status = self.spell_status.clone();
+    }
+
+    /// Add one finding's word to the user dictionary and drop matching findings.
+    fn spell_add_word(&mut self, index: usize) {
+        let Some(issue) = self.spell_issues.get(index).cloned() else {
+            return;
+        };
+        match spell::add_user_word(&self.spell_folder, &self.spell_language, &issue.word) {
+            Ok(()) => {
+                self.spell_issues.retain(|found| found.word != issue.word);
+                self.spell_error.clear();
+                self.spell_status = self.tf("spell.added_word", &[("word", &issue.word)]);
+                self.status = self.spell_status.clone();
+            }
+            Err(error) => {
+                self.spell_status.clear();
+                self.spell_error = self.tf("spell.add_word_error", &[("error", &error)]);
+                self.status = self.spell_error.clone();
             }
         }
     }
@@ -2682,6 +3768,12 @@ impl DesktopApp {
         built.batch_output_dir = self.preferences.batch_output_dir.clone();
         built.batch_target = self.preferences.batch_target.clone();
         built.batch_overwrite = self.preferences.batch_overwrite;
+        built.update_manifest_url = self.update_url.clone();
+        built.update_channel = self.update_channel.as_str().to_string();
+        built.update_trust_anchor = self.update_trust_anchor.clone();
+        built.spell_language = self.spell_language.clone();
+        built.spell_dictionary_folder = self.spell_folder.clone();
+        built.spell_binary = self.spell_binary.clone();
         built.language = self.localization.current_language().code().to_string();
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error = self.t("error.preferences_unknown_dir");
@@ -2743,6 +3835,13 @@ impl DesktopApp {
         self.batch_output_dir = self.preferences.batch_output_dir.clone();
         self.batch_target = self.preferences.batch_target.clone();
         self.batch_overwrite = self.preferences.batch_overwrite;
+        self.update_url = self.preferences.update_manifest_url.clone();
+        self.update_channel = updater::Channel::parse(&self.preferences.update_channel)
+            .unwrap_or(updater::Channel::Stable);
+        self.update_trust_anchor = self.preferences.update_trust_anchor.clone();
+        self.spell_language = self.preferences.spell_language.clone();
+        self.spell_folder = self.preferences.spell_dictionary_folder.clone();
+        self.spell_binary = self.preferences.spell_binary.clone();
     }
 
     /// Add the files the native dialog returns, keeping the queue unique.
@@ -3511,6 +4610,8 @@ impl DesktopApp {
         self.show_ai = false;
         self.show_batch = false;
         self.show_workspace = false;
+        self.show_update_center = false;
+        self.show_spellcheck = false;
         self.status = self.tf(
             "media.analysing_path",
             &[("path", &path.display().to_string())],
@@ -3946,6 +5047,8 @@ impl DesktopApp {
         self.show_ai = false;
         self.show_batch = false;
         self.show_workspace = false;
+        self.show_update_center = false;
+        self.show_spellcheck = false;
         self.status = self.tf("ocr.image_loaded", &[("path", &path.display().to_string())]);
         self.ocr_image = Some(path);
     }
@@ -4171,6 +5274,8 @@ impl DesktopApp {
         self.show_ai = false;
         self.show_batch = false;
         self.show_workspace = false;
+        self.show_update_center = false;
+        self.show_spellcheck = false;
         self.status = self.tf(
             "speech.audio_loaded",
             &[("path", &path.display().to_string())],
@@ -5469,37 +6574,49 @@ impl DesktopApp {
     /// clock. The shortcuts dispatch the same messages the buttons do, and the
     /// clock writes only while the document is dirty.
     pub fn subscription(&self) -> Subscription<Message> {
+        let overlay_open = self.show_palette || self.open_menu.is_some();
         // `.with` carries the bindings into the stream: `filter_map` itself
         // must stay non-capturing, which iced enforces at compile time.
+        // Shortcuts stay quiet while a menu or the command palette is open, so
+        // a palette query can never trigger an editor command by accident.
         let mut subscriptions = vec![
             iced::keyboard::listen()
-                .with(self.preferences.clone())
-                .filter_map(|(preferences, event)| match event {
-                    iced::keyboard::Event::KeyPressed { key, modifiers, .. } => preferences
-                        .action_for(modifiers, key)
-                        .and_then(message_for_action),
+                .with((self.preferences.clone(), overlay_open))
+                .filter_map(|((preferences, overlay_open), event)| match event {
+                    iced::keyboard::Event::KeyPressed { key, modifiers, .. } if !overlay_open => {
+                        preferences
+                            .action_for(modifiers, key)
+                            .and_then(message_for_action)
+                    }
                     _ => None,
                 }),
+            // The palette and the menu bar need key presses even when a widget
+            // such as the query input has already captured them, so they use
+            // the runtime event stream instead of `keyboard::listen`.
+            iced::event::listen_with(overlay_key_message),
             // Iced 0.14 does not traverse text inputs with Tab on its own and
             // has no button focus. The explicit ring in `a11y` gives keyboard
             // users Tab / Shift-Tab over the visible inputs, plus F6 to jump
-            // straight to the cue editor.
-            iced::keyboard::listen().filter_map(|event| match event {
-                iced::keyboard::Event::KeyPressed { key, modifiers, .. } => {
-                    if let Some(backwards) = a11y::tab_direction(&key, modifiers) {
-                        Some(if backwards {
-                            Message::FocusPrevious
+            // straight to the cue editor. Tab is suppressed while the palette
+            // owns the keyboard.
+            iced::keyboard::listen()
+                .with(self.show_palette)
+                .filter_map(|(palette_open, event)| match event {
+                    iced::keyboard::Event::KeyPressed { key, modifiers, .. } if !palette_open => {
+                        if let Some(backwards) = a11y::tab_direction(&key, modifiers) {
+                            Some(if backwards {
+                                Message::FocusPrevious
+                            } else {
+                                Message::FocusNext
+                            })
+                        } else if a11y::is_editor_skip_shortcut(&key, modifiers) {
+                            Some(Message::SkipToEditor)
                         } else {
-                            Message::FocusNext
-                        })
-                    } else if a11y::is_editor_skip_shortcut(&key, modifiers) {
-                        Some(Message::SkipToEditor)
-                    } else {
-                        None
+                            None
+                        }
                     }
-                }
-                _ => None,
-            }),
+                    _ => None,
+                }),
             iced::window::events().filter_map(|(_window, event)| match event {
                 iced::window::Event::FileDropped(path) => Some(Message::FileDropped(path)),
                 _ => None,
@@ -5511,6 +6628,22 @@ impl DesktopApp {
             // one cheap message that reads the clock and takes a frame.
             subscriptions
                 .push(iced::time::every(Duration::from_millis(33)).map(|_| Message::PlaybackTick));
+        }
+        if self.update_busy {
+            // Progress polling stops as soon as the update operation ends.
+            subscriptions.push(
+                iced::time::every(UPDATE_PROGRESS_INTERVAL).map(|_| Message::UpdateProgressTick),
+            );
+        }
+        if !self.offline_mode
+            && !self.update_url.trim().is_empty()
+            && !self.update_trust_anchor.trim().is_empty()
+        {
+            // Automatic checks run only when a signed feed is configured and
+            // offline mode is off; the user can always check manually.
+            subscriptions.push(
+                iced::time::every(UPDATE_PERIODIC_INTERVAL).map(|_| Message::PeriodicUpdateCheck),
+            );
         }
         Subscription::batch(subscriptions)
     }
@@ -5540,6 +6673,16 @@ impl DesktopApp {
                 .into()
         } else if self.show_workspace {
             row![editor_area, self.workspace_panel()]
+                .spacing(theme::SPACE_SM)
+                .height(Length::Fill)
+                .into()
+        } else if self.show_update_center {
+            row![editor_area, self.update_center_panel()]
+                .spacing(theme::SPACE_SM)
+                .height(Length::Fill)
+                .into()
+        } else if self.show_spellcheck {
+            row![editor_area, self.spellcheck_panel()]
                 .spacing(theme::SPACE_SM)
                 .height(Length::Fill)
                 .into()
@@ -5577,7 +6720,39 @@ impl DesktopApp {
                 .height(Length::Fill),
         );
         layout = layout.push(self.status_bar());
-        layout.width(Length::Fill).height(Length::Fill).into()
+        let base: Element<'_, Message> = layout.width(Length::Fill).height(Length::Fill).into();
+
+        if self.show_palette {
+            let backdrop = mouse_area(
+                container(Space::new())
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .style(theme::modal_dim),
+            )
+            .on_press(Message::PaletteClose);
+            return stack(vec![base, backdrop.into(), self.palette_overlay()])
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
+        }
+        if self.open_menu.is_some() {
+            let backdrop = container(
+                mouse_area(
+                    container(Space::new())
+                        .width(Length::Fill)
+                        .height(Length::Fill),
+                )
+                .on_press(Message::MenuClosed),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(Padding::ZERO.top(MENU_BAR_OFFSET));
+            return stack(vec![base, backdrop.into(), self.menu_dropdown()])
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into();
+        }
+        base
     }
 
     /// One consistent header for every right-hand panel: a semibold title on
@@ -5694,124 +6869,233 @@ impl DesktopApp {
     }
 
     fn menu_bar(&self) -> Element<'_, Message> {
-        let muted = |t: &Theme| text::Style {
-            color: Some(theme::tokens(t).text_subtle),
-        };
         let sep = || {
             container(Space::new().width(1).height(18))
                 .style(theme::divider_style)
                 .padding([0, 2])
         };
 
-        let mut file = row![
-            button(text(self.t("file.open")).size(theme::TEXT_BODY))
+        let mut menus = row![].spacing(theme::SPACE_XS).align_y(Alignment::Center);
+        for category in CommandCategory::ALL {
+            let is_open = self.open_menu == Some(category);
+            let style = if is_open {
+                theme::btn_active
+            } else {
+                theme::btn_ghost
+            };
+            menus = menus.push(
+                button(
+                    text(self.t(category.menu_key()))
+                        .size(theme::TEXT_BODY)
+                        .font(theme::ui_medium_font()),
+                )
                 .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_secondary)
-                .on_press(Message::Open),
-            button(text(self.t("file.save")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_secondary)
-                .on_press(Message::Save),
-            button(text(self.t("file.save_as")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::SaveAs),
-            button(text(self.t("file.new")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::New),
-            sep(),
-            button(text(self.t("file.burn")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::BurnSubtitles),
-        ]
-        .spacing(theme::SPACE_XS)
-        .align_y(Alignment::Center);
-        if !self.recoveries.is_empty() {
-            file = file.push(sep());
-            file = file.push(
-                button(text(self.t("file.restore_draft")).size(theme::TEXT_BODY))
-                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                    .style(theme::btn_warning)
-                    .on_press(Message::RestoreDraft),
-            );
-            file = file.push(
-                button(text(self.t("file.discard_draft")).size(theme::TEXT_BODY))
-                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                    .style(theme::btn_danger)
-                    .on_press(Message::DiscardDrafts),
+                .style(style)
+                .on_press(Message::MenuToggled(category)),
             );
         }
-
-        let edit = row![
-            button(text(self.t("edit.undo")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::Undo),
-            button(text(self.t("edit.redo")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::Redo),
-            sep(),
-            button(text(self.t("edit.insert")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::Insert),
-            button(text(self.t("edit.delete")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_danger)
-                .on_press(Message::Delete),
-            sep(),
-            button(text(self.t("edit.split")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::Split),
-            button(text(self.t("edit.merge")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::Merge),
-            button(text(self.t("edit.sort")).size(theme::TEXT_BODY))
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_ghost)
-                .on_press(Message::SortByStartTime),
-        ]
-        .spacing(theme::SPACE_XS)
-        .align_y(Alignment::Center);
 
         let theme_id = if self.dark {
             "view.light_theme"
         } else {
             "view.dark_theme"
         };
+        let palette_style = if self.show_palette {
+            theme::btn_active
+        } else {
+            theme::btn_ghost
+        };
 
-        container(
+        let update_badge = match (&self.update_available, self.show_update_center) {
+            (Some(offer), false) => Some(
+                button(
+                    text(self.tf("update.badge", &[("version", &offer.version)]))
+                        .size(theme::TEXT_BODY)
+                        .font(theme::ui_medium_font()),
+                )
+                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                .style(theme::btn_warning)
+                .on_press(Message::ToggleUpdateCenter),
+            ),
+            _ => None,
+        };
+        let mut bar = row![
+            menus,
+            sep(),
+            button(text(self.t("menu.command_palette")).size(theme::TEXT_BODY))
+                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                .style(palette_style)
+                .on_press(Message::ToggleCommandPalette),
+            space::horizontal(),
+        ]
+        .spacing(theme::SPACE_SM)
+        .align_y(Alignment::Center);
+        if let Some(badge) = update_badge {
+            bar = bar.push(badge).push(sep());
+        }
+        bar = bar.push(
+            button(text(self.t(theme_id)).size(theme::TEXT_BODY))
+                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                .style(theme::btn_secondary)
+                .on_press(Message::ToggleTheme),
+        );
+        container(bar)
+            .padding([6, 12])
+            .width(Length::Fill)
+            .style(theme::menu_bar)
+            .into()
+    }
+
+    /// The open menu's dropdown card, rendered above the click-catcher layer.
+    fn menu_dropdown(&self) -> Element<'_, Message> {
+        let Some(category) = self.open_menu else {
+            return Space::new().width(0).height(0).into();
+        };
+        let mut items: Vec<Element<'_, Message>> = Vec::new();
+        for command in commands::in_category(category) {
+            let available = self.command_available(command.id);
+            let label = self.t(command.label_key);
+            let hint = command
+                .shortcut_action
+                .and_then(|action| self.preferences.shortcut(action))
+                .map(|shortcut| shortcut.to_spec())
+                .unwrap_or_default();
+            let mut content = row![text(label).size(theme::TEXT_BODY)]
+                .spacing(theme::SPACE_SM)
+                .align_y(Alignment::Center);
+            if !hint.is_empty() {
+                content = content
+                    .push(space::horizontal())
+                    .push(text(hint).size(theme::TEXT_SMALL).style(subtle_text_style));
+            }
+            let item = button(content)
+                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                .width(Length::Fill)
+                .style(theme::btn_ghost)
+                .on_press_maybe(if available {
+                    Some(Message::RunCommand(command.id))
+                } else {
+                    None
+                });
+            items.push(item.into());
+        }
+        let popup = container(column(items).spacing(2.0))
+            .width(Length::Fixed(248.0))
+            .padding(theme::SPACE_XS)
+            .style(theme::menu_popup);
+        let direction = self.direction();
+        let padding = if direction.is_rtl() {
+            Padding::ZERO.top(MENU_BAR_OFFSET).right(12.0)
+        } else {
+            Padding::ZERO.top(MENU_BAR_OFFSET).left(12.0)
+        };
+        let align_x = if direction.is_rtl() {
+            Horizontal::Right
+        } else {
+            Horizontal::Left
+        };
+        container(popup)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(padding)
+            .align_x(align_x)
+            .align_y(Vertical::Top)
+            .into()
+    }
+
+    /// The command palette card, centered over the dimmed shell.
+    fn palette_overlay(&self) -> Element<'_, Message> {
+        let results = self.palette_results();
+        let selected = if results.is_empty() {
+            0
+        } else {
+            self.palette_selection.min(results.len() - 1)
+        };
+        let mut popup = column![].spacing(theme::SPACE_SM);
+        popup = popup.push(
             row![
-                text(self.t("menu.file"))
-                    .size(theme::TEXT_SMALL)
-                    .font(theme::ui_medium_font())
-                    .style(muted),
-                file,
-                sep(),
-                text(self.t("menu.edit"))
-                    .size(theme::TEXT_SMALL)
-                    .font(theme::ui_medium_font())
-                    .style(muted),
-                edit,
+                text(self.t("palette.title"))
+                    .size(theme::TEXT_PANEL_TITLE)
+                    .font(theme::ui_semibold_font()),
                 space::horizontal(),
-                sep(),
-                button(text(self.t(theme_id)).size(theme::TEXT_BODY))
-                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                    .style(theme::btn_secondary)
-                    .on_press(Message::ToggleTheme),
+                button(text(self.t("palette.close")).size(theme::TEXT_SMALL))
+                    .padding([4, 9])
+                    .style(theme::btn_ghost)
+                    .on_press(Message::PaletteClose),
             ]
             .spacing(theme::SPACE_SM)
             .align_y(Alignment::Center),
-        )
-        .padding([6, 12])
-        .width(Length::Fill)
-        .style(theme::menu_bar)
-        .into()
+        );
+        popup = popup.push(
+            text_input(&self.t("palette.placeholder"), &self.palette_query)
+                .id(FocusTarget::PaletteQuery.id())
+                .on_input(Message::PaletteQueryChanged)
+                .on_submit(Message::PaletteSubmit)
+                .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                .size(theme::TEXT_BODY)
+                .style(theme::input)
+                .width(Length::Fill),
+        );
+        if results.is_empty() {
+            popup = popup.push(empty_state(
+                text(self.t("palette.empty"))
+                    .size(theme::TEXT_BODY)
+                    .style(muted_text_style),
+            ));
+        } else {
+            let mut rows = column![].spacing(2.0);
+            for (index, command) in results.iter().enumerate() {
+                let label = self.t(command.label_key);
+                let category = self.t(command.category.menu_key());
+                let hint = command
+                    .shortcut_action
+                    .and_then(|action| self.preferences.shortcut(action))
+                    .map(|shortcut| shortcut.to_spec())
+                    .unwrap_or_default();
+                let mut content = row![
+                    text(label).size(theme::TEXT_BODY),
+                    space::horizontal(),
+                    text(category)
+                        .size(theme::TEXT_SMALL)
+                        .style(subtle_text_style),
+                ]
+                .spacing(theme::SPACE_SM)
+                .align_y(Alignment::Center);
+                if !hint.is_empty() {
+                    content =
+                        content.push(text(hint).size(theme::TEXT_SMALL).style(subtle_text_style));
+                }
+                let style = if index == selected {
+                    theme::btn_active
+                } else {
+                    theme::btn_ghost
+                };
+                rows = rows.push(
+                    button(content)
+                        .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                        .width(Length::Fill)
+                        .style(style)
+                        .on_press(Message::PaletteRun(index)),
+                );
+            }
+            popup = popup.push(scrollable(rows).height(Length::Fixed(320.0)));
+        }
+        popup = popup.push(
+            text(self.t("palette.hint"))
+                .size(theme::TEXT_SMALL)
+                .style(subtle_text_style),
+        );
+        let card = container(popup)
+            .width(Length::Fixed(560.0))
+            .padding(theme::SPACE_MD)
+            .style(theme::palette_card);
+        container(opaque(card))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Horizontal::Center)
+            .align_y(Vertical::Top)
+            .padding(Padding::ZERO.top(88.0))
+            .into()
     }
 
     fn toolbar(&self, issues: &[ValidationIssue]) -> Element<'_, Message> {
@@ -8737,6 +10021,483 @@ impl DesktopApp {
             .into()
     }
 
+    /// The right-hand update center: verifies a signed manifest, downloads
+    /// the artifact for this target, and installs it atomically with rollback.
+    fn update_center_panel(&self) -> Element<'_, Message> {
+        let direction = self.direction();
+        let label_alignment = horizontal_alignment(body_text_alignment(direction), direction);
+        let header = self.panel_header(
+            self.t("update.title"),
+            self.t("update.close"),
+            Message::ToggleUpdateCenter,
+        );
+        let mut body = column![header].spacing(theme::SPACE_SM);
+
+        body = body.push(
+            text(self.tf(
+                "update.version_label",
+                &[("version", env!("CARGO_PKG_VERSION"))],
+            ))
+            .size(theme::TEXT_SMALL)
+            .style(muted_text_style),
+        );
+
+        if self.offline_mode {
+            body = body.push(
+                container(
+                    column![
+                        text(self.t("update.offline_title"))
+                            .size(theme::TEXT_BODY)
+                            .font(theme::ui_medium_font()),
+                        text(self.t("update.offline_notice"))
+                            .size(theme::TEXT_SMALL)
+                            .style(muted_text_style),
+                    ]
+                    .spacing(theme::SPACE_XS),
+                )
+                .padding(theme::SPACE_SM)
+                .width(Length::Fill)
+                .style(theme::callout_warning),
+            );
+        }
+
+        body = body.push(rtl_row(
+            direction,
+            theme::SPACE_SM,
+            vec![
+                form_label(self.t("update.url_label"), label_alignment),
+                text_input(&self.t("update.url_placeholder"), &self.update_url)
+                    .id(FocusTarget::UpdateUrl.id())
+                    .on_input(Message::UpdateUrlChanged)
+                    .style(theme::input)
+                    .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                    .size(theme::TEXT_BODY)
+                    .width(Length::Fill)
+                    .into(),
+            ],
+        ));
+        body = body.push(rtl_row(
+            direction,
+            theme::SPACE_SM,
+            vec![
+                form_label(self.t("update.trust_anchor_label"), label_alignment),
+                text_input(
+                    &self.t("update.trust_anchor_placeholder"),
+                    &self.update_trust_anchor,
+                )
+                .id(FocusTarget::UpdateTrustAnchor.id())
+                .on_input(Message::UpdateTrustAnchorChanged)
+                .style(theme::input)
+                .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                .size(theme::TEXT_BODY)
+                .width(Length::Fill)
+                .into(),
+            ],
+        ));
+
+        let stable_label = self.t("update.channel_stable");
+        let beta_label = self.t("update.channel_beta");
+        let nightly_label = self.t("update.channel_nightly");
+        let selected_channel = match self.update_channel {
+            updater::Channel::Stable => stable_label.clone(),
+            updater::Channel::Beta => beta_label.clone(),
+            updater::Channel::Nightly => nightly_label.clone(),
+        };
+        let beta_pick = beta_label.clone();
+        let nightly_pick = nightly_label.clone();
+        let channel_options = vec![stable_label, beta_label, nightly_label];
+        body = body.push(rtl_row(
+            direction,
+            theme::SPACE_SM,
+            vec![
+                form_label(self.t("update.channel_label"), label_alignment),
+                space::horizontal().into(),
+                pick_list(channel_options, Some(selected_channel), move |label| {
+                    let channel = if label == beta_pick {
+                        updater::Channel::Beta
+                    } else if label == nightly_pick {
+                        updater::Channel::Nightly
+                    } else {
+                        updater::Channel::Stable
+                    };
+                    Message::UpdateChannelPicked(channel)
+                })
+                .style(theme::pick_list_style)
+                .font(theme::ui_font())
+                .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                .width(Length::Fixed(180.0))
+                .text_size(theme::TEXT_BODY)
+                .into(),
+            ],
+        ));
+
+        let actions_blocked = self.update_busy || self.offline_mode;
+        let check_label = if self.update_busy {
+            self.t("update.working")
+        } else {
+            self.t("update.check")
+        };
+        body = body.push(
+            button(
+                text(check_label)
+                    .size(theme::TEXT_BODY)
+                    .font(theme::ui_medium_font()),
+            )
+            .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+            .style(theme::btn_primary)
+            .on_press_maybe(if actions_blocked {
+                None
+            } else {
+                Some(Message::CheckForUpdate)
+            }),
+        );
+
+        if !self.update_status.is_empty() {
+            body = body.push(
+                container(text(&self.update_status).size(theme::TEXT_SMALL))
+                    .padding([theme::SPACE_XS, theme::SPACE_SM])
+                    .width(Length::Fill)
+                    .style(theme::subpanel),
+            );
+        }
+        if !self.update_error.is_empty() {
+            body = body.push(
+                container(text(&self.update_error).size(theme::TEXT_SMALL))
+                    .padding(theme::SPACE_SM)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
+        }
+
+        if let Some(offer) = &self.update_available {
+            let platform = offer.artifact.platform.as_str().to_string();
+            let arch = offer.artifact.arch.as_str().to_string();
+            let size = offer.artifact.size.to_string();
+            let artifact_info = self.tf(
+                "update.artifact_info",
+                &[
+                    ("version", &offer.version),
+                    ("platform", &platform),
+                    ("arch", &arch),
+                    ("size", &size),
+                ],
+            );
+            let digest_info = self.tf("update.digest_info", &[("sha256", &offer.artifact.sha256)]);
+            let notes = if offer.notes.trim().is_empty() {
+                self.t("update.notes_empty")
+            } else {
+                offer.notes.clone()
+            };
+            let mut card = column![
+                section_title(self.t("update.offer_title")),
+                text(artifact_info).size(theme::TEXT_SMALL),
+                text(digest_info)
+                    .size(theme::TEXT_SMALL)
+                    .style(muted_text_style),
+                text(self.t("update.notes"))
+                    .size(theme::TEXT_SMALL)
+                    .font(theme::ui_medium_font()),
+                text(notes).size(theme::TEXT_SMALL).style(muted_text_style),
+            ]
+            .spacing(theme::SPACE_XS);
+            let download_label = if self.update_busy {
+                self.t("update.working")
+            } else {
+                self.t("update.download")
+            };
+            card = card.push(rtl_row(
+                direction,
+                theme::SPACE_SM,
+                vec![
+                    button(
+                        text(download_label)
+                            .size(theme::TEXT_BODY)
+                            .font(theme::ui_medium_font()),
+                    )
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_primary)
+                    .on_press_maybe(if actions_blocked {
+                        None
+                    } else {
+                        Some(Message::DownloadUpdate)
+                    })
+                    .into(),
+                    button(text(self.t("update.remind_later")).size(theme::TEXT_BODY))
+                        .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                        .style(theme::btn_ghost)
+                        .on_press_maybe(if self.update_busy {
+                            None
+                        } else {
+                            Some(Message::RemindUpdateLater)
+                        })
+                        .into(),
+                ],
+            ));
+            body = body.push(
+                container(card)
+                    .padding(theme::SPACE_SM)
+                    .width(Length::Fill)
+                    .style(theme::subpanel),
+            );
+        }
+
+        if self.update_backup.is_some() {
+            let rollback_label = if self.update_busy {
+                self.t("update.rolling_back")
+            } else {
+                self.t("update.rollback")
+            };
+            body = body.push(
+                button(text(rollback_label).size(theme::TEXT_BODY))
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_warning)
+                    .on_press_maybe(if self.update_busy {
+                        None
+                    } else {
+                        Some(Message::RollbackUpdate)
+                    }),
+            );
+            body = body.push(
+                text(self.t("update.restart_hint"))
+                    .size(theme::TEXT_SMALL)
+                    .style(muted_text_style),
+            );
+        }
+        if !self.update_history.is_empty() {
+            let mut history = column![
+                text(self.t("update.history_title"))
+                    .size(theme::TEXT_SMALL)
+                    .font(theme::ui_medium_font())
+            ]
+            .spacing(theme::SPACE_XS);
+            for entry in self.update_history.iter().rev() {
+                history = history.push(text(entry).size(theme::TEXT_SMALL).style(muted_text_style));
+            }
+            body = body.push(
+                container(history)
+                    .padding(theme::SPACE_SM)
+                    .width(Length::Fill)
+                    .style(theme::subpanel),
+            );
+        }
+        body = body.push(
+            text(self.t("update.footer"))
+                .size(theme::TEXT_HINT)
+                .style(subtle_text_style),
+        );
+
+        container(scrollable(body))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
+            .height(Length::Fill)
+            .padding(theme::SPACE_MD)
+            .style(theme::panel)
+            .into()
+    }
+
+    /// The right-hand spell-check panel: scans the document with a local
+    /// backend and offers per-finding apply, change-all, ignore and add-word
+    /// actions without ever sending text off the machine.
+    fn spellcheck_panel(&self) -> Element<'_, Message> {
+        let direction = self.direction();
+        let label_alignment = horizontal_alignment(body_text_alignment(direction), direction);
+        let header = self.panel_header(
+            self.t("spell.title"),
+            self.t("spell.close"),
+            Message::ToggleSpellcheck,
+        );
+        let mut body = column![header].spacing(theme::SPACE_SM);
+
+        body = body.push(rtl_row(
+            direction,
+            theme::SPACE_SM,
+            vec![
+                form_label(self.t("spell.language_label"), label_alignment),
+                text_input(&self.t("spell.language_placeholder"), &self.spell_language)
+                    .id(FocusTarget::SpellLanguage.id())
+                    .on_input(Message::SpellLanguageChanged)
+                    .style(theme::input)
+                    .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                    .size(theme::TEXT_BODY)
+                    .width(Length::Fill)
+                    .into(),
+            ],
+        ));
+        body = body.push(rtl_row(
+            direction,
+            theme::SPACE_SM,
+            vec![
+                form_label(self.t("spell.folder_label"), label_alignment),
+                text_input(&self.t("spell.folder_placeholder"), &self.spell_folder)
+                    .id(FocusTarget::SpellFolder.id())
+                    .on_input(Message::SpellFolderChanged)
+                    .style(theme::input)
+                    .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                    .size(theme::TEXT_BODY)
+                    .width(Length::Fill)
+                    .into(),
+                button(text(self.t("spell.browse")).size(theme::TEXT_SMALL))
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::SpellChooseFolder)
+                    .into(),
+            ],
+        ));
+        body = body.push(rtl_row(
+            direction,
+            theme::SPACE_SM,
+            vec![
+                form_label(self.t("spell.binary_label"), label_alignment),
+                text_input(&self.t("spell.binary_placeholder"), &self.spell_binary)
+                    .id(FocusTarget::SpellBinary.id())
+                    .on_input(Message::SpellBinaryChanged)
+                    .style(theme::input)
+                    .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                    .size(theme::TEXT_BODY)
+                    .width(Length::Fill)
+                    .into(),
+                button(text(self.t("spell.browse")).size(theme::TEXT_SMALL))
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::SpellChooseBinary)
+                    .into(),
+            ],
+        ));
+
+        let scan_label = if self.spell_busy {
+            self.t("spell.running")
+        } else {
+            self.t("spell.scan")
+        };
+        body = body.push(
+            button(
+                text(scan_label)
+                    .size(theme::TEXT_BODY)
+                    .font(theme::ui_medium_font()),
+            )
+            .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+            .style(theme::btn_primary)
+            .on_press_maybe(if self.spell_busy {
+                None
+            } else {
+                Some(Message::RunSpellcheck)
+            }),
+        );
+
+        if !self.spell_error.is_empty() {
+            body = body.push(
+                container(text(&self.spell_error).size(theme::TEXT_SMALL))
+                    .padding(theme::SPACE_SM)
+                    .width(Length::Fill)
+                    .style(theme::callout_danger),
+            );
+        } else if self.spell_busy {
+            body = body.push(
+                container(
+                    text(self.t("spell.running"))
+                        .size(theme::TEXT_SMALL)
+                        .font(theme::ui_medium_font()),
+                )
+                .padding([3, 8])
+                .style(theme::pill_accent),
+            );
+        } else if !self.spell_status.is_empty() {
+            if self.spell_issues.is_empty() {
+                body = body.push(empty_state(
+                    text(&self.spell_status)
+                        .size(theme::TEXT_BODY)
+                        .style(muted_text_style),
+                ));
+            } else {
+                body = body.push(
+                    text(&self.spell_status)
+                        .size(theme::TEXT_SMALL)
+                        .style(muted_text_style),
+                );
+            }
+        }
+
+        for (index, issue) in self.spell_issues.iter().enumerate() {
+            let paragraph_index = (issue.paragraph_index + 1).to_string();
+            let paragraph_label = self.tf("spell.paragraph", &[("index", &paragraph_index)]);
+            let mut card = column![rtl_row(
+                direction,
+                theme::SPACE_SM,
+                vec![
+                    text(paragraph_label)
+                        .size(theme::TEXT_SMALL)
+                        .style(muted_text_style)
+                        .into(),
+                    text(issue.word.clone())
+                        .size(theme::TEXT_BODY)
+                        .font(theme::ui_semibold_font())
+                        .into(),
+                ],
+            )]
+            .spacing(theme::SPACE_XS);
+
+            if issue.suggestions.is_empty() {
+                card = card.push(
+                    text(self.t("spell.no_suggestions"))
+                        .size(theme::TEXT_SMALL)
+                        .style(subtle_text_style),
+                );
+            } else {
+                let mut suggestions = row![].spacing(theme::SPACE_XS).align_y(Alignment::Center);
+                for suggestion in issue.suggestions.iter().take(6) {
+                    suggestions = suggestions.push(
+                        button(text(suggestion.clone()).size(theme::TEXT_SMALL))
+                            .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                            .style(theme::btn_secondary)
+                            .on_press(Message::SpellApplySuggestion(index, suggestion.clone())),
+                    );
+                }
+                card = card.push(suggestions);
+            }
+
+            let mut actions: Vec<Element<'_, Message>> = vec![
+                button(text(self.t("spell.ignore")).size(theme::TEXT_SMALL))
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_ghost)
+                    .on_press(Message::SpellIgnore(index))
+                    .into(),
+                button(text(self.t("spell.add_word")).size(theme::TEXT_SMALL))
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::SpellAddWord(index))
+                    .into(),
+            ];
+            if let Some(first) = issue.suggestions.first() {
+                let change_all_label = self.tf("spell.change_all_hint", &[("replacement", first)]);
+                actions.push(
+                    button(text(change_all_label).size(theme::TEXT_SMALL))
+                        .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                        .style(theme::btn_secondary)
+                        .on_press(Message::SpellChangeAll(index, first.clone()))
+                        .into(),
+                );
+            }
+            card = card.push(rtl_row(direction, theme::SPACE_SM, actions));
+            body = body.push(
+                container(card)
+                    .padding(theme::SPACE_SM)
+                    .width(Length::Fill)
+                    .style(theme::subpanel),
+            );
+        }
+        body = body.push(
+            text(self.t("spell.footer"))
+                .size(theme::TEXT_HINT)
+                .style(subtle_text_style),
+        );
+
+        container(scrollable(body))
+            .width(Length::Fixed(theme::SIDE_PANEL_W))
+            .height(Length::Fill)
+            .padding(theme::SPACE_MD)
+            .style(theme::panel)
+            .into()
+    }
+
     fn status_bar(&self) -> Element<'_, Message> {
         let direction = self.direction();
         let is_dirty = self.document.is_dirty();
@@ -9023,6 +10784,52 @@ fn grid_window_indices(start: usize, end: usize, direction: TextDirection) -> Ve
         .collect()
 }
 
+/// The message a registry command id runs.
+///
+/// Every visible command id in [`commands::COMMANDS`] has an arm here; the
+/// completeness test in this module fails if a future registry entry has no
+/// implementation behind it.
+fn message_for_command(id: &str) -> Option<Message> {
+    match id {
+        "file.new" => Some(Message::New),
+        "file.open" => Some(Message::Open),
+        "file.save" => Some(Message::Save),
+        "file.save-as" => Some(Message::SaveAs),
+        "file.burn" => Some(Message::BurnSubtitles),
+        "file.restore-draft" => Some(Message::RestoreDraft),
+        "file.discard-draft" => Some(Message::DiscardDrafts),
+        "edit.undo" => Some(Message::Undo),
+        "edit.redo" => Some(Message::Redo),
+        "edit.insert" => Some(Message::Insert),
+        "edit.delete" => Some(Message::Delete),
+        "edit.split" => Some(Message::Split),
+        "edit.merge" => Some(Message::Merge),
+        "edit.sort" => Some(Message::SortByStartTime),
+        "edit.find-next" => Some(Message::FindNext),
+        "edit.replace-current" => Some(Message::ReplaceCurrent),
+        "edit.replace-all" => Some(Message::ReplaceAll),
+        "view.toggle-theme" => Some(Message::ToggleTheme),
+        "view.toggle-media" => Some(Message::ToggleMedia),
+        "view.toggle-ocr" => Some(Message::ToggleOcr),
+        "view.toggle-ai" => Some(Message::ToggleAi),
+        "view.toggle-workspace" => Some(Message::ToggleWorkspace),
+        "view.toggle-speech" => Some(Message::ToggleSpeech),
+        "view.toggle-batch" => Some(Message::ToggleBatch),
+        "view.toggle-preferences" => Some(Message::TogglePreferences),
+        "view.toggle-spellcheck" => Some(Message::ToggleSpellcheck),
+        "view.toggle-update-center" => Some(Message::ToggleUpdateCenter),
+        "tools.toggle-issues" => Some(Message::ToggleIssues),
+        "tools.fix-issues" => Some(Message::FixIssues),
+        "tools.open-media" => Some(Message::OpenMedia),
+        "tools.open-speech-audio" => Some(Message::OpenSpeechAudio),
+        "tools.open-ocr-image" => Some(Message::OpenOcrImage),
+        "help.command-palette" => Some(Message::ToggleCommandPalette),
+        "help.focus-editor" => Some(Message::SkipToEditor),
+        "help.shortcuts" => Some(Message::TogglePreferences),
+        _ => None,
+    }
+}
+
 /// The message an action id stands for, when it has one.
 fn message_for_action(action: &str) -> Option<Message> {
     match action {
@@ -9036,6 +10843,46 @@ fn message_for_action(action: &str) -> Option<Message> {
         "batch" => Some(Message::ToggleBatch),
         "preferences" => Some(Message::TogglePreferences),
         "close-panel" => Some(Message::DismissPanel),
+        _ => None,
+    }
+}
+
+/// Key presses for the menu bar and command palette overlay.
+///
+/// `iced::event::listen_with` sees keys even after a focused input captured
+/// them, which is what lets the palette query field keep typing while arrow
+/// navigation and Escape still work. Handlers guard on the palette or menu
+/// being open, so events produced while both are closed are harmless no-ops.
+fn overlay_key_message(
+    event: iced::Event,
+    _status: iced::event::Status,
+    _window: iced::window::Id,
+) -> Option<Message> {
+    let iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. }) = event
+    else {
+        return None;
+    };
+    if modifiers.command()
+        && modifiers.shift()
+        && !modifiers.alt()
+        && let iced::keyboard::Key::Character(character) = key.as_ref()
+        && character.eq_ignore_ascii_case("p")
+    {
+        return Some(Message::ToggleCommandPalette);
+    }
+    match key.as_ref() {
+        iced::keyboard::Key::Named(iced::keyboard::key::Named::ArrowUp) => {
+            Some(Message::PaletteNavigate(-1))
+        }
+        iced::keyboard::Key::Named(iced::keyboard::key::Named::ArrowDown) => {
+            Some(Message::PaletteNavigate(1))
+        }
+        iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter) => {
+            Some(Message::PaletteSubmit)
+        }
+        iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape) => {
+            Some(Message::PaletteClose)
+        }
         _ => None,
     }
 }
@@ -9212,6 +11059,8 @@ mod tests {
                 preferences: true,
                 batch: true,
                 workspace: true,
+                update_center: true,
+                spellcheck: true,
                 ai: true,
                 speech: true,
                 ocr: true,
@@ -9336,7 +11185,10 @@ mod tests {
             Some(Message::Save)
         ));
         assert!(matches!(
-            action(Modifiers::COMMAND | Modifiers::SHIFT, key("s")),
+            action(
+                iced::keyboard::Modifiers::COMMAND | iced::keyboard::Modifiers::SHIFT,
+                key("s")
+            ),
             Some(Message::SaveAs)
         ));
         assert!(matches!(
@@ -9352,7 +11204,10 @@ mod tests {
             Some(Message::Undo)
         ));
         assert!(matches!(
-            action(Modifiers::COMMAND | Modifiers::SHIFT, key("z")),
+            action(
+                iced::keyboard::Modifiers::COMMAND | iced::keyboard::Modifiers::SHIFT,
+                key("z")
+            ),
             Some(Message::Redo)
         ));
         assert!(matches!(
@@ -9364,7 +11219,7 @@ mod tests {
             Some(Message::FindNext)
         ));
         assert!(
-            action(Modifiers::NONE, key("s")).is_none(),
+            action(iced::keyboard::Modifiers::NONE, key("s")).is_none(),
             "a bare letter must stay available to the text field"
         );
         assert!(action(Modifiers::COMMAND, key("q")).is_none());
@@ -12666,5 +14521,759 @@ mod tests {
         app.focused_target = None;
         let _ = app.focus_after_dialog(None);
         assert_eq!(app.focused_target, Some(FocusTarget::Editor));
+    }
+
+    fn key_press_event(
+        key: iced::keyboard::Key,
+        modifiers: iced::keyboard::Modifiers,
+    ) -> iced::Event {
+        iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: iced::keyboard::key::Physical::Unidentified(
+                iced::keyboard::key::NativeCode::Unidentified,
+            ),
+            location: iced::keyboard::Location::Standard,
+            modifiers,
+            text: None,
+            repeat: false,
+        })
+    }
+
+    #[test]
+    fn overlay_keys_map_to_palette_and_menu_messages() {
+        let status = iced::event::Status::Ignored;
+        let window = iced::window::Id::unique();
+        let named = |n| iced::keyboard::Key::Named(n);
+
+        assert!(matches!(
+            overlay_key_message(
+                key_press_event(
+                    named(iced::keyboard::key::Named::ArrowUp),
+                    iced::keyboard::Modifiers::NONE
+                ),
+                status,
+                window
+            ),
+            Some(Message::PaletteNavigate(-1))
+        ));
+        assert!(matches!(
+            overlay_key_message(
+                key_press_event(
+                    named(iced::keyboard::key::Named::ArrowDown),
+                    iced::keyboard::Modifiers::NONE
+                ),
+                status,
+                window
+            ),
+            Some(Message::PaletteNavigate(1))
+        ));
+        assert!(matches!(
+            overlay_key_message(
+                key_press_event(
+                    named(iced::keyboard::key::Named::Enter),
+                    iced::keyboard::Modifiers::NONE
+                ),
+                status,
+                window
+            ),
+            Some(Message::PaletteSubmit)
+        ));
+        assert!(matches!(
+            overlay_key_message(
+                key_press_event(
+                    named(iced::keyboard::key::Named::Escape),
+                    iced::keyboard::Modifiers::NONE
+                ),
+                status,
+                window
+            ),
+            Some(Message::PaletteClose)
+        ));
+        assert!(matches!(
+            overlay_key_message(
+                key_press_event(
+                    iced::keyboard::Key::Character("p".into()),
+                    iced::keyboard::Modifiers::COMMAND | iced::keyboard::Modifiers::SHIFT
+                ),
+                status,
+                window
+            ),
+            Some(Message::ToggleCommandPalette)
+        ));
+        assert!(
+            overlay_key_message(
+                key_press_event(
+                    iced::keyboard::Key::Character("p".into()),
+                    iced::keyboard::Modifiers::COMMAND
+                ),
+                status,
+                window
+            )
+            .is_none(),
+            "a plain Cmd+P must stay free for the user to bind"
+        );
+    }
+
+    #[test]
+    fn the_command_palette_filters_navigates_runs_and_closes() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(directory.path().join("preferences.json"));
+
+        let _ = app.update(Message::ToggleCommandPalette);
+        assert!(app.show_palette);
+        assert_eq!(app.focused_target, Some(FocusTarget::PaletteQuery));
+        assert_eq!(
+            app.palette_results().len(),
+            commands::COMMANDS.len() - 2,
+            "draft commands are hidden without a recovery"
+        );
+
+        let _ = app.update(Message::PaletteNavigate(-1));
+        assert_eq!(
+            app.palette_selection,
+            commands::COMMANDS.len() - 3,
+            "navigating up from the first row wraps to the last"
+        );
+        let _ = app.update(Message::PaletteNavigate(1));
+        assert_eq!(app.palette_selection, 0);
+        let _ = app.update(Message::PaletteClose);
+        assert!(!app.show_palette);
+
+        let _ = app.update(Message::ToggleCommandPalette);
+        let _ = app.update(Message::PaletteQueryChanged("toggle theme".to_string()));
+        let results = app.palette_results();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].id, "view.toggle-theme");
+        let before = app.dark;
+        let _ = app.update(Message::PaletteSubmit);
+        assert!(!app.show_palette, "submitting closes the palette");
+        assert_ne!(app.dark, before, "submitting runs the command");
+
+        let _ = app.update(Message::ToggleCommandPalette);
+        let _ = app.update(Message::PaletteQueryChanged("spell check".to_string()));
+        let _ = app.update(Message::PaletteRun(0));
+        assert!(app.show_spellcheck, "clicking a row runs the command");
+        assert!(!app.show_palette);
+        assert_eq!(app.focused_target, Some(FocusTarget::SpellLanguage));
+
+        let _ = app.update(Message::PaletteRun(0));
+        assert!(
+            !app.show_palette,
+            "a stray row activation while closed is a no-op"
+        );
+    }
+
+    #[test]
+    fn a_palette_query_with_no_matches_submits_nothing() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleCommandPalette);
+        let _ = app.update(Message::PaletteQueryChanged(
+            "zzz-no-such-command".to_string(),
+        ));
+        assert!(app.palette_results().is_empty());
+        let _ = app.update(Message::PaletteSubmit);
+        assert!(
+            app.show_palette,
+            "an empty result list keeps the palette open"
+        );
+        assert!(!app.show_spellcheck);
+    }
+
+    #[test]
+    fn every_registered_command_maps_to_a_shell_message() {
+        for command in commands::COMMANDS {
+            assert!(
+                message_for_command(command.id).is_some(),
+                "command {} has no message mapping",
+                command.id
+            );
+        }
+        assert!(message_for_command("no.such-command").is_none());
+    }
+
+    #[test]
+    fn draft_commands_appear_only_when_a_recovery_exists() {
+        let mut app = DesktopApp::new();
+        assert!(!app.command_available("file.restore-draft"));
+        assert!(!app.command_available("file.discard-draft"));
+        assert!(app.command_available("file.new"));
+        assert_eq!(app.palette_results().len(), commands::COMMANDS.len() - 2);
+
+        app.recoveries.push(RecoveryEntry {
+            meta_path: PathBuf::from("/tmp/draft.meta.json"),
+            payload_path: PathBuf::from("/tmp/draft.payload"),
+            modified: std::time::SystemTime::UNIX_EPOCH,
+        });
+        assert!(app.command_available("file.restore-draft"));
+        assert!(app.command_available("file.discard-draft"));
+        assert_eq!(app.palette_results().len(), commands::COMMANDS.len());
+    }
+
+    #[test]
+    fn the_menu_opens_switches_and_closes() {
+        let dir = tempfile::tempdir().expect("a temp directory");
+        let mut app = DesktopApp::new();
+        app.preferences_path = Some(dir.path().join("preferences.json"));
+
+        let _ = app.update(Message::MenuToggled(CommandCategory::File));
+        assert_eq!(app.open_menu, Some(CommandCategory::File));
+        let _ = app.update(Message::MenuToggled(CommandCategory::Edit));
+        assert_eq!(app.open_menu, Some(CommandCategory::Edit));
+        let _ = app.update(Message::MenuToggled(CommandCategory::Edit));
+        assert_eq!(app.open_menu, None, "clicking the open menu closes it");
+
+        let _ = app.update(Message::MenuToggled(CommandCategory::Tools));
+        let _ = app.update(Message::ToggleCommandPalette);
+        assert!(app.show_palette);
+        assert_eq!(app.open_menu, None, "the palette closes any open menu");
+
+        let _ = app.update(Message::MenuClosed);
+        assert_eq!(app.open_menu, None);
+        assert!(
+            app.show_palette,
+            "closing an absent menu does not touch the palette"
+        );
+        let _ = app.update(Message::PaletteClose);
+        assert!(!app.show_palette);
+
+        let _ = app.update(Message::MenuToggled(CommandCategory::Help));
+        let _ = app.update(Message::PaletteClose);
+        assert_eq!(
+            app.open_menu, None,
+            "Escape closes the menu when no palette is open"
+        );
+
+        let _ = app.update(Message::MenuToggled(CommandCategory::View));
+        let _ = app.update(Message::RunCommand("view.toggle-spellcheck"));
+        assert!(app.show_spellcheck);
+        assert_eq!(
+            app.open_menu, None,
+            "running a menu command closes the dropdown"
+        );
+        let _ = app.update(Message::RunCommand("no.such-command"));
+        assert_eq!(
+            app.status,
+            app.tf("status.unknown_command", &[("id", "no.such-command")])
+        );
+    }
+
+    #[test]
+    fn update_actions_refuse_while_offline_and_validate_inputs() {
+        let mut app = DesktopApp::new();
+        assert!(app.offline_mode, "offline mode defaults on");
+
+        let _ = app.update(Message::CheckForUpdate);
+        assert!(!app.update_busy);
+        assert_eq!(app.update_error, app.t("update.offline_refused"));
+        assert_eq!(app.status, app.t("update.offline_refused"));
+
+        app.offline_mode = false;
+        app.update_url = "http://insecure.example/manifest.json".to_string();
+        let _ = app.update(Message::CheckForUpdate);
+        assert!(!app.update_busy);
+        assert!(
+            app.update_error.starts_with("Invalid manifest URL"),
+            "{}",
+            app.update_error
+        );
+
+        app.update_url = "https://example.com/manifest.json".to_string();
+        app.update_trust_anchor = "not a key".to_string();
+        let _ = app.update(Message::CheckForUpdate);
+        assert!(!app.update_busy);
+        assert!(
+            app.update_error.starts_with("Invalid trust anchor"),
+            "{}",
+            app.update_error
+        );
+
+        let _ = app.update(Message::DownloadUpdate);
+        assert_eq!(app.update_error, app.t("update.nothing_to_install"));
+
+        let _ = app.update(Message::RollbackUpdate);
+        assert_eq!(app.update_error, app.t("update.no_backup"));
+        assert!(!app.update_busy);
+    }
+
+    #[test]
+    fn update_state_transitions_guard_generations_and_clear_the_offer() {
+        let mut app = DesktopApp::new();
+        app.offline_mode = false;
+        app.update_generation = 4;
+        app.update_busy = true;
+
+        let _ = app.update(Message::UpdateCheckFinished(3, Ok(None)));
+        assert!(app.update_busy, "a stale result is ignored");
+
+        let _ = app.update(Message::UpdateCheckFinished(4, Ok(None)));
+        assert!(!app.update_busy);
+        assert_eq!(
+            app.update_status,
+            app.tf(
+                "update.up_to_date",
+                &[("version", env!("CARGO_PKG_VERSION"))]
+            )
+        );
+        assert!(app.update_available.is_none());
+
+        let artifact = updater::Artifact {
+            platform: updater::Platform::Linux,
+            arch: updater::Arch::X8664,
+            url: "https://example.com/subtitle-edit.tar.gz".to_string(),
+            sha256: "a".repeat(64),
+            size: 1024,
+            archive: "tar.gz".to_string(),
+        };
+        let _ = app.update(Message::UpdateCheckFinished(
+            4,
+            Ok(Some(UpdateOffer {
+                version: "9.9.9".to_string(),
+                notes: "Test notes".to_string(),
+                artifact,
+            })),
+        ));
+        assert_eq!(app.update_status, "Version 9.9.9 is available");
+        assert!(app.update_available.is_some());
+
+        let _ = app.update(Message::UpdateChannelPicked(updater::Channel::Beta));
+        assert_eq!(app.update_channel, updater::Channel::Beta);
+        assert!(
+            app.update_available.is_none(),
+            "a channel change drops the offer"
+        );
+        assert!(app.update_status.is_empty());
+
+        app.update_busy = true;
+        let _ = app.update(Message::UpdateDownloadFinished(
+            4,
+            Ok(PathBuf::from("/tmp/backup")),
+        ));
+        assert!(!app.update_busy);
+        assert_eq!(app.update_backup, Some(PathBuf::from("/tmp/backup")));
+        assert!(
+            app.update_status.contains("installed"),
+            "{}",
+            app.update_status
+        );
+
+        let _ = app.update(Message::UpdateRollbackFinished(Ok(())));
+        assert!(app.update_backup.is_none());
+        assert_eq!(app.update_status, app.t("update.rolled_back"));
+
+        let _ = app.update(Message::UpdateRollbackFinished(Err(
+            "disk error".to_string()
+        )));
+        assert!(
+            app.update_error.starts_with("Could not roll back"),
+            "{}",
+            app.update_error
+        );
+    }
+
+    #[test]
+    fn the_update_center_and_spellcheck_share_the_side_panel() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleUpdateCenter);
+        assert!(app.show_update_center);
+        assert_eq!(app.focused_target, Some(FocusTarget::UpdateUrl));
+
+        let _ = app.update(Message::ToggleSpellcheck);
+        assert!(app.show_spellcheck);
+        assert!(!app.show_update_center);
+        assert_eq!(app.focused_target, Some(FocusTarget::SpellLanguage));
+
+        let _ = app.update(Message::TogglePreferences);
+        assert!(app.show_preferences);
+        assert!(!app.show_spellcheck);
+
+        let _ = app.update(Message::ToggleUpdateCenter);
+        assert!(app.show_update_center);
+        assert!(!app.show_preferences);
+        assert_eq!(app.focused_target, Some(FocusTarget::UpdateUrl));
+
+        let _ = app.update(Message::ToggleSpellcheck);
+        assert!(app.show_spellcheck);
+        assert!(!app.show_update_center);
+        let _ = app.update(Message::DismissPanel);
+        assert!(!app.show_spellcheck);
+        assert_eq!(app.focused_target, Some(FocusTarget::Editor));
+    }
+
+    #[test]
+    fn a_spell_scan_needs_a_document_and_refuses_to_guess() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::RunSpellcheck);
+        assert!(!app.spell_busy);
+        assert_eq!(app.spell_error, app.t("spell.needs_document"));
+        assert!(app.spell_issues.is_empty());
+    }
+
+    #[test]
+    fn spell_actions_edit_the_document_and_keep_findings_addressable() {
+        let mut app = two_cue_app();
+        app.document.set_paragraph_text(0, "helo wrld");
+        app.document.set_paragraph_text(1, "helo again");
+        app.spell_issues = vec![
+            spell::SpellIssue {
+                paragraph_index: 0,
+                word: "helo".to_string(),
+                char_index: 0,
+                suggestions: vec!["hello".to_string()],
+            },
+            spell::SpellIssue {
+                paragraph_index: 0,
+                word: "wrld".to_string(),
+                char_index: 5,
+                suggestions: Vec::new(),
+            },
+            spell::SpellIssue {
+                paragraph_index: 1,
+                word: "helo".to_string(),
+                char_index: 0,
+                suggestions: Vec::new(),
+            },
+        ];
+
+        let _ = app.update(Message::SpellApplySuggestion(0, "hello".to_string()));
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "hello wrld");
+        assert_eq!(app.spell_issues.len(), 2);
+        assert_eq!(app.spell_issues[0].word, "wrld");
+        assert_eq!(
+            app.spell_issues[0].char_index, 6,
+            "the later finding moves with the longer replacement"
+        );
+        assert_eq!(
+            app.spell_status,
+            app.tf(
+                "spell.applied",
+                &[("word", "helo"), ("replacement", "hello")]
+            )
+        );
+
+        let _ = app.update(Message::SpellChangeAll(1, "hello".to_string()));
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "hello wrld");
+        assert_eq!(
+            app.document.paragraph(1).expect("row 1").text,
+            "hello again"
+        );
+        assert_eq!(app.spell_issues.len(), 1);
+        assert_eq!(app.spell_issues[0].word, "wrld");
+        assert!(app.spell_status.contains("helo"), "{}", app.spell_status);
+
+        let _ = app.update(Message::SpellIgnore(0));
+        assert!(app.spell_issues.is_empty());
+        assert_eq!(
+            app.spell_status,
+            app.tf("spell.ignored", &[("word", "wrld")])
+        );
+    }
+
+    #[test]
+    fn stale_spell_findings_are_reported_not_applied() {
+        let mut app = two_cue_app();
+        app.document.set_paragraph_text(0, "hello wrld");
+        app.spell_issues = vec![spell::SpellIssue {
+            paragraph_index: 0,
+            word: "helo".to_string(),
+            char_index: 0,
+            suggestions: vec!["hello".to_string()],
+        }];
+        let _ = app.update(Message::SpellApplySuggestion(0, "hello".to_string()));
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "hello wrld");
+        assert!(app.spell_issues.is_empty());
+        assert_eq!(app.spell_error, app.t("spell.stale"));
+    }
+
+    #[test]
+    fn adding_a_spell_word_writes_the_dictionary_and_reports_failures() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let mut app = two_cue_app();
+        app.document.set_paragraph_text(0, "zeidex wrld");
+        app.spell_folder = directory.path().display().to_string();
+        app.spell_language = "en_US".to_string();
+        app.spell_issues = vec![spell::SpellIssue {
+            paragraph_index: 0,
+            word: "zeidex".to_string(),
+            char_index: 0,
+            suggestions: Vec::new(),
+        }];
+        let _ = app.update(Message::SpellAddWord(0));
+        assert!(app.spell_issues.is_empty());
+        assert_eq!(app.spell_error, "");
+        assert!(app.spell_status.contains("zeidex"), "{}", app.spell_status);
+
+        app.spell_folder.clear();
+        app.spell_issues = vec![spell::SpellIssue {
+            paragraph_index: 0,
+            word: "wrld".to_string(),
+            char_index: 7,
+            suggestions: Vec::new(),
+        }];
+        let _ = app.update(Message::SpellAddWord(0));
+        assert_eq!(app.spell_issues.len(), 1, "a failed add keeps the finding");
+        assert!(
+            app.spell_error.starts_with("Could not add the word"),
+            "{}",
+            app.spell_error
+        );
+    }
+
+    #[test]
+    fn spell_finished_updates_ignore_stale_generations_and_report_errors() {
+        let mut app = DesktopApp::new();
+        app.spell_generation = 2;
+        app.spell_busy = true;
+        let issue = spell::SpellIssue {
+            paragraph_index: 0,
+            word: "helo".to_string(),
+            char_index: 0,
+            suggestions: Vec::new(),
+        };
+        let _ = app.update(Message::SpellcheckFinished(1, Ok(vec![issue.clone()])));
+        assert!(app.spell_busy, "a stale scan does not touch state");
+
+        let _ = app.update(Message::SpellcheckFinished(2, Ok(vec![issue])));
+        assert!(!app.spell_busy);
+        assert_eq!(app.spell_issues.len(), 1);
+        assert_eq!(app.spell_status, app.tf("spell.found", &[("count", "1")]));
+
+        let _ = app.update(Message::SpellcheckFinished(2, Ok(Vec::new())));
+        assert!(app.spell_issues.is_empty());
+        assert_eq!(app.spell_status, app.t("spell.clean"));
+
+        let _ = app.update(Message::SpellcheckFinished(
+            2,
+            Err("dictionary missing".to_string()),
+        ));
+        assert!(app.spell_issues.is_empty());
+        assert_eq!(
+            app.spell_error,
+            app.tf("spell.error", &[("error", "dictionary missing")])
+        );
+    }
+
+    #[test]
+    fn update_and_spell_preferences_round_trip_and_sanitize() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        let mut prefs = Preferences::default();
+        assert_eq!(prefs.update_channel, "stable");
+        assert_eq!(prefs.spell_language, "en_US");
+        prefs.update_manifest_url = "https://example.com/manifest.json".to_string();
+        prefs.update_channel = "beta".to_string();
+        prefs.update_trust_anchor = "test-key".to_string();
+        prefs.spell_language = "ar".to_string();
+        prefs.spell_dictionary_folder = "/tmp/dicts".to_string();
+        prefs.spell_binary = "/usr/bin/hunspell".to_string();
+        prefs.save(&path).expect("save preferences");
+        let loaded = Preferences::load(&path);
+        assert_eq!(loaded.update_manifest_url, prefs.update_manifest_url);
+        assert_eq!(loaded.update_channel, "beta");
+        assert_eq!(loaded.update_trust_anchor, "test-key");
+        assert_eq!(loaded.spell_language, "ar");
+        assert_eq!(loaded.spell_dictionary_folder, "/tmp/dicts");
+        assert_eq!(loaded.spell_binary, "/usr/bin/hunspell");
+        assert!(loaded.offline_mode);
+
+        let raw = Preferences {
+            update_channel: "canary".to_string(),
+            spell_language: "   ".to_string(),
+            update_manifest_url: "  https://example.com/m.json  ".to_string(),
+            ..Preferences::default()
+        };
+        let clean = raw.sanitized();
+        assert_eq!(clean.update_channel, "stable");
+        assert_eq!(clean.spell_language, "en_US");
+        assert_eq!(clean.update_manifest_url, "https://example.com/m.json");
+    }
+
+    #[test]
+    fn update_progress_and_install_phase_refresh_the_status_line() {
+        let mut app = DesktopApp::new();
+        app.update_busy = true;
+        app.update_pending_version = "9.9.9".to_string();
+        app.update_pending_total = 1000;
+        app.update_downloaded
+            .store(250, std::sync::atomic::Ordering::Relaxed);
+        app.update_phase
+            .store(UPDATE_PHASE_DOWNLOAD, std::sync::atomic::Ordering::Relaxed);
+        let _ = app.update(Message::UpdateProgressTick);
+        assert_eq!(
+            app.update_status,
+            app.tf(
+                "update.progress",
+                &[("version", "9.9.9"), ("percent", "25")]
+            )
+        );
+        app.update_downloaded
+            .store(4000, std::sync::atomic::Ordering::Relaxed);
+        let _ = app.update(Message::UpdateProgressTick);
+        assert_eq!(
+            app.update_status,
+            app.tf(
+                "update.progress",
+                &[("version", "9.9.9"), ("percent", "100")]
+            ),
+            "progress is clamped at 100 percent"
+        );
+        app.update_phase
+            .store(UPDATE_PHASE_INSTALL, std::sync::atomic::Ordering::Relaxed);
+        let _ = app.update(Message::UpdateProgressTick);
+        assert_eq!(
+            app.update_status,
+            app.tf("update.verifying", &[("version", "9.9.9")])
+        );
+        app.update_phase
+            .store(UPDATE_PHASE_DOWNLOAD, std::sync::atomic::Ordering::Relaxed);
+        app.update_busy = false;
+        app.update_pending_total = 0;
+        app.update_status.clear();
+        let _ = app.update(Message::UpdateProgressTick);
+        assert!(app.update_status.is_empty());
+    }
+
+    #[test]
+    fn remind_later_and_periodic_checks_respect_configuration_and_edits() {
+        let mut app = two_cue_app();
+        app.offline_mode = false;
+        let artifact = updater::Artifact {
+            platform: updater::Platform::Linux,
+            arch: updater::Arch::X8664,
+            url: "https://example.com/subtitle-edit.tar.gz".to_string(),
+            sha256: "a".repeat(64),
+            size: 1024,
+            archive: "tar.gz".to_string(),
+        };
+        app.update_available = Some(UpdateOffer {
+            version: "9.9.9".to_string(),
+            notes: "Test notes".to_string(),
+            artifact,
+        });
+        let _ = app.update(Message::RemindUpdateLater);
+        assert!(app.update_available.is_none());
+        assert_eq!(app.update_status, app.t("update.reminded"));
+        assert!(app.document.is_dirty());
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "First");
+
+        app.update_url.clear();
+        app.update_trust_anchor.clear();
+        let _ = app.update(Message::PeriodicUpdateCheck);
+        assert!(!app.update_busy);
+        assert!(app.update_error.is_empty());
+
+        app.update_url = "https://example.com/manifest.json".to_string();
+        app.update_trust_anchor = "not a key".to_string();
+        let _ = app.update(Message::PeriodicUpdateCheck);
+        assert!(!app.update_busy);
+        assert!(
+            app.update_error.starts_with("Invalid trust anchor"),
+            "{}",
+            app.update_error
+        );
+
+        app.offline_mode = true;
+        app.update_error.clear();
+        let _ = app.update(Message::PeriodicUpdateCheck);
+        assert!(!app.update_busy);
+        assert!(
+            app.update_error.is_empty(),
+            "offline mode suppresses periodic checks"
+        );
+        assert!(app.document.is_dirty());
+    }
+
+    #[test]
+    fn update_history_keeps_the_newest_entries_and_records_outcomes() {
+        let mut app = two_cue_app();
+        app.offline_mode = false;
+        app.update_generation = 7;
+        let artifact = updater::Artifact {
+            platform: updater::Platform::Linux,
+            arch: updater::Arch::X8664,
+            url: "https://example.com/subtitle-edit.tar.gz".to_string(),
+            sha256: "a".repeat(64),
+            size: 1024,
+            archive: "tar.gz".to_string(),
+        };
+        app.update_busy = true;
+        let _ = app.update(Message::UpdateCheckFinished(
+            7,
+            Ok(Some(UpdateOffer {
+                version: "9.9.9".to_string(),
+                notes: "Test notes".to_string(),
+                artifact,
+            })),
+        ));
+        assert_eq!(
+            app.update_history.last().map(String::as_str),
+            Some(
+                app.tf("update.history_available", &[("version", "9.9.9")])
+                    .as_str()
+            )
+        );
+        app.update_busy = true;
+        let _ = app.update(Message::UpdateCheckFinished(7, Ok(None)));
+        assert_eq!(
+            app.update_history.last().map(String::as_str),
+            Some(
+                app.tf(
+                    "update.history_up_to_date",
+                    &[("version", env!("CARGO_PKG_VERSION"))]
+                )
+                .as_str()
+            )
+        );
+        app.update_busy = true;
+        let _ = app.update(Message::UpdateCheckFinished(7, Err("boom".to_string())));
+        assert_eq!(
+            app.update_history.last().map(String::as_str),
+            Some(app.t("update.history_error").as_str())
+        );
+
+        app.update_busy = true;
+        app.update_available = Some(UpdateOffer {
+            version: "9.9.9".to_string(),
+            notes: "Test notes".to_string(),
+            artifact: updater::Artifact {
+                platform: updater::Platform::Linux,
+                arch: updater::Arch::X8664,
+                url: "https://example.com/subtitle-edit.tar.gz".to_string(),
+                sha256: "a".repeat(64),
+                size: 1024,
+                archive: "tar.gz".to_string(),
+            },
+        });
+        let _ = app.update(Message::UpdateDownloadFinished(
+            7,
+            Ok(PathBuf::from("/tmp/backup")),
+        ));
+        assert_eq!(
+            app.update_history.last().map(String::as_str),
+            Some(
+                app.tf("update.history_installed", &[("version", "9.9.9")])
+                    .as_str()
+            )
+        );
+        let _ = app.update(Message::UpdateRollbackFinished(Ok(())));
+        assert_eq!(
+            app.update_history.last().map(String::as_str),
+            Some(app.t("update.history_rollback").as_str())
+        );
+
+        for index in 0..10 {
+            app.record_update_history(format!("entry {index}"));
+        }
+        assert_eq!(app.update_history.len(), UPDATE_HISTORY_CAP);
+        assert_eq!(
+            app.update_history.first().map(String::as_str),
+            Some("entry 2")
+        );
+        assert_eq!(
+            app.update_history.last().map(String::as_str),
+            Some("entry 9")
+        );
+        assert!(app.document.is_dirty());
     }
 }

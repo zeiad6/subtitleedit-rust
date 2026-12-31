@@ -180,3 +180,61 @@ platform limits, D-032 SonarCloud) remain as recorded in
   (`enchant-2`, `hunspell`, `aspell`) was performed; they are assumed to be
   the host's installed packages at the versions listed in
   `AUDIT/FINAL_COMPLETION_BASELINE.md`.
+
+## 10. Mission addendum — UI/UX, toolchain and updater review (2026-12-30)
+
+Scope: the 2026-12-30 mission work on `main` (base `22ce4df`): desktop
+command registry/menu bar/command palette, desktop spell-check panel, the new
+`crates/updater` crate and desktop Update center, release dry-run workflow
+edits, the `zbus`/`zvariant` lockfile bump and the removed stale `deny.toml`
+ignore. Details of the updater threat model are in
+`AUDIT/UPDATE_SECURITY_REVIEW.md`; engineering behavior is in
+`docs/engineering/UPDATE_SYSTEM.md`.
+
+### 10.1 New surfaces reviewed
+
+| Surface | Evidence (code read) | Security notes |
+|---|---|---|
+| Command registry / menu / palette | `apps/desktop/src/commands.rs` (35 commands, ids unique, 4 tests); `apps/desktop/src/app.rs` (`menu_bar`, `menu_dropdown`, `palette_overlay`, `handle_palette_command`); `a11y.rs` shortcut capture | No new file, process, network or shell entry point: every command resolves to an existing `Message`; unavailable commands render disabled. Palette filtering is in-memory over static labels/keywords. `Ctrl/Cmd+Shift+P` is handled globally by `overlay_key_message` (toggles the palette; iced's `listen_with` sees the key even after a text field captured it), arrow/Enter/Escape handling is guarded in `update`, and ordinary shortcut bindings are suppressed while a menu or palette is open (`subscription` `overlay_open`). |
+| Desktop spell-check panel | `apps/desktop/src/spell.rs` (5 tests); `apps/desktop/src/app.rs` (`spellcheck_panel`, scan/apply/change-all/ignore/add handlers); `preferences.rs` sanitization | Uses the existing `spellcheck` crate and its local backend resolution (`enchant-2`/`hunspell`/`aspell`, configured binary path). Spawns a local child process with argument lists (no shell); no network I/O. The only write is the user-dictionary add inside the configured dictionary folder through the `spellcheck` crate. Paths and language come from the preferences/user input and are not used to escape a destination path by this module. Residual issues: D-113 (substring replace-all), D-114 (English-only helper error text), D-110 (upstream internals absent). |
+| Updater crate and Update center | `crates/updater/src/lib.rs` (15 tests), `apps/desktop/src/app.rs` update handlers, `preferences.rs` update fields, `release.yml` dry-run step | Reviewed in `AUDIT/UPDATE_SECURITY_REVIEW.md`: Ed25519 signature verified over exact payload bytes with `ring`, HTTPS-only artifact URLs, SHA-256 + exact size checks, schema/channel/target/semver validation, bounded reads, safe file names, staging with `create_new`, package-managed path refusal, no embedded key, offline gating. The crate has no network I/O; the desktop performs HTTPS GET with `reqwest`. Residual risks: user-supplied URL/key (no pinned production anchor), no expiry/key-rotation metadata, manual rollback and unused `discard_backup` (D-116, D-117). |
+| Settings | `apps/desktop/src/preferences.rs` | New fields (`update_manifest_url`, `update_channel`, `update_trust_anchor`, `spell_language`, `spell_dictionary_folder`, `spell_binary`) are plain strings persisted in `preferences.json` with the existing sanitization tests (`update_and_spell_preferences_round_trip_and_sanitize`). No secrets are stored; no API keys or signing keys are added. `offline_mode` remains `true` by default. |
+| Workflow | `.github/workflows/release.yml` | Release job toolchain pinned to Rust 1.100.0; signed-manifest dry-run step uses an ephemeral Ed25519 key generated inside the job and runs `cargo run --locked -p updater --example release_dryrun`; already tag/dry-run gated with `contents: read`. YAML parsed successfully with PyYAML on 2026-12-30. |
+
+### 10.2 Supply-chain gate results on the mission tree (2026-12-30)
+
+| Gate | Command | Result |
+|---|---|---|
+| Lockfile bump | `cargo update -p zbus --precise 5.19.2` | `zbus`/`zbus_macros` 5.19.0→5.19.2, `zvariant` 5.15.1→5.15.2, `zvariant_utils` 4.2.0→4.2.1; resolves RUSTSEC-2026-0740 and RUSTSEC-2026-0741 |
+| Policy | `cargo deny check` | exit 0 in 20 s: `advisories ok, bans ok, licenses ok, sources ok`; stale `RUSTSEC-2026-0724` ignore removed (`ignore = []`) |
+| Advisories | `cargo audit` | exit 0 in 35 s: 1,712 advisories, 515 crate dependencies, **5 allowed warnings** (RUSTSEC-2026-0192 `ttf-parser 0.25.1`, -0371 `zbus_names`, -0370 `zvariant`, -0372 `zvariant_derive`, -0253 `lru 0.16.4`); no yanked-check timeout message |
+| Secrets | `gitleaks git --config .gitleaks.toml` | exit 0, no leaks, 548 commits / 22.16 MB |
+| Updater dry run | `cargo run --locked -p updater --example release_dryrun` with 4 dummy artifacts | exit 0, PASS: signed envelope 2042 bytes verified against the ephemeral key, all 4 targets (linux/x86_64, windows/x86_64, macos/aarch64, macos/x86_64) show 0.0.1→0.1.0 with SHA-256 match, tampered bytes rejected, wrong-anchor envelope rejected (`/tmp/opencode/mission-dryrun.log`) |
+
+The two advisories that failed the first audit/deny run (RUSTSEC-2026-0740
+soundness in `zbus`, RUSTSEC-2026-0741 in `zvariant`) are now resolved in the
+locked graph; the five remaining warnings are the pre-existing accepted set
+(D-030, D-055 and the zbus/zvariant unmaintained notices). No new suppression
+was added; one obsolete suppression was removed.
+
+### 10.3 Open findings from this mission
+
+Recorded in `AUDIT/DEFECT_REGISTER.md`: D-113 (substring change-all), D-114
+(English-only spell helper errors), D-115 (English updater error detail in
+localized wrapper), D-116 (manual rollback / unused `discard_backup` /
+`BackupExists`), D-117 (no expiry/key-rotation metadata or pinned anchor).
+None is critical or high; D-116 and D-117 are medium.
+
+### 10.4 Limits
+
+- The updater security review is code-read plus unit tests and an in-memory
+  dry run; no live signed-feed download, staging and relaunch was exercised
+  (no portable install/relaunch harness on this headless host), and no
+  Windows/macOS rename semantics were tested.
+- The spell-check panel was tested with helper unit tests and shell tests; a
+  real dictionary scan was not exercised in this mission's gates (the host has
+  `enchant-2`/`aspell` but no configured dictionary folder in the fixtures).
+- No independent second-model security review was obtained; the review is by
+  the primary agent with executable gate evidence.
+- Hosted Security/CodeQL/SBOM runs on the mission commit are recorded after
+  push in `AUDIT/FINAL_TEST_EVIDENCE.md` and the handover.

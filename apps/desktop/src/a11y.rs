@@ -22,6 +22,10 @@ pub struct PanelStates {
     pub batch: bool,
     /// Whether the combined AI workspace panel is open.
     pub workspace: bool,
+    /// Whether the update center panel is open.
+    pub update_center: bool,
+    /// Whether the spell-check panel is open.
+    pub spellcheck: bool,
     /// Whether the issues strip is open.
     pub issues: bool,
     /// Whether the AI panel is open.
@@ -42,6 +46,8 @@ impl PanelStates {
             preferences: false,
             batch: false,
             workspace: false,
+            update_center: false,
+            spellcheck: false,
             issues: false,
             ai: false,
             speech: false,
@@ -56,6 +62,8 @@ impl PanelStates {
         self.preferences
             || self.batch
             || self.workspace
+            || self.update_center
+            || self.spellcheck
             || self.issues
             || self.ai
             || self.speech
@@ -76,6 +84,10 @@ pub enum WhichPanel {
     Batch,
     /// Dismiss the combined AI workspace panel.
     Workspace,
+    /// Dismiss the update center panel.
+    UpdateCenter,
+    /// Dismiss the spell-check panel.
+    Spellcheck,
     /// Dismiss the AI panel.
     Ai,
     /// Dismiss the speech panel.
@@ -93,7 +105,8 @@ pub enum WhichPanel {
 /// Determines which panel Escape should dismiss, if any.
 ///
 /// The order is based on visual layer priority:
-/// preferences > batch > workspace > ai > speech > ocr > media > issues > none
+/// preferences > batch > workspace > update center > spell-check > ai > speech
+/// > ocr > media > issues > none
 ///
 /// This matches the `view()` function's conditional rendering order.
 pub fn dismissal_target(panels: PanelStates) -> WhichPanel {
@@ -105,6 +118,10 @@ pub fn dismissal_target(panels: PanelStates) -> WhichPanel {
         WhichPanel::Batch
     } else if panels.workspace {
         WhichPanel::Workspace
+    } else if panels.update_center {
+        WhichPanel::UpdateCenter
+    } else if panels.spellcheck {
+        WhichPanel::Spellcheck
     } else if panels.ai {
         WhichPanel::Ai
     } else if panels.speech {
@@ -221,6 +238,18 @@ pub enum FocusTarget {
     OcrStart,
     /// The OCR per-line duration field.
     OcrDuration,
+    /// The command palette search field.
+    PaletteQuery,
+    /// The update manifest URL field.
+    UpdateUrl,
+    /// The update trust-anchor field.
+    UpdateTrustAnchor,
+    /// The spell-check language field.
+    SpellLanguage,
+    /// The dictionary folder field.
+    SpellFolder,
+    /// The spell-checker binary field.
+    SpellBinary,
 }
 
 impl FocusTarget {
@@ -258,6 +287,12 @@ impl FocusTarget {
             Self::OcrLanguage => Id::new("focus.ocr.language"),
             Self::OcrStart => Id::new("focus.ocr.start"),
             Self::OcrDuration => Id::new("focus.ocr.cue_ms"),
+            Self::PaletteQuery => Id::new("focus.palette.query"),
+            Self::UpdateUrl => Id::new("focus.update.url"),
+            Self::UpdateTrustAnchor => Id::new("focus.update.trust_anchor"),
+            Self::SpellLanguage => Id::new("focus.spell.language"),
+            Self::SpellFolder => Id::new("focus.spell.folder"),
+            Self::SpellBinary => Id::new("focus.spell.binary"),
         }
     }
 }
@@ -320,6 +355,16 @@ pub fn focus_ring(open: WhichPanel) -> Vec<FocusTarget> {
                 FocusTarget::OcrDuration,
             ]);
         }
+        WhichPanel::UpdateCenter => {
+            ring.extend([FocusTarget::UpdateUrl, FocusTarget::UpdateTrustAnchor]);
+        }
+        WhichPanel::Spellcheck => {
+            ring.extend([
+                FocusTarget::SpellLanguage,
+                FocusTarget::SpellFolder,
+                FocusTarget::SpellBinary,
+            ]);
+        }
         WhichPanel::Workspace | WhichPanel::Media | WhichPanel::Issues | WhichPanel::None => {}
     }
     ring
@@ -372,6 +417,8 @@ pub fn panel_entry_target(panel: WhichPanel) -> Option<FocusTarget> {
         WhichPanel::Ai => Some(FocusTarget::AiEndpoint),
         WhichPanel::Speech => Some(FocusTarget::AsrModel),
         WhichPanel::Ocr => Some(FocusTarget::OcrLanguage),
+        WhichPanel::UpdateCenter => Some(FocusTarget::UpdateUrl),
+        WhichPanel::Spellcheck => Some(FocusTarget::SpellLanguage),
         WhichPanel::Workspace | WhichPanel::Media | WhichPanel::Issues | WhichPanel::None => None,
     }
 }
@@ -441,6 +488,8 @@ mod tests {
             preferences: true,
             batch: true,
             workspace: true,
+            update_center: true,
+            spellcheck: true,
             ai: true,
             speech: true,
             ocr: true,
@@ -456,6 +505,8 @@ mod tests {
             preferences: false,
             batch: true,
             workspace: true,
+            update_center: true,
+            spellcheck: true,
             issues: false,
             ai: true,
             speech: true,
@@ -471,6 +522,8 @@ mod tests {
             preferences: false,
             batch: false,
             workspace: false,
+            update_center: false,
+            spellcheck: false,
             issues: true,
             ai: false,
             speech: false,
@@ -524,6 +577,8 @@ mod tests {
             preferences: true,
             batch: true,
             workspace: true,
+            update_center: true,
+            spellcheck: true,
             ai: true,
             speech: true,
             ocr: true,
@@ -630,6 +685,18 @@ mod tests {
             ..PanelStates::closed()
         };
         assert_eq!(dismissal_target(issues), WhichPanel::Issues);
+
+        let update_center = PanelStates {
+            update_center: true,
+            ..PanelStates::closed()
+        };
+        assert_eq!(dismissal_target(update_center), WhichPanel::UpdateCenter);
+
+        let spellcheck = PanelStates {
+            spellcheck: true,
+            ..PanelStates::closed()
+        };
+        assert_eq!(dismissal_target(spellcheck), WhichPanel::Spellcheck);
     }
 
     #[test]
@@ -689,6 +756,12 @@ mod tests {
             FocusTarget::OcrLanguage,
             FocusTarget::OcrStart,
             FocusTarget::OcrDuration,
+            FocusTarget::PaletteQuery,
+            FocusTarget::UpdateUrl,
+            FocusTarget::UpdateTrustAnchor,
+            FocusTarget::SpellLanguage,
+            FocusTarget::SpellFolder,
+            FocusTarget::SpellBinary,
         ];
         targets.extend((0..ACTIONS.len()).map(FocusTarget::Shortcut));
         let ids: std::collections::BTreeSet<String> = targets
@@ -731,6 +804,20 @@ mod tests {
                 FocusTarget::OcrLanguage,
                 FocusTarget::OcrStart,
                 FocusTarget::OcrDuration,
+            ]
+        );
+        let update_center = focus_ring(WhichPanel::UpdateCenter);
+        assert_eq!(
+            &update_center[base.len()..],
+            &[FocusTarget::UpdateUrl, FocusTarget::UpdateTrustAnchor]
+        );
+        let spellcheck = focus_ring(WhichPanel::Spellcheck);
+        assert_eq!(
+            &spellcheck[base.len()..],
+            &[
+                FocusTarget::SpellLanguage,
+                FocusTarget::SpellFolder,
+                FocusTarget::SpellBinary,
             ]
         );
     }
@@ -846,6 +933,14 @@ mod tests {
         assert_eq!(
             panel_entry_target(WhichPanel::Ocr),
             Some(FocusTarget::OcrLanguage)
+        );
+        assert_eq!(
+            panel_entry_target(WhichPanel::UpdateCenter),
+            Some(FocusTarget::UpdateUrl)
+        );
+        assert_eq!(
+            panel_entry_target(WhichPanel::Spellcheck),
+            Some(FocusTarget::SpellLanguage)
         );
         assert_eq!(panel_entry_target(WhichPanel::Workspace), None);
         assert_eq!(panel_entry_target(WhichPanel::Media), None);

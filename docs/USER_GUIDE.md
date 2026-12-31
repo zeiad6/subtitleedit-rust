@@ -35,8 +35,15 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > the tokens, bundled fonts and motion constraints. The final completion
 > mission adds the `spellcheck` library crate (word/name/abbreviation lists,
 > duplicate detection and a local `enchant-2`/`hunspell`/`aspell` backend) and
-> the CLI `lint` and `spellcheck` commands; there is no desktop spell-check
-> window yet (D-108, D-110).
+> the CLI `lint` and `spellcheck` commands. The current mission adds a menu bar
+> with five dropdown menus and a searchable command palette driven by one
+> command registry, a desktop spell-check panel (background scan, one/all
+> replacement, ignore and user-dictionary add), and a signed-update system: the
+> `updater` crate (Ed25519 manifest signature, SHA-256 and size checks, staged
+> replacement, manual rollback) and a desktop **Update center** panel. No
+> update feed or trust anchor is embedded; you provide an HTTPS manifest URL
+> and Ed25519 public key in the panel, and offline mode (on by default) blocks
+> updates.
 
 ## Requirements
 
@@ -105,8 +112,8 @@ Package and binary names are the ones in `Cargo.toml`: `subtitle-edit-cli` and
 
 | Area | Contents |
 |---|---|
-| Menu bar | **File**: Open, Save, Save as, New, Burn subtitles — plus *Restore draft* / *Discard drafts* whenever a draft exists. **Edit**: Undo, Redo, Insert, Delete, Split, Merge, Sort by start time. Right side: the light/dark theme toggle. |
-| Toolbar | paragraph-count pill, active-format pill, undo/redo history label, and toggle buttons for Checks, Media, OCR, AI, Workspace, Speech, Batch and Preferences. |
+| Menu bar | Five dropdown menus driven by `apps/desktop/src/commands.rs`: **File** (New, Open, Save, Save as, Burn subtitles, Restore draft, Discard draft), **Edit** (Undo, Redo, Insert, Delete, Split, Merge, Sort, Find next, Replace, Replace all), **View** (theme, Media, OCR, AI, Workspace, Speech, Batch, Preferences, Spell check, Update center), **Tools** (Timing and text checks, Fix all, Open media, Open speech audio, Open OCR image), **Help** (Command palette, Focus editor, Keyboard shortcuts). Commands that are unavailable are disabled; configurable shortcuts are shown beside entries. Next to the menus: **Command palette** button, an amber update badge when an offer is available, and the light/dark theme toggle. |
+| Toolbar | paragraph-count pill, active-format pill, undo/redo history label, and toggle buttons for Checks, Media, OCR, AI, Workspace, Speech, Batch and Preferences. The Spell check and Update center panels open from the **View** menu, the **Command palette** or the update badge. |
 | Search bar | find field, replace field, **Find next**, **Replace**, **Replace all**. |
 | Grid | one row per cue with fixed columns `#`, `Start`, `End`, `Dur` and `Text`; the text cell shows `⏎` for line breaks and shapes Arabic right-to-left while timecodes stay left-to-right. Virtualized, so 10,000 rows cost only the rows on screen. Click a row to select it. |
 | Editor panel | selected-row label, character count, the text field, and the timing row. |
@@ -206,6 +213,31 @@ and TTML writers.
   `SUBTITLE_RUST_AI_API_KEY`), or keeps the token in the OS credential store;
   only the name/reference is written to `preferences.json`, never the value.
   Runtime and model are not bundled. Offline mode is on by default.
+- **Spell check** — set a language (default `en_US`), a dictionary folder and an
+  optional spell-backend binary (empty probes installed `enchant-2`,
+  `hunspell` or `aspell` through the `spellcheck` crate). **Scan document**
+  runs in a background task over the current cue texts; results list each
+  flagged word with its paragraph and suggestions, or a clean message. You can
+  apply a suggestion, change all exact occurrences of the word in the document
+  (one undo step), ignore a finding, or add the word to the user dictionary in
+  the configured dictionary folder. Editing the document after a scan marks
+  the results stale, and a second scan cannot start while one is running. No
+  dictionary data is bundled and no network request is made. **Browse…**
+  pickers fill the folder and binary fields (the chosen values are saved with
+  the rest of preferences).
+- **Update center** — shows the current version, channel, manifest URL,
+  Ed25519 trust anchor, status, an offer card (version, notes, artifact size,
+  SHA-256, rollback), a session history of checks and installs, **Check for
+  updates**, **Download and install**, **Roll back**, and **Remind later**.
+  Checks require an HTTPS manifest URL and a valid base64 Ed25519 public key
+  and are refused while offline mode is on or another update task runs. The
+  `updater` crate verifies the signature over the exact manifest bytes, checks
+  schema/version/channel/platform, requires HTTPS artifact URLs, verifies the
+  artifact's SHA-256 and exact size, then stages and replaces the executable;
+  package-managed locations such as `/usr/bin` are refused. **Roll back**
+  restores the previous executable saved during install. No production feed
+  or key is embedded and no signed feed has been exercised end to end
+  (D-019, D-033). See [`docs/engineering/UPDATE_SYSTEM.md`](engineering/UPDATE_SYSTEM.md).
 
 ## Preferences, settings and files on disk
 
@@ -213,7 +245,10 @@ The preferences panel edits theme, UI language, autosave interval, the
 validation thresholds above, the counting strategy, every shortcut and the
 batch defaults (output directory, target format and overwrite), then saves or
 resets the whole panel in one validated write. An invalid value is reported in
-the panel, not written.
+the panel, not written. The Update center and Spell check panels keep their
+own fields (update manifest URL, channel and trust anchor; spell language,
+dictionary folder and backend binary) and persist them through the same
+preferences file when their settings are saved.
 
 The per-user configuration directory (a JSON sidecar each) is:
 
@@ -226,7 +261,7 @@ The per-user configuration directory (a JSON sidecar each) is:
 
 | File/directory | Purpose |
 |---|---|
-| `preferences.json` | theme, language, autosave seconds, validation rules, shortcuts, batch output directory/target/overwrite, AI endpoint/model/token-variable/language-pair/consent |
+| `preferences.json` | theme, language, autosave seconds, validation rules, shortcuts, batch output directory/target/overwrite, AI endpoint/model/token-variable/language-pair/consent, update manifest URL/channel/Ed25519 trust anchor, spell language/dictionary folder/backend binary |
 | `recent.json` | the recent-files list, bounded to 10 entries (the strip shows up to 6) |
 | `recovery/` | autosave snapshots, one payload in the document's own format plus a JSON sidecar with the original path and format |
 
@@ -254,7 +289,7 @@ helpers live in `crates/ui-components/src/rtl.rs` (`logical_index_at`,
 `aligns_right`, `row_order`, `TextDirection`, and `is_dismiss_key` for the
 bare-Escape panel dismiss); the desktop shell follows the persisted language
 direction for window and row ordering and control alignment, while the
-English layout is unchanged. Both catalogues carry 675 message IDs. No
+English layout is unchanged. Both catalogues carry 788 message IDs. No
 keyboard-only accessibility audit has been run yet (roadmap P2.3).
 
 ## Keyboard shortcuts
@@ -279,6 +314,15 @@ A binding is one ASCII letter or digit plus `Cmd`/`Ctrl`, `Shift` and `Alt`;
 function keys, key names and multi-key chords are not supported, a binding must
 include the command or alt modifier, and two actions may not share a binding.
 Anything else is not documented in this build.
+
+Fixed (not rebindable) navigation keys:
+
+| Context | Keys |
+|---|---|
+| Anywhere | `Cmd/Ctrl+Shift+P` toggles the command palette |
+| Command palette | Type to filter by label, command id or keywords (English and Arabic); `Arrow Up`/`Arrow Down` move the selection; `Enter` runs it; `Escape` closes |
+| Open menu dropdown | `Escape` or clicking elsewhere closes it; choosing an entry runs it |
+| Dialogs | `Escape` closes the topmost panel |
 
 ## Command-line interface
 
@@ -339,8 +383,10 @@ overlay is not implemented (D-112). `spellcheck` uses the `spellcheck` crate
 with the same local-only rule as `align`/`translate`: no dictionary data is
 bundled, a missing backend, list or matched file is exit `2`, and the CLI
 reports only misspellings (duplicate word/line helpers exist in the crate but
-are not wired into the command; there is no desktop spell-check window yet —
-D-108, D-110).
+are not wired into the command; the desktop **Spell check** panel is a separate
+UI over the same crate and adds suggestions, one/all replacement, ignore and
+user-dictionary add — D-108 is closed for the desktop panel, D-110 still tracks
+upstream-only internals).
 
 ## Supported formats
 
@@ -405,6 +451,13 @@ named in `crates/testing/tests/registry_round_trip.rs`.
   never the token, and never in logs or crash output.
 - **Untrusted input.** Subtitle, image and media files are untrusted input by
   design; recovery snapshots are written unencrypted in your config directory.
+- **Updates.** Update checks and downloads require HTTPS, a user-supplied
+  Ed25519 trust anchor and offline mode off; the manifest signature is verified
+  before any artifact is downloaded, artifact bytes are verified against the
+  signed SHA-256 and size before staging, and the installer refuses
+  package-managed paths. A failed verification leaves the current executable in
+  place. No update feed is published and no production key is embedded; see
+  [`AUDIT/UPDATE_SECURITY_REVIEW.md`](../AUDIT/UPDATE_SECURITY_REVIEW.md).
 - **Reporting.** Report vulnerabilities privately through GitHub's "Report a
   vulnerability" (Security Advisories), never in a public issue; see
   `SECURITY.md` for scope and the acknowledgement targets.
@@ -418,4 +471,8 @@ ordering), `AUDIT/FEATURE_PARITY.md` and `AUDIT/FORMAT_CAPABILITY_MATRIX.json`
 (measured CLI runs), [`docs/design/DESIGN_SYSTEM.md`](design/DESIGN_SYSTEM.md)
 (desktop tokens and panels), [`docs/screenshots/README.md`](screenshots/README.md)
 and [`docs/media/README.md`](media/README.md) (real captures and demo),
-`SECURITY.md` (policy), `CONTRIBUTING.md` (the local gates).
+`SECURITY.md` (policy), `CONTRIBUTING.md` (the local gates),
+[`docs/engineering/UPDATE_SYSTEM.md`](engineering/UPDATE_SYSTEM.md) and
+[`AUDIT/UPDATE_SECURITY_REVIEW.md`](../AUDIT/UPDATE_SECURITY_REVIEW.md) (update
+signing and verification), and [`AUDIT/FINAL_TEST_EVIDENCE.md`](../AUDIT/FINAL_TEST_EVIDENCE.md)
+(gate results for the current mission).

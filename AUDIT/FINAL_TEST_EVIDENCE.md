@@ -210,3 +210,110 @@ found` with no yanked-crate timeout error — the compensating check for D-111.
 - An independent second-model verification pass was attempted and could not
   be obtained (subagent provider errors and then "Free usage limit reached");
   it is **not** claimed. See `AUDIT/FINAL_COMPLETION_BASELINE.md` §5.
+
+## 8. Mission gates — UI/UX, toolchain and updater work (2026-12-30)
+
+Tree: `main` based on `22ce4df`, with the mission changes (command
+registry/menu/palette, desktop spell-check panel, `crates/updater` + desktop
+Update center, release dry-run step, locale EN+AR 788 IDs, lockfile bump).
+Host: Linux aarch64 (PRoot/Android), 6 CPUs, 10 GiB RAM, Rust 1.100.0, no
+GPU, no audio device. Commands were run in `/root/Downloads/subtitleedit-rust`;
+logs stayed in `/tmp/opencode/` and are not committed.
+
+### 8.1 Local gate results (final tree)
+
+| Gate | Command | Result | Wall time | Log |
+|---|---|---|---:|---|
+| Format | `cargo fmt --all -- --check` | exit 0 | 11 s | `/tmp/opencode/mission-fmt2.log` |
+| Diff hygiene | `git diff --check` | exit 0 | — | — |
+| Check | `cargo check --workspace --all-targets --locked` | exit 0 | 19 s (warm; 4 m 42 s first run) | `/tmp/opencode/mission-check2.log` |
+| Clippy | `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` | exit 0 | 2 m 34 s | `/tmp/opencode/mission-clippy.log` |
+| Workspace tests | `cargo test --workspace --locked --no-fail-fast` | exit 0 — **2990 passed, 0 failed, 0 ignored**, 72 result lines | 246 s (warm; 552 s first run) | `/tmp/opencode/mission-test2.log` |
+| Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | exit 0 | 29.53 s | `/tmp/opencode/mission-doc.log` |
+| Dependency policy | `cargo deny check` | exit 0 — `advisories ok, bans ok, licenses ok, sources ok` | 20 s | `/tmp/opencode/mission-deny3.log` |
+| Advisories | `cargo audit` | exit 0 — 5 allowed warnings, no yanked timeout message | 35 s | `/tmp/opencode/mission-audit3.log` |
+| Secrets | `gitleaks git --config .gitleaks.toml` | exit 0 — no leaks (548 commits, 22.16 MB) | — | `/tmp/opencode/mission-gitleaks.log` |
+| Updater dry run | `cargo run --locked -p updater --example release_dryrun` with 4 dummy artifacts | exit 0 — PASS (signed envelope 2042 bytes, 4 targets, tamper + wrong-anchor rejection) | — | `/tmp/opencode/mission-dryrun.log` |
+
+The clippy run predates only the `Cargo.lock`/`deny.toml` change; no Rust
+source changed between the clippy run and the final test/check run. The
+`cargo deny check` and `cargo audit` first runs failed on RUSTSEC-2026-0740
+(`zbus` 5.19.0) and RUSTSEC-2026-0741 (`zvariant` 5.15.1); the lockfile was
+updated to `zbus` 5.19.2 / `zvariant` 5.15.2 with `cargo update -p zbus
+--precise 5.19.2`, the obsolete `RUSTSEC-2026-0724` ignore was removed from
+`deny.toml`, and both gates then exited 0.
+
+### 8.2 Test counts
+
+- **Workspace:** 2990 passed / 0 failed / 0 ignored across 72 `test result:`
+  lines (vs 2948 passed / 70 lines on the 2026-12-27 record).
+- **`subtitle-edit-desktop`:** 355 passed (includes `commands.rs` 4 tests,
+  `spell.rs` 5 tests, and new menu/palette/spell/update tests in `app.rs`).
+- **`updater`:** 15 passed (`lib.rs` unit tests; example dry run is a
+  separate executed binary, not a test).
+- **`ui-components` locale:** 15 tests in the crate run, including the
+  duplicate-ID guard and EN/AR key-parity checks; both catalogues carry 788
+  message IDs (`docs/USER_GUIDE.md`).
+
+### 8.3 New-feature verification scope
+
+- Command registry: 4 unit tests (unique IDs, every category populated,
+  case-insensitive filter by id, empty query returns all 35).
+- Desktop menu/palette/keys: `overlay_keys_map_to_palette_and_menu_messages`,
+  `the_command_palette_filters_navigates_runs_and_closes`,
+  `a_palette_query_with_no_matches_submits_nothing`,
+  `the_menu_opens_switches_and_closes`, plus update/spell panel tests in
+  `app.rs`.
+- Spell-check helpers: 5 tests in `spell.rs` (scan/replace/change-all/
+  ignore/add-word paths with a fake backend); no live dictionary scan was run
+  in the gates (residual gaps D-110, D-113, D-114).
+- Updater: 15 unit tests in `crates/updater/src/lib.rs`; the release dry-run
+  example signs a manifest with an ephemeral Ed25519 key and verifies all
+  four desktop targets, SHA-256 AND exact-size checks, tampered payload and
+  signature rejection, and wrong-anchor rejection, using in-memory dummy
+  artifacts (no network download, no real relaunch).
+- Ui/screenshots: release build and Xvfb captures are recorded in §8.4.
+
+### 8.4 Release build, screenshots and CI click coordinate
+
+- **Release build:** `cargo build --release -p subtitle-edit-desktop --locked`
+  → exit 0 in **947 s** (15 m 46 s, cold, `lto = "thin"`), finished
+  2026-12-31 00:03 UTC; binary `target/release/subtitle-edit-desktop`
+  **33,724,704 bytes**; log `/tmp/opencode/mission-release-build.log`. Only
+  the desktop package was built in release; no workspace-wide release build
+  was run.
+- **Screenshot capture:** `scripts/capture_desktop_screenshots.sh
+  target/release/subtitle-edit-desktop docs/screenshots` → exit 0 on Xvfb
+  `:96` (1280×820×24, software rendering). The script coordinates were
+  re-measured against the new menu-bar/toolbar/search-bar layout:
+  `MENU_Y=18`, `VIEW_MENU_X=113`, `PALETTE_X=300`, `ROW1_Y=192`,
+  `ROW2_Y=221`, `TOOLBAR_Y=84`, `THEME_X=1219`, `THEME_Y=18`, Checks 708,
+  OCR 901, AI 947, Workspace 1015, Speech 1085, Batch 1147, Preferences 1223.
+- **Captures:** 17 PNGs in `docs/screenshots/` — 11 recaptured
+  (`bilingual`, `bilingual-checks`, `bilingual-light`, `media`, `ocr`,
+  `workspace`, `speech`, `batch`, `preferences`, `ai-local`, `arabic-ui`)
+  and 6 new (`menu-view`, `command-palette`, `command-palette-filtered`,
+  `spellcheck`, `update-center`, `arabic-palette`). Every PNG was opened and
+  visually inspected; bytes and SHA-256 are in `docs/screenshots/README.md`
+  and were checked against disk (17/17 rows match). The historical
+  `desktop-shell-1000-rows.png` is untouched.
+- **Limits of the captures:** no OCR, speech, AI, spell-check scan, batch
+  conversion, media playback or update check was run; the spell-check
+  capture shows the empty configuration; the update center capture shows the
+  offline default with updates unavailable; the Arabic palette capture was
+  opened via `Ctrl/Cmd+Shift+P` and left unfiltered. Software rendering under
+  Xvfb — no GPU, Windows, macOS or screen-reader claim.
+- **CI screenshot job:** `.github/workflows/ci.yml` clicks the first grid row
+  to capture `desktop-shell-ci-selected.png`; the coordinate moved from
+  `400 237` to `400 192` to match the new layout (row 1 selected at y=192 in
+  the probe and captures). The job asserts shell liveness and no panic and has
+  no pixel assertion. Hosted result after push is recorded in §9.
+
+## 9. Hosted runs on the mission commit
+
+At the time of the mission commit the workflow runs on that commit had not
+yet been observed; the run IDs, job results and conclusions are appended in
+the follow-up documentation commit and in the handover. The runs to record
+are: `ci.yml` (push to `main`), `arabic-benchmark.yml` (push to `main`),
+`security.yml` (manual dispatch), `fuzz.yml` (manual dispatch) and
+`release.yml` (manual tagless `dry_run=true` dispatch).

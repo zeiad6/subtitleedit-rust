@@ -129,3 +129,53 @@ mission (`git tag -l` and `gh release list` empty before handover).
    documented allowances) including the yanked-crate check (D-111).
 4. Re-run the tagless Release dry run and record artifact/SBOM hashes for the
    release commit.
+
+## 7. Mission addendum — UI/UX, toolchain and secure auto-updates (2026-12-30/31)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing or
+notarization was performed (D-033/D-019 remain owner-gated).
+
+### 7.1 What changed on the mission tree (`main@22ce4df` + mission commit)
+
+- Five-menu bar (File/Edit/View/Tools/Help), 35-command registry, searchable
+  command palette (`Ctrl/Cmd+Shift+P`) and EN/AR locale at 788 identical keys.
+- `crates/updater` (15 tests) with the desktop Update center, offline by
+  default; release workflow pinned to Rust 1.100.0 with a signed-manifest
+  dry-run step; local `release_dryrun` example PASS.
+- Desktop spell-check panel and preferences (D-108 `PARTIAL`); D-113..D-117
+  recorded.
+- `zbus`/`zvariant` lockfile bump to 5.19.2 / 5.15.2 clears
+  RUSTSEC-2026-0740/-0741; stale `RUSTSEC-2026-0724` ignore removed;
+  `cargo deny check` and `cargo audit` exit 0 with 5 pre-existing allowed
+  warnings.
+- Local gates: fmt, check, clippy `-D warnings`, rustdoc, workspace tests
+  **2990 passed / 0 failed / 0 ignored**, gitleaks clean, release build
+  947 s, 17 inspected screenshots; `AUDIT/FINAL_TEST_EVIDENCE.md` §8.
+
+### 7.2 Mission blockers and open gaps
+
+| Item | Status | Note |
+|---|---|---|
+| D-113 — change-all substring replacement | OPEN (Medium) | Recorded in defect register |
+| D-114 — English-only spell helper errors | OPEN (Low) | Recorded in defect register |
+| D-115 — English-only updater error detail | OPEN (Low) | Recorded in defect register |
+| D-116 — manual rollback, unused `discard_backup`, no health check | OPEN (Medium) | Recorded in defect register |
+| D-117 — no expiry/key-rotation metadata, user-supplied trust anchor | OPEN (Medium) | No pinned production anchor/feed |
+| D-108 / D-110 — spell-check parity | PARTIAL / OPEN | No per-word undo/UseAlways, no rewrite, no bundled dictionaries |
+| D-112 — CLI subset of `seconv` | OPEN | 12 subcommands / 23 flags vs 10 / 121 options |
+| D-019 / D-033 — signing, notarization, tag/release | BLOCKED_EXTERNAL_AUTHORIZATION | Unchanged |
+| D-015, D-018, D-030, D-055, D-105, D-022, APP-05, D-032 | BLOCKED_EXTERNAL_RESOURCE / BLOCKED_TECHNICAL / PARTIAL | Unchanged |
+| Hosted CI/Security/Fuzz/Release dry run on mission commit | pending at commit time | Recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9 and handover |
+
+### 7.3 Added criteria before a first public release
+
+5. Complete the updater trust chain: pinned trust-anchor provisioning and
+   rotation, manifest expiry metadata, signed-feed end-to-end test on a
+   disposable portable install (download → verify → stage → apply → relaunch),
+   post-install health check and backup cleanup (D-116, D-117), and localized
+   updater errors (D-115).
+6. Exercise the spell-check panel against a real configured dictionary folder
+   on a desktop machine and close D-113/D-114.
+7. Obtain the hosted Security/CodeQL/SBOM, Fuzz and tagless Release dry-run
+   results on the mission commit (recorded in `AUDIT/FINAL_TEST_EVIDENCE.md`
+   §9).

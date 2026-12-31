@@ -3455,6 +3455,472 @@ impl Localization {
             MessageId::new("toolbar.workspace"),
             LocalizedMessage::Simple("Workspace".to_string()),
         );
+        cat.insert(
+            MessageId::new("menu.tools"),
+            LocalizedMessage::Simple("Tools".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.help"),
+            LocalizedMessage::Simple("Help".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.command_palette"),
+            LocalizedMessage::Simple("Command palette".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_theme"),
+            LocalizedMessage::Simple("Toggle theme".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_media"),
+            LocalizedMessage::Simple("Media panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_ocr"),
+            LocalizedMessage::Simple("OCR panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_ai"),
+            LocalizedMessage::Simple("AI panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_workspace"),
+            LocalizedMessage::Simple("AI workspace".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_speech"),
+            LocalizedMessage::Simple("Speech panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_batch"),
+            LocalizedMessage::Simple("Batch panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_preferences"),
+            LocalizedMessage::Simple("Preferences".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_spellcheck"),
+            LocalizedMessage::Simple("Spell check".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_update_center"),
+            LocalizedMessage::Simple("Update center".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_issues"),
+            LocalizedMessage::Simple("Issues panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.open_media"),
+            LocalizedMessage::Simple("Open media…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.open_speech_audio"),
+            LocalizedMessage::Simple("Open speech audio…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.open_ocr_image"),
+            LocalizedMessage::Simple("Open OCR image…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.focus_editor"),
+            LocalizedMessage::Simple("Focus cue editor".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.keyboard_shortcuts"),
+            LocalizedMessage::Simple("Keyboard shortcuts".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.unknown_command"),
+            LocalizedMessage::Simple("Unknown command: {id}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("palette.title"),
+            LocalizedMessage::Simple("Command palette".to_string()),
+        );
+        cat.insert(
+            MessageId::new("palette.placeholder"),
+            LocalizedMessage::Simple("Type a command…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("palette.empty"),
+            LocalizedMessage::Simple("No matching commands".to_string()),
+        );
+        cat.insert(
+            MessageId::new("palette.hint"),
+            LocalizedMessage::Simple(
+                "Arrow Up/Down navigate · Enter runs · Esc closes".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("palette.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.title"),
+            LocalizedMessage::Simple("Update center".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.version_label"),
+            LocalizedMessage::Simple("Installed version {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.channel_label"),
+            LocalizedMessage::Simple("Channel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.channel_stable"),
+            LocalizedMessage::Simple("Stable".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.channel_beta"),
+            LocalizedMessage::Simple("Beta".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.channel_nightly"),
+            LocalizedMessage::Simple("Nightly".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.url_label"),
+            LocalizedMessage::Simple("Manifest URL".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.url_placeholder"),
+            LocalizedMessage::Simple("https://…/manifest.json".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.trust_anchor_label"),
+            LocalizedMessage::Simple("Trust anchor".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.trust_anchor_placeholder"),
+            LocalizedMessage::Simple("Ed25519 public key".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.check"),
+            LocalizedMessage::Simple("Check for updates".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.checking"),
+            LocalizedMessage::Simple("Checking for updates…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.working"),
+            LocalizedMessage::Simple("Working…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.offline_title"),
+            LocalizedMessage::Simple("Offline mode is on".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.offline_notice"),
+            LocalizedMessage::Simple(
+                "Turn off offline mode in Preferences to check for updates.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.offline_refused"),
+            LocalizedMessage::Simple("Updates are disabled while offline mode is on".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.already_busy"),
+            LocalizedMessage::Simple("An update task is already running".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.invalid_url"),
+            LocalizedMessage::Simple("Invalid manifest URL: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.invalid_trust_anchor"),
+            LocalizedMessage::Simple("Invalid trust anchor: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.unsupported_platform"),
+            LocalizedMessage::Simple(
+                "This platform or architecture is not supported by the updater".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error"),
+            LocalizedMessage::Simple("Update check failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.up_to_date"),
+            LocalizedMessage::Simple("Version {version} is up to date".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.available"),
+            LocalizedMessage::Simple("Version {version} is available".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.offer_title"),
+            LocalizedMessage::Simple("Available update".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.notes"),
+            LocalizedMessage::Simple("Release notes".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.notes_empty"),
+            LocalizedMessage::Simple("No release notes were provided.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.artifact_info"),
+            LocalizedMessage::Simple(
+                "Version {version} · {platform} {arch} · {size} bytes".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.digest_info"),
+            LocalizedMessage::Simple("SHA-256: {sha256}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.download"),
+            LocalizedMessage::Simple("Download and install".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.downloading"),
+            LocalizedMessage::Simple("Downloading {version}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.installed"),
+            LocalizedMessage::Simple("Version {version} installed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.restart_hint"),
+            LocalizedMessage::Simple("Restart the app to run the new version.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.install_error"),
+            LocalizedMessage::Simple("Could not install the update: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.nothing_to_install"),
+            LocalizedMessage::Simple("Check for an update first".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.rollback"),
+            LocalizedMessage::Simple("Roll back update".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.rolling_back"),
+            LocalizedMessage::Simple("Rolling back…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.rolled_back"),
+            LocalizedMessage::Simple("The previous version was restored".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.no_backup"),
+            LocalizedMessage::Simple("There is no update backup to roll back to".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.rollback_error"),
+            LocalizedMessage::Simple("Could not roll back the update: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.footer"),
+            LocalizedMessage::Simple("Updates require a signed manifest over HTTPS and verify SHA-256 before installing.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.badge"),
+            LocalizedMessage::Simple("Update {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.remind_later"),
+            LocalizedMessage::Simple("Remind later".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.reminded"),
+            LocalizedMessage::Simple(
+                "Update reminder dismissed. Check again whenever you like.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.progress"),
+            LocalizedMessage::Simple("Downloading {version} — {percent}%".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.verifying"),
+            LocalizedMessage::Simple("Verifying and installing {version}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_title"),
+            LocalizedMessage::Simple("Update history".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_available"),
+            LocalizedMessage::Simple("{version} offered".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_installed"),
+            LocalizedMessage::Simple("{version} installed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_rollback"),
+            LocalizedMessage::Simple("Update rolled back".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_up_to_date"),
+            LocalizedMessage::Simple("Checked: {version} is up to date".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_error"),
+            LocalizedMessage::Simple("Update check failed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.title"),
+            LocalizedMessage::Simple("Spell check".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.close"),
+            LocalizedMessage::Simple("Close".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.language_label"),
+            LocalizedMessage::Simple("Language".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.language_placeholder"),
+            LocalizedMessage::Simple("en_US".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.folder_label"),
+            LocalizedMessage::Simple("Dictionary folder".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.folder_placeholder"),
+            LocalizedMessage::Simple("Path to dictionaries".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.binary_label"),
+            LocalizedMessage::Simple("Spell backend".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.binary_placeholder"),
+            LocalizedMessage::Simple("Path to hunspell".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.browse"),
+            LocalizedMessage::Simple("Browse…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.scan"),
+            LocalizedMessage::Simple("Scan document".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.running"),
+            LocalizedMessage::Simple("Scanning…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.already_running"),
+            LocalizedMessage::Simple("A spell check is already running".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.needs_document"),
+            LocalizedMessage::Simple("Open or write a document before scanning".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.clean"),
+            LocalizedMessage::Simple("No spelling issues found".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.found"),
+            LocalizedMessage::Simple("Found spelling issues: {count}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error"),
+            LocalizedMessage::Simple("Spell check failed: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.stale"),
+            LocalizedMessage::Simple(
+                "The document changed since the last scan; scan again.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.applied"),
+            LocalizedMessage::Simple("Replaced {word} with {replacement}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.changed_all"),
+            LocalizedMessage::Simple("Replaced all occurrences of {word}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.ignored"),
+            LocalizedMessage::Simple("Ignored {word}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.added_word"),
+            LocalizedMessage::Simple("Added {word} to the user dictionary".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.add_word_error"),
+            LocalizedMessage::Simple("Could not add the word: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.paragraph"),
+            LocalizedMessage::Simple("Paragraph {index}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.apply"),
+            LocalizedMessage::Simple("Apply".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.change_all_hint"),
+            LocalizedMessage::Simple("Change all to {replacement}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.ignore"),
+            LocalizedMessage::Simple("Ignore".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.add_word"),
+            LocalizedMessage::Simple("Add to dictionary".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.no_suggestions"),
+            LocalizedMessage::Simple("No suggestions".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.footer"),
+            LocalizedMessage::Simple(
+                "Spell check runs locally and never uploads your text.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.folder_cancelled"),
+            LocalizedMessage::Simple("Folder selection cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.binary_cancelled"),
+            LocalizedMessage::Simple("File selection cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.spell_folder"),
+            LocalizedMessage::Simple("Choose dictionary folder".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.spell_binary"),
+            LocalizedMessage::Simple("Choose spell backend binary".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_spell"),
+            LocalizedMessage::Simple("the spell check task could not run".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_update"),
+            LocalizedMessage::Simple("the update check task could not run".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_update_download"),
+            LocalizedMessage::Simple("the update download task could not run".to_string()),
+        );
 
         cat
     }
@@ -6414,6 +6880,468 @@ impl Localization {
         cat.insert(
             MessageId::new("toolbar.workspace"),
             LocalizedMessage::Simple("مساحة العمل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.tools"),
+            LocalizedMessage::Simple("أدوات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.help"),
+            LocalizedMessage::Simple("مساعدة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.command_palette"),
+            LocalizedMessage::Simple("لوحة الأوامر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_theme"),
+            LocalizedMessage::Simple("تبديل المظهر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_media"),
+            LocalizedMessage::Simple("لوحة الوسائط".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_ocr"),
+            LocalizedMessage::Simple("لوحة OCR".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_ai"),
+            LocalizedMessage::Simple("لوحة الذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_workspace"),
+            LocalizedMessage::Simple("مساحة عمل الذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_speech"),
+            LocalizedMessage::Simple("لوحة النطق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_batch"),
+            LocalizedMessage::Simple("لوحة المعالجة الجماعية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_preferences"),
+            LocalizedMessage::Simple("التفضيلات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_spellcheck"),
+            LocalizedMessage::Simple("التدقيق الإملائي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_update_center"),
+            LocalizedMessage::Simple("مركز التحديثات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.toggle_issues"),
+            LocalizedMessage::Simple("لوحة الملاحظات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.open_media"),
+            LocalizedMessage::Simple("فتح وسائط…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.open_speech_audio"),
+            LocalizedMessage::Simple("فتح صوت النطق…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.open_ocr_image"),
+            LocalizedMessage::Simple("فتح صورة OCR…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.focus_editor"),
+            LocalizedMessage::Simple("الانتقال إلى محرر الترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.keyboard_shortcuts"),
+            LocalizedMessage::Simple("اختصارات لوحة المفاتيح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("status.unknown_command"),
+            LocalizedMessage::Simple("أمر غير معروف: {id}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("palette.title"),
+            LocalizedMessage::Simple("لوحة الأوامر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("palette.placeholder"),
+            LocalizedMessage::Simple("اكتب أمراً…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("palette.empty"),
+            LocalizedMessage::Simple("لا توجد أوامر مطابقة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("palette.hint"),
+            LocalizedMessage::Simple(
+                "الأسهم أعلى/أسفل للتنقل · Enter للتشغيل · Esc للإغلاق".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("palette.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.title"),
+            LocalizedMessage::Simple("مركز التحديثات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.version_label"),
+            LocalizedMessage::Simple("الإصدار المثبّت {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.channel_label"),
+            LocalizedMessage::Simple("القناة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.channel_stable"),
+            LocalizedMessage::Simple("مستقر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.channel_beta"),
+            LocalizedMessage::Simple("تجريبي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.channel_nightly"),
+            LocalizedMessage::Simple("ليلي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.url_label"),
+            LocalizedMessage::Simple("رابط البيان".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.url_placeholder"),
+            LocalizedMessage::Simple("https://…/manifest.json".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.trust_anchor_label"),
+            LocalizedMessage::Simple("مرساة الثقة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.trust_anchor_placeholder"),
+            LocalizedMessage::Simple("مفتاح Ed25519 العام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.check"),
+            LocalizedMessage::Simple("التحقق من التحديثات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.checking"),
+            LocalizedMessage::Simple("جارٍ التحقق من التحديثات…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.working"),
+            LocalizedMessage::Simple("جارٍ التنفيذ…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.offline_title"),
+            LocalizedMessage::Simple("الوضع غير المتصل مفعّل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.offline_notice"),
+            LocalizedMessage::Simple(
+                "أوقف الوضع غير المتصل من التفضيلات للتحقق من التحديثات.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.offline_refused"),
+            LocalizedMessage::Simple("التحديثات معطّلة أثناء تفعيل الوضع غير المتصل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.already_busy"),
+            LocalizedMessage::Simple("مهمة تحديث قيد التنفيذ بالفعل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.invalid_url"),
+            LocalizedMessage::Simple("رابط البيان غير صالح: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.invalid_trust_anchor"),
+            LocalizedMessage::Simple("مرساة الثقة غير صالحة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.unsupported_platform"),
+            LocalizedMessage::Simple("هذا النظام أو المعمار غير مدعوم في المحدّث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error"),
+            LocalizedMessage::Simple("فشل التحقق من التحديث: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.up_to_date"),
+            LocalizedMessage::Simple("الإصدار {version} محدّث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.available"),
+            LocalizedMessage::Simple("الإصدار {version} متاح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.offer_title"),
+            LocalizedMessage::Simple("تحديث متاح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.notes"),
+            LocalizedMessage::Simple("ملاحظات الإصدار".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.notes_empty"),
+            LocalizedMessage::Simple("لا توجد ملاحظات إصدار.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.artifact_info"),
+            LocalizedMessage::Simple(
+                "الإصدار {version} · {platform} {arch} · {size} بايت".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.digest_info"),
+            LocalizedMessage::Simple("SHA-256: {sha256}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.download"),
+            LocalizedMessage::Simple("تنزيل وتثبيت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.downloading"),
+            LocalizedMessage::Simple("جارٍ تنزيل {version}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.installed"),
+            LocalizedMessage::Simple("تم تثبيت الإصدار {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.restart_hint"),
+            LocalizedMessage::Simple("أعد تشغيل التطبيق لتشغيل الإصدار الجديد.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.install_error"),
+            LocalizedMessage::Simple("تعذّر تثبيت التحديث: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.nothing_to_install"),
+            LocalizedMessage::Simple("تحقق من وجود تحديث أولاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.rollback"),
+            LocalizedMessage::Simple("التراجع عن التحديث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.rolling_back"),
+            LocalizedMessage::Simple("جارٍ التراجع…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.rolled_back"),
+            LocalizedMessage::Simple("تمت استعادة الإصدار السابق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.no_backup"),
+            LocalizedMessage::Simple("لا يوجد نسخ احتياطي للتحديث للتراجع إليه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.rollback_error"),
+            LocalizedMessage::Simple("تعذّر التراجع عن التحديث: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.footer"),
+            LocalizedMessage::Simple(
+                "تتطلب التحديثات بياناً موقّعاً عبر HTTPS وتتحقق من SHA-256 قبل التثبيت.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.badge"),
+            LocalizedMessage::Simple("تحديث {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.remind_later"),
+            LocalizedMessage::Simple("ذكّرني لاحقاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.reminded"),
+            LocalizedMessage::Simple(
+                "تم تأجيل التذكير بالتحديث. يمكنك التحقق مجدداً في أي وقت.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.progress"),
+            LocalizedMessage::Simple("جارٍ تنزيل {version} — {percent}%".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.verifying"),
+            LocalizedMessage::Simple("جارٍ التحقق والتثبيت {version}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_title"),
+            LocalizedMessage::Simple("سجل التحديثات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_available"),
+            LocalizedMessage::Simple("عُرض الإصدار {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_installed"),
+            LocalizedMessage::Simple("تم تثبيت {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_rollback"),
+            LocalizedMessage::Simple("تم التراجع عن التحديث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_up_to_date"),
+            LocalizedMessage::Simple("تم الفحص: {version} هو أحدث إصدار".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_error"),
+            LocalizedMessage::Simple("فشل فحص التحديثات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.title"),
+            LocalizedMessage::Simple("التدقيق الإملائي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.close"),
+            LocalizedMessage::Simple("إغلاق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.language_label"),
+            LocalizedMessage::Simple("اللغة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.language_placeholder"),
+            LocalizedMessage::Simple("en_US".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.folder_label"),
+            LocalizedMessage::Simple("مجلد القاموس".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.folder_placeholder"),
+            LocalizedMessage::Simple("مسار القواميس".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.binary_label"),
+            LocalizedMessage::Simple("خلفية التدقيق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.binary_placeholder"),
+            LocalizedMessage::Simple("مسار hunspell".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.browse"),
+            LocalizedMessage::Simple("استعراض…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.scan"),
+            LocalizedMessage::Simple("فحص المستند".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.running"),
+            LocalizedMessage::Simple("جارٍ الفحص…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.already_running"),
+            LocalizedMessage::Simple("فحص إملائي قيد التنفيذ بالفعل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.needs_document"),
+            LocalizedMessage::Simple("افتح مستنداً أو اكتب واحداً قبل الفحص".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.clean"),
+            LocalizedMessage::Simple("لا توجد أخطاء إملائية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.found"),
+            LocalizedMessage::Simple("عدد مشكلات الإملاء: {count}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error"),
+            LocalizedMessage::Simple("فشل التدقيق الإملائي: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.stale"),
+            LocalizedMessage::Simple("تغيّر المستند منذ آخر فحص؛ أعد الفحص.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.applied"),
+            LocalizedMessage::Simple("استُبدلت {word} بـ {replacement}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.changed_all"),
+            LocalizedMessage::Simple("استُبدلت جميع ظهور {word}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.ignored"),
+            LocalizedMessage::Simple("تم تجاهل {word}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.added_word"),
+            LocalizedMessage::Simple("أُضيفت {word} إلى قاموس المستخدم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.add_word_error"),
+            LocalizedMessage::Simple("تعذّرت إضافة الكلمة: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.paragraph"),
+            LocalizedMessage::Simple("الفقرة {index}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.apply"),
+            LocalizedMessage::Simple("تطبيق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.change_all_hint"),
+            LocalizedMessage::Simple("تغيير الكل إلى {replacement}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.ignore"),
+            LocalizedMessage::Simple("تجاهل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.add_word"),
+            LocalizedMessage::Simple("إضافة إلى القاموس".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.no_suggestions"),
+            LocalizedMessage::Simple("لا توجد اقتراحات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.footer"),
+            LocalizedMessage::Simple("يعمل التدقيق الإملائي محلياً ولا يرفع نصك أبداً.".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.folder_cancelled"),
+            LocalizedMessage::Simple("أُلغي اختيار المجلد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.binary_cancelled"),
+            LocalizedMessage::Simple("أُلغي اختيار الملف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.spell_folder"),
+            LocalizedMessage::Simple("اختر مجلد القاموس".to_string()),
+        );
+        cat.insert(
+            MessageId::new("dialog.spell_binary"),
+            LocalizedMessage::Simple("اختر ملف خلفية التدقيق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_spell"),
+            LocalizedMessage::Simple("تعذّر تشغيل مهمة التدقيق الإملائي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_update"),
+            LocalizedMessage::Simple("تعذّر تشغيل مهمة التحقق من التحديث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("error.task_update_download"),
+            LocalizedMessage::Simple("تعذّر تشغيل مهمة تنزيل التحديث".to_string()),
         );
 
         cat

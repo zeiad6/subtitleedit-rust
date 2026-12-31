@@ -1714,3 +1714,42 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `AUDIT/WAVE24_DESIGN_POLISH.md`); independent review pending.
 - **Blockers:** unchanged (D-033/D-019, D-017/D-094, D-022/W23-L4,
   APP-05/W23-L1/L2, D-105, D-030/D-055, D-015, D-018, D-023/D-024, D-032).
+
+## Mission — Desktop command surface, secure updater, spell-check panel and toolchain (2026-12-29 … 2026-12-31, base `main@22ce4df`)
+
+- **Base:** `main` = `origin/main` =
+  `22ce4df279113b993a00d46a25077db871a5458f`; untracked `.opencode/state/`,
+  `@agent-templates`, `SubtitleEdit` preserved.
+- **Product changes:** `apps/desktop/src/commands.rs` (35 commands, 5
+  categories) with a five-menu bar and searchable command palette in
+  `app.rs`; desktop spell-check panel over `crates/spellcheck`
+  (`apps/desktop/src/spell.rs`, D-108 now `PARTIAL`); new `crates/updater`
+  crate (Ed25519-signed manifest over exact payload bytes, HTTPS artifact
+  policy, SHA-256 + exact size checks, semver/channel/platform selection,
+  staged apply/rollback, no network I/O) and desktop **Update center**
+  (offline-safe default); `preferences.rs` persists update/spell settings;
+  `.github/workflows/release.yml` pins Rust 1.100.0 and adds a signed-manifest
+  dry-run step; `Cargo.lock` bumps `zbus`/`zvariant` to clear
+  RUSTSEC-2026-0740/-0741 and the stale RUSTSEC-2026-0724 ignore is removed
+  from `deny.toml`. Locale gains 113 IDs to 788 identical EN+AR keys.
+- **Evidence:** `cargo test --workspace --locked --no-fail-fast` 2990 passed
+  / 0 failed / 0 ignored (72 result lines; desktop 355, updater 15); fmt,
+  check, clippy `-D warnings`, rustdoc, `cargo deny check`, `cargo audit`
+  (5 pre-existing allowed warnings), `gitleaks git`, and the updater
+  `release_dryrun` example all exit 0; release build 947 s; 17 inspected
+  1280×820 Xvfb screenshots (11 recaptured + 6 new) with bytes/SHA-256 in
+  `docs/screenshots/README.md`; `AUDIT/PERFORMANCE_FINAL.md`,
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §8.
+- **Docs/records:** new `AUDIT/COMPETITIVE_FEATURE_MATRIX.md`,
+  `AUDIT/TOOLCHAIN_EVALUATION.md`, `AUDIT/UPDATE_SECURITY_REVIEW.md`,
+  `AUDIT/PERFORMANCE_FINAL.md`, `docs/engineering/UPDATE_SYSTEM.md`,
+  `docs/engineering/INSTALLED_SKILLS.md`; updates to `README.md`,
+  `docs/USER_GUIDE.md`, `CHANGELOG.md`, `AUDIT/DEFECT_REGISTER.md`
+  (D-108 partial, D-113..D-117), `AUDIT/FEATURE_PARITY.md`,
+  `AUDIT/FINAL_SECURITY_REVIEW.md` §10, `AUDIT/FINAL_TEST_EVIDENCE.md` §8,
+  this registry, completion report and release readiness. Hosted runs on the
+  mission commit are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9.
+- **Status:** `PARTIALLY_COMPLETED` — verified local work shipped, but
+  D-113..D-117 (updater/trust-chain gaps), D-108/D-110 (spell-check parity),
+  D-112 (CLI subset) and the carried external/technical blockers remain.
+  No tag, release, signing or publication was performed (D-033/D-019).

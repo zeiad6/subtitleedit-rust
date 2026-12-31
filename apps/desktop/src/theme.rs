@@ -734,6 +734,61 @@ pub fn divider_style(theme: &Theme) -> container::Style {
     }
 }
 
+/// Elevated popup surface for top-level menu dropdowns.
+pub fn menu_popup(theme: &Theme) -> container::Style {
+    let t = tokens(theme);
+    container::Style {
+        background: Some(Background::Color(t.surface)),
+        text_color: Some(t.text),
+        border: Border {
+            color: t.border_strong,
+            width: 1.0,
+            radius: RADIUS_MD.into(),
+        },
+        shadow: Shadow {
+            color: Color::from_rgba(0.0, 0.0, 0.0, if t.is_dark { 0.55 } else { 0.22 }),
+            offset: iced::Vector::new(0.0, 6.0),
+            blur_radius: 16.0,
+        },
+        snap: false,
+    }
+}
+
+/// Card surface for the command palette overlay, lifted above the dim layer.
+/// Uses a flat elevation (no blur shadow): the tiny-skia shadow pass is a
+/// per-pixel SDF that stalls software rendering on large cards, and the accent
+/// border plus the dim scrim already separate the palette from the shell.
+pub fn palette_card(theme: &Theme) -> container::Style {
+    let t = tokens(theme);
+    container::Style {
+        background: Some(Background::Color(t.surface)),
+        text_color: Some(t.text),
+        border: Border {
+            color: t.accent,
+            width: 1.0,
+            radius: RADIUS_MD.into(),
+        },
+        shadow: Shadow::default(),
+        snap: false,
+    }
+}
+
+/// Translucent scrim behind modal overlays such as the command palette.
+pub fn modal_dim(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.45,
+        })),
+        text_color: None,
+        border: Border::default(),
+        shadow: Shadow::default(),
+        snap: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -83,15 +83,9 @@ unsound = "workspace"
 # Known-believed-safe advisories go here, one per line, each with a reason in
 # the PR that adds it. Do not blanket-ignore.
 ignore = [
-    # RUSTSEC-2026-0724 (zbus 5.19.0, medium DoS: unknown D-Bus header field
-    # stops reading). Patched in zbus >=6.9.0, but our Linux keyring stack is
-    # keyring 4.2.0 -> zbus-secret-service-keyring-store 1.0.1 (^1, no stable
-    # keyring release supports store 2.0.0) -> secret-service 5.2.0 (^5). No
-    # semver-compatible fixed path exists in the current stable stack. Impact is
-    # local desktop D-Bus DoS, not remote code execution; keyring is used only
-    # for optional local secret storage. Review when keyring/secret-service
-    # stable releases support zbus >=6.9.0. Added 2026-12-27.
-    "RUSTSEC-2026-0724",
+    # Empty as of 2026-12-30: the previous RUSTSEC-2026-0724 ignore (zbus
+    # 5.19.0) is obsolete because Cargo.lock now resolves zbus 5.19.2, which
+    # also carries the fixes for RUSTSEC-2026-0740 and RUSTSEC-2026-0741.
 ]
 
 # ---------------------------------------------------------------------------

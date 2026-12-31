@@ -24,10 +24,12 @@
 
 > **Project status: pre-1.0 engineering preview.**
 > The workspace builds, the test suite passes, and the desktop app edits real
-> subtitle files in English and Arabic. Local AI features run installed tools
-> (whisper.cpp, llama.cpp, Tesseract, espeak-ng) that are **not bundled**, the
-> installers are **unsigned**, and no version tag or GitHub release has been
-> published. Every measured result and open gap is recorded under [`AUDIT/`](AUDIT/).
+> subtitle files in English and Arabic; it has a menu bar, command palette,
+> spell-check panel and a signed-update center that needs a user-supplied feed
+> and trust anchor. Local AI features run installed tools (whisper.cpp,
+> llama.cpp, Tesseract, espeak-ng) that are **not bundled**, the installers
+> are **unsigned**, no update feed is published, and no version tag or GitHub
+> release exists. Every measured result and open gap is recorded under [`AUDIT/`](AUDIT/).
 
 ![The running desktop app with an eight-cue Arabic/English subtitle open and the checks panel showing a real warning](docs/screenshots/desktop-shell-bilingual-checks.png)
 
@@ -97,12 +99,30 @@ captures of every side panel and the Arabic interface are in
   `ggml-base.bin` and 57.02% with `ggml-tiny.bin` (see
   [`AUDIT/ASR_BENCHMARKS.md`](AUDIT/ASR_BENCHMARKS.md) and
   [`AUDIT/ASR_ENGINE_EVALUATION.md`](AUDIT/ASR_ENGINE_EVALUATION.md)).
+- **Menus and command palette** — a menu bar with File, Edit, View, Tools and
+  Help dropdowns and a searchable command palette (`Ctrl/Cmd+Shift+P`, or the
+  palette button) driven by one command registry (`apps/desktop/src/commands.rs`).
+  Every registry command maps to an existing shell action; English and Arabic
+  labels and keywords come from the locale catalogue.
 - **Lint and spell-check** — `lint` reproduces the upstream `seconv lint`
   rules, messages, JSON report and exit codes; the `spellcheck` crate and CLI
   verb check subtitles against local name, abbreviation and word lists with an
-  installed `enchant-2`, `hunspell` or `aspell` dictionary. No dictionary data
-  is bundled; the desktop spell-check window is not implemented yet (D-108,
-  D-110).
+  installed `enchant-2`, `hunspell` or `aspell` dictionary. The desktop
+  spell-check panel scans the document in a background task, lists findings
+  with suggestions, replaces one or all exact occurrences (one undo step),
+  ignores a finding, or adds a word to the user dictionary in the configured
+  dictionary folder. No dictionary data is bundled (D-110 tracks remaining
+  upstream internals).
+- **Signed updates** — the `updater` crate verifies a base64 Ed25519-signed
+  JSON manifest over the exact payload bytes, requires HTTPS URLs, checks
+  SHA-256 and exact artifact size, validates schema/version/channel/platform,
+  stages the artifact next to the executable and replaces it only after
+  verification, refusing package-managed paths; a manual rollback restores the
+  previous file. The desktop **Update center** runs the same path and is gated
+  by offline mode (on by default). No production feed or trusted key is
+  embedded: you set an HTTPS manifest URL, channel and Ed25519 public-key trust
+  anchor in the panel or `preferences.json`. No signed feed is published and no
+  end-to-end signed-feed update has been exercised (D-019, D-033).
 - **Command-line tool** — `formats`, `info`, `convert`, `streams`, `extract`,
   `compare`, `edit`, `repair`, `align`, `translate`, `lint`, `spellcheck`.
 
@@ -129,7 +149,10 @@ Add/Remove Programs entry, and offers optional file associations and a desktop
 shortcut (off by default). The macOS image contains `Subtitle Edit.app` and an
 `/Applications` shortcut. The Linux packages install both binaries, a desktop
 entry and hicolor icons from 16 to 512 px. Details and exact commands are in
-[`packaging/README.md`](packaging/README.md).
+[`packaging/README.md`](packaging/README.md). The in-app updater is for
+portable, user-writable installs: it refuses package-managed paths such as
+`/usr/bin` or `Program Files`. No update feed is published, and the release
+dry run only signs a manifest with an ephemeral key to prove the tooling.
 
 > **Unsigned builds.** No code-signing certificate is used (D-019): Windows
 > SmartScreen and macOS Gatekeeper will warn on first launch, and macOS uses an
@@ -178,7 +201,7 @@ pass.
 ## Build and test
 
 Toolchain: Rust 1.100.0, edition 2024, `unsafe_code = "forbid"`. The
-workspace has 28 crates plus `apps/cli` and `apps/desktop`.
+workspace has 29 crates plus `apps/cli` and `apps/desktop`.
 
 ```sh
 cargo fmt --all --check
@@ -218,7 +241,8 @@ subtitle-edit-desktop --help
 | Formats | 418 of 429 upstream identifiers; 47 read-only by design; format-inherent loss is named in the round-trip test. |
 | Arabic ASR | Measured on 30 FLEURS `ar_eg` clips with the tiny and base whisper models only; larger models and other dialects are unmeasured. |
 | Security | The Rust history has no known leaked secrets; an upstream C# credential remains an upstream blocker (D-015). `cargo audit` reports allowed advisories for `ttf-parser 0.25.1` and `lru 0.16.4` with no fixed upstream release (D-030, D-055). |
-| Lint and spell-check | `lint` follows the upstream `seconv lint` rules and report; `spellcheck` is a new local-only CLI verb over the `spellcheck` crate. There is no desktop spell-check window, change-all rewrite, UseAlways list or bundled dictionary (D-108, D-110). |
+| Lint and spell-check | `lint` follows the upstream `seconv lint` rules and report; `spellcheck` is a local-only CLI verb and desktop panel over the `spellcheck` crate. The panel needs an installed `enchant-2`/`hunspell`/`aspell` backend and does no network I/O; no dictionary data is bundled, and upstream internals such as `UseAlways.xml`, `NoBreakAfterList` and UTF-16 indices remain unimplemented (D-110). |
+| Updates | The `updater` crate and desktop Update center verify signed manifests and artifacts before replacing a portable binary and support manual rollback. No production trust anchor/feed ships, no signed feed has been tested end to end, and Windows/macOS code signing remains owner-gated (D-019, D-033). |
 
 The full blocker list and evidence are in
 [`AUDIT/WAVE21_BLOCKER_REGISTRY.md`](AUDIT/WAVE21_BLOCKER_REGISTRY.md),
@@ -229,14 +253,14 @@ The full blocker list and evidence are in
 
 - `apps/cli`, `apps/desktop` — the command-line tool and the iced desktop
   application.
-- `crates/` — 28 library crates: formats and engine (`subtitle-formats`,
+- `crates/` — 29 library crates: formats and engine (`subtitle-formats`,
   `subtitle-engine`, `subtitle-timing`, `spellcheck`, `core`), media and audio
   (`audio-engine`, `video-engine`, `media-pipeline`), AI
   (`ai-orchestrator`, `asr-engine`, `ocr-engine`, `translation-engine`,
   `tts-engine`, `forced-alignment`, `diarization`, `local-providers`,
   `cloud-providers`, `model-manager`, `model-runtime`, `gpu-runtime`),
   platform and support (`application`, `database`, `security`, `settings`,
-  `plugin-system`, `ui-components`, `testing`, `test-support`).
+  `plugin-system`, `ui-components`, `updater`, `testing`, `test-support`).
 - `assets/branding/` — icon and wordmark masters, raster exports, the
   regeneration script and [`BRAND.md`](assets/branding/BRAND.md).
 - `packaging/`, `scripts/` — installer scripts and package builders.
@@ -261,6 +285,11 @@ The full blocker list and evidence are in
   desktop theme tokens, button hierarchy, grid columns and contrast checks.
 - [`docs/design/SKILLS_INVENTORY.md`](docs/design/SKILLS_INVENTORY.md) — the
   project-scoped design skills, their pinned commits, licences and verification.
+- [`docs/engineering/UPDATE_SYSTEM.md`](docs/engineering/UPDATE_SYSTEM.md) —
+  signed manifest format, verification flow, install/rollback behavior and
+  release dry run.
+- [`docs/engineering/INSTALLED_SKILLS.md`](docs/engineering/INSTALLED_SKILLS.md)
+  — documentation and licence inspection of the installed project skills.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — local gates and where to put changes.
 - [`SECURITY.md`](SECURITY.md) — private vulnerability reporting and the
   offline-by-default security model.

@@ -1,0 +1,124 @@
+# Update Security Review — 2026-12-29
+
+Scope: the mission work on top of baseline `22ce4df` (uncommitted when this review was written on 2026-12-29; committed in the mission commit on `main`, see §8 and `AUDIT/FINAL_TEST_EVIDENCE.md` §9) that adds the in-process updater crate and desktop update center. Reviewed files (read directly): `crates/updater/src/lib.rs`, `crates/updater/Cargo.toml`, `apps/desktop/Cargo.toml`, `apps/desktop/src/preferences.rs`, `apps/desktop/src/app.rs` (update paths), `crates/ui-components/src/locale.rs` (`update.*` keys), `.github/workflows/release.yml`, root `Cargo.toml`, plus `AUDIT/FINAL_SECURITY_REVIEW.md` and `AUDIT/THREAT_MODEL.md` for format only. No source/config/workflow was changed for this review. No cargo/test commands were run by this review; no network publishing was performed.
+
+## 1. Assets and trust boundaries
+
+| Asset | Trust boundary | Notes (observed) |
+|---|---|---|
+| Signed manifest envelope (`schema=1`) | Untrusted network bytes -> `updater::verify_manifest` | Desktop fetches via `fetch_manifest_bytes`; bytes are verified before use. |
+| Release artifact bytes | Untrusted network bytes -> `updater::verify_artifact_bytes` / `apply_verified_update` | Desktop fetches via `fetch_artifact_bytes`; install path re-verifies digest/size. |
+| Ed25519 trust anchor | User-configured preference (`Preferences.update_trust_anchor`) | Not embedded in repo; wrong/malformed key fails verification. |
+| Installed desktop binary (`current_exe` target) | Local filesystem / privilege boundary | Replaced only after verification and staging; package-managed paths refused. |
+| Rollback backup (`<target>.previous`) | Local filesystem | Created by `apply_staged` move; deleted only by `discard_backup` (not called by desktop). |
+| Update preferences (URL/channel/anchor) | Local config (`preferences.json`) | Loaded/sanitized by `Preferences::sanitized`; URL/anchor are trimmed strings. |
+| Release workflow artifacts | GitHub Actions build environment | Workflow builds/packages/validates; publish/attest gated. |
+
+Attacker capabilities considered: metadata/feed host compromise, artifact host compromise, manifest signing-key compromise, local filesystem attacker (staging/backup races where OS permits), network MITM/downgrade, malformed/oversized inputs, and user misconfiguration of trust anchor/URL.
+
+## 2. Enforced controls (code-mapped)
+
+| Requirement | Control / symbol (observed) | Evidence |
+|---|---|---|
+| HTTPS-only manifest/artifact URLs | `validate_artifact_url` rejects empty/whitespace/control chars, non-`https://`, missing host, embedded credentials (`@`). Desktop pre-checks URL before check/download (`start_update_check`, `download_update`) and validates manifest `notes_url` / artifact URLs in `validate_manifest`. | `crates/updater/src/lib.rs`: `validate_artifact_url`, `validate_manifest`, `check_for_update`; `apps/desktop/src/app.rs`: `start_update_check`, `download_update`. |
+| Signed manifest envelope | `Envelope {payload, signature}` JSON; `verify_manifest` decodes base64 payload/signature, enforces signature length 64, verifies Ed25519 with `ring::signature::UnparsedPublicKey::new(&ED25519, public).verify(payload, signature)`. Payload is the exact decoded bytes (no JSON canonicalization). | `crates/updater/src/lib.rs`: `Envelope`, `verify_manifest`, `sign_envelope`. |
+| Trust anchor handling | `decode_public_key` requires 32-byte base64 Ed25519 public key; `trust_anchor_fingerprint` is SHA-256 hex. Desktop rejects invalid anchor before network fetch. No private key embedded. | `crates/updater/src/lib.rs`: `decode_public_key`, `trust_anchor_fingerprint`; `apps/desktop/src/app.rs`: `start_update_check`. |
+| SHA-256 + exact size | `Artifact.has_valid_digest_shape` requires 64 lowercase hex chars. `verify_artifact_bytes` checks digest shape, exact size equality, `MAX_ARTIFACT_BYTES`, then SHA-256 (`sha256_hex`). `apply_verified_update` re-verifies before staging/install. | `crates/updater/src/lib.rs`: `has_valid_digest_shape`, `verify_artifact_bytes`, `apply_verified_update`. |
+| Schema/version/channel/platform/arch matching | `validate_manifest` requires `schema == SCHEMA_VERSION` (1), parseable semver `version`, non-empty artifacts, valid notes_url/min_supported_version when present, valid digest/size/URL, unique `(platform, arch)`. `check_for_update` enforces channel equality, parseable current version, candidate `>` current, and artifact for requested target. | `crates/updater/src/lib.rs`: constants, `validate_manifest`, `check_for_update`. |
+| No downgrade / replay limits | Downgrade/older-version install is blocked by `candidate <= current -> UpToDate`. Same-version replay does not install (also `UpToDate`). **Not prevented:** replay of a legitimately signed newer (or current) manifest/artifact by a host that can serve it; compromise of signing key; rollback to an older signed release is not a manifest path but local backup restore is user-initiated. No manifest expiry/timestamp freshness enforcement beyond informational `published_at`. | `crates/updater/src/lib.rs`: `check_for_update`; no expiry fields checked. |
+| Bounded sizes | `MAX_MANIFEST_BYTES` (256 KiB), `MAX_ARTIFACT_BYTES` (512 MiB), `MAX_SIGNATURE_BYTES` (64). Manifest read capped (`read_bounded`); artifact read capped by declared size and absolute ceiling; `Content-Length` prechecked where present. | `crates/updater/src/lib.rs` constants; `apps/desktop/src/app.rs`: `fetch_manifest_bytes`, `fetch_artifact_bytes`, `read_bounded`. |
+| Staging/apply/rollback atomicity | `stage_artifact` creates dir, rejects unsafe file name, uses `create_new(true)` (no symlink pre-plant overwrite), writes+`sync_all`. `apply_staged` requires staged file exists, refuses existing backup, renames target->backup then staged->target; on second-rename failure restores backup. `apply_verified_update` verifies, refuses package-managed target and existing backup, stages under temp name next to target, copies Unix mode bits from existing target, removes staged temp on failure. `rollback` requires backup file, moves current target aside to `*.rollback-failed` then restores backup. `discard_backup` removes backup or ignores missing. | `crates/updater/src/lib.rs`: `stage_artifact`, `apply_staged`, `apply_verified_update`, `rollback`, `discard_backup`. |
+| Package-managed install guard | `is_package_managed_path` refuses `/usr/bin/`, `/usr/sbin/`, `/usr/lib/`, `/usr/libexec/`, `/snap/`, `/nix/store/`, Windows `Program Files` path segments, macOS `.app/Contents/` under `/Applications/`. `apply_verified_update` refuses before touching files. | `crates/updater/src/lib.rs`: `is_package_managed_path`, `apply_verified_update`. |
+| No execution of unverified artifacts | Desktop never executes downloaded bytes; it verifies, stages, renames into place, and reports restart needed (`update.installed` / `restart_hint`). Rollback is file rename only. | `apps/desktop/src/app.rs`: `download_update`, `update_download_finished`, `rollback_update`; no `Command` spawn on artifact. |
+| Fail-safe behavior | Invalid URL/anchor/manifest/signature/digest/size/channel/target => typed error, UI error state, no install. Stale async results ignored by generation counter (`update_generation`). Busy/offer checks prevent conflicting operations. Missing backup => rollback error. | `crates/updater/src/lib.rs` errors; `apps/desktop/src/app.rs`: `update_operation_refusal`, generation checks. |
+| No updater signing key in repo | Repo grep for `BEGIN PRIVATE KEY` / `PRIVATE KEY` / `ED25519 PRIVATE` (excluding `target`, `.git`) found only unrelated existing `crates/model-manager/tests/fixtures/test-key.pem` and a canary mention in `crates/security/WAVE8_SECURITY_REVIEW.md`; no updater key material. | `grep -R -n` evidence captured during review. |
+
+## 3. Desktop flow review
+
+| Item | Observation | Risk / note |
+|---|---|---|
+| HTTP client | `https_client()` uses `reqwest::Client::builder().https_only(true).redirect(Policy::limited(3)).timeout(60s).connect_timeout(10s)`. Reqwest features are `json,rustls-tls` with `default-features = false` (`apps/desktop/Cargo.toml`). | Good baseline. No explicit proxy disabling/forcing; reqwest defaults apply. Redirects remain HTTPS-only by client setting; still cross-host redirects possible within 3 hops (accepted by policy, but URL validity is rechecked for artifact before download/install request). |
+| Fetch bounds | Manifest: content-length precheck + bounded read to 256 KiB. Artifact: expected size must be <= 512 MiB, content-length precheck <= expected size, bounded read to expected size. | Protects memory/disk abuse from oversized reads; does not protect against slowloris beyond reqwest timeout. |
+| Offline mode | `update_operation_refusal` blocks check/download when `offline_mode` is true or update busy. Periodic check also requires not offline and URL+anchor present. Update center UI shows offline notice and disables actions. | `offline_mode` default is true (`Preferences::default`). Trust boundary is consistent with existing desktop offline gate. |
+| Trust anchor / URL configuration | Both are editable strings in preferences and UI; no built-in pinned key/URL. Invalid values are rejected at use time. | Operationally flexible but risky: a user can paste a wrong/malicious anchor+feed pair. No key pinning/rotation metadata. |
+| Session-only history / no persistence of snooze | `update_history` is in-memory `Vec<String>`, capped by `UPDATE_HISTORY_CAP=8` (`record_update_history`). `RemindUpdateLater` only clears `update_available` and sets status; no persisted snooze timestamp. | Acceptable for low-risk UX state; no durable audit log. |
+| Rollback UX | Manual only (`RollbackUpdate` calls `updater::rollback` on backup path). Desktop does not call `discard_backup` after successful launch; backup remains until overwritten by next install attempt (which refuses existing backup). | Residual: old backup can block next install until user removes/rolls back manually; no automatic health-check rollback. |
+| Concurrency/staleness | `update_generation` prevents stale async check/download results from applying. `update_busy` gates operations. | Single in-flight operation model; no persisted lock across processes. |
+| Privilege / filesystem | Install writes next to current executable; inherits Unix mode bits when target metadata exists. No elevation flow. | Package-managed/system locations are intentionally refused; portable installs only. |
+
+## 4. Residual risks and gaps (verified)
+
+| Gap / risk | Status | Why it matters |
+|---|---|---|
+| No OS code signing / notarization / installer trust chain | External blocker (D-019) | Verified artifact protects against tampering after signing, not OS trust/smart-screen/Gatekeeper reputation. |
+| No independent third-party security audit | External blocker (D-018 context) | Review is internal and code-read only. |
+| Trust anchor and manifest URL are user-editable, not pinned | Present by design | Users can misconfigure; compromised endpoint + matching malicious key would be trusted by that client. |
+| No manifest freshness/expiry/key-rotation metadata | Present | Signed old-but-valid manifest replay is bounded by version comparison, but key compromise response/rotation is manual. |
+| Rollback is manual; no post-launch health check; `discard_backup` unused in desktop | Present | Failed new binary requires user action; stale backup may block future updates (`BackupExists`). |
+| Package-managed path heuristic is prefix/substring based | Present | Heuristic covers common cases (`/usr/bin`, `/usr/lib`, `/snap`, `/nix/store`, Program Files, macOS `.app/Contents`); unusual managed locations may not be detected. |
+| No persisted update history/snooze/audit trail | Present | Session-only state; cannot prove prior update decisions after restart. |
+| Release workflow dry-run does not publish signed manifest | Present | CI proves packaging/validation and runs ephemeral-key manifest dry-run; no real signed feed publication. |
+| Cargo tests / desktop runtime not executed in this review | Unverified here | Code-level review only; runtime behavior and platform-specific rename semantics not exercised. |
+
+## 5. Release workflow gating review (`.github/workflows/release.yml`)
+
+Observed controls:
+- Triggers: tag push `v*` and `workflow_dispatch` with `dry_run` boolean default `true` (required).
+- Top-level permissions `contents: read`; release job elevates to `contents: write`, `id-token: write`, `attestations: write` only where needed.
+- Build job runs on 4 targets, builds locked release binaries, packages archives, builds/verifies unsigned Linux .deb/.rpm, Windows NSIS installer, macOS dmg; uploads artifacts.
+- `release` job condition: `startsWith(github.ref, 'refs/tags/') || github.event.inputs.dry_run == 'true'` but publish/attest steps are separately gated: `Attest build provenance` only when `github.event.inputs.dry_run != 'true'`; `Publish GitHub release` only when `startsWith(github.ref, 'refs/tags/')`. Manual dry-run therefore validates and uploads validation artifacts (retention 30 days) without publishing a GitHub release.
+- No tag creation step exists. No signing key material is used; dry-run manifest step generates an ephemeral key (`cargo run --locked -p updater --example release_dryrun -- ...`).
+- Artifact validation checks expected files, checksums, binary versions, package metadata/contents, and fails on mismatch.
+
+## 6. Test / evidence pointers
+
+| Evidence | Status |
+|---|---|
+| `crates/updater/src/lib.rs` unit tests | 15 `#[test]` functions counted by static grep (`rg -n "#\\[test\\]"`). Not executed in this review. |
+| Desktop update tests in `apps/desktop/src/app.rs` | Update-related tests exist (e.g. `update_actions_refuse_while_offline_and_validate_inputs`, periodic-check/remind/history/progress tests visible by grep). Not executed in this review. |
+| Full `cargo test --workspace` / clippy / fmt | Not executed by this review (doc-only task). Prior mission evidence must be consulted separately. |
+| Release dry-run workflow | Workflow definition reviewed; no hosted run evidence cited here. |
+
+## 7. Verdict
+
+**Verdict: PARTIALLY_COMPLETE / IMPLEMENTED_UNVERIFIED (internal code review only).**
+
+The updater implementation enforces the core mission controls in code: HTTPS URL validation, Ed25519-signed manifest verification over exact payload bytes, SHA-256+size artifact verification before staging/install, schema/channel/target/semver checks, bounded reads, atomic staged replacement with backup/rollback primitives, package-managed-path refusal, offline gating, and no committed updater signing key. The design is fail-safe on invalid inputs.
+
+Confidence is limited because this review did not execute tests/builds, did not perform a live end-to-end update against a real signed feed, and external trust/distribution controls remain incomplete (no OS signing/notarization, no pinned production trust anchor distribution/rotation workflow, no independent audit). Highest-value next steps: run updater+desktop tests in CI, run a signed end-to-end dry-run on a disposable portable install, define trust-anchor provisioning/rotation, and add post-install health-check/backup cleanup policy.
+
+## 8. Post-review verification update — 2026-12-30
+
+The scope note above describes the review as written on 2026-12-29 against
+the then-uncommitted working tree. On 2026-12-30 the same code was executed
+and its local gates verified (commit SHA and hosted run results are recorded
+in `AUDIT/FINAL_TEST_EVIDENCE.md` §9):
+
+- `cargo test --workspace --locked --no-fail-fast`: **2990 passed, 0 failed,
+  0 ignored** across 72 result lines, including **15** `crates/updater` unit
+  tests and **355** desktop tests (`apps/desktop`, including the update
+  panel tests) — `AUDIT/FINAL_TEST_EVIDENCE.md` §8.
+- `cargo run --locked -p updater --example release_dryrun` with four dummy
+  artifacts: exit 0, PASS — signed envelope verified against the ephemeral
+  key, all four targets offered 0.0.1→0.1.0, SHA-256 match verified,
+  tampered bytes rejected, wrong-anchor envelope rejected
+  (`/tmp/opencode/mission-dryrun.log`).
+- `cargo fmt --check`, `cargo check --workspace --all-targets --locked`,
+  `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`,
+  `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`,
+  `cargo deny check`, `cargo audit` and `gitleaks git` all exited 0 on the
+  final tree; the lockfile bump to `zbus` 5.19.2 / `zvariant` 5.15.2 cleared
+  RUSTSEC-2026-0740 and RUSTSEC-2026-0741 and the stale
+  `RUSTSEC-2026-0724` ignore was removed (`AUDIT/FINAL_SECURITY_REVIEW.md`
+  §10, `AUDIT/FINAL_TEST_EVIDENCE.md` §8).
+
+Accordingly the verdict for the implemented scope moves from
+`IMPLEMENTED_UNVERIFIED` to **verified by local unit tests and an in-memory
+signed-manifest dry run**, while remaining **PARTIALLY_COMPLETE** against the
+full release goal: no live signed-feed download/stage/relaunch was exercised,
+no Windows/macOS rename behavior was tested, and the residual risks in §4
+remain open and tracked as D-113..D-117 in `AUDIT/DEFECT_REGISTER.md`
+(notably manual rollback/unused `discard_backup`, no expiry/key-rotation
+metadata, and a user-supplied rather than pinned trust anchor). OS
+code-signing/notarization (D-019) and release publication (D-033) remain
+owner-gated.

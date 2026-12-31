@@ -909,7 +909,10 @@ mod tests {
             let len = std::fs::metadata(&output)
                 .map(|metadata| metadata.len())
                 .unwrap_or(0);
-            if len > 0 && len == settled_len {
+            // Under load the player child can still be draining the pipe after
+            // the transport reports EndOfStream, so a small stable length is
+            // not settled yet: require the full stream's minimum first.
+            if len >= minimum_bytes && len == settled_len {
                 return true;
             }
             settled_len = len;

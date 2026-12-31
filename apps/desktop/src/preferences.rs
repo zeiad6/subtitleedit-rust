@@ -422,6 +422,18 @@ pub struct Preferences {
     pub batch_target: String,
     /// Whether a batch run may replace existing outputs.
     pub batch_overwrite: bool,
+    /// The signed update manifest URL, as typed.
+    pub update_manifest_url: String,
+    /// The release channel the update center accepts (stable, beta or nightly).
+    pub update_channel: String,
+    /// The base64 Ed25519 public key used as the update trust anchor.
+    pub update_trust_anchor: String,
+    /// Spell-check language code (for example en_US).
+    pub spell_language: String,
+    /// Spell-check dictionary folder; empty uses the backend default.
+    pub spell_dictionary_folder: String,
+    /// Spell-check backend binary; empty resolves one on PATH.
+    pub spell_binary: String,
 }
 
 /// Where the AI panel runs its translation.
@@ -487,6 +499,12 @@ impl Default for Preferences {
             batch_output_dir: String::new(),
             batch_target: String::new(),
             batch_overwrite: false,
+            update_manifest_url: String::new(),
+            update_channel: "stable".to_string(),
+            update_trust_anchor: String::new(),
+            spell_language: "en_US".to_string(),
+            spell_dictionary_folder: String::new(),
+            spell_binary: String::new(),
         }
     }
 }
@@ -571,6 +589,18 @@ impl Preferences {
         self.validation = self.validation.sanitized();
         self.batch_output_dir = self.batch_output_dir.trim().to_string();
         self.batch_target = self.batch_target.trim().to_string();
+        self.update_manifest_url = self.update_manifest_url.trim().to_string();
+        self.update_channel = updater::Channel::parse(&self.update_channel)
+            .unwrap_or(updater::Channel::Stable)
+            .as_str()
+            .to_string();
+        self.update_trust_anchor = self.update_trust_anchor.trim().to_string();
+        self.spell_language = self.spell_language.trim().to_string();
+        if self.spell_language.is_empty() {
+            self.spell_language = "en_US".to_string();
+        }
+        self.spell_dictionary_folder = self.spell_dictionary_folder.trim().to_string();
+        self.spell_binary = self.spell_binary.trim().to_string();
         self
     }
 
@@ -679,6 +709,12 @@ impl Preferences {
             batch_output_dir: String::new(),
             batch_target: String::new(),
             batch_overwrite: false,
+            update_manifest_url: String::new(),
+            update_channel: "stable".to_string(),
+            update_trust_anchor: String::new(),
+            spell_language: "en_US".to_string(),
+            spell_dictionary_folder: String::new(),
+            spell_binary: String::new(),
         })
     }
 

@@ -236,7 +236,8 @@ jobs:
           xdotool getwindowgeometry "$WINDOW_ID"
           import -window "$WINDOW_ID" desktop-shell-ci.png
           identify desktop-shell-ci.png
-          xdotool mousemove --sync 400 237
+          # Row 1 center at 1280x820 with the menu bar + toolbar + search bar.
+          xdotool mousemove --sync 400 192
           xdotool click 1
           sleep 1
           import -window "$WINDOW_ID" desktop-shell-ci-selected.png

@@ -282,3 +282,66 @@ owner-authorized release/signing (D-033, D-019) plus the carried
 external/technical blockers. It is not `BLOCKED_*` because the work that
 could be done and verified without external authorization was completed and
 evidenced.
+
+## 10. Mission follow-on — UI/UX, toolchain and secure auto-updates (2026-12-29 … 2026-12-31)
+
+Mission: "ZEIDEXSOFT SUBTITLE EDIT — COMPLETE PRODUCT ENGINEERING, UI/UX
+TRANSFORMATION, TOOLCHAIN MODERNIZATION & SECURE AUTO-UPDATES", base
+`main@22ce4df`.
+
+### 10.1 What was added and verified locally
+
+- **Command surface:** `apps/desktop/src/commands.rs` (35 commands in 5
+  categories) plus a five-menu bar with dropdowns and a searchable command
+  palette in `app.rs`; labels/keywords in EN and AR (locale now 788 identical
+  keys, 113 added). 4 registry tests, palette/menu/key tests in `app.rs`,
+  screenshots `menu-view`, `command-palette`, `command-palette-filtered`,
+  `arabic-palette`.
+- **Secure updater:** `crates/updater` (no network I/O; Ed25519 signature over
+  exact payload bytes, HTTPS-only artifact policy, SHA-256 + exact size
+  checks, semver/channel/platform selection, bounded parsing, staged install
+  and rollback primitives, package-managed path refusal) with 15 unit tests;
+  the desktop **Update center** panel (offline-safe default; explicit check,
+  download, manual rollback, progress state) with shell tests and the
+  `desktop-shell-update-center.png` capture; the release workflow pins Rust
+  1.100.0 and adds an ephemeral-key signed-manifest dry-run step; the local
+  `release_dryrun` example passes (2042-byte envelope, 4 targets, tamper and
+  wrong-anchor rejection).
+- **Desktop spell-check panel:** `apps/desktop/src/spell.rs` helpers (5 tests)
+  over the existing `spellcheck` crate, panel state and handlers in `app.rs`,
+  preferences persistence (`preferences.rs`), screenshot
+  `desktop-shell-spellcheck.png` (empty configuration; no live scan run).
+  D-108 moves from `MISSING` to `PARTIAL`; D-113 (substring change-all) and
+  D-114 (English-only helper errors) are recorded.
+- **Supply chain:** `cargo update -p zbus --precise 5.19.2` resolves
+  RUSTSEC-2026-0740/-0741 (zbus 5.19.2, zbus_macros 5.19.2, zvariant 5.15.2,
+  zvariant_utils 4.2.1); stale `RUSTSEC-2026-0724` ignore removed from
+  `deny.toml`; `cargo deny check` and `cargo audit` exit 0 (5 pre-existing
+  allowed warnings), `gitleaks git` clean.
+- **Gates:** `cargo test --workspace --locked --no-fail-fast` **2990 passed,
+  0 failed, 0 ignored** (72 result lines; desktop 355, updater 15); fmt,
+  check, clippy `-D warnings`, rustdoc `-D warnings` exit 0. Release build of
+  the desktop took 947 s (binary 33,724,704 bytes); 17 Xvfb 1280×820
+  screenshots (11 recaptured + 6 new) were inspected and hashed in
+  `docs/screenshots/README.md`. Evidence: `AUDIT/FINAL_TEST_EVIDENCE.md` §8,
+  `AUDIT/PERFORMANCE_FINAL.md`.
+- **Docs:** `AUDIT/COMPETITIVE_FEATURE_MATRIX.md`,
+  `AUDIT/TOOLCHAIN_EVALUATION.md`, `AUDIT/UPDATE_SECURITY_REVIEW.md`,
+  `docs/engineering/UPDATE_SYSTEM.md`, `docs/engineering/INSTALLED_SKILLS.md`,
+  `README.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`, and updates to the defect
+  register, feature parity, security review, test evidence and task registry.
+
+### 10.2 Remaining gaps and status
+
+- `PARTIALLY_COMPLETED`. Remaining: D-113..D-117 (updater substring/UX
+  gaps: English-only updater error detail, manual rollback/unused
+  `discard_backup`/no health check, no expiry/key-rotation metadata or pinned
+  trust anchor), D-108/D-110 (spell-check parity), D-112 (CLI subset), and
+  carried blockers D-015, D-018, D-030, D-055, D-105, D-022, APP-05, D-032.
+- Not claimed: live signed-feed download/stage/relaunch, Windows/macOS rename
+  semantics, real dictionary scan, audio playback, OCR/AI/speech runs, GPU
+  rendering, screen-reader output, independent second-model review,
+  tag/release/signing (D-033/D-019).
+- Hosted runs on the mission commit are recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §9 and the handover; `git tag -l` and
+  `gh release list` remain empty.

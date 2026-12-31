@@ -16,19 +16,28 @@ BIN="${1:-${CARGO_TARGET_DIR:-$ROOT/target}/release/subtitle-edit-desktop}"
 OUT="${2:-$ROOT/docs/screenshots}"
 DISPLAY_NUM="${CAPTURE_DISPLAY:-:96}"
 FIXTURE="$ROOT/docs/screenshots/fixture-bilingual.srt"
-# Window and pointer coordinates for the 1280x820 layout.
-ROW1_Y=185
-ROW2_Y=213
-TOOLBAR_Y=79
-THEME_X=1234
-THEME_Y=17
-CHECKS_X=746
-OCR_X=923
+# Window coordinates for the 1280x820 layout with the menu bar (File/Edit/
+# View/Tools/Help + Command palette + theme toggle), the toolbar, the recent
+# strip, the search bar and the grid. Measured from a 1280x820 base capture.
+MENU_Y=18
+VIEW_MENU_X=113
+PALETTE_X=300
+THEME_X=1219
+THEME_Y=18
+ROW1_Y=192
+ROW2_Y=221
+TOOLBAR_Y=84
+CHECKS_X=708
+OCR_X=901
 AI_X=947
-WORKSPACE_X=1026
-SPEECH_X=1088
-BATCH_X=1141
-PREFS_X=1215
+WORKSPACE_X=1015
+SPEECH_X=1085
+BATCH_X=1147
+PREFS_X=1223
+# Neutral spot inside the empty grid area so the pointer does not hover a
+# control in the captured frame.
+PARK_X=640
+PARK_Y=600
 
 for tool in Xvfb xdotool import; do
     command -v "$tool" >/dev/null 2>&1 || { echo "error: $tool is required" >&2; exit 1; }
@@ -85,6 +94,7 @@ start_app() {
         exit 1
     fi
     DISPLAY="$DISPLAY_NUM" xdotool windowmove "$WID" 0 0 2>/dev/null || true
+    DISPLAY="$DISPLAY_NUM" xdotool windowfocus --sync "$WID" 2>/dev/null || true
     sleep 2.5
 }
 
@@ -102,9 +112,19 @@ stop_app() {
 # (for example, toggling the same button twice in a row).
 click() {
     DISPLAY="$DISPLAY_NUM" xdotool mousemove "$1" "$2" click 1
+    sleep "${3:-0.6}"
+}
+
+park_pointer() {
+    DISPLAY="$DISPLAY_NUM" xdotool mousemove "$PARK_X" "$PARK_Y"
+}
+
+type_keys() {
+    DISPLAY="$DISPLAY_NUM" xdotool type --delay 120 "$1"
 }
 
 shot() {
+    park_pointer
     sleep "${2:-1.2}"
     DISPLAY="$DISPLAY_NUM" import -window "$WID" "$OUT/$1"
     echo "captured $1"
@@ -140,7 +160,30 @@ click "$PREFS_X" "$TOOLBAR_Y"
 shot desktop-shell-preferences.png 1.5
 stop_app
 
-# 2. AI panel with the Local provider selected in preferences.json (the same
+# 2. Menu, command palette, spell-check panel and update center. The palette
+#    opens from the menu-bar button and, after a scan, from the global
+#    Ctrl/Cmd+Shift+P shortcut; filtering "spell" and "update" and pressing
+#    Enter runs those commands through the palette itself.
+start_app ""
+click 400 "$ROW1_Y"
+click "$VIEW_MENU_X" "$MENU_Y"
+shot desktop-shell-menu-view.png 1.2
+click 640 500
+sleep 0.6
+click "$PALETTE_X" "$MENU_Y"
+shot desktop-shell-command-palette.png 1.2
+type_keys "spell"
+shot desktop-shell-command-palette-filtered.png 1.2
+DISPLAY="$DISPLAY_NUM" xdotool key Return
+shot desktop-shell-spellcheck.png 1.4
+DISPLAY="$DISPLAY_NUM" xdotool key ctrl+shift+p
+sleep 0.8
+type_keys "update"
+DISPLAY="$DISPLAY_NUM" xdotool key Return
+shot desktop-shell-update-center.png 1.4
+stop_app
+
+# 3. AI panel with the Local provider selected in preferences.json (the same
 #    file the Preferences panel writes when the user picks Local), cue 1
 #    selected so the "Translate selected" target is a real row.
 start_app '{"dark": true, "ai_provider": "local"}'
@@ -150,12 +193,15 @@ click "$AI_X" "$TOOLBAR_Y"
 shot desktop-shell-ai-local.png 1.6
 stop_app
 
-# 3. Arabic interface (language ar in preferences.json), dark theme. The grid
+# 4. Arabic interface (language ar in preferences.json), dark theme. The grid
 #    paints rows in RTL visual order (cue 8 at the top), so the first visual
-#    row is the Arabic closing cue 8.
+#    row is the Arabic closing cue 8. The command palette is opened with the
+#    keyboard shortcut and renders its Arabic labels and categories.
 start_app '{"dark": true, "language": "ar"}'
 click 640 "$ROW1_Y"
 shot desktop-shell-arabic-ui.png 1.6
+DISPLAY="$DISPLAY_NUM" xdotool key ctrl+shift+p
+shot desktop-shell-arabic-palette.png 1.4
 stop_app
 
 echo "screenshots written to $OUT"
