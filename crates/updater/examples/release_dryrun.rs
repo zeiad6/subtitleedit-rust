@@ -1,31 +1,36 @@
-//! Release-pipeline dry run for the signed update manifest.
+//! Release-pipeline dry run and project-key signing for the update manifest.
 //!
 //! Given the archives the release workflow just built, this example builds a
-//! manifest in memory, signs it with a fresh ephemeral Ed25519 key, verifies
-//! the envelope, checks each artifact against its digest, and proves that
-//! tampered bytes and a wrong trust anchor are rejected. The private key is
-//! discarded; nothing is published and no file is modified.
+//! manifest in memory, signs it, verifies the envelope, checks each artifact
+//! against its digest, and proves that tampered bytes and a wrong trust anchor
+//! are rejected. By default it signs with a fresh ephemeral Ed25519 key and
+//! writes nothing; release signing passes `--signing-key-file` (an owner-held
+//! PKCS#8 key) and the pinned `--trust-anchor`, and writes the verified
+//! envelope to `--output`. Signing never publishes anything.
 //!
 //! Usage:
 //!   cargo run -p updater --example release_dryrun -- \
 //!     --version 0.1.0 \
 //!     --artifact linux/x86_64=dist/subtitle-edit-linux-x64.tar.gz \
-//!     --artifact windows/x86_64=dist/subtitle-edit-windows-x64.zip \
-//!     --artifact macos/aarch64=dist/subtitle-edit-macos-arm64.tar.gz \
-//!     --artifact macos/x86_64=dist/subtitle-edit-macos-x64.tar.gz
+//!     --artifact windows/x86_64=dist/subtitle-edit-windows-x64.zip
 
-use std::fs::File;
-use std::io::Read as _;
+use std::fs::{File, OpenOptions};
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use updater::{
     Arch, Artifact, Channel, CheckOutcome, DEFAULT_MANIFEST_LIFETIME_SECS, MAX_ARTIFACT_BYTES,
     Platform, SCHEMA_VERSION, UpdateError, UpdateManifest, check_for_update, format_utc_timestamp,
-    generate_key_pair, is_safe_file_name, now_unix_seconds, parse_utc_timestamp, sha256_hex,
-    sign_envelope, trust_anchor_fingerprint, validate_manifest, verify_artifact_bytes,
-    verify_manifest,
+    generate_key_pair, is_safe_file_name, now_unix_seconds, parse_utc_timestamp,
+    public_key_from_pkcs8, sha256_hex, sign_envelope, trust_anchor_fingerprint, validate_manifest,
+    verify_artifact_bytes, verify_manifest,
 };
+
+/// A PKCS#8 Ed25519 private key is 48 bytes; allow headroom but cap the read.
+const MAX_SIGNING_KEY_FILE_BYTES: u64 = 4096;
+/// A base64 Ed25519 public key is 44 characters plus whitespace.
+const MAX_TRUST_ANCHOR_BYTES: u64 = 1024;
 
 const DEFAULT_BASE_URL: &str = "https://github.com/zeiad6/subtitleedit-rust/releases/download";
 
@@ -41,6 +46,16 @@ REQUIRED:
                                 Built archive to list; repeat per target.
                                 platform: linux | windows | macos
                                 arch: x86_64 | amd64 | aarch64 | arm64
+
+PROJECT-KEY SIGNING (release pipeline; no publish):
+  --signing-key-file <path>     Owner-held PKCS#8 Ed25519 private key (mode 600).
+                                Without it the dry run uses an ephemeral key.
+  --trust-anchor <base64>       Pinned Ed25519 public key; required with
+                                --signing-key-file; must match the private key.
+  --trust-anchor-file <path>    Read the pinned public key from a file.
+  --output <path>               Write the signed JSON envelope (required with
+                                --signing-key-file; never written for an
+                                ephemeral dry run).
 
 OPTIONS:
   --channel <stable|beta|nightly>  Manifest channel (default: stable)
@@ -84,6 +99,10 @@ struct Options {
     mandatory: bool,
     current: String,
     artifacts: Vec<ArtifactSpec>,
+    signing_key_file: Option<PathBuf>,
+    trust_anchor: Option<String>,
+    trust_anchor_file: Option<PathBuf>,
+    output: Option<PathBuf>,
 }
 
 struct BuiltArtifact {
@@ -136,27 +155,209 @@ fn run(args: Vec<String>) -> Result<(), String> {
 
     let payload = serde_json::to_vec_pretty(&manifest)
         .map_err(|error| format!("cannot serialize manifest: {error}"))?;
-    let (pkcs8, public_key) = generate_key_pair().map_err(stringify)?;
-    let fingerprint = trust_anchor_fingerprint(&public_key).map_err(stringify)?;
-    let envelope = sign_envelope(&payload, &pkcs8).map_err(stringify)?;
-    drop(pkcs8);
+    let material = resolve_signing_material(&options)?;
+    let envelope = sign_envelope(&payload, &material.pkcs8).map_err(stringify)?;
 
     println!(
         "release_dryrun: version {} channel {}",
         options.version, manifest.channel
     );
-    println!("trust anchor (ephemeral) fingerprint: {fingerprint}");
+    if material.ephemeral {
+        println!(
+            "trust anchor (ephemeral) fingerprint: {}",
+            material.fingerprint
+        );
+    } else {
+        println!(
+            "trust anchor (project) fingerprint: {}",
+            material.fingerprint
+        );
+    }
     println!(
         "signed envelope: {} bytes, payload sha256 {}",
         envelope.len(),
         sha256_hex(&payload)
     );
 
-    verify_signature(&payload, &envelope, &public_key, &fingerprint, &manifest)?;
-    reject_wrong_anchor(&envelope, &public_key)?;
+    verify_signature(
+        &payload,
+        &envelope,
+        &material.public_key,
+        &material.fingerprint,
+        &manifest,
+    )?;
+    reject_wrong_anchor(&envelope, &material.public_key)?;
     verify_artifacts(&manifest, &built, &options.current, options.channel)?;
 
-    println!("release_dryrun: PASS (ephemeral key discarded; nothing was published)");
+    if let Some(output) = &options.output {
+        write_envelope(output, &envelope)?;
+        println!("✓ signed envelope written to {}", output.display());
+        println!("release_dryrun: PASS (project key; manifest written; nothing was published)");
+    } else {
+        println!("release_dryrun: PASS (ephemeral key discarded; nothing was published)");
+    }
+    Ok(())
+}
+
+struct SigningMaterial {
+    pkcs8: Vec<u8>,
+    public_key: String,
+    fingerprint: String,
+    ephemeral: bool,
+}
+
+fn resolve_signing_material(options: &Options) -> Result<SigningMaterial, String> {
+    let Some(key_path) = &options.signing_key_file else {
+        if options.trust_anchor.is_some() || options.trust_anchor_file.is_some() {
+            return Err(
+                "--trust-anchor/--trust-anchor-file requires --signing-key-file".to_string(),
+            );
+        }
+        if options.output.is_some() {
+            return Err(
+                "--output requires --signing-key-file; ephemeral dry runs write no manifest"
+                    .to_string(),
+            );
+        }
+        let (pkcs8, public_key) = generate_key_pair().map_err(stringify)?;
+        let fingerprint = trust_anchor_fingerprint(&public_key).map_err(stringify)?;
+        return Ok(SigningMaterial {
+            pkcs8,
+            public_key,
+            fingerprint,
+            ephemeral: true,
+        });
+    };
+
+    if options.trust_anchor.is_some() && options.trust_anchor_file.is_some() {
+        return Err(
+            "pass only one of --trust-anchor and --trust-anchor-file; the pinned public key is checked against the signing key"
+                .to_string(),
+        );
+    }
+    let anchor = match (&options.trust_anchor, &options.trust_anchor_file) {
+        (Some(value), None) => value.trim().to_string(),
+        (None, Some(path)) => read_trust_anchor_file(path)?,
+        (None, None) => {
+            return Err(
+                "--signing-key-file requires --trust-anchor or --trust-anchor-file to verify the key against the pinned trust policy"
+                    .to_string(),
+            );
+        }
+        (Some(_), Some(_)) => unreachable!("mutually exclusive flags checked above"),
+    };
+    if options.output.is_none() {
+        return Err("--signing-key-file requires --output".to_string());
+    }
+    let pkcs8 = read_signing_key(key_path)?;
+    let public_key = public_key_from_pkcs8(&pkcs8).map_err(stringify)?;
+    if public_key != anchor {
+        return Err(format!(
+            "signing key {} does not match the pinned trust anchor (key fingerprint {})",
+            key_path.display(),
+            trust_anchor_fingerprint(&public_key).map_err(stringify)?
+        ));
+    }
+    let fingerprint = trust_anchor_fingerprint(&public_key).map_err(stringify)?;
+    Ok(SigningMaterial {
+        pkcs8,
+        public_key,
+        fingerprint,
+        ephemeral: false,
+    })
+}
+
+fn read_signing_key(path: &Path) -> Result<Vec<u8>, String> {
+    let metadata = std::fs::metadata(path)
+        .map_err(|error| format!("cannot stat signing key {}: {error}", path.display()))?;
+    if !metadata.is_file() {
+        return Err(format!(
+            "signing key {} is not a regular file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if metadata.permissions().mode() & 0o077 != 0 {
+            return Err(format!(
+                "signing key {} must not be group- or world-accessible; chmod 600 the key file",
+                path.display()
+            ));
+        }
+    }
+    let bytes = read_file_bounded(path, MAX_SIGNING_KEY_FILE_BYTES, "signing key")?;
+    if bytes.is_empty() {
+        return Err(format!("signing key {} is empty", path.display()));
+    }
+    Ok(bytes)
+}
+
+fn read_trust_anchor_file(path: &Path) -> Result<String, String> {
+    let bytes = read_file_bounded(path, MAX_TRUST_ANCHOR_BYTES, "trust anchor file")?;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| format!("trust anchor file {} is not UTF-8", path.display()))?;
+    let anchor = text.trim().to_string();
+    if anchor.is_empty() {
+        return Err(format!("trust anchor file {} is empty", path.display()));
+    }
+    Ok(anchor)
+}
+
+#[allow(clippy::disallowed_methods)] // Bounded read of a local owner-supplied key or trust-anchor file.
+fn read_file_bounded(path: &Path, limit: u64, label: &str) -> Result<Vec<u8>, String> {
+    let file = File::open(path)
+        .map_err(|error| format!("cannot open {label} {}: {error}", path.display()))?;
+    let declared = file
+        .metadata()
+        .map_err(|error| format!("cannot stat {label} {}: {error}", path.display()))?
+        .len();
+    if declared > limit {
+        return Err(format!(
+            "{label} {} is {declared} bytes, above the {limit}-byte limit",
+            path.display()
+        ));
+    }
+    let mut bytes = Vec::with_capacity(declared as usize);
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read {label} {}: {error}", path.display()))?;
+    if bytes.len() as u64 > limit {
+        return Err(format!(
+            "{label} {} grew beyond the {limit}-byte limit while reading",
+            path.display()
+        ));
+    }
+    Ok(bytes)
+}
+
+fn write_envelope(path: &Path, envelope: &[u8]) -> Result<(), String> {
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| format!("output path {} has no UTF-8 file name", path.display()))?;
+    let parent = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let temporary = parent.join(format!(".{file_name}.tmp-{}", std::process::id()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|error| format!("cannot create {}: {error}", temporary.display()))?;
+    if let Err(error) = file.write_all(envelope).and_then(|_| file.sync_all()) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("cannot write {}: {error}", temporary.display()));
+    }
+    drop(file);
+    if let Err(error) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!(
+            "cannot rename envelope to {}: {error}",
+            path.display()
+        ));
+    }
     Ok(())
 }
 
@@ -402,11 +603,29 @@ fn parse_args(args: Vec<String>) -> Result<Option<Options>, String> {
         mandatory: false,
         current: "0.0.0".to_string(),
         artifacts: Vec::new(),
+        signing_key_file: None,
+        trust_anchor: None,
+        trust_anchor_file: None,
+        output: None,
     };
     let mut iter = args.into_iter();
     while let Some(argument) = iter.next() {
         match argument.as_str() {
             "-h" | "--help" => return Ok(None),
+            "--signing-key-file" => {
+                options.signing_key_file =
+                    Some(PathBuf::from(next_value(&mut iter, "--signing-key-file")?));
+            }
+            "--trust-anchor" => {
+                options.trust_anchor = Some(next_value(&mut iter, "--trust-anchor")?);
+            }
+            "--trust-anchor-file" => {
+                options.trust_anchor_file =
+                    Some(PathBuf::from(next_value(&mut iter, "--trust-anchor-file")?));
+            }
+            "--output" => {
+                options.output = Some(PathBuf::from(next_value(&mut iter, "--output")?));
+            }
             "--version" => options.version = next_value(&mut iter, "--version")?,
             "--channel" => {
                 let value = next_value(&mut iter, "--channel")?;

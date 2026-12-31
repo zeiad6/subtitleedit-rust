@@ -732,6 +732,16 @@ pub fn verify_manifest(
     })
 }
 
+/// Derive the base64 public key (trust anchor) for a PKCS#8 Ed25519 private key.
+///
+/// Release tooling uses this to check that a supplied signing key matches the
+/// pinned trust anchor before signing; it never exposes the private key.
+pub fn public_key_from_pkcs8(pkcs8_der: &[u8]) -> Result<String, UpdateError> {
+    let key_pair =
+        Ed25519KeyPair::from_pkcs8(pkcs8_der).map_err(|_| UpdateError::InvalidPublicKey)?;
+    Ok(BASE64.encode(key_pair.public_key().as_ref()))
+}
+
 /// Create a signed envelope from payload JSON bytes and a PKCS#8 Ed25519 key.
 ///
 /// This is release-tooling support: the caller supplies the private key from
@@ -1505,6 +1515,19 @@ mod tests {
         let manifest_bytes = serde_json::to_vec(&manifest(payload)).expect("manifest JSON");
         let envelope = sign_envelope(&manifest_bytes, &pkcs8).expect("a signed envelope");
         (public, pkcs8, envelope)
+    }
+
+    #[test]
+    fn public_key_is_derived_from_the_generated_private_key() {
+        let (pkcs8, public) = generate_key_pair().expect("a generated key pair");
+        assert_eq!(
+            public_key_from_pkcs8(&pkcs8).expect("the public key derives"),
+            public
+        );
+        assert!(matches!(
+            public_key_from_pkcs8(b"not a pkcs8 key"),
+            Err(UpdateError::InvalidPublicKey)
+        ));
     }
 
     #[test]

@@ -187,3 +187,53 @@ notarization was performed (D-033/D-019 remain owner-gated).
 7. Hosted Security/CodeQL/SBOM, Fuzz and tagless Release dry-run results are
    green on mission commit `d1f36ab` (`AUDIT/FINAL_TEST_EVIDENCE.md` §9).
    Re-run the same workflows on any later release commit before publishing.
+
+## 8. Release hardening — signing, cloud emulator checks, macOS package stop (2026-12-31, base `b4e111c`)
+
+**Posture: still NOT READY TO PUBLISH** — no owner signing keys/secrets are
+provisioned, no tag has been authorized or pushed, and no release exists
+(`D-019`, `D-033`).
+
+### 8.1 What was added
+
+- **Project-owned release signing:** `packaging/keys/release-signing-policy.env`
+  (public placeholder, empty until owner provisioning) + `packaging/keys/README.md`;
+  `scripts/release_signing_common.sh`, `release_sign.sh`, `release_verify.sh`,
+  `release_signing_selftest.sh`; updater `public_key_from_pkcs8`, examples
+  `manifest_keygen` / `verify_update_manifest`, and project-key signing in
+  `release_dryrun`. Selftest PASS with throwaway keys; updater 22 tests pass.
+- **Cloud-only packaging and emulator checks:** release packages are built
+  only in GitHub Actions (not on the development host). `release.yml` adds
+  `emulator-windows` (Wine running the portable zip and NSIS installer checks)
+  and `emulator-linux` (clean pinned `ubuntu:26.04` `.deb` and `fedora:43`
+  `.rpm` installs); `release` requires both and runs the signing selftest.
+- **macOS release packages stopped:** macOS `.dmg` build/upload/validation and
+  macOS manifest mappings removed from the release workflow and signing
+  scripts; macOS compilation/tests remain in CI (`D-105` Finder open still
+  open).
+- **Signing gate:** unprovisioned tagless dry runs report `UNSIGNED`;
+  provisioned runs sign and verify; tag runs fail closed without policy and
+  secrets.
+
+### 8.2 Gate status
+
+Local gates on this tree: fmt, `git diff --check`, workspace check, clippy
+`-D warnings` (all features/all targets), workspace tests **3006 passed / 0
+failed / 0 ignored**, script `bash -n`, YAML parse, and the throwaway-key
+signing selftest all passed (`AUDIT/FINAL_TEST_EVIDENCE.md` §11.1). Release
+package builds and Docker/Wine emulation were not run locally (cloud-only
+direction; host has no Docker daemon and is arm64). Hosted Release dry run
+results are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.
+
+### 8.3 Remaining owner/external blockers
+
+- Owner must provision `RELEASE_GPG_PRIVATE_KEY` (optional passphrase) and
+  `RELEASE_MANIFEST_SIGNING_KEY_BASE64` GitHub secrets and fill the public
+  policy (`D-118`, `D-019`) before a tag run can succeed.
+- Owner authorization remains required for a version tag/GitHub Release
+  (`D-033`) and OS Authenticode/Developer ID signing and notarization
+  (`D-019`).
+- Desktop trust anchor/feed pinning, rotation adoption and transparency log
+  remain `D-117` `PARTIAL`; interactive Windows/macOS GUI verification remains
+  `D-022`; carried blockers D-015, D-018, D-030, D-055, D-105, APP-05, D-032
+  are unchanged.

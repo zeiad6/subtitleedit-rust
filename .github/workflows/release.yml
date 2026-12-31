@@ -35,14 +35,6 @@ jobs:
             target: x86_64-pc-windows-msvc
             artifact-name: subtitle-edit-windows-x64
             archive: zip
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            artifact-name: subtitle-edit-macos-arm64
-            archive: tar.gz
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-            artifact-name: subtitle-edit-macos-x64
-            archive: tar.gz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,16 +110,6 @@ jobs:
           $installer = Get-ChildItem -Path . -Filter 'subtitle-edit-*-windows-x64-setup.exe' | Select-Object -First 1
           if (-not $installer) { throw 'the Windows installer was not produced' }
           pwsh -NoProfile -File scripts/verify_windows_installer.ps1 -Installer $installer.FullName
-      - name: Build and verify the unsigned macOS .dmg
-        if: startsWith(matrix.os, 'macos')
-        shell: bash
-        run: |
-          if [[ "${{ matrix.target }}" == "aarch64-apple-darwin" ]]; then
-            ARCH=arm64
-          else
-            ARCH=x64
-          fi
-          bash scripts/build_macos_dmg.sh --binary-dir target/release --output-dir . --arch "$ARCH"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact-name }}
@@ -147,11 +129,106 @@ jobs:
         with:
           name: subtitle-edit-windows-x64-installer
           path: subtitle-edit-*-windows-x64-setup.exe
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: startsWith(matrix.os, 'macos')
+
+  emulator-windows:
+    name: emulator test (Wine, Windows x64)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: ${{ matrix.artifact-name }}-dmg
-          path: subtitle-edit-*-macos-*.dmg
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: subtitle-edit-windows-x64
+          path: artifacts/portable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: subtitle-edit-windows-x64-installer
+          path: artifacts/installer
+      - name: Install Wine, Xvfb and unzip
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y wine wine64 wine32:i386 xvfb unzip
+          wine --version
+          xvfb-run -a true
+      - name: Run the Windows archive and installer under Wine
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORTABLE="$(find artifacts/portable -maxdepth 1 -name 'subtitle-edit-windows-x64.zip' -print -quit)"
+          INSTALLER="$(find artifacts/installer -maxdepth 1 -name 'subtitle-edit-*-windows-x64-setup.exe' -print -quit)"
+          [[ -n "$PORTABLE" && -n "$INSTALLER" ]] || {
+            echo "::error::Windows artifacts were not downloaded"
+            exit 1
+          }
+          scripts/verify_windows_wine.sh --portable-zip "$PORTABLE" --installer "$INSTALLER"
+
+  emulator-linux:
+    name: emulator test (clean distro containers, Linux x64)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: subtitle-edit-linux-deb
+          path: artifacts/deb
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: subtitle-edit-linux-rpm
+          path: artifacts/rpm
+      - name: Install the .deb in a clean Ubuntu 26.04 container
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEB="$(find artifacts/deb -maxdepth 1 -name 'subtitle-edit_*_amd64.deb' -print -quit)"
+          [[ -n "$DEB" ]] || { echo "::error::.deb artifact missing"; exit 1; }
+          docker run --rm --network bridge \
+            -v "$PWD/artifacts/deb:/pkgs:ro" \
+            ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install --no-install-recommends -y -qq /pkgs/*.deb
+              subtitle-edit-cli --version
+              subtitle-edit-desktop --version
+              test -x /usr/bin/subtitle-edit-cli
+              test -x /usr/bin/subtitle-edit-desktop
+              test -f /usr/share/applications/subtitle-edit.desktop
+              for size in 16 24 32 48 64 128 256 512; do
+                test -f /usr/share/icons/hicolor/${size}x${size}/apps/subtitle-edit.png
+              done
+              echo "clean Ubuntu 26.04 install verified"
+            '
+      - name: Install the .rpm in a clean Fedora 43 container
+        shell: bash
+        run: |
+          set -euo pipefail
+          RPM="$(find artifacts/rpm -maxdepth 1 -name 'subtitle-edit-*.x86_64.rpm' -print -quit)"
+          [[ -n "$RPM" ]] || { echo "::error::.rpm artifact missing"; exit 1; }
+          docker run --rm --network bridge \
+            -v "$PWD/artifacts/rpm:/pkgs:ro" \
+            fedora:43@sha256:f01112b9a1f1d0504ad962d9adfa401425033f8ab067e0a821904ebdde5b8ca5 \
+            bash -euo pipefail -c '
+              dnf install -y -q /pkgs/*.rpm
+              subtitle-edit-cli --version
+              subtitle-edit-desktop --version
+              test -x /usr/bin/subtitle-edit-cli
+              test -x /usr/bin/subtitle-edit-desktop
+              test -f /usr/share/applications/subtitle-edit.desktop
+              for size in 16 24 32 48 64 128 256 512; do
+                test -f /usr/share/icons/hicolor/${size}x${size}/apps/subtitle-edit.png
+              done
+              echo "clean Fedora 43 install verified"
+            '
 
   sbom:
     needs: build
@@ -177,8 +254,8 @@ jobs:
           path: "**/*.cdx.json"
 
   release:
-    needs: [build, sbom]
-    timeout-minutes: 20
+    needs: [build, emulator-windows, emulator-linux, sbom]
+    timeout-minutes: 30
     # A manual dispatch with dry_run=true is a packaging dry run: build and SBOM
     # run, but no release is created. This lets a branch prove the archives on
     # hosted runners without publishing them.
@@ -196,10 +273,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, pinned 2026-12-11
         with:
           toolchain: 1.100.0
-      - name: Install the package validators (rpm, 7z)
+      - name: Install the package validators and signing tools (rpm, 7z, debsigs)
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y rpm p7zip-full
+          sudo apt-get install --no-install-recommends -y rpm p7zip-full debsigs gnupg
+      - name: Prove the signing tooling with throwaway keys (self-test)
+        shell: bash
+        run: scripts/release_signing_selftest.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifact
@@ -222,8 +302,6 @@ jobs:
           EXPECTED=(
             "subtitle-edit-linux-x64.tar.gz"
             "subtitle-edit-windows-x64.zip"
-            "subtitle-edit-macos-arm64.tar.gz"
-            "subtitle-edit-macos-x64.tar.gz"
           )
           for f in "${EXPECTED[@]}"; do
             if [[ ! -f "$f" ]]; then
@@ -330,21 +408,8 @@ jobs:
             }
           done
 
-          # 1e. The macOS disk images must be present, named for the workspace
-          #     version, and end in the UDZO koly trailer. Whether the .app
-          #     launches and is ad-hoc signed is proven on the macOS runners.
-          for arch in arm64 x64; do
-            DMG="subtitle-edit-${WORKSPACE_VERSION}-macos-${arch}.dmg"
-            if [[ ! -s "$DMG" ]]; then
-              echo "::error::Missing expected macOS disk image: $DMG"
-              exit 1
-            fi
-            echo "✓ $DMG exists and is non-empty ($(stat -c%s "$DMG") bytes)"
-            if [[ "$(tail -c 512 "$DMG" | head -c 4)" != "koly" ]]; then
-              echo "::error::$DMG does not end in a UDZO koly trailer"
-              exit 1
-            fi
-          done
+          # macOS packages are intentionally not built (owner decision on
+          # 2026-12-31); only Linux and Windows artifacts enter the release.
 
           # 2. Verify checksums match SHA256SUMS
           echo "Verifying SHA256SUMS..."
@@ -397,6 +462,42 @@ jobs:
 
           echo "✓ All artifact validation passed"
 
+      - name: Sign or verify release artifacts (owner keys, fail closed)
+        shell: bash
+        env:
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+          RELEASE_MANIFEST_SIGNING_KEY_BASE64: ${{ secrets.RELEASE_MANIFEST_SIGNING_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          WORKSPACE_VERSION=$(grep '^version =' Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
+          POLICY=packaging/keys/release-signing-policy.env
+          policy_value() { sed -n "s/^$1=//p" "$POLICY" | tail -n 1; }
+          FINGERPRINT="$(policy_value RELEASE_GPG_FINGERPRINT)"
+          ANCHOR="$(policy_value RELEASE_MANIFEST_TRUST_ANCHOR)"
+          KEY_ID="$(policy_value RELEASE_MANIFEST_KEY_ID)"
+          if [[ -n "$FINGERPRINT$ANCHOR$KEY_ID" ]]; then
+            POLICY_STATE=provisioned
+          else
+            POLICY_STATE=empty
+          fi
+          SECRETS_STATE=missing
+          if [[ -n "${RELEASE_GPG_PRIVATE_KEY:-}" && -n "${RELEASE_MANIFEST_SIGNING_KEY_BASE64:-}" ]]; then
+            SECRETS_STATE=present
+          fi
+          if [[ "$POLICY_STATE" == "provisioned" && "$SECRETS_STATE" == "present" ]]; then
+            echo "Owner signing policy and secrets are present; signing release artifacts."
+            scripts/release_sign.sh --dist-dir dist --version "$WORKSPACE_VERSION" \
+              --manifest-output dist/update-manifest.json
+          elif [[ "$POLICY_STATE" == "empty" && "${GITHUB_REF:-}" != refs/tags/* ]]; then
+            echo "::warning title=Release artifacts UNSIGNED::The owner release signing policy is not provisioned; this dry run verifies SHA256SUMS only and does not verify package or manifest signatures."
+            scripts/release_verify.sh --dist-dir dist --allow-unsigned
+            echo "UNSIGNED: owner signing keys are not provisioned; no package or manifest signature was verified."
+          else
+            echo "::error title=Release signing not provisioned::This run requires project-owned signatures, but the public signing policy and/or owner secrets are incomplete. See packaging/keys/README.md."
+            exit 1
+          fi
+
       - name: Dry-run signed update manifest (ephemeral key, no publish)
         shell: bash
         run: |
@@ -406,9 +507,7 @@ jobs:
           cargo run --locked -p updater --example release_dryrun -- \
             --version "$WORKSPACE_VERSION" \
             --artifact "linux/x86_64=dist/subtitle-edit-linux-x64.tar.gz" \
-            --artifact "windows/x86_64=dist/subtitle-edit-windows-x64.zip" \
-            --artifact "macos/aarch64=dist/subtitle-edit-macos-arm64.tar.gz" \
-            --artifact "macos/x86_64=dist/subtitle-edit-macos-x64.tar.gz"
+            --artifact "windows/x86_64=dist/subtitle-edit-windows-x64.zip"
 
       - name: Attest build provenance
         if: github.event.inputs.dry_run != 'true'

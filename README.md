@@ -27,9 +27,10 @@
 > subtitle files in English and Arabic; it has a menu bar, command palette,
 > spell-check panel and a signed-update center that needs a user-supplied feed
 > and trust anchor. Local AI features run installed tools (whisper.cpp,
-> llama.cpp, Tesseract, espeak-ng) that are **not bundled**, the installers
-> are **unsigned**, no update feed is published, and no version tag or GitHub
-> release exists. Every measured result and open gap is recorded under [`AUDIT/`](AUDIT/).
+> llama.cpp, Tesseract, espeak-ng) that are **not bundled**; owner release
+> signing keys are **not provisioned** yet, so artifacts remain unsigned, no
+> update feed is published, and no version tag or GitHub release exists. Every
+> measured result and open gap is recorded under [`AUDIT/`](AUDIT/).
 
 ![The running desktop app with an eight-cue Arabic/English subtitle open and the checks panel showing a real warning](docs/screenshots/desktop-shell-bilingual-checks.png)
 
@@ -121,8 +122,12 @@ captures of every side panel and the Arabic interface are in
   previous file. The desktop **Update center** runs the same path and is gated
   by offline mode (on by default). No production feed or trusted key is
   embedded: you set an HTTPS manifest URL, channel and Ed25519 public-key trust
-  anchor in the panel or `preferences.json`. No signed feed is published and no
-  end-to-end signed-feed update has been exercised (D-019, D-033).
+  anchor in the panel or `preferences.json`. Project-owned release signing
+  tooling (`scripts/release_sign.sh`, `scripts/release_verify.sh`,
+  `packaging/keys/`) can sign packages, `SHA256SUMS` and the manifest once the
+  owner provisions keys; the policy is currently empty, no signed feed is
+  published and no end-to-end signed-feed update has been exercised (D-019,
+  D-033).
 - **Command-line tool** — `formats`, `info`, `convert`, `streams`, `extract`,
   `compare`, `edit`, `repair`, `align`, `translate`, `lint`, `spellcheck`.
 
@@ -130,8 +135,9 @@ captures of every side panel and the Arabic interface are in
 
 There is **no published release or tag yet** (tagging awaits owner
 authorization, D-033 in [`AUDIT/WAVE21_BLOCKER_REGISTRY.md`](AUDIT/WAVE21_BLOCKER_REGISTRY.md)).
-The `Release` workflow builds and verifies the artifacts below in a tagless
-dry run, and the same builders run locally from a checkout:
+The `Release` workflow builds and verifies the Linux and Windows artifacts
+below in the cloud in a tagless dry run, and the same builders can run locally
+from a checkout:
 
 ```sh
 cargo build --locked --release -p subtitle-edit-cli -p subtitle-edit-desktop
@@ -139,27 +145,28 @@ cargo build --locked --release -p subtitle-edit-cli -p subtitle-edit-desktop
 
 | Platform | Package | Build / verify |
 | --- | --- | --- |
-| Windows x64 | `subtitle-edit-0.1.0-windows-x64-setup.exe` (NSIS), portable zip | `scripts/build_windows_installer.ps1`, silent install/uninstall check in `scripts/verify_windows_installer.ps1` |
-| macOS arm64 / x64 | `subtitle-edit-0.1.0-macos-<arch>.dmg` (ad-hoc signed `Subtitle Edit.app`) | `scripts/build_macos_dmg.sh` (`codesign --verify`, `hdiutil verify`, mount and run `--version`) |
-| Linux x64 | `subtitle-edit_0.1.0_<arch>.deb`, `subtitle-edit-0.1.0-1.<arch>.rpm`, portable tar.gz | `scripts/build_linux_deb.sh`, `scripts/build_linux_rpm.sh`, `scripts/verify_linux_deb.sh` |
+| Windows x64 | `subtitle-edit-0.1.0-windows-x64-setup.exe` (NSIS), portable zip | `scripts/build_windows_installer.ps1`, native silent install/uninstall check in `scripts/verify_windows_installer.ps1`, Wine emulator check in `scripts/verify_windows_wine.sh` |
+| Linux x64 | `subtitle-edit_0.1.0_<arch>.deb`, `subtitle-edit-0.1.0-1.<arch>.rpm`, portable tar.gz | `scripts/build_linux_deb.sh`, `scripts/build_linux_rpm.sh`, `scripts/verify_linux_deb.sh`; clean `ubuntu:26.04` and `fedora:43` container installs in the workflow |
 
 The Windows installer places both binaries, the icon and the docs under
 `%ProgramFiles%\ZeidexSoft\Subtitle Edit`, adds Start Menu shortcuts and an
 Add/Remove Programs entry, and offers optional file associations and a desktop
-shortcut (off by default). The macOS image contains `Subtitle Edit.app` and an
-`/Applications` shortcut. The Linux packages install both binaries, a desktop
+shortcut (off by default). The Linux packages install both binaries, a desktop
 entry and hicolor icons from 16 to 512 px. Details and exact commands are in
 [`packaging/README.md`](packaging/README.md). The in-app updater is for
 portable, user-writable installs: it refuses package-managed paths such as
-`/usr/bin` or `Program Files`. No update feed is published, and the release
-dry run only signs a manifest with an ephemeral key to prove the tooling.
+`/usr/bin` or `Program Files`. No update feed is published; release signing
+tooling exists and is tested with throwaway keys, while a dry run without a
+provisioned owner policy uses an ephemeral manifest key and reports packages
+as `UNSIGNED`.
 
-> **Unsigned builds.** No code-signing certificate is used (D-019): Windows
-> SmartScreen and macOS Gatekeeper will warn on first launch, and macOS uses an
-> ad-hoc signature only. Finder double-click document opening is not handled by
-> the desktop shell on macOS — pass the file as a CLI argument or use **Open**.
-> The `.rpm` has been built and inspected with `rpmbuild`/`rpm` but not
-> installed on a Fedora/RHEL host. No AppImage is shipped.
+> **Unsigned builds and macOS packages.** No OS code-signing certificate is
+> used (D-019): Windows SmartScreen and macOS Gatekeeper warn on first launch.
+> **macOS packages (`.dmg`) are no longer built by the `Release` workflow**
+> (owner decision, 2026-12-31); macOS is still compiled and tested in CI, and
+> Finder double-click document opening remains unsupported — pass the file as
+> a CLI argument or use **Open**. The `.rpm` is installed in a clean
+> `fedora:43` container in the workflow's emulator job; no AppImage is shipped.
 
 ## Command line
 
@@ -237,7 +244,7 @@ subtitle-edit-desktop --help
 | Local AI | OCR, ASR, forced alignment, TTS and translation adapters are implemented and tested against real tools where available; **runtimes and models are not bundled** (D-017/D-094 partially resolved), and hosted CI cannot install `whisper-cli` (that test skips loudly). |
 | Cloud AI | One OpenAI-compatible adapter exists and is exercised by loopback tests; no commercial endpoint is called by CI, and paid/GPU inference is untested (D-024). |
 | Accessibility | Keyboard navigation, focus ring and English/Arabic catalogues exist; the iced 0.14 shell has no AccessKit/live-region support, so screen-reader use is not supported or claimed (APP-05). |
-| Installers | Built and verified in the tagless release dry run; unsigned (D-019), no tag or GitHub release (D-033). |
+| Installers | Linux `.deb`/`.rpm` and Windows NSIS setup/portable zip are built in the cloud and checked in the tagless release dry run, the native Windows installer test, a Wine emulator job and clean Ubuntu/Fedora container installs; macOS `.dmg` packaging is intentionally not built. Project signing tooling exists but owner keys are not provisioned, so artifacts are unsigned (D-019) and no tag or GitHub release exists (D-033). |
 | Formats | 418 of 429 upstream identifiers; 47 read-only by design; format-inherent loss is named in the round-trip test. |
 | Arabic ASR | Measured on 30 FLEURS `ar_eg` clips with the tiny and base whisper models only; larger models and other dialects are unmeasured. |
 | Security | The Rust history has no known leaked secrets; an upstream C# credential remains an upstream blocker (D-015). `cargo audit` reports allowed advisories for `ttf-parser 0.25.1` and `lru 0.16.4` with no fixed upstream release (D-030, D-055). |

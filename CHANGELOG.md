@@ -5,6 +5,60 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Project-owned release signing, cloud emulator checks and macOS package stop — 2026-12-31
+
+#### Added
+
+- Owner-held release signing toolchain: `scripts/release_signing_common.sh`,
+  `scripts/release_sign.sh` (OpenPGP detached `SHA256SUMS.asc`, embedded
+  `.deb` `debsigs origin`, `.rpm` `rpmsign`, and an Ed25519-signed update
+  manifest), `scripts/release_verify.sh` (fail-closed verification against the
+  pinned public policy; `--allow-unsigned` only for a tagless dry run with an
+  empty policy) and `scripts/release_signing_selftest.sh` (throwaway-key
+  end-to-end self-test, PASS).
+- Public trust policy placeholder `packaging/keys/release-signing-policy.env`
+  and owner provisioning guide `packaging/keys/README.md`; fields stay empty
+  until the owner provisions keys and GitHub secrets
+  (`RELEASE_GPG_PRIVATE_KEY`, optional `RELEASE_GPG_PASSPHRASE`,
+  `RELEASE_MANIFEST_SIGNING_KEY_BASE64`).
+- `crates/updater` `public_key_from_pkcs8` with unit test; examples
+  `manifest_keygen.rs` (writes a mode-600 base64 PKCS#8 Ed25519 key, no
+  overwrite) and `verify_update_manifest.rs` (standalone manifest/artifact
+  verification); `release_dryrun --signing-key-file --trust-anchor --output`
+  for project-key signing.
+- Release workflow jobs `emulator-windows` (Wine on `ubuntu-latest`;
+  `scripts/verify_windows_wine.sh` checks the portable zip and NSIS installer,
+  shortcuts, registry and uninstall) and `emulator-linux` (clean pinned
+  `ubuntu:26.04` `.deb` and `fedora:43` `.rpm` installs with binary, desktop
+  entry and icon checks); both are required by `release`.
+- The release job runs the signing self-test before signing and gates
+  signing/verification on owner secrets and policy; a tag push fails closed
+  when unprovisioned, while an unprovisioned tagless dry run reports
+  `UNSIGNED`.
+
+#### Changed
+
+- macOS `.dmg` packaging is no longer built by the `Release` workflow (owner
+  decision, 2026-12-31): macOS matrix entries, DMG build/upload, DMG
+  validation and macOS manifest mappings were removed from the workflow and
+  signing scripts/docs. macOS still compiles and tests in `ci.yml`;
+  `scripts/build_macos_dmg.sh` remains but is not part of a release.
+- Docs updated: `README.md`, `packaging/README.md`, `docs/USER_GUIDE.md`,
+  `docs/engineering/UPDATE_SYSTEM.md` (§13).
+- Fixed a `clippy::collapsible_if` in
+  `crates/updater/examples/verify_update_manifest.rs`.
+
+#### Not done (recorded gaps)
+
+- Owner signing keys and GitHub secrets are not provisioned: the public trust
+  policy is empty, no real signatures exist, and no tag or release was created
+  (`D-019`, `D-033`, `D-118`, `D-119`).
+- Cloud emulator jobs are pending a hosted run on this commit; they do not
+  verify interactive Windows/macOS GUI behaviour or Authenticode/notarization
+  (`D-019`, `D-022`). The repository has no Android/iOS targets.
+
+## [Unreleased]
+
 ### Defect remediation — updater trust chain, spell-check boundaries, localized errors — 2026-12-31
 
 #### Added

@@ -169,3 +169,49 @@ See `AUDIT/FINAL_TEST_EVIDENCE.md` §10 for exact local command results
 (updater 21 tests, desktop 364 tests, ui-components 43 tests, workspace
 totals, fmt/clippy/rustdoc/deny/audit/gitleaks/dry-run). Hosted workflow
 results for the follow-up commit are recorded there after push.
+
+## 10. Release hardening — project-owned signing, cloud emulators, macOS package stop (2026-12-31)
+
+Reviewed files (read directly): `scripts/release_signing_common.sh`,
+`scripts/release_sign.sh`, `scripts/release_verify.sh`,
+`scripts/release_signing_selftest.sh`, `scripts/verify_windows_wine.sh`,
+`crates/updater/src/lib.rs` (`public_key_from_pkcs8`),
+`crates/updater/examples/{release_dryrun,manifest_keygen,verify_update_manifest}.rs`,
+`packaging/keys/release-signing-policy.env`, `packaging/keys/README.md`,
+`.github/workflows/release.yml`, and the updated packaging/update docs. This
+section supplements §2–§9; the earlier review text is kept as the historical
+record.
+
+### 10.1 Added controls
+
+| Control | Implementation (observed) | Evidence |
+|---|---|---|
+| Pinned public trust policy | `packaging/keys/release-signing-policy.env` holds only public values (`RELEASE_GPG_FINGERPRINT`, `RELEASE_MANIFEST_TRUST_ANCHOR`, `RELEASE_MANIFEST_KEY_ID`); parser in `release_signing_common.sh` accepts only fixed `KEY=VALUE` lines without sourcing/eval, validates 40/64-hex fingerprints, base64 32-byte Ed25519 anchors and `[A-Za-z0-9._-]{1,64}` key ids. Fields are empty until owner provisioning; no private key is committed. | `packaging/keys/README.md`, `scripts/release_signing_common.sh`; `git grep` shows no private key material. |
+| Package/checksum signing | `scripts/release_sign.sh` imports the owner OpenPGP private key into a temporary `GNUPGHOME`, embeds `.deb` `debsigs origin` signatures, signs `.rpm` with `rpmsign`, regenerates `SHA256SUMS` over the signed artifacts, writes detached `SHA256SUMS.asc`, and signs the update manifest with the owner Ed25519 PKCS#8 key through `release_dryrun --signing-key-file --trust-anchor --output`; it then self-verifies. | Local throwaway-key selftest PASS; `scripts/release_signing_selftest.sh` checks rejection of unsigned packages and tampered artifacts. |
+| Fail-closed verification | `scripts/release_verify.sh` verifies `SHA256SUMS` coverage/bytes, detached `SHA256SUMS.asc` against the pinned primary fingerprint, `.deb` `_gpgorigin` over the reconstructed signed stream, `.rpm` `rpmkeys --checksig` for the pinned key, and the manifest envelope and artifact bytes against the pinned Ed25519 anchor; `verify_update_manifest` provides a standalone manifest/artifact check. `--allow-unsigned` exists only for an unprovisioned tagless dry run and reports `UNSIGNED`; it never claims signature verification. | Selftest rejects tampered `.deb`/`.rpm`/`SHA256SUMS.asc`/manifest and wrong pinned/public keys. |
+| Key provisioning helper | `manifest_keygen` writes base64 PKCS#8 Ed25519 DER to an owner-chosen path with mode 600, refuses to overwrite, and prints only the public anchor/fingerprint. | `crates/updater/examples/manifest_keygen.rs`; no key file in the repository. |
+| Release workflow gate | Release job installs `debsigs`/`gnupg`, runs `release_signing_selftest.sh`, then: signs+verifies when the public policy and `RELEASE_GPG_PRIVATE_KEY`/`RELEASE_MANIFEST_SIGNING_KEY_BASE64` are present; for an empty policy on a non-tag ref runs `release_verify.sh --allow-unsigned` and emits an explicit `UNSIGNED` warning; otherwise (tag or inconsistent policy/secrets) fails closed. Secrets are passed only to the signing step env. | `.github/workflows/release.yml`; YAML parses; hosted dry-run result in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3. |
+| Cloud emulator coverage | `emulator-windows` runs the Windows x64 portable zip and NSIS installer under Wine in a throwaway prefix (`scripts/verify_windows_wine.sh`); `emulator-linux` installs the `.deb` in a clean pinned `ubuntu:26.04` container and the `.rpm` in a clean pinned `fedora:43` container, checking binaries, desktop entry and icons. Both are required by `release`. | Workflow jobs; hosted result in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3. |
+| macOS release packages stopped | macOS build matrix entries, DMG build/upload, DMG validation and macOS manifest mappings removed from `release.yml` and signing scripts; macOS remains in `ci.yml`. | `.github/workflows/release.yml`; `scripts/release_sign.sh`; `scripts/release_signing_selftest.sh`. |
+
+### 10.2 Residual risks (honest)
+
+| Gap | Status | Why it matters |
+|---|---|---|
+| Owner signing keys/secrets not provisioned; public policy empty | Open (`D-118`, `D-019`, `D-033`) | No real OpenPGP/Ed25519 signatures exist; hosted dry run reports `UNSIGNED`. A tag run fails closed until the owner provisions keys and secrets. |
+| Signed release feed and end-to-end signed update | Not implemented / not run | Signing tooling can sign the manifest, but no feed is published and no desktop download → verify → restart → confirm/rollback cycle with production keys was exercised (`D-117` residual). |
+| Trust anchor remains user-configurable in the desktop app | Open (`D-117` `PARTIAL`) | The release policy pins a manifest anchor for release verification, but the desktop preference still asks users for a URL + anchor. |
+| Wine/container emulation is not native GUI/OS trust verification | Open (`D-022`, `D-019`) | Wine does not prove window behaviour, DirectWrite fonts or SmartScreen; containers are x64 emulated/limited environments and start only CLI/GUI version/help checks, not an interactive desktop session. |
+| Selftest and release signing depend on `debsigs`, `rpmsign`, `gpg` in the runner image | Operational | The workflow installs `debsigs`/`gnupg`; Ubuntu runner `rpm` provides `rpmsign`/`rpmkeys`. Hosted dry run verifies tool availability. |
+| macOS `.dmg` no longer produced by releases | Owner decision | Users on macOS have no release package from this workflow; macOS build/test remains in CI and `scripts/build_macos_dmg.sh` is available manually. Documented in README/USER_GUIDE/packaging README. |
+
+### 10.3 Verdict
+
+The project now has a fail-closed, test-covered path for owner-held release
+signing and cloud emulator checks, with macOS release packaging stopped per
+owner direction. The design avoids committed secrets and keeps the public
+policy non-secret. Confidence is limited by the unprovisioned owner keys,
+the absence of a live signed feed, and emulator coverage that excludes native
+GUI interaction; these remain tracked as `D-019`, `D-022`, `D-033`, `D-117`,
+`D-118`, `D-119`. Local throwaway-key selftest and unit gates pass; hosted
+workflow behavior is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.

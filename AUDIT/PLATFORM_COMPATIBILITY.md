@@ -275,3 +275,24 @@ The artifact-validation job downloaded all 12 UI/SeConv packages and verified ar
 The first Linux attempts failed before 45 seconds with `X11PlatformOptions.RenderingMode has a value of "Glx, Egl", but no options were applied`. `src/ui/Program.cs` now uses `Glx, Egl, Software`, preserving OpenGL preference for mpv while allowing Skia's framebuffer on headless/minimal X11. Both Linux smoke legs then passed. This CI issue is distinct from the local PRoot llvmpipe SIGILL documented above; no attempt was made to “fix” that host JIT fault.
 
 Windows/macOS package and runtime success does not prove code signing/notarization. Those require the release secrets and a release-owner run.
+
+## 2026-12-31 release-hardening update
+
+- **macOS release packages stopped:** the `Release` workflow no longer builds
+  macOS archives or `.dmg` packages (owner decision, 2026-12-31). Earlier rows
+  in this document describing macOS DMGs built in CI refer to historical
+  release runs. macOS still compiles and runs tests in `ci.yml`;
+  `scripts/build_macos_dmg.sh` remains available for manual packaging but is
+  not part of a release.
+- **Windows release emulation:** a cloud `emulator-windows` job now runs the
+  Windows x64 portable zip and NSIS installer under Wine on `ubuntu-latest`
+  (`scripts/verify_windows_wine.sh`), checking CLI/desktop `--version`/`--help`,
+  install files/shortcuts/registry, installed binaries and silent uninstall.
+  This supplements the native `windows-latest` installer verification; it
+  does not prove interactive GUI rendering or Authenticode (`D-022`, `D-019`).
+- **Linux release emulation:** a cloud `emulator-linux` job installs the
+  `.deb` in a clean pinned `ubuntu:26.04` container and the `.rpm` in a clean
+  pinned `fedora:43` container, checking binaries, desktop entry and icons.
+- The repository contains no Android/iOS targets; emulator scope is the
+  Wine/container release checks above. Hosted verification is recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.

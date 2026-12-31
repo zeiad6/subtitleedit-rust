@@ -177,11 +177,13 @@ Observed from `.github/workflows/release.yml` on disk:
 
 - Triggers: tag `v*` push and manual `workflow_dispatch` with `dry_run` boolean default `true`.
 - Permissions: top-level `contents: read`; release job elevates to `contents: write`, `id-token: write`, `attestations: write`.
-- Build matrix packages Linux/Windows/macOS archives and platform installers/packages; SBOM job generates CycloneDX files.
-- Release job collects artifacts, generates `SHA256SUMS`, validates artifacts/versions, runs dry-run signed manifest command:
-  - `cargo run --locked -p updater --example release_dryrun -- --version $WORKSPACE_VERSION --artifact linux/x86_64=dist/subtitle-edit-linux-x64.tar.gz --artifact windows/x86_64=dist/subtitle-edit-windows-x64.zip --artifact macos/aarch64=dist/subtitle-edit-macos-arm64.tar.gz --artifact macos/x86_64=dist/subtitle-edit-macos-x64.tar.gz`
+- Build matrix packages Linux x64 and Windows x64 archives and platform packages; macOS packages are intentionally not built (owner decision, 2026-12-31; macOS still compiles/tests in `ci.yml`). SBOM job generates CycloneDX files.
+- Cloud emulator jobs run after the build: `emulator-windows` verifies the Windows portable zip and NSIS installer under Wine (`scripts/verify_windows_wine.sh`), and `emulator-linux` installs the `.deb` in a clean `ubuntu:26.04` container and the `.rpm` in a clean `fedora:43` container.
+- Release job collects artifacts, generates `SHA256SUMS`, validates artifacts/versions, then runs the project signing/verification step (`scripts/release_sign.sh` when the owner policy and secrets are present; otherwise tagless dry runs call `scripts/release_verify.sh --allow-unsigned` and label artifacts `UNSIGNED`; a tag run fails closed). `scripts/release_signing_selftest.sh` proves the tooling with throwaway keys first.
+- The dry-run manifest step still runs with an ephemeral key inside the example after signing/verification:
+  - `cargo run --locked -p updater --example release_dryrun -- --version $WORKSPACE_VERSION --artifact linux/x86_64=dist/subtitle-edit-linux-x64.tar.gz --artifact windows/x86_64=dist/subtitle-edit-windows-x64.zip`
 - Publishing/attestation are gated: provenance attestation runs only when `github.event.inputs.dry_run != 'true'`; GitHub Release publish runs only for tag refs.
-- No workflow step creates tags. No real signing key is stored in workflow; dry-run uses ephemeral key inside example.
+- No workflow step creates tags. No private signing key is stored in the workflow or repository: owner secrets (`RELEASE_GPG_PRIVATE_KEY`, optional `RELEASE_GPG_PASSPHRASE`, `RELEASE_MANIFEST_SIGNING_KEY_BASE64`) are owner-provisioned; dry run uses an ephemeral key inside the example.
 
 Local repo observation: `crates/updater/examples/release_dryrun.rs` exists.
 
@@ -205,8 +207,8 @@ A live comparison/compilation was **not** run in this environment (crates.io acc
 - Session update history and "remind later" are not persisted.
 - Package-managed detection is heuristic (common paths only).
 - Update applies to current executable path model; it does not install OS packages/store updates.
-- OS code signing/notarization and independent external audit remain external blockers.
-- Release workflow validates packaging and dry-run manifest generation; it does not publish a real signed update feed.
+- OS code signing/notarization and independent external audit remain external blockers (D-019).
+- Release workflow validates packaging and dry-run manifest generation; it does not publish a real signed update feed. Project-owned signing is fail-closed and unprovisioned (empty policy), so tagless dry runs report `UNSIGNED` and tag runs would fail until the owner provisions keys/secrets.
 
 ## 11. Verification record (2026-12-30)
 
@@ -244,3 +246,12 @@ A live comparison/compilation was **not** run in this environment (crates.io acc
 - **D-116 (pending-update health check and auto-rollback):** `install_verified_update` writes a `<target>.pending-update` marker after a verified replace; `begin_pending_update_launch` counts the first launch as `Trial` and a second unconfirmed launch as `NeedsRollback`; `confirm_pending_update` discards the backup and clears the marker; `rollback_pending_update` restores the backup and clears the marker. `main.rs` classifies at start-up and rolls back + relaunches the restored binary with the original arguments when needed; `DesktopApp` adopts a trial, polls a 30 s health window, confirms, and retries a failed confirmation after 60 s with localized errors. Manual rollback clears the marker too.
 - **D-113/D-114/D-115:** spell-check token-boundary change-all, typed/localized spell errors, and typed/localized updater errors; all new strings are in EN and AR catalogues.
 - **Residual limits (unchanged verdict for the release goal):** no pinned production feed/anchor, no automated rotation workflow, no transparency log, no external watchdog for binaries that never reach `main`, and no live signed-feed GUI upgrade/relaunch test on Windows/macOS or a Linux desktop session. The Linux `main.rs` start-up path and restored-binary relaunch are covered by unit tests using script fixtures; the desktop app's trial/confirmation logic is covered by `app.rs` tests with a temporary target directory. Verification counts are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §10 and defect statuses in `AUDIT/DEFECT_REGISTER.md`.
+
+## 13. Project-owned release signing and cloud emulator checks — 2026-12-31
+
+- **Public trust policy** (`packaging/keys/release-signing-policy.env`): pinned OpenPGP fingerprint, Ed25519 manifest trust anchor and key id. Public fields are empty until the owner provisions keys; `packaging/keys/README.md` documents the owner secrets and rotation. No private key is committed.
+- **Signing** (`scripts/release_sign.sh`): imports the owner OpenPGP key into a temporary `GNUPGHOME`, embeds a `debsigs` origin signature in each `.deb`, signs each `.rpm` with `rpmsign`, regenerates `SHA256SUMS` over the signed artifacts (excluding `SHA256SUMS.asc` and the manifest), writes detached `SHA256SUMS.asc`, signs the update manifest with the owner Ed25519 PKCS#8 key via `release_dryrun --signing-key-file --trust-anchor --output`, then self-verifies. It never touches network/publish.
+- **Verification** (`scripts/release_verify.sh`, `verify_update_manifest` example): fail-closed checks of `SHA256SUMS` coverage/bytes, detached `SHA256SUMS.asc` by the pinned primary fingerprint, `.deb` `_gpgorigin` over the reconstructed signed stream (`ar p deb debian-binary <control.tar.*> <data.tar.*>`), `.rpm` `rpmkeys --checksig` with the pinned fingerprint, and the manifest envelope + artifact bytes against the pinned Ed25519 anchor. `--allow-unsigned` exists only for a tagless dry run with an empty policy and prints `UNSIGNED`.
+- **Key helpers**: `crates/updater/examples/manifest_keygen.rs` (writes a mode-600 base64 PKCS#8 Ed25519 key without overwriting) and `verify_update_manifest.rs` (standalone envelope/artifact verification); `public_key_from_pkcs8` in `crates/updater` with a unit test.
+- **Proof**: `scripts/release_signing_selftest.sh` builds throwaway `.deb`/`.rpm`/archives with temporary keys, signs/verifies, and confirms rejection of unsigned artifacts, tampered `.deb`/`.rpm`/`SHA256SUMS.asc`/manifest, and wrong pinned/public keys (including a passphrase-protected OpenPGP key path). Local updater tests: 22 passed, 0 failed, 0 ignored.
+- **Cloud emulator scope**: Linux container installs prove clean-distro installation and binary/entry/icon presence; Wine proves the Windows archive/installer non-GUI paths. Neither replaces native Windows GUI behaviour, Authenticode or a real Windows host; those remain D-019/D-022. No release packages are built on the development host; release artifacts are built only by GitHub Actions.

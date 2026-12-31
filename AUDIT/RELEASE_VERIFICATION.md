@@ -46,3 +46,38 @@ They have never executed; no tag has been pushed.
 
 No release is published from a dispatch. The dry run exists so the packaging path is
 proven continuously; publication remains a human action on a tag.
+## 6. 2026-12-31 update — cloud emulators, project-owned signing, macOS packages stopped
+
+Sections 1–5 above are the historical Wave 2 record. The current release path
+differs as follows:
+
+- **Build matrix:** Linux x64 (`ubuntu-latest`) and Windows x64
+  (`windows-latest`) only. macOS archives and `.dmg` packages are intentionally
+  not built (owner decision, 2026-12-31); macOS still compiles/tests in
+  `ci.yml`. `scripts/build_macos_dmg.sh` remains but is not called by the
+  release workflow.
+- **Cloud emulator jobs (required by `release`):**
+  - `emulator-windows`: `ubuntu-latest`, installs `wine`, `wine64`,
+    `wine32:i386`, `xvfb`, `unzip`, and runs `scripts/verify_windows_wine.sh`
+    against the Windows x64 portable zip and NSIS setup in a throwaway prefix
+    (portable CLI/desktop `--version`/`--help`; silent install; files,
+    shortcuts and uninstall registry; installed binaries; silent uninstall).
+  - `emulator-linux`: `ubuntu-latest`, installs the `.deb` in a clean pinned
+    `ubuntu:26.04@sha256:a8417def...` container and the `.rpm` in a clean
+    pinned `fedora:43@sha256:f01112b9...` container, checking both binaries,
+    `subtitle-edit.desktop` and hicolor icons 16–512.
+- **Validation:** the `release` job copies all artifacts into `dist/`,
+  generates `SHA256SUMS`, validates archive members, `.deb`/`.rpm` metadata
+  and contents, Windows setup PE/members and binary/package versions.
+- **Signing gate:** `release` installs `debsigs`/`gnupg`, runs
+  `scripts/release_signing_selftest.sh` (throwaway keys), then:
+  - policy + owner secrets present → `scripts/release_sign.sh` signs
+    `.deb`/`.rpm`/`SHA256SUMS.asc`/manifest and self-verifies;
+  - empty policy on a non-tag dry run → `scripts/release_verify.sh
+    --allow-unsigned` verifies checksums and reports `UNSIGNED` with a warning;
+  - tag run or inconsistent policy/secrets → fail closed.
+- **Manifest dry run:** still runs with an ephemeral key (`release_dryrun`)
+  over the Linux/Windows archives only.
+- **Publication/attestation:** unchanged — tag-gated publication, attestation
+  skipped in dry run; no tag has been pushed and no GitHub Release exists.
+- **Hosted result:** recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.

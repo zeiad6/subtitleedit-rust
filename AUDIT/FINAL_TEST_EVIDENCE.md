@@ -433,3 +433,40 @@ workflows succeeded on that exact commit:
 
 `git tag -l` and `gh release list` remained empty; no tag, release, signing
 or publication was created.
+
+## 11. Release hardening — project signing, cloud emulators, macOS package stop (2026-12-31)
+
+Base: `b4e111c` (`main` = `origin/main`). Scope: project-owned release
+signing tooling, cloud-only release packaging, Wine/container emulator jobs,
+and removal of macOS packages from the release workflow. No release package
+was built on this development host (owner direction: cloud-only building); no
+tag or release was created.
+
+### 11.1 Local evidence
+
+| Check | Command | Result |
+|---|---|---|
+| Format | `cargo fmt --all -- --check` | exit 0 |
+| Diff whitespace | `git diff --check` | exit 0 |
+| Check | `cargo check --locked --workspace --all-targets` | exit 0 |
+| Clippy | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | exit 0 (fixed `collapsible_if` in `crates/updater/examples/verify_update_manifest.rs`; error-memory row `095dea1a-399e-4269-a101-bee668a4b43a`; log `/tmp/opencode/clippy-release-hardening.log`) |
+| Workspace tests | `cargo test --locked --workspace` | exit 0: **3006 passed, 0 failed, 0 ignored** over 72 result lines (updater 22, log `/tmp/opencode/workspace-tests.log`) |
+| Updater tests | `cargo test --locked -p updater` | 22 passed, 0 failed, 0 ignored; doc-tests 0 |
+| Signing selftest | `scripts/release_signing_selftest.sh` | exit 0: PASS with throwaway OpenPGP/Ed25519 keys; signed/verified `.deb`, `.rpm`, `SHA256SUMS.asc`, manifest; rejected unprovisioned unsigned packages, tampered `.deb`/`.rpm`/`SHA256SUMS.asc`/manifest, wrong pinned keys and wrong public key; passphrase-protected OpenPGP path verified; no key material printed (log `/tmp/opencode/selftest2.log`) |
+| Script syntax | `bash -n` on `release_signing_common.sh`, `release_sign.sh`, `release_verify.sh`, `release_signing_selftest.sh`, `verify_windows_wine.sh` | exit 0 |
+| Workflow parse | Python `yaml.safe_load('.github/workflows/release.yml')` | parses; jobs `build`, `emulator-windows`, `emulator-linux`, `sbom`, `release` |
+
+### 11.2 Not run locally / honest limits
+
+- Release artifacts (`.deb`, `.rpm`, NSIS installer, archives) were **not**
+  built locally; the user directed cloud-only package builds.
+- Local host has no reachable Docker daemon and is arm64, so the clean
+  container installs and the x64 Windows binaries under Wine were not
+  rehearsed locally; they are verified only by the hosted `emulator-*` jobs.
+- Wine testing proves non-GUI startup, installer file/shortcut/registry/uninstall
+  behavior; it does not prove interactive GUI rendering, font fallback or
+  Authenticode. No Windows/macOS GUI launch is claimed (`D-022`).
+- Owner signing keys/secrets are absent, so the hosted dry run is expected to
+  report artifacts `UNSIGNED` (with explicit warning) rather than signed; no
+  real signature was produced (`D-118`, `D-019`).
+- No tag, release or publication; hosted results are recorded in §11.3.

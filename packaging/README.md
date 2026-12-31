@@ -1,29 +1,69 @@
 # Installers and packages
 
 Every installer here is built from the release binaries with the checked-in
-brand assets (`assets/branding/`). None is code-signed: Authenticode and
-Developer ID certificates are an owner-held resource (D-019 in
-`AUDIT/WAVE21_BLOCKER_REGISTRY.md`), so Windows SmartScreen and macOS Gatekeeper
-will warn about an unknown publisher on first launch.
+brand assets (`assets/branding/`). OS code signing and notarization
+(Authenticode, Developer ID) are an owner-held resource (D-019), so Windows
+SmartScreen and macOS Gatekeeper will warn about an unknown publisher on first
+launch.
 
-The `Release` workflow (`.github/workflows/release.yml`) builds and verifies all
-of them in a tagless dry run (`workflow_dispatch`, `dry_run=true`); a release
-is only published on a `v*` tag push, which the owner has not authorized yet
-(D-033).
+The repository also carries project-owned release signing tooling (OpenPGP for
+packages and `SHA256SUMS`, Ed25519 for the update manifest) documented below
+and in [`keys/README.md`](keys/README.md). The public trust policy in
+`packaging/keys/release-signing-policy.env` is **empty** until the owner
+provisions keys and GitHub secrets, so a tagless release dry run reports the
+artifacts as `UNSIGNED`; a provisioned tag run fails closed without signatures.
+
+The `Release` workflow (`.github/workflows/release.yml`) builds the Linux and
+Windows packages in the cloud and verifies them in a tagless dry run
+(`workflow_dispatch`, `dry_run=true`); a release is only published on a `v*`
+tag push, which the owner has not authorized yet (D-033). **macOS packages are
+not built by the release workflow** (owner decision, 2026-12-31); macOS still
+compiles and runs its test suite in CI.
 
 | Platform | Artifact | Builder | Verification |
 | --- | --- | --- | --- |
-| Windows x64 | `subtitle-edit-<version>-windows-x64-setup.exe` | NSIS 3, `scripts/build_windows_installer.ps1` | silent install, files, shortcuts, registry, installed `--version`/`--help`, silent uninstall (`scripts/verify_windows_installer.ps1`) |
-| Windows x64 (portable) | `subtitle-edit-windows-x64.zip` | `Compress-Archive` in the workflow | archive members checked in the release job |
-| macOS arm64 / x64 | `subtitle-edit-<version>-macos-<arch>.dmg` | `scripts/build_macos_dmg.sh` | `codesign --verify`, `hdiutil verify`, mount and run both binaries from the mounted image |
-| Linux x64 | `subtitle-edit_<version>_<arch>.deb` | `scripts/build_linux_deb.sh` | metadata, icons, desktop entry, extracted CLI `--version`, optional Xvfb smoke (`scripts/verify_linux_deb.sh`) |
-| Linux x64 / arm64 | `subtitle-edit-<version>-1.<arch>.rpm` | `scripts/build_linux_rpm.sh` | `rpm -qip`, version, file list and icons (`rpm -qlp`) |
+| Windows x64 | `subtitle-edit-<version>-windows-x64-setup.exe` | NSIS 3, `scripts/build_windows_installer.ps1` | native Windows runner: silent install, files, shortcuts, registry, installed `--version`/`--help`, silent uninstall (`scripts/verify_windows_installer.ps1`); cloud Wine emulator: portable archive and installer smoke (`scripts/verify_windows_wine.sh`) |
+| Windows x64 (portable) | `subtitle-edit-windows-x64.zip` | `Compress-Archive` in the workflow | archive members in the release job; CLI/desktop `--version`/`--help` under Wine |
+| Linux x64 | `subtitle-edit_<version>_<arch>.deb` | `scripts/build_linux_deb.sh` | metadata, icons, desktop entry, extracted CLI `--version`, optional Xvfb smoke (`scripts/verify_linux_deb.sh`); clean `ubuntu:26.04` container install in the workflow |
+| Linux x64 | `subtitle-edit-<version>-1.<arch>.rpm` | `scripts/build_linux_rpm.sh` | `rpm -qip`, version, file list and icons (`rpm -qlp`); clean `fedora:43` container install in the workflow |
 | Linux (portable) | `subtitle-edit-linux-x64.tar.gz` | workflow tar step | archive members, release CLI and desktop `--version` |
 
 The release job also re-validates the collected artifacts on Ubuntu: package
 metadata and contents (`.deb` with `dpkg-deb`, `.rpm` with `rpm`, Windows
-installer and zip with `7z`), the DMG's UDZO `koly` trailer, the workspace
-version in every name and `--version`, and `SHA256SUMS`.
+installer and zip with `7z`), the workspace version in every name and
+`--version`, and `SHA256SUMS`.
+
+## Signing tooling
+
+The private keys never enter the repository. They are owner-held and reach the
+workflow only through GitHub Actions secrets (`RELEASE_GPG_PRIVATE_KEY`,
+optional `RELEASE_GPG_PASSPHRASE`, `RELEASE_MANIFEST_SIGNING_KEY_BASE64`).
+Provisioning, rotation and threat limits are in
+[`keys/README.md`](keys/README.md).
+
+```bash
+# One-time owner provisioning (outside the repository)
+cargo run --locked -p updater --example manifest_keygen -- --output ~/release-manifest.key
+# Import the OpenPGP key into the owner's secret store and record its
+# fingerprint + manifest trust anchor in packaging/keys/release-signing-policy.env,
+# commit packaging/keys/release-signing.asc, and set the three GitHub secrets.
+
+# Prove the tooling end to end with throwaway keys (no owner material)
+scripts/release_signing_selftest.sh
+
+# Sign and self-verify a dist directory with owner-held keys
+scripts/release_sign.sh --dist-dir dist --version 0.1.0
+
+# Verify only (no private keys); fail closed against the pinned policy
+scripts/release_verify.sh --dist-dir dist
+```
+
+`release_sign.sh` verifies the existing `SHA256SUMS`, embeds an OpenPGP
+signature in each `.deb` (`debsigs` `_gpgorigin`) and `.rpm`, regenerates
+`SHA256SUMS` and writes `SHA256SUMS.asc`, signs the update manifest with the
+owner Ed25519 key, then runs `release_verify.sh`. It never publishes. An empty
+policy allows `release_verify.sh --allow-unsigned` **only** for a tagless dry
+run: it verifies `SHA256SUMS` and labels the artifacts `UNSIGNED`.
 
 ## Windows
 
@@ -44,10 +84,23 @@ removes the registry entries only when an extension still points at this
 application, so an association the user changed later survives.
 
 The NSIS script can be syntax-checked on Linux (`makensis -V3 -D...`), which is
-how it was validated before the hosted Windows run; only the Windows runner can
-execute the installer.
+how it was validated before the hosted Windows run. The cloud Wine emulator
+(`scripts/verify_windows_wine.sh`, job `emulator-windows`) runs the portable
+archive and the installer in a throwaway Wine prefix under Xvfb: portable and
+installed `--version`/`--help`, silent install `/S /D=...`, installed files,
+Start Menu shortcuts, uninstall registry entry, and silent uninstall cleanup.
+Wine is an emulator, not a real Windows host: it does not prove interactive
+GUI rendering, DirectWrite font fallback, Authenticode status or real Windows
+registry/shell integration; those remain native-runner or owner checks
+(D-019/D-022).
 
 ## macOS
+
+The release workflow **no longer builds macOS packages** (owner decision,
+2026-12-31): no DMG is built, validated or attached to a release. The macOS
+compile/test job still runs in `.github/workflows/ci.yml`
+(`macos-15-intel`). The older DMG builder remains in the tree for local owner
+use:
 
 ```bash
 cargo build --locked --release -p subtitle-edit-cli -p subtitle-edit-desktop
@@ -66,10 +119,9 @@ bundle integrity, verifies the signature, creates the image, runs
 `hdiutil verify`, mounts it read-only and runs `--version` on both binaries.
 
 This is an ad-hoc signature, not a Developer ID signature and not notarization
-(D-019). Users must allow the app in Gatekeeper or clear the quarantine
-attribute themselves. Finder may deliver a double-clicked file through an
-Apple event rather than argv, which the desktop shell does not handle; opening
-via the CLI or a positional argument from a terminal is the supported path.
+(D-019). Finder may deliver a double-clicked file through an Apple event
+rather than argv, which the desktop shell does not handle; opening via the CLI
+or a positional argument from a terminal is the supported path.
 
 ## Linux
 
@@ -86,9 +138,10 @@ the hicolor icons at 16/24/32/48/64/128/256/512 px and the docs under
 `/usr/share/doc/subtitle-edit/`. The `.deb` recommends `ffmpeg` and an audio
 backend; the `.rpm` mirrors the library `Requires` and recommends `ffmpeg`.
 
-Limits: the `.deb` was built and verified locally on arm64 (metadata, icons,
-extraction and a CLI run) and the hosted workflow builds it on amd64 and
-re-runs the artifact checks, while the `.rpm` is built and inspected with
-`rpmbuild`/`rpm` but has not been installed on a Fedora/RHEL/openSUSE host. An AppImage is not shipped: the desktop loads
+The cloud `emulator-linux` job installs the built packages in clean pinned
+containers (`ubuntu:26.04` for the `.deb`, `fedora:43` for the `.rpm`), runs
+the installed CLI and desktop `--version`, and checks the desktop entry and
+all eight icon sizes. Both the build and the installs run in GitHub Actions,
+not on the development host. An AppImage is not shipped: the desktop loads
 X11/Wayland client libraries at runtime, so a self-contained AppImage would
 need bundling and FUSE/runtime testing that this repository cannot verify yet.
