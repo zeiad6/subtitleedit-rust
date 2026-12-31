@@ -165,7 +165,7 @@ notarization was performed (D-033/D-019 remain owner-gated).
 | D-112 — CLI subset of `seconv` | OPEN | 12 subcommands / 23 flags vs 10 / 121 options |
 | D-019 / D-033 — signing, notarization, tag/release | BLOCKED_EXTERNAL_AUTHORIZATION | Unchanged |
 | D-015, D-018, D-030, D-055, D-105, D-022, APP-05, D-032 | BLOCKED_EXTERNAL_RESOURCE / BLOCKED_TECHNICAL / PARTIAL | Unchanged |
-| Hosted CI/Security/Fuzz/Release dry run on mission commit | pending at commit time | Recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9 and handover |
+| Hosted CI/Security/Fuzz/Release dry run on mission commit `d1f36ab` | PASS (2026-12-31) | CI `52870483397` 11/11, Arabic `52870483426` 1/1, Security `52870503191` 5/5, Fuzz `52870511110` 1/1, tagless Release dry run `52870519156` attempt 2 6/6 including the signed-manifest dry-run step (attempt 1 lost the macOS arm64 build job to runner capacity and was rerun; publish/attest skipped by design); `AUDIT/FINAL_TEST_EVIDENCE.md` §9 |
 
 ### 7.3 Added criteria before a first public release
 
@@ -176,6 +176,6 @@ notarization was performed (D-033/D-019 remain owner-gated).
    updater errors (D-115).
 6. Exercise the spell-check panel against a real configured dictionary folder
    on a desktop machine and close D-113/D-114.
-7. Obtain the hosted Security/CodeQL/SBOM, Fuzz and tagless Release dry-run
-   results on the mission commit (recorded in `AUDIT/FINAL_TEST_EVIDENCE.md`
-   §9).
+7. Hosted Security/CodeQL/SBOM, Fuzz and tagless Release dry-run results are
+   green on mission commit `d1f36ab` (`AUDIT/FINAL_TEST_EVIDENCE.md` §9).
+   Re-run the same workflows on any later release commit before publishing.

@@ -1747,8 +1747,13 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `docs/USER_GUIDE.md`, `CHANGELOG.md`, `AUDIT/DEFECT_REGISTER.md`
   (D-108 partial, D-113..D-117), `AUDIT/FEATURE_PARITY.md`,
   `AUDIT/FINAL_SECURITY_REVIEW.md` §10, `AUDIT/FINAL_TEST_EVIDENCE.md` §8,
-  this registry, completion report and release readiness. Hosted runs on the
-  mission commit are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9.
+  this registry, completion report and release readiness. Mission commit
+  `d1f36ab` is pushed to `origin/main`; hosted CI `52870483397` (11/11),
+  Arabic ASR `52870483426` (1/1), Security `52870503191` (5/5), Fuzz
+  `52870511110` (1/1) and tagless Release dry run `52870519156` attempt 2
+  (6/6, including the signed-manifest dry-run step; attempt 1 lost the macOS
+  arm64 job to runner capacity and was rerun) all succeeded —
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §9.
 - **Status:** `PARTIALLY_COMPLETED` — verified local work shipped, but
   D-113..D-117 (updater/trust-chain gaps), D-108/D-110 (spell-check parity),
   D-112 (CLI subset) and the carried external/technical blockers remain.

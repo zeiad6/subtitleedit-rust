@@ -192,8 +192,13 @@ A live comparison/compilation was **not** run in this environment (crates.io acc
   with dummy payloads, not a live feed download or relaunch.
 - `.github/workflows/release.yml` parses as YAML; the release job's toolchain
   is pinned to Rust 1.100.0 and the dry-run step invokes the example above.
-  The hosted tagless dry run on the mission commit is recorded in
-  `AUDIT/FINAL_TEST_EVIDENCE.md` §9 / the mission handover.
+  The hosted tagless dry run on mission commit `d1f36ab` (run `52870519156`)
+  attempt 2 succeeded 6/6 on 2026-12-31; the `release` job's
+  `Dry-run signed update manifest (ephemeral key, no publish)` and
+  `Upload validation artifacts (dry run evidence)` steps succeeded while
+  publish/attest were skipped by `dry_run=true`. Attempt 1 lost the macOS
+  arm64 build job to GitHub hosted-runner capacity (0 steps) and was rerun.
+  Details: `AUDIT/FINAL_TEST_EVIDENCE.md` §9.
 - Supply chain: the crate's dependencies are `base64 0.22.1`, `hex 0.4.3`,
   `ring 0.17.14`, `semver 1.0.28`, `serde`, `serde_json`, `sha2 0.11.3`,
   `thiserror` (dev: `tempfile 3.27.0`); `cargo deny check` and `cargo audit`

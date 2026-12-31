@@ -311,9 +311,42 @@ updated to `zbus` 5.19.2 / `zvariant` 5.15.2 with `cargo update -p zbus
 
 ## 9. Hosted runs on the mission commit
 
-At the time of the mission commit the workflow runs on that commit had not
-yet been observed; the run IDs, job results and conclusions are appended in
-the follow-up documentation commit and in the handover. The runs to record
-are: `ci.yml` (push to `main`), `arabic-benchmark.yml` (push to `main`),
-`security.yml` (manual dispatch), `fuzz.yml` (manual dispatch) and
-`release.yml` (manual tagless `dry_run=true` dispatch).
+Mission commit `d1f36ab9d172473a2d21b2a72eb0f67e3bd8ed96` was pushed to
+`origin/main` on 2026-12-31 00:27Z. Every workflow run on that exact commit
+completed successfully:
+
+| Workflow | Run ID | Event | Result | Jobs (all `success`) |
+|---|---|---|---|---|
+| CI | `52870483397` | push | success | 11/11: `fmt`, `check` (ubuntu/windows), `clippy` (ubuntu/windows), `test` (ubuntu/windows), `macos`, `media-ocr`, `benchmark`, `desktop` |
+| Arabic ASR benchmark | `52870483426` | push | success | 1/1: `arabic-benchmark` |
+| Security | `52870503191` | workflow_dispatch | success | 5/5: `audit`, `codeql`, `deny`, `gitleaks`, `sbom` |
+| Fuzz | `52870511110` | workflow_dispatch | success | 1/1: `fuzz-smoke` |
+| Release (tagless dry run) | `52870519156` (attempt 2) | workflow_dispatch, `dry_run=true` | success | 6/6: `build` x4 targets, `sbom`, `release` |
+
+Release run details (`https://github.com/zeiad6/subtitleedit-rust/actions/runs/52870519156`):
+
+- **Attempt 1:** linux-x64, windows-x64 and macos-x64 builds succeeded;
+  `build (aarch64-apple-darwin)` was cancelled after waiting in the queue
+  with zero steps and no runner assigned (`runner_name` empty). Its check-run
+  annotations read "The job was not acquired by Runner of type hosted even
+  after multiple attempts" and "Due to capacity constraints, jobs targeting
+  macOS arm64 runners may experience longer queue times." No code or test
+  failed; `sbom` and `release` were skipped. This matches the known hosted
+  capacity issue recorded in error-memory.
+- **Attempt 2** (`gh run rerun 52870519156 --failed`, started 00:44:59Z,
+  completed 00:51:38Z): all four builds succeeded (aarch64 macOS 00:45:05Z →
+  00:50:37Z, including its unsigned `.dmg` step), `sbom` succeeded, and the
+  `release` job succeeded 00:51:02Z → 00:51:38Z. In that job, `Validate
+  release artifacts` succeeded, `Dry-run signed update manifest (ephemeral
+  key, no publish)` succeeded, `Upload validation artifacts (dry run
+  evidence)` succeeded, and `Attest build provenance` and `Publish GitHub
+  release` were skipped because `dry_run=true` (as designed).
+- No tag or GitHub release was created: `git tag -l` and `gh release list`
+  were empty after the run.
+
+The dispatch commands were `gh workflow run security.yml --ref main`,
+`gh workflow run fuzz.yml --ref main` and
+`gh workflow run release.yml --ref main -f dry_run=true`. The push-triggered
+CI and Arabic ASR benchmark runs were created by the push itself. Evidence
+snapshots live in `/tmp/opencode/mission-hosted-runs.json` and
+`/tmp/opencode/mission-release-final.json` (not committed).

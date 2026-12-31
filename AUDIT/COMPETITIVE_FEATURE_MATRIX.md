@@ -1,6 +1,6 @@
 # Competitive Feature Matrix — Subtitle Edit (C# Upstream) vs Rust Port
 
-- Date: 2026-12-29 (verification update 2026-12-30; screenshots 2026-12-31)
+- Date: 2026-12-29 (verification update 2026-12-30; screenshots and hosted runs 2026-12-31)
 - Baseline: `22ce4df279113b993a00d46a25077db871a5458f` (`main` = `origin/main`, recorded in `AUDIT/FINAL_PROJECT_BASELINE.md`)
 - Scope: this matrix compares the upstream C# Subtitle Edit source tree at `/root/Downloads/Subtitle/src` (read-only, present on this host) with this Rust workspace (`subtitleedit-rust`, workspace version `0.1.0`, Rust 1.100.0, edition 2024, 29 library crates under `crates/` + 2 apps under `apps/`, counted from filesystem on 2026-12-29). It includes the 2026-12-29/30 mission additions (command registry/palette, desktop spell-check panel, updater crate + desktop update center + release dry-run workflow step), which were uncommitted when this matrix was first written and are now in the mission commit on `main` (see `AUDIT/FINAL_TEST_EVIDENCE.md` §8–§9 for gates and hosted runs). It does **not** evaluate third-party subtitle tools.
 - Method: source inspection in this workspace and in `/root/Downloads/Subtitle/src`, plus reuse of prior measured audit records already in repo (`AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md`, `AUDIT/FINAL_COMPETITIVE_SCORECARD.md`, `AUDIT/FEATURE_PARITY.md`, `AUDIT/FEATURE_MATRIX.md`, `AUDIT/FINAL_TEST_EVIDENCE.md`, `AUDIT/FINAL_PROJECT_BASELINE.md`, `AUDIT/DEFECT_REGISTER.md`, `AUDIT/UPDATE_SECURITY_REVIEW.md`, `docs/engineering/UPDATE_SYSTEM.md`). Static counts in this doc were obtained by direct source reads/grep/python one-liners on 2026-12-29 (noted per row where used).
@@ -18,7 +18,7 @@
 | `BLOCKED_TECHNICAL` | Blocked by a technical limitation/platform dependency not resolved in this tree. |
 | `NOT_IMPLEMENTED` | No real implementation found. |
 
-Rule applied: on 2026-12-29 the brand-new uncommitted mission additions (command registry/palette, desktop spell-check panel, updater crate + desktop update center) were marked `IMPLEMENTED_UNVERIFIED` because no gate evidence existed in the repo yet. Following the 2026-12-30 local gates (`AUDIT/FINAL_TEST_EVIDENCE.md` §8: fmt/check/clippy/rustdoc/deny/audit/gitleaks exit 0, workspace tests 2990 passed / 0 failed / 0 ignored, updater 15, desktop 355, `release_dryrun` PASS) and the 2026-12-31 release build + 17 inspected Xvfb screenshots, those rows are updated to `COMPLETE_VERIFIED` for the verified scope. Parity gaps in the right-hand columns and D-108/D-110/D-113..D-117 remain. The release-workflow dry-run row stays `IMPLEMENTED_UNVERIFIED` until the hosted dry-run run on the mission commit is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9.
+Rule applied: on 2026-12-29 the brand-new uncommitted mission additions (command registry/palette, desktop spell-check panel, updater crate + desktop update center) were marked `IMPLEMENTED_UNVERIFIED` because no gate evidence existed in the repo yet. Following the 2026-12-30 local gates (`AUDIT/FINAL_TEST_EVIDENCE.md` §8: fmt/check/clippy/rustdoc/deny/audit/gitleaks exit 0, workspace tests 2990 passed / 0 failed / 0 ignored, updater 15, desktop 355, `release_dryrun` PASS) and the 2026-12-31 release build + 17 inspected Xvfb screenshots, those rows are updated to `COMPLETE_VERIFIED` for the verified scope. Parity gaps in the right-hand columns and D-108/D-110/D-113..D-117 remain. The release-workflow dry-run row is updated to `COMPLETE_VERIFIED` for the verified scope after the hosted tagless dry run on mission commit `d1f36ab` (run `52870519156` attempt 2) succeeded 6/6 on 2026-12-31, including the `Dry-run signed update manifest (ephemeral key, no publish)` step; attempt 1 lost the macOS arm64 build job to GitHub runner capacity and was rerun. See `AUDIT/FINAL_TEST_EVIDENCE.md` §9.
 
 ## 2026-12-29 mission additions (dedicated section)
 
@@ -56,7 +56,7 @@ the release build and screenshots) and is recorded in full in
 - Not claimed: live signed-feed download/stage/relaunch, real dictionary
   scan, audio/OCR/AI/speech runs, GPU rendering, Windows/macOS GUI,
   screen-reader output, independent second-model review, tag/release/signing.
-  Hosted runs on the mission commit are recorded in
+  Hosted runs on mission commit `d1f36ab` all succeeded and are recorded in
   `AUDIT/FINAL_TEST_EVIDENCE.md` §9.
 
 
@@ -182,7 +182,7 @@ the release build and screenshots) and is recorded in full in
 | Domain | Upstream C# surface (measured) | Rust implementation + evidence | Status | Verified gap(s) | Better / parity / partial / missing (evidence) |
 |---|---|---|---|---|---|
 | Signed manifest + verified artifact updater (2026-12-29) | No in-app secure updater equivalent measured in C# source for this matrix. | `crates/updater` + desktop update center + docs/review (`crates/updater/src/lib.rs`, `apps/desktop/src/app.rs`, `AUDIT/UPDATE_SECURITY_REVIEW.md`, `docs/engineering/UPDATE_SYSTEM.md`). | `COMPLETE_VERIFIED` | Locally verified 2026-12-30 (15 updater unit tests, desktop update-panel tests, `release_dryrun` PASS, `AUDIT/UPDATE_SECURITY_REVIEW.md` §8; screenshot `desktop-shell-update-center.png` offline default). No live signed-feed download/stage/relaunch E2E (D-116); no pinned production trust anchor distribution/rotation workflow (D-117); no OS signing/notarization (D-019); no published signed feed (D-033); manual rollback, backup discard not wired, no health check (D-116). `AUDIT/FINAL_TEST_EVIDENCE.md` §8. | **Partial/new capability** (implemented and locally verified; release-trust chain incomplete). |
-| Release workflow update-manifest dry run (2026-12-29) | N/A in C# source. | `.github/workflows/release.yml` includes `dry_run` and ephemeral-key manifest dry-run step (`release_dryrun` example). | `IMPLEMENTED_UNVERIFIED` | Local 2026-12-30: YAML parses, release job pinned to Rust 1.100.0, `release_dryrun` example exit 0; hosted tagless dispatch on the mission commit pending (result in `AUDIT/FINAL_TEST_EVIDENCE.md` §9). No real publish/attest in dry run; no tag/release authorization. D-019/D-033 block signed/public release path. | **Partial** (locally verified; hosted dry-run pending). |
+| Release workflow update-manifest dry run (2026-12-29) | N/A in C# source. | `.github/workflows/release.yml` includes `dry_run` and ephemeral-key manifest dry-run step (`release_dryrun` example). | `COMPLETE_VERIFIED` | Local 2026-12-30: YAML parses, release job pinned to Rust 1.100.0, `release_dryrun` example exit 0. Hosted 2026-12-31: tagless `dry_run=true` dispatch on mission commit `d1f36ab` (run `52870519156`) attempt 2 succeeded 6/6 — all four target builds, `sbom`, and `release` job; `Validate release artifacts`, `Dry-run signed update manifest (ephemeral key, no publish)` and `Upload validation artifacts` succeeded while provenance attest and publish were skipped by design. Attempt 1 had its macOS arm64 build job cancelled in queue by GitHub runner capacity (0 steps) and was rerun; `AUDIT/FINAL_TEST_EVIDENCE.md` §9. No real publish/attest was exercised; D-019/D-033 still block signed/public release. | **Partial toward full release** (local + hosted dry run verified; publish/signing still blocked). |
 
 ### 16) Packaging / release / signing
 
@@ -204,7 +204,7 @@ the release build and screenshots) and is recorded in full in
 |---|---|---|---|---|---|
 | Automated tests/gates | Upstream has tests (not measured in this matrix). | Prior mission records: 2948 workspace tests passed; 2026-12-30 mission: **2990 passed / 0 failed / 0 ignored** (72 result lines), fmt/check/clippy/rustdoc/deny/audit/gitleaks exit 0 (`AUDIT/FINAL_TEST_EVIDENCE.md` §8). | `COMPLETE_VERIFIED` | Some real-tool tests skip loudly when tools/models absent; local yanked-crate audit query timeout (D-111). Not rerun by this doc. | **Verified evidence exists** (for cited baseline/gates) — `AUDIT/FINAL_TEST_EVIDENCE.md`, FP-092/scorecard #18. |
 | Audit trail | No equivalent in-repo audit corpus measured. | `AUDIT/*` records, parity matrix, capability matrix, defect register, update security review. | `COMPLETE_VERIFIED` | Documentation can drift; this doc is static source-inspection only. | **Better (evidence corpus)** — scorecard #17. |
-| 2026-12-29/30 additions final gates | N/A. | Local gates executed 2026-12-30: fmt/check/clippy/rustdoc/deny/audit/gitleaks exit 0; workspace tests 2990 passed / 0 failed / 0 ignored (desktop 355, updater 15); `release_dryrun` PASS; release build 947 s; 17 screenshots 2026-12-31; `AUDIT/FINAL_TEST_EVIDENCE.md` §8. | `COMPLETE_VERIFIED` | Hosted runs on the mission commit are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9; no live updater E2E or real dictionary scan was run. | **Verified locally**; hosted results appended after push. |
+| 2026-12-29/30 additions final gates | N/A. | Local gates executed 2026-12-30: fmt/check/clippy/rustdoc/deny/audit/gitleaks exit 0; workspace tests 2990 passed / 0 failed / 0 ignored (desktop 355, updater 15); `release_dryrun` PASS; release build 947 s; 17 screenshots 2026-12-31; `AUDIT/FINAL_TEST_EVIDENCE.md` §8. Hosted on mission commit `d1f36ab` (2026-12-31): CI `52870483397` 11/11, Arabic `52870483426` 1/1, Security `52870503191` 5/5, Fuzz `52870511110` 1/1, Release dry run `52870519156` attempt 2 6/6 all success. | `COMPLETE_VERIFIED` | Hosted runs recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9; no live updater E2E or real dictionary scan was run. | **Verified locally and hosted** (all five workflows green on `d1f36ab`). |
 
 ## Comparison vs other tools (scope control)
 
@@ -217,7 +217,7 @@ Counts reflect rows in the domain tables above (including 2026-12-29 addition ro
 
 | Domain | COMPLETE_VERIFIED | IMPLEMENTED_UNVERIFIED | PARTIALLY_COMPLETE | BLOCKED_EXTERNAL | BLOCKED_AUTHORIZATION | BLOCKED_TECHNICAL | NOT_IMPLEMENTED | Row total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2026-12-29 additions (dedicated) | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 4 |
+| 2026-12-29 additions (dedicated) | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 3 |
 | Formats / interchange | 1 | 0 | 4 | 0 | 0 | 0 | 0 | 5 |
 | Timing / editing engine | 1 | 0 | 2 | 0 | 0 | 0 | 0 | 3 |
 | Validation / repair / lint | 1 | 0 | 1 | 0 | 0 | 0 | 1 | 3 |
@@ -232,11 +232,11 @@ Counts reflect rows in the domain tables above (including 2026-12-29 addition ro
 | Localization (EN/AR, RTL/bidi) | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 2 |
 | Accessibility | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 2 |
 | Offline/privacy/security | 2 | 0 | 1 | 1 | 0 | 0 | 0 | 4 |
-| Secure auto-updates / update center | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 2 |
+| Secure auto-updates / update center | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 2 |
 | Packaging / release / signing | 0 | 0 | 1 | 1 | 1 | 0 | 0 | 3 |
 | Local AI runtime / model provisioning | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
 | Testing / engineering evidence | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 3 |
-| **Total** | **20** | **1** | **30** | **2** | **1** | **1** | **3** | **58** |
+| **Total** | **20** | **0** | **30** | **2** | **1** | **1** | **3** | **57** |
 
 ## Largest remaining gaps
 

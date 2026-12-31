@@ -122,3 +122,15 @@ remain open and tracked as D-113..D-117 in `AUDIT/DEFECT_REGISTER.md`
 metadata, and a user-supplied rather than pinned trust anchor). OS
 code-signing/notarization (D-019) and release publication (D-033) remain
 owner-gated.
+
+On 2026-12-31 the mission commit `d1f36ab` was pushed and the hosted runs on
+that commit all succeeded: Security workflow `52870503191` 5/5 (`audit`,
+`codeql`, `deny`, `gitleaks`, `sbom`) and tagless Release dry run
+`52870519156` attempt 2 6/6 (all four target builds, `sbom`, and the
+`release` job's `Dry-run signed update manifest (ephemeral key, no publish)`
+step succeeded; publish/attest skipped by `dry_run=true`). Attempt 1 of the
+Release run had its macOS arm64 build job cancelled in the queue by GitHub
+runner capacity with zero steps and was rerun. Details and run IDs are in
+`AUDIT/FINAL_TEST_EVIDENCE.md` §9. This does not change the
+`PARTIALLY_COMPLETE` verdict or the remaining D-113..D-117 / D-019 / D-033
+gaps.

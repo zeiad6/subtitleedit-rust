@@ -342,6 +342,10 @@ TRANSFORMATION, TOOLCHAIN MODERNIZATION & SECURE AUTO-UPDATES", base
   semantics, real dictionary scan, audio playback, OCR/AI/speech runs, GPU
   rendering, screen-reader output, independent second-model review,
   tag/release/signing (D-033/D-019).
-- Hosted runs on the mission commit are recorded in
-  `AUDIT/FINAL_TEST_EVIDENCE.md` §9 and the handover; `git tag -l` and
-  `gh release list` remain empty.
+- Hosted runs on mission commit `d1f36ab` all succeeded on 2026-12-31: CI
+  `52870483397` (11/11), Arabic ASR `52870483426` (1/1), Security
+  `52870503191` (5/5), Fuzz `52870511110` (1/1), tagless Release dry run
+  `52870519156` attempt 2 (6/6 including the signed-manifest dry-run step;
+  attempt 1 lost the macOS arm64 build job to runner capacity and was
+  rerun, publish/attest skipped by design) — `AUDIT/FINAL_TEST_EVIDENCE.md`
+  §9. `git tag -l` and `gh release list` remain empty.
