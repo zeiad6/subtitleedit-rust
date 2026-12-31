@@ -355,14 +355,18 @@ mod tests {
         ));
         let directory = tempfile::tempdir().expect("temp dir");
         let missing_folder = directory.path().join("missing").display().to_string();
+        // Use a real temp file as the backend so the binary check passes on
+        // every platform before the missing-folder check rejects the scan.
+        let backend_fixture = directory.path().join("backend-fixture");
+        std::fs::write(&backend_fixture, b"fixture").expect("backend fixture");
         assert!(matches!(
             scan_texts(
                 "en_US",
                 "/no/such/folder",
-                "/bin/true",
+                &backend_fixture.display().to_string(),
                 &["text".to_string()]
             ),
-            Err(SpellError::ProbeBackend(_)) | Err(SpellError::FolderNotDirectory(_))
+            Err(SpellError::FolderNotDirectory(_))
         ));
         assert!(matches!(
             add_user_word("", "en_US", "zeidex"),
