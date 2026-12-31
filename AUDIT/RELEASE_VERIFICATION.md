@@ -64,7 +64,7 @@ differs as follows:
     shortcuts and uninstall registry; installed binaries; silent uninstall).
   - `emulator-linux`: `ubuntu-latest`, installs the `.deb` in a clean pinned
     `ubuntu:26.04@sha256:a8417def...` container and the `.rpm` in a clean
-    pinned `fedora:43@sha256:f01112b9...` container, checking both binaries,
+    pinned `fedora:44@sha256:15da97ed...` container, checking both binaries,
     `subtitle-edit.desktop` and hicolor icons 16–512.
 - **Validation:** the `release` job copies all artifacts into `dist/`,
   generates `SHA256SUMS`, validates archive members, `.deb`/`.rpm` metadata

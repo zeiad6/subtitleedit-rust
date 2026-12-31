@@ -205,7 +205,7 @@ provisioned, no tag has been authorized or pushed, and no release exists
 - **Cloud-only packaging and emulator checks:** release packages are built
   only in GitHub Actions (not on the development host). `release.yml` adds
   `emulator-windows` (Wine running the portable zip and NSIS installer checks)
-  and `emulator-linux` (clean pinned `ubuntu:26.04` `.deb` and `fedora:43`
+  and `emulator-linux` (clean pinned `ubuntu:26.04` `.deb` and `fedora:44`
   `.rpm` installs); `release` requires both and runs the signing selftest.
 - **macOS release packages stopped:** macOS `.dmg` build/upload/validation and
   macOS manifest mappings removed from the release workflow and signing

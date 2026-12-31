@@ -29,7 +29,7 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - Release workflow jobs `emulator-windows` (Wine on `ubuntu-latest`;
   `scripts/verify_windows_wine.sh` checks the portable zip and NSIS installer,
   shortcuts, registry and uninstall) and `emulator-linux` (clean pinned
-  `ubuntu:26.04` `.deb` and `fedora:43` `.rpm` installs with binary, desktop
+  `ubuntu:26.04` `.deb` and `fedora:44` `.rpm` installs with binary, desktop
   entry and icon checks); both are required by `release`.
 - The release job runs the signing self-test before signing and gates
   signing/verification on owner secrets and policy; a tag push fails closed

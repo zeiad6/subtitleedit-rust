@@ -70,12 +70,46 @@ done
 [[ -f "$PORTABLE_ZIP" ]] || { echo "error: archive not found: $PORTABLE_ZIP" >&2; exit 1; }
 [[ -f "$INSTALLER" ]] || { echo "error: installer not found: $INSTALLER" >&2; exit 1; }
 
-for tool in wine wineboot wineserver xvfb-run timeout unzip grep find; do
+for tool in wine wineboot xvfb-run timeout unzip grep find; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "error: required tool missing: $tool" >&2
         exit 1
     }
 done
+
+# Ubuntu 26.04's wine64 package installs wineserver under the multiarch
+# library directory instead of /usr/bin, so it is not on PATH. Wine itself
+# finds it beside the loader; this script calls it directly to wait for the
+# prefix's background processes.
+find_wineserver() {
+    if command -v wineserver >/dev/null 2>&1; then
+        command -v wineserver
+        return 0
+    fi
+    local candidates=() candidate
+    case "$(uname -m)" in
+        x86_64) candidates+=(/usr/lib/x86_64-linux-gnu/wine/wineserver /usr/lib64/wine/wineserver) ;;
+        aarch64) candidates+=(/usr/lib/aarch64-linux-gnu/wine/wineserver) ;;
+    esac
+    candidates+=(
+        /usr/lib/*-linux-gnu/wine/wineserver
+        /usr/lib/wine/wineserver
+        /usr/lib64/wine/wineserver
+        /usr/libexec/wine/wineserver
+    )
+    for candidate in "${candidates[@]}"; do
+        if [[ -x "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+WINESERVER="$(find_wineserver || true)"
+[[ -n "$WINESERVER" ]] || {
+    echo "error: required tool missing: wineserver" >&2
+    exit 1
+}
 
 if [[ -z "$VERSION" ]]; then
     VERSION="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ROOT/Cargo.toml" | head -1)"
@@ -108,7 +142,7 @@ timeout 180 xvfb-run -a wineboot --init >"$WORK/wineboot.log" 2>&1 || {
     echo "error: wineboot --init failed" >&2
     exit 1
 }
-wineserver -w || true
+"$WINESERVER" -w || true
 
 echo "== portable archive"
 mkdir -p "$WORK/portable"
@@ -152,7 +186,7 @@ timeout 300 xvfb-run -a wine "$WORK/setup.exe" /S "/D=$INSTALL_WIN" \
     cat "$WORK/install.log.err" >&2 || true
     exit 1
 }
-timeout 120 wineserver -w || true
+timeout 120 "$WINESERVER" -w || true
 
 for file in subtitle-edit-desktop.exe subtitle-edit-cli.exe LICENSE README.md subtitle-edit.ico uninstall.exe; do
     [[ -s "$INSTALL_DIR/$file" ]] || {
@@ -222,7 +256,7 @@ timeout 180 xvfb-run -a wine "$INSTALL_DIR/uninstall.exe" /S \
 }
 # NSIS copies the uninstaller to %TEMP% and returns before it finishes; wait
 # for every Wine process so the polling loop below sees the final state.
-timeout 120 wineserver -w || true
+timeout 120 "$WINESERVER" -w || true
 
 deadline=$((SECONDS + 60))
 while ((SECONDS < deadline)); do

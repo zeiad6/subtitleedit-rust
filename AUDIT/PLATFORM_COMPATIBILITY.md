@@ -292,7 +292,7 @@ Windows/macOS package and runtime success does not prove code signing/notarizati
   does not prove interactive GUI rendering or Authenticode (`D-022`, `D-019`).
 - **Linux release emulation:** a cloud `emulator-linux` job installs the
   `.deb` in a clean pinned `ubuntu:26.04` container and the `.rpm` in a clean
-  pinned `fedora:43` container, checking binaries, desktop entry and icons.
+  pinned `fedora:44` container, checking binaries, desktop entry and icons.
 - The repository contains no Android/iOS targets; emulator scope is the
   Wine/container release checks above. Hosted verification is recorded in
   `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.

@@ -25,7 +25,7 @@ compiles and runs its test suite in CI.
 | Windows x64 | `subtitle-edit-<version>-windows-x64-setup.exe` | NSIS 3, `scripts/build_windows_installer.ps1` | native Windows runner: silent install, files, shortcuts, registry, installed `--version`/`--help`, silent uninstall (`scripts/verify_windows_installer.ps1`); cloud Wine emulator: portable archive and installer smoke (`scripts/verify_windows_wine.sh`) |
 | Windows x64 (portable) | `subtitle-edit-windows-x64.zip` | `Compress-Archive` in the workflow | archive members in the release job; CLI/desktop `--version`/`--help` under Wine |
 | Linux x64 | `subtitle-edit_<version>_<arch>.deb` | `scripts/build_linux_deb.sh` | metadata, icons, desktop entry, extracted CLI `--version`, optional Xvfb smoke (`scripts/verify_linux_deb.sh`); clean `ubuntu:26.04` container install in the workflow |
-| Linux x64 | `subtitle-edit-<version>-1.<arch>.rpm` | `scripts/build_linux_rpm.sh` | `rpm -qip`, version, file list and icons (`rpm -qlp`); clean `fedora:43` container install in the workflow |
+| Linux x64 | `subtitle-edit-<version>-1.<arch>.rpm` | `scripts/build_linux_rpm.sh` | `rpm -qip`, version, file list and icons (`rpm -qlp`); clean `fedora:44` container install in the workflow |
 | Linux (portable) | `subtitle-edit-linux-x64.tar.gz` | workflow tar step | archive members, release CLI and desktop `--version` |
 
 The release job also re-validates the collected artifacts on Ubuntu: package
@@ -139,9 +139,13 @@ the hicolor icons at 16/24/32/48/64/128/256/512 px and the docs under
 backend; the `.rpm` mirrors the library `Requires` and recommends `ffmpeg`.
 
 The cloud `emulator-linux` job installs the built packages in clean pinned
-containers (`ubuntu:26.04` for the `.deb`, `fedora:43` for the `.rpm`), runs
+containers (`ubuntu:26.04` for the `.deb`, `fedora:44` for the `.rpm`), runs
 the installed CLI and desktop `--version`, and checks the desktop entry and
-all eight icon sizes. Both the build and the installs run in GitHub Actions,
+all eight icon sizes. Because the Linux binaries are built on the Ubuntu 26.04
+runner, they require **glibc 2.43 or newer**; a clean Fedora 43 container
+(glibc 2.42) failed to start `subtitle-edit-desktop` with
+`GLIBC_2.43 not found` (D-120). Older distributions such as Ubuntu 24.04 or
+Fedora 43 need a build on an older base, which this workflow does not do. Both the build and the installs run in GitHub Actions,
 not on the development host. An AppImage is not shipped: the desktop loads
 X11/Wayland client libraries at runtime, so a self-contained AppImage would
 need bundling and FUSE/runtime testing that this repository cannot verify yet.

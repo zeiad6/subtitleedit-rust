@@ -146,7 +146,7 @@ cargo build --locked --release -p subtitle-edit-cli -p subtitle-edit-desktop
 | Platform | Package | Build / verify |
 | --- | --- | --- |
 | Windows x64 | `subtitle-edit-0.1.0-windows-x64-setup.exe` (NSIS), portable zip | `scripts/build_windows_installer.ps1`, native silent install/uninstall check in `scripts/verify_windows_installer.ps1`, Wine emulator check in `scripts/verify_windows_wine.sh` |
-| Linux x64 | `subtitle-edit_0.1.0_<arch>.deb`, `subtitle-edit-0.1.0-1.<arch>.rpm`, portable tar.gz | `scripts/build_linux_deb.sh`, `scripts/build_linux_rpm.sh`, `scripts/verify_linux_deb.sh`; clean `ubuntu:26.04` and `fedora:43` container installs in the workflow |
+| Linux x64 | `subtitle-edit_0.1.0_<arch>.deb`, `subtitle-edit-0.1.0-1.<arch>.rpm`, portable tar.gz | `scripts/build_linux_deb.sh`, `scripts/build_linux_rpm.sh`, `scripts/verify_linux_deb.sh`; clean `ubuntu:26.04` and `fedora:44` container installs in the workflow |
 
 The Windows installer places both binaries, the icon and the docs under
 `%ProgramFiles%\ZeidexSoft\Subtitle Edit`, adds Start Menu shortcuts and an
@@ -160,13 +160,17 @@ tooling exists and is tested with throwaway keys, while a dry run without a
 provisioned owner policy uses an ephemeral manifest key and reports packages
 as `UNSIGNED`.
 
+> **Linux glibc floor.** The Linux release binaries are built on the Ubuntu
+> 26.04 runner and require glibc 2.43 or newer; older distributions (for
+> example Ubuntu 24.04 or Fedora 43) cannot load them (D-120).
+>
 > **Unsigned builds and macOS packages.** No OS code-signing certificate is
 > used (D-019): Windows SmartScreen and macOS Gatekeeper warn on first launch.
 > **macOS packages (`.dmg`) are no longer built by the `Release` workflow**
 > (owner decision, 2026-12-31); macOS is still compiled and tested in CI, and
 > Finder double-click document opening remains unsupported — pass the file as
 > a CLI argument or use **Open**. The `.rpm` is installed in a clean
-> `fedora:43` container in the workflow's emulator job; no AppImage is shipped.
+> `fedora:44` container in the workflow's emulator job; no AppImage is shipped.
 
 ## Command line
 

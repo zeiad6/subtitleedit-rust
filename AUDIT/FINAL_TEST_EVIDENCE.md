@@ -470,3 +470,21 @@ tag or release was created.
   report artifacts `UNSIGNED` (with explicit warning) rather than signed; no
   real signature was produced (`D-118`, `D-019`).
 - No tag, release or publication; hosted results are recorded in §11.3.
+
+### 11.3 Hosted verification
+
+First hosted `workflow_dispatch` `dry_run=true` on `927f23b`
+(Release run `52895068938`, 2026-12-31):
+
+| Job | Result | Observed evidence |
+|---|---|---|
+| `build (x86_64-unknown-linux-gnu)` | success | Linux archive, `.deb`, `.rpm` built in the cloud |
+| `build (x86_64-pc-windows-msvc)` | success | Windows archive and NSIS installer built in the cloud |
+| `sbom` | success | CycloneDX JSON uploaded |
+| `emulator-windows` | **failure** | `scripts/verify_windows_wine.sh` exited `error: required tool missing: wineserver`: Ubuntu 26.04's `wine64` 10.0 package installs `wineserver` at `/usr/lib/x86_64-linux-gnu/wine/wineserver`, not on `PATH`. Fixed by resolving `wineserver` with `command -v` plus architecture-matched multiarch fallbacks (error-memory row `852d8fb5-cabc-464a-b91a-51a2bb56b8a5`). |
+| `emulator-linux` | **failure** | Clean `ubuntu:26.04` `.deb` install passed (`clean Ubuntu 26.04 install verified`). Clean `fedora:43` `.rpm` install succeeded and the CLI printed `0.1.0`, but `subtitle-edit-desktop --version` failed with `/lib64/libm.so.6: version 'GLIBC_2.43' not found` (Fedora 43 has glibc 2.42; the `ubuntu-latest` build runner is Ubuntu 26.04 with glibc 2.43). Fixed by pinning the Fedora emulator to `fedora:44` (glibc 2.43, digest `15da97ed...`) and documenting the glibc 2.43 floor as `D-120` (error-memory row `4c870da5-3486-4505-96e1-aecbda5008ad`). |
+| `release` | skipped | `needs` includes both emulator jobs; it never ran in this attempt. |
+
+Push-triggered `CI 52895056637` passed **11/11** and `Arabic ASR benchmark
+52895056502` passed 1/1 on `927f23b`. The second hosted dry run after the two
+emulator fixes is recorded below.
