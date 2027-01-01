@@ -3456,6 +3456,26 @@ impl Localization {
             LocalizedMessage::Simple("Workspace".to_string()),
         );
         cat.insert(
+            MessageId::new("menu.subtitle"),
+            LocalizedMessage::Simple("Subtitle".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.video"),
+            LocalizedMessage::Simple("Video".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.audio"),
+            LocalizedMessage::Simple("Audio".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.ai"),
+            LocalizedMessage::Simple("AI".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.window"),
+            LocalizedMessage::Simple("Window".to_string()),
+        );
+        cat.insert(
             MessageId::new("menu.tools"),
             LocalizedMessage::Simple("Tools".to_string()),
         );
@@ -3530,6 +3550,130 @@ impl Localization {
         cat.insert(
             MessageId::new("command.keyboard_shortcuts"),
             LocalizedMessage::Simple("Keyboard shortcuts".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.apply_timing"),
+            LocalizedMessage::Simple("Apply timing".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.shift_earlier"),
+            LocalizedMessage::Simple("Shift all earlier by 1 second".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.shift_later"),
+            LocalizedMessage::Simple("Shift all later by 1 second".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.run_spellcheck"),
+            LocalizedMessage::Simple("Run spell check".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_play_pause"),
+            LocalizedMessage::Simple("Play / pause".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_stop"),
+            LocalizedMessage::Simple("Stop playback".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_preview_position"),
+            LocalizedMessage::Simple("Preview at playhead".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_preview_cue"),
+            LocalizedMessage::Simple("Preview selected cue".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_sweep"),
+            LocalizedMessage::Simple("Sweep keyframes".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_accept_sweep"),
+            LocalizedMessage::Simple("Accept sweep proposals".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_dismiss_sweep"),
+            LocalizedMessage::Simple("Dismiss sweep proposals".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_ocr"),
+            LocalizedMessage::Simple("Read cues from video (OCR)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_transcribe"),
+            LocalizedMessage::Simple("Transcribe speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_transcribe"),
+            LocalizedMessage::Simple("Cancel transcription".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_align"),
+            LocalizedMessage::Simple("Align subtitles to speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_align"),
+            LocalizedMessage::Simple("Cancel alignment".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_synthesize"),
+            LocalizedMessage::Simple("Synthesize speech".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_synthesize"),
+            LocalizedMessage::Simple("Cancel speech synthesis".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_detect_sync"),
+            LocalizedMessage::Simple("Detect sync offset".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_sync"),
+            LocalizedMessage::Simple("Cancel sync detection".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_apply_sync"),
+            LocalizedMessage::Simple("Apply sync offset".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_detect_drift"),
+            LocalizedMessage::Simple("Detect timing drift".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_drift"),
+            LocalizedMessage::Simple("Cancel drift detection".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_apply_drift"),
+            LocalizedMessage::Simple("Apply drift correction".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.ai_translate_document"),
+            LocalizedMessage::Simple("Translate document".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.ai_translate_selected"),
+            LocalizedMessage::Simple("Translate selected cue".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.ai_cancel"),
+            LocalizedMessage::Simple("Cancel translation".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.dismiss_panel"),
+            LocalizedMessage::Simple("Close active panel".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.focus_next"),
+            LocalizedMessage::Simple("Focus next control".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.focus_previous"),
+            LocalizedMessage::Simple("Focus previous control".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.check_for_updates"),
+            LocalizedMessage::Simple("Check for updates".to_string()),
         );
         cat.insert(
             MessageId::new("status.unknown_command"),
@@ -7107,6 +7251,26 @@ impl Localization {
             LocalizedMessage::Simple("مساحة العمل".to_string()),
         );
         cat.insert(
+            MessageId::new("menu.subtitle"),
+            LocalizedMessage::Simple("الترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.video"),
+            LocalizedMessage::Simple("الفيديو".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.audio"),
+            LocalizedMessage::Simple("الصوت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.ai"),
+            LocalizedMessage::Simple("الذكاء الاصطناعي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("menu.window"),
+            LocalizedMessage::Simple("النافذة".to_string()),
+        );
+        cat.insert(
             MessageId::new("menu.tools"),
             LocalizedMessage::Simple("أدوات".to_string()),
         );
@@ -7181,6 +7345,130 @@ impl Localization {
         cat.insert(
             MessageId::new("command.keyboard_shortcuts"),
             LocalizedMessage::Simple("اختصارات لوحة المفاتيح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.apply_timing"),
+            LocalizedMessage::Simple("تطبيق التوقيت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.shift_earlier"),
+            LocalizedMessage::Simple("تقديم الكل ثانية واحدة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.shift_later"),
+            LocalizedMessage::Simple("تأخير الكل ثانية واحدة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.run_spellcheck"),
+            LocalizedMessage::Simple("تشغيل التدقيق الإملائي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_play_pause"),
+            LocalizedMessage::Simple("تشغيل / إيقاف مؤقت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_stop"),
+            LocalizedMessage::Simple("إيقاف التشغيل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_preview_position"),
+            LocalizedMessage::Simple("معاينة عند المؤشر".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_preview_cue"),
+            LocalizedMessage::Simple("معاينة الترجمة المحددة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_sweep"),
+            LocalizedMessage::Simple("استخراج اللقطات المفتاحية".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_accept_sweep"),
+            LocalizedMessage::Simple("قبول مقترحات اللقطات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_dismiss_sweep"),
+            LocalizedMessage::Simple("تجاهل مقترحات اللقطات".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.video_ocr"),
+            LocalizedMessage::Simple("قراءة الترجمات من الفيديو (OCR)".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_transcribe"),
+            LocalizedMessage::Simple("تفريغ الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_transcribe"),
+            LocalizedMessage::Simple("إلغاء التفريغ".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_align"),
+            LocalizedMessage::Simple("مزامنة الترجمة مع الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_align"),
+            LocalizedMessage::Simple("إلغاء المزامنة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_synthesize"),
+            LocalizedMessage::Simple("توليد الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_synthesize"),
+            LocalizedMessage::Simple("إلغاء توليد الكلام".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_detect_sync"),
+            LocalizedMessage::Simple("كشف إزاحة التزامن".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_sync"),
+            LocalizedMessage::Simple("إلغاء كشف التزامن".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_apply_sync"),
+            LocalizedMessage::Simple("تطبيق إزاحة التزامن".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_detect_drift"),
+            LocalizedMessage::Simple("كشف انحراف التوقيت".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_cancel_drift"),
+            LocalizedMessage::Simple("إلغاء كشف الانحراف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.audio_apply_drift"),
+            LocalizedMessage::Simple("تطبيق تصحيح الانحراف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.ai_translate_document"),
+            LocalizedMessage::Simple("ترجمة المستند".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.ai_translate_selected"),
+            LocalizedMessage::Simple("ترجمة الترجمة المحددة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.ai_cancel"),
+            LocalizedMessage::Simple("إلغاء الترجمة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.dismiss_panel"),
+            LocalizedMessage::Simple("إغلاق اللوحة النشطة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.focus_next"),
+            LocalizedMessage::Simple("الانتقال إلى العنصر التالي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.focus_previous"),
+            LocalizedMessage::Simple("الانتقال إلى العنصر السابق".to_string()),
+        );
+        cat.insert(
+            MessageId::new("command.check_for_updates"),
+            LocalizedMessage::Simple("البحث عن تحديثات".to_string()),
         );
         cat.insert(
             MessageId::new("status.unknown_command"),

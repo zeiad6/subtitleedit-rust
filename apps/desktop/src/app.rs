@@ -2845,9 +2845,57 @@ impl DesktopApp {
     }
 
     /// Whether a command can run in the current state.
+    ///
+    /// Commands stay in the registry and in the menus; unavailable ones are
+    /// shown disabled instead of being silently dropped from the menu. The
+    /// palette offers only commands that can run right now.
     fn command_available(&self, id: &str) -> bool {
         match id {
             "file.restore-draft" | "file.discard-draft" => !self.recoveries.is_empty(),
+            "edit.undo" => self.document.can_undo(),
+            "edit.redo" => self.document.can_redo(),
+            "subtitle.apply-timing" => self.selected.is_some(),
+            "subtitle.shift-earlier" | "subtitle.shift-later" => {
+                self.document.paragraph_count() > 0
+            }
+            "subtitle.spell-scan" => !self.spell_busy && self.document.paragraph_count() > 0,
+            "video.play-pause" => self.media.is_some(),
+            "video.stop" => self.playback.is_some(),
+            "video.preview-position" => {
+                self.playback.is_some()
+                    || self
+                        .media
+                        .as_ref()
+                        .is_some_and(|media| media.video.is_some())
+            }
+            "video.preview-cue" => self.media.is_some(),
+            "video.sweep-keyframes" => self.media.is_some() && !self.media_keyframes.is_empty(),
+            "video.accept-sweep" | "video.dismiss-sweep" => !self.media_sweep.is_empty(),
+            "video.ocr" => {
+                !self.ocr_video_busy
+                    && self
+                        .media
+                        .as_ref()
+                        .is_some_and(|media| media.video.is_some())
+            }
+            "audio.run-asr" | "audio.run-align" => {
+                !self.asr_busy && !self.align_busy && self.asr_audio.is_some()
+            }
+            "audio.cancel-asr" => self.asr_busy,
+            "audio.cancel-align" => self.align_busy,
+            "audio.run-tts" => !self.tts_busy,
+            "audio.cancel-tts" => self.tts_busy,
+            "audio.detect-sync" => self.media.is_some() && !self.sync_busy && !self.drift_busy,
+            "audio.cancel-sync" => self.sync_busy,
+            "audio.apply-sync" => self.sync_result_is_current() && !self.sync_busy,
+            "audio.detect-drift" => self.media.is_some() && !self.drift_busy && !self.sync_busy,
+            "audio.cancel-drift" => self.drift_busy,
+            "audio.apply-drift" => self.drift_result_is_current() && !self.drift_busy,
+            "ai.translate-document" => !self.ai_busy,
+            "ai.translate-selected" => !self.ai_busy && self.selected.is_some(),
+            "ai.cancel" => self.ai_busy,
+            "window.dismiss-panel" => dismissal_target(self.panel_states()) != WhichPanel::None,
+            "help.check-for-updates" => !self.offline_mode && !self.update_busy,
             _ => true,
         }
     }
@@ -11262,6 +11310,33 @@ fn message_for_command(id: &str) -> Option<Message> {
         "edit.find-next" => Some(Message::FindNext),
         "edit.replace-current" => Some(Message::ReplaceCurrent),
         "edit.replace-all" => Some(Message::ReplaceAll),
+        "subtitle.apply-timing" => Some(Message::ApplyTiming),
+        "subtitle.shift-earlier" => Some(Message::ShiftAllTiming(-1000)),
+        "subtitle.shift-later" => Some(Message::ShiftAllTiming(1000)),
+        "subtitle.spell-scan" => Some(Message::RunSpellcheck),
+        "video.play-pause" => Some(Message::TogglePlayback),
+        "video.stop" => Some(Message::StopPlayback),
+        "video.preview-position" => Some(Message::PreviewAtPosition),
+        "video.preview-cue" => Some(Message::PreviewAtCue),
+        "video.sweep-keyframes" => Some(Message::SweepKeyframes),
+        "video.accept-sweep" => Some(Message::AcceptSweep),
+        "video.dismiss-sweep" => Some(Message::DismissSweep),
+        "video.ocr" => Some(Message::RunVideoOcr),
+        "audio.run-asr" => Some(Message::RunAsr),
+        "audio.cancel-asr" => Some(Message::CancelAsr),
+        "audio.run-align" => Some(Message::RunAlign),
+        "audio.cancel-align" => Some(Message::CancelAlign),
+        "audio.run-tts" => Some(Message::RunTts),
+        "audio.cancel-tts" => Some(Message::CancelTts),
+        "audio.detect-sync" => Some(Message::RunSyncDetection),
+        "audio.cancel-sync" => Some(Message::CancelSyncDetection),
+        "audio.apply-sync" => Some(Message::ApplySyncOffset),
+        "audio.detect-drift" => Some(Message::RunDriftDetection),
+        "audio.cancel-drift" => Some(Message::CancelDriftDetection),
+        "audio.apply-drift" => Some(Message::ApplyDriftCorrection),
+        "ai.translate-document" => Some(Message::TranslateDocument),
+        "ai.translate-selected" => Some(Message::TranslateSelected),
+        "ai.cancel" => Some(Message::CancelTranslation),
         "view.toggle-theme" => Some(Message::ToggleTheme),
         "view.toggle-media" => Some(Message::ToggleMedia),
         "view.toggle-ocr" => Some(Message::ToggleOcr),
@@ -11277,9 +11352,13 @@ fn message_for_command(id: &str) -> Option<Message> {
         "tools.open-media" => Some(Message::OpenMedia),
         "tools.open-speech-audio" => Some(Message::OpenSpeechAudio),
         "tools.open-ocr-image" => Some(Message::OpenOcrImage),
+        "window.dismiss-panel" => Some(Message::DismissPanel),
+        "window.focus-next" => Some(Message::FocusNext),
+        "window.focus-previous" => Some(Message::FocusPrevious),
         "help.command-palette" => Some(Message::ToggleCommandPalette),
         "help.focus-editor" => Some(Message::SkipToEditor),
         "help.shortcuts" => Some(Message::TogglePreferences),
+        "help.check-for-updates" => Some(Message::CheckForUpdate),
         _ => None,
     }
 }
@@ -15078,17 +15157,30 @@ mod tests {
         let _ = app.update(Message::ToggleCommandPalette);
         assert!(app.show_palette);
         assert_eq!(app.focused_target, Some(FocusTarget::PaletteQuery));
+        let available = app.palette_results().len();
         assert_eq!(
-            app.palette_results().len(),
-            commands::COMMANDS.len() - 2,
-            "draft commands are hidden without a recovery"
+            available,
+            commands::COMMANDS
+                .iter()
+                .filter(|command| app.command_available(command.id))
+                .count(),
+            "the palette offers only the commands that can run now"
         );
+        assert!(available > 0);
+        assert!(
+            available < commands::COMMANDS.len(),
+            "state-bound commands are hidden while unavailable"
+        );
+        assert!(!app.command_available("file.restore-draft"));
+        assert!(!app.command_available("video.play-pause"));
+        assert!(!app.command_available("help.check-for-updates"));
+        assert!(app.command_available("view.toggle-theme"));
 
         let _ = app.update(Message::PaletteNavigate(-1));
         assert_eq!(
             app.palette_selection,
-            commands::COMMANDS.len() - 3,
-            "navigating up from the first row wraps to the last"
+            available - 1,
+            "navigating up from the first row wraps to the last available command"
         );
         let _ = app.update(Message::PaletteNavigate(1));
         assert_eq!(app.palette_selection, 0);
@@ -15150,10 +15242,10 @@ mod tests {
     #[test]
     fn draft_commands_appear_only_when_a_recovery_exists() {
         let mut app = DesktopApp::new();
+        let before = app.palette_results().len();
         assert!(!app.command_available("file.restore-draft"));
         assert!(!app.command_available("file.discard-draft"));
         assert!(app.command_available("file.new"));
-        assert_eq!(app.palette_results().len(), commands::COMMANDS.len() - 2);
 
         app.recoveries.push(RecoveryEntry {
             meta_path: PathBuf::from("/tmp/draft.meta.json"),
@@ -15162,7 +15254,166 @@ mod tests {
         });
         assert!(app.command_available("file.restore-draft"));
         assert!(app.command_available("file.discard-draft"));
-        assert_eq!(app.palette_results().len(), commands::COMMANDS.len());
+        assert_eq!(
+            app.palette_results().len(),
+            before + 2,
+            "the two draft commands become available together"
+        );
+    }
+
+    #[test]
+    fn command_availability_follows_shell_state() {
+        let mut app = DesktopApp::new();
+        assert!(!app.command_available("edit.undo"));
+        assert!(!app.command_available("edit.redo"));
+        assert!(!app.command_available("subtitle.apply-timing"));
+        assert!(!app.command_available("subtitle.shift-earlier"));
+        assert!(!app.command_available("subtitle.shift-later"));
+        assert!(!app.command_available("subtitle.spell-scan"));
+        assert!(!app.command_available("video.play-pause"));
+        assert!(!app.command_available("audio.detect-sync"));
+        assert!(!app.command_available("ai.translate-selected"));
+        assert!(
+            app.command_available("window.dismiss-panel"),
+            "the media panel opens by default, so a panel is dismissible"
+        );
+        assert!(!app.command_available("help.check-for-updates"));
+        let _ = app.update(Message::RunCommand("window.dismiss-panel"));
+        assert!(!app.show_media);
+        assert!(!app.command_available("window.dismiss-panel"));
+
+        let _ = app.update(Message::Insert);
+        assert!(app.command_available("edit.undo"));
+        assert!(!app.command_available("edit.redo"));
+        assert!(app.command_available("subtitle.apply-timing"));
+        assert!(app.command_available("subtitle.shift-earlier"));
+        assert!(app.command_available("subtitle.shift-later"));
+        assert!(app.command_available("subtitle.spell-scan"));
+        assert!(app.command_available("ai.translate-selected"));
+        assert!(
+            !app.command_available("audio.run-asr"),
+            "transcription needs speech audio loaded"
+        );
+        app.asr_audio = Some(PathBuf::from("/tmp/speech.wav"));
+        assert!(app.command_available("audio.run-asr"));
+        assert!(app.command_available("audio.run-align"));
+        app.asr_busy = true;
+        assert!(!app.command_available("audio.run-asr"));
+        assert!(!app.command_available("audio.run-align"));
+        assert!(app.command_available("audio.cancel-asr"));
+        app.asr_busy = false;
+        app.align_busy = true;
+        assert!(!app.command_available("audio.run-asr"));
+        assert!(!app.command_available("audio.run-align"));
+        assert!(app.command_available("audio.cancel-align"));
+        app.align_busy = false;
+
+        let _ = app.update(Message::RunCommand("edit.undo"));
+        assert!(!app.command_available("edit.undo"));
+        assert!(app.command_available("edit.redo"));
+        assert!(!app.command_available("subtitle.shift-earlier"));
+
+        let _ = app.update(Message::ToggleSpellcheck);
+        assert!(app.command_available("window.dismiss-panel"));
+        let _ = app.update(Message::RunCommand("window.dismiss-panel"));
+        assert!(!app.show_spellcheck);
+        assert!(!app.command_available("window.dismiss-panel"));
+
+        app.offline_mode = false;
+        assert!(app.command_available("help.check-for-updates"));
+        app.update_busy = true;
+        assert!(!app.command_available("help.check-for-updates"));
+    }
+
+    #[test]
+    fn spell_palette_query_orders_new_commands_by_menu_order() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::ToggleCommandPalette);
+        let _ = app.update(Message::PaletteQueryChanged("spell check".to_string()));
+        let results = app.palette_results();
+        assert_eq!(
+            results.len(),
+            1,
+            "without a document only the View panel matches"
+        );
+        assert_eq!(results[0].id, "view.toggle-spellcheck");
+
+        let _ = app.update(Message::Insert);
+        let results = app.palette_results();
+        assert_eq!(
+            results.iter().map(|c| c.id).collect::<Vec<_>>(),
+            vec!["subtitle.spell-scan", "view.toggle-spellcheck"],
+            "new Subtitle commands precede View commands in registry order"
+        );
+    }
+
+    #[test]
+    fn every_registered_command_has_a_label_in_both_languages() {
+        let mut app = DesktopApp::new();
+        for command in commands::COMMANDS {
+            let en = app.t(command.label_key);
+            assert!(
+                !en.trim().is_empty(),
+                "command {} has an empty English label",
+                command.id
+            );
+        }
+        app.localization.set_language(Language::Ar);
+        for command in commands::COMMANDS {
+            let ar = app.t(command.label_key);
+            assert!(
+                !ar.trim().is_empty(),
+                "command {} has an empty Arabic label",
+                command.id
+            );
+        }
+        for category in CommandCategory::ALL {
+            assert!(!app.t(category.menu_key()).trim().is_empty());
+        }
+    }
+
+    #[test]
+    fn every_menu_category_opens_and_closes_independently() {
+        let mut app = DesktopApp::new();
+        for category in CommandCategory::ALL {
+            let _ = app.update(Message::MenuToggled(category));
+            assert_eq!(app.open_menu, Some(category));
+            let _ = app.update(Message::MenuToggled(category));
+            assert_eq!(app.open_menu, None, "{category:?} menu toggles closed");
+        }
+    }
+
+    #[test]
+    fn subtitle_menu_commands_shift_and_apply_through_the_registry() {
+        let mut app = two_cue_app();
+        let _ = app.update(Message::RunCommand("subtitle.shift-later"));
+        assert_eq!(
+            cue_times(&app),
+            vec![(1000.0, 2000.0), (3000.0, 4000.0)],
+            "shift later moves every cue one second"
+        );
+        let _ = app.update(Message::RunCommand("subtitle.shift-earlier"));
+        assert_eq!(cue_times(&app), vec![(0.0, 1000.0), (2000.0, 3000.0)]);
+
+        let _ = app.update(Message::Select(1));
+        let _ = app.update(Message::TimingStartChanged("00:00:02,500".to_string()));
+        let _ = app.update(Message::TimingEndChanged("00:00:03,500".to_string()));
+        let _ = app.update(Message::RunCommand("subtitle.apply-timing"));
+        assert_eq!(cue_times(&app), vec![(0.0, 1000.0), (2500.0, 3500.0)]);
+    }
+
+    #[test]
+    fn direct_loop_menu_commands_reach_the_existing_handlers() {
+        let mut app = DesktopApp::new();
+        let _ = app.update(Message::RunCommand("audio.run-tts"));
+        assert_eq!(
+            app.tts_error,
+            app.t("speech.tts.needs_text"),
+            "the synthesis command is the real TTS handler"
+        );
+        let _ = app.update(Message::RunCommand("window.focus-next"));
+        let _ = app.update(Message::RunCommand("window.focus-previous"));
+        assert!(message_for_command("audio.run-tts").is_some());
     }
 
     #[test]

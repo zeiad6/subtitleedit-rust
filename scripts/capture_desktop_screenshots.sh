@@ -16,12 +16,22 @@ BIN="${1:-${CARGO_TARGET_DIR:-$ROOT/target}/release/subtitle-edit-desktop}"
 OUT="${2:-$ROOT/docs/screenshots}"
 DISPLAY_NUM="${CAPTURE_DISPLAY:-:96}"
 FIXTURE="$ROOT/docs/screenshots/fixture-bilingual.srt"
-# Window coordinates for the 1280x820 layout with the menu bar (File/Edit/
-# View/Tools/Help + Command palette + theme toggle), the toolbar, the recent
-# strip, the search bar and the grid. Measured from a 1280x820 base capture.
+# Window coordinates for the 1280x820 layout with the ten-menu bar (File/Edit/
+# Subtitle/Video/Audio/Tools/AI/View/Window/Help + Command palette + theme
+# toggle), the toolbar, the recent strip, the search bar and the grid.
+# Measured from a 1280x820 base capture.
 MENU_Y=18
-VIEW_MENU_X=113
-PALETTE_X=300
+FILE_MENU_X=35
+EDIT_MENU_X=77
+SUBTITLE_MENU_X=136
+VIDEO_MENU_X=194
+AUDIO_MENU_X=252
+TOOLS_MENU_X=307
+AI_MENU_X=352
+VIEW_MENU_X=396
+WINDOW_MENU_X=456
+HELP_MENU_X=513
+PALETTE_X=605
 THEME_X=1219
 THEME_Y=18
 ROW1_Y=192
@@ -160,19 +170,29 @@ click "$PREFS_X" "$TOOLBAR_Y"
 shot desktop-shell-preferences.png 1.5
 stop_app
 
-# 2. Menu, command palette, spell-check panel and update center. The palette
-#    opens from the menu-bar button and, after a scan, from the global
-#    Ctrl/Cmd+Shift+P shortcut; filtering "spell" and "update" and pressing
-#    Enter runs those commands through the palette itself.
+# 2. New menu dropdowns, command palette, spell-check panel and update center.
+#    The palette opens from the menu-bar button and, after a scan, from the
+#    global Ctrl/Cmd+Shift+P shortcut; filtering "spelling" and "update" and
+#    pressing Enter runs those commands through the palette itself. "spelling"
+#    selects the View > Spell check panel, not the Subtitle > Run spell check
+#    scan, because the fixture document makes both commands available.
 start_app ""
 click 400 "$ROW1_Y"
+click "$SUBTITLE_MENU_X" "$MENU_Y"
+shot desktop-shell-menu-subtitle.png 1.2
+click 640 500
+sleep 0.6
+click "$AUDIO_MENU_X" "$MENU_Y"
+shot desktop-shell-menu-audio.png 1.2
+click 640 500
+sleep 0.6
 click "$VIEW_MENU_X" "$MENU_Y"
 shot desktop-shell-menu-view.png 1.2
 click 640 500
 sleep 0.6
 click "$PALETTE_X" "$MENU_Y"
 shot desktop-shell-command-palette.png 1.2
-type_keys "spell"
+type_keys "spelling"
 shot desktop-shell-command-palette-filtered.png 1.2
 DISPLAY="$DISPLAY_NUM" xdotool key Return
 shot desktop-shell-spellcheck.png 1.4
