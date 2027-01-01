@@ -773,9 +773,9 @@ performed.
 ## 14. Format-parity wave — Adobe Encore, frame clocks, EBU-TT, Netflix TTML (2027-01-01, base `9f51af4`)
 
 Change set based on
-`9f51af437952b48b6635d32f2c4be2e59516b8d2` (the wave's own commit SHA and
-hosted runs on it are recorded at the end of this section in a follow-up
-documentation commit after push, mirroring §13.1):
+`9f51af437952b48b6635d32f2c4be2e59516b8d2`; the wave's own commit is
+`2935717c3c9f1cc1f93ce72034bd88a8bf3204d4` and its hosted runs are recorded in
+§14.2:
 
 - Adobe Encore (`crates/subtitle-formats/src/adobe_encore.rs`): the
   `LineTabNewLine` writer ports the C# `AutoBreakLineMoreThanTwoLines` path
@@ -849,12 +849,32 @@ exited 0 (1,722 advisories loaded, 515 crate dependencies, 5 allowed warnings
 `RUSTSEC-2026-0192`, `-0370`, `-0371`, `-0372`, `-0253`; log
 `/tmp/opencode/cargo-audit-2027-01-01.log`), recorded under D-111.
 
-Error-memory rows added during this wave (490 total):
+Error-memory rows added during this wave (491 total):
 `0b81a122-bf2a-4e0a-a645-c4b149ea0ab6` (Python insertion split a Rust string
 literal), `11f78690-72d4-4982-9dc2-b2a6ce4903bc` (test expectation — C# only
-auto-breaks 3+ line cues), and
+auto-breaks 3+ line cues),
 `d0237b0b-aacc-4f92-a6a5-300ef8d568b8` (workspace clippy diagnostics in
-`adobe_encore.rs`: `collapsible_if`, `needless_bool`, `needless_range_loop`).
+`adobe_encore.rs`: `collapsible_if`, `needless_bool`, `needless_range_loop`),
+and `c536c7ce-d26b-4ad1-b3a9-c2c837a0b80e` (a multi-file doc-edit script
+asserted an exact `endswith` on prose that the file wraps across lines, so it
+stopped after partially writing; the remaining files were then appended with
+marker checks).
+
+### 14.2 Hosted runs on wave commit `2935717` (verified 2027-01-01)
+
+The format-parity wave commit
+`2935717c3c9f1cc1f93ce72034bd88a8bf3204d4` was pushed to `main`; all five
+workflows were run on that exact commit (CI and Arabic ASR triggered by the
+push; Security, Fuzz and the tagless Release dry run dispatched with
+`dry_run=true`) and passed:
+
+| Workflow | Run ID | Result on `2935717` | Jobs |
+|---|---|---|---|
+| CI | `53101686108` | success **11/11** | `desktop`, `test (windows-latest)`, `clippy (windows-latest)`, `macos`, `check (ubuntu-latest)`, `clippy (ubuntu-latest)`, `media-ocr`, `benchmark`, `test (ubuntu-latest)`, `check (windows-latest)`, `fmt` |
+| Arabic ASR benchmark | `53101686088` | success **1/1** | `arabic-benchmark` |
+| Security | `53101730451` | success **5/5** | `codeql`, `audit`, `deny`, `sbom`, `gitleaks` |
+| Fuzz | `53101736471` | success **1/1** | `fuzz-smoke` |
+| Release (tagless dry run) | `53101742660` | success **6/6** | `build (x86_64-pc-windows-msvc)`, `build (x86_64-unknown-linux-gnu)`, `sbom`, `emulator test (Wine, Windows x64)`, `emulator test (clean distro containers, Linux x64)`, `release` |
 
 No tag or GitHub Release exists (`git tag -l` empty; `gh release list`
-empty); no production signing or publication was performed.
+empty); no production signing, package publication or release was performed.

@@ -359,6 +359,9 @@ Static counts produced in this audit (2026-12-29): desktop command IDs 35 (5 cat
 - Module tests current: `adobe_encore` 27, `ebu_tt` 13, `fcp_fcpxml` 83,
   `fcp_xmeml` 21, `netflix_tt` 21, `scenarist` 8; workspace local gates
   **3068 passed / 0 failed / 0 ignored** across 72 result lines
-  (`AUDIT/FINAL_TEST_EVIDENCE.md` §14). D-047 remains documented OPEN; D-048
+  (`AUDIT/FINAL_TEST_EVIDENCE.md` §14). Hosted on wave commit `2935717`:
+  CI `53101686108` 11/11, Arabic ASR `53101686088` 1/1, Security
+  `53101730451` 5/5, Fuzz `53101736471` 1/1, tagless Release dry run
+  `53101742660` 6/6 all success (§14.2). D-047 remains documented OPEN; D-048
   is `PARTIAL`, D-051/D-052 stay `OPEN` with documented limits, D-060 stays
   `PARTIAL`.

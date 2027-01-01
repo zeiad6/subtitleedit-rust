@@ -342,8 +342,12 @@ build or publication was performed.
   rerun 2027-01-01 exit 0 with the same 5 allowed warnings
   (`/tmp/opencode/cargo-audit-2027-01-01.log`); `cargo deny`/`gitleaks` were
   not re-run (dependencies/workflows unchanged; latest green §12.5/§12.6).
-  Hosted runs for the pushed format-parity commit are recorded in §14.1 after
-  push; §13.1 records the verified runs on `9f51af4`.
+  Hosted runs on the pushed format-parity commit
+  `2935717c3c9f1cc1f93ce72034bd88a8bf3204d4` all succeeded (CI
+  `53101686108` 11/11, Arabic ASR `53101686088` 1/1, Security `53101730451`
+  5/5, Fuzz `53101736471` 1/1, tagless Release dry run `53101742660` 6/6;
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §14.2); §13.1 records the verified runs on
+  `9f51af4`.
 - **Mapping to release criteria:** format parity work does not change the
   signing, feed/trust-anchor, installer-signing or tag-authorization gates in
   §7–§8; the §8.3 remediation list stays in force.

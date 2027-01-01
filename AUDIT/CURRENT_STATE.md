@@ -1919,7 +1919,8 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ### Format-parity wave — Adobe Encore, frame clocks, EBU-TT and Netflix TTML (2027-01-01, base `9f51af4`)
 
-- **Base:** `9f51af437952b48b6635d32f2c4be2e59516b8d2` (`main` = `origin/main`).
+- **Base:** `9f51af437952b48b6635d32f2c4be2e59516b8d2`; wave commit
+  `2935717c3c9f1cc1f93ce72034bd88a8bf3204d4` (`main` = `origin/main`).
 - **Adobe Encore (D-048):** `adobe_encore.rs` ports the C#
   `AutoBreakLineMoreThanTwoLines` path for cues with more than two lines
   (43/33 defaults, markup-tag lifting, `CanBreak`/`GetBreakCost` partition,
@@ -1957,6 +1958,10 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   allowed warnings (`/tmp/opencode/cargo-audit-2027-01-01.log`).
   `cargo deny`/`gitleaks` were not re-run because dependencies and workflows
   are unchanged (latest green §12.5/§12.6).
+- **Hosted runs on `2935717`:** CI `53101686108` 11/11 success; Arabic ASR
+  benchmark `53101686088` 1/1; Security `53101730451` 5/5; Fuzz
+  `53101736471` 1/1; tagless Release dry run `53101742660` 6/6 — recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §14.2. No tag or release exists.
 - **Defect status:** D-048 `PARTIAL`; D-051 stays `OPEN` (no project-wide
   frame-rate setting/drop-frame arithmetic); D-052 stays `OPEN` (documented
   profile subset); D-060 stays `PARTIAL`; D-047 stays `OPEN`; D-111 stays
