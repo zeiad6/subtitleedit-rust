@@ -195,7 +195,7 @@ ignore. Details of the updater threat model are in
 
 | Surface | Evidence (code read) | Security notes |
 |---|---|---|
-| Command registry / menu / palette | `apps/desktop/src/commands.rs` (35 commands, ids unique, 4 tests); `apps/desktop/src/app.rs` (`menu_bar`, `menu_dropdown`, `palette_overlay`, `handle_palette_command`); `a11y.rs` shortcut capture | No new file, process, network or shell entry point: every command resolves to an existing `Message`; unavailable commands render disabled. Palette filtering is in-memory over static labels/keywords. `Ctrl/Cmd+Shift+P` is handled globally by `overlay_key_message` (toggles the palette; iced's `listen_with` sees the key even after a text field captured it), arrow/Enter/Escape handling is guarded in `update`, and ordinary shortcut bindings are suppressed while a menu or palette is open (`subscription` `overlay_open`). |
+| Command registry / menu / palette | `apps/desktop/src/commands.rs` (35 commands at that mission, ids unique, 4 tests; expanded to 66 commands in 10 categories on 2027-01-01 — see §11); `apps/desktop/src/app.rs` (`menu_bar`, `menu_dropdown`, `palette_overlay`, `handle_palette_command`); `a11y.rs` shortcut capture | No new file, process, network or shell entry point: every command resolves to an existing `Message`; unavailable commands render disabled. Palette filtering is in-memory over static labels/keywords. `Ctrl/Cmd+Shift+P` is handled globally by `overlay_key_message` (toggles the palette; iced's `listen_with` sees the key even after a text field captured it), arrow/Enter/Escape handling is guarded in `update`, and ordinary shortcut bindings are suppressed while a menu or palette is open (`subscription` `overlay_open`). |
 | Desktop spell-check panel | `apps/desktop/src/spell.rs` (5 tests); `apps/desktop/src/app.rs` (`spellcheck_panel`, scan/apply/change-all/ignore/add handlers); `preferences.rs` sanitization | Uses the existing `spellcheck` crate and its local backend resolution (`enchant-2`/`hunspell`/`aspell`, configured binary path). Spawns a local child process with argument lists (no shell); no network I/O. The only write is the user-dictionary add inside the configured dictionary folder through the `spellcheck` crate. Paths and language come from the preferences/user input and are not used to escape a destination path by this module. Residual issues at mission review: D-113, D-114 (both fixed 2026-12-31; see §10.5) and D-110 (upstream internals absent). |
 | Updater crate and Update center | `crates/updater/src/lib.rs` (15 tests), `apps/desktop/src/app.rs` update handlers, `preferences.rs` update fields, `release.yml` dry-run step | Reviewed in `AUDIT/UPDATE_SECURITY_REVIEW.md`: Ed25519 signature verified over exact payload bytes with `ring`, HTTPS-only artifact URLs, SHA-256 + exact size checks, schema/channel/target/semver validation, bounded reads, safe file names, staging with `create_new`, package-managed path refusal, no embedded key, offline gating. The crate has no network I/O; the desktop performs HTTPS GET with `reqwest`. Residual risks at mission review: user-supplied URL/key (no pinned production anchor), no expiry/key-rotation metadata, manual rollback and unused `discard_backup` (D-116, D-117). D-116 and most of D-117 were remediated on 2026-12-31; pinned production anchor/feed and automated rotation adoption remain open (§10.5). |
 | Settings | `apps/desktop/src/preferences.rs` | New fields (`update_manifest_url`, `update_channel`, `update_trust_anchor`, `spell_language`, `spell_dictionary_folder`, `spell_binary`) are plain strings persisted in `preferences.json` with the existing sanitization tests (`update_and_spell_preferences_round_trip_and_sanitize`). No secrets are stored; no API keys or signing keys are added. `offline_mode` remains `true` by default. |
@@ -270,3 +270,23 @@ adoption and transparency log remain open).
   the primary agent with executable gate evidence.
 - Hosted Security/CodeQL/SBOM runs on the mission commit are recorded after
   push in `AUDIT/FINAL_TEST_EVIDENCE.md` and the handover.
+
+## 11. Continuation — ten-menu / 66-command surface (2027-01-01, base `aa67b99`)
+
+Scope: the uncommitted change set extending `apps/desktop/src/commands.rs`,
+`apps/desktop/src/app.rs`, `crates/ui-components/src/locale.rs`, docs and the
+screenshot capture script on top of `aa67b99`.
+
+| Surface | Evidence (code read) | Security notes |
+|---|---|---|
+| Command registry / menu / palette | `apps/desktop/src/commands.rs` (66 commands, 10 categories, ids unique, 6 registry tests); `app.rs` `message_for_command`, `command_available`, `menu_bar`, `menu_dropdown`, palette filtering | No new filesystem, process, network, shell or FFI entry point: all 31 added commands dispatch to pre-existing `Message` handlers with existing validation/credit gates. `command_available` fails closed when a prerequisite state is missing (disabled in menus, hidden in palette); it cannot expand reach, only restrict. Palette filtering remains in-memory over static labels/keywords. |
+| Locale catalogues | `crates/ui-components/src/locale.rs` | 5 menu keys and 31 command labels added to both English and Arabic catalogues; parity tests confirm identical 870-key sets and no duplicate IDs. No new external data or secrets. |
+| Capture tooling | `scripts/capture_desktop_screenshots.sh` | Screen capture under Xvfb with hardcoded click coordinates and a synthetic bilingual fixture; no network, no repository writes outside the output directory argument. `bash -n` clean. |
+
+- No new dependency, lockfile change, capability, permission, network call or
+  secret was introduced by this continuation. `unsafe_code = "forbid"` is
+  unchanged.
+- Local gate results and hosted Security/gitleaks results on the pushed
+  commit are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §12.
+- Residual security gates (signed update trust chain, owner signing keys,
+  D-117/D-118/D-019) are unchanged from §10.

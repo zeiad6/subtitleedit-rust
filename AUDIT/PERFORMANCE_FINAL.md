@@ -74,3 +74,42 @@ the final reruns. Logs stayed in `/tmp/opencode/` (not committed).
 - Screenshots are software-rendered under Xvfb; they make no GPU/frame-rate
   claim.
 - Hosted CI timings are recorded by GitHub Actions, not here.
+
+## 6. Continuation gate timings — ten-menu surface (2027-01-01, base `aa67b99`)
+
+Host unchanged: Linux arm64 aarch64 Android/Termux container, warm `target/`
+cache from the release-hardening phase. All timings come from
+`/tmp/opencode/final-gates.log` (01:19:40 → 01:23:58 UTC) and
+`/tmp/opencode/final-workspace-tests.log`.
+
+| Gate | Command | Result | Wall time |
+|---|---|---|---:|
+| Format | `cargo fmt --all -- --check` | exit 0 | — |
+| Whitespace | `git diff --check` | exit 0 | — |
+| Script syntax | `bash -n scripts/*.sh` | exit 0 | — |
+| Compile | `cargo check --workspace --all-targets --locked` | exit 0 | 5.21 s |
+| Lint | `cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings` | exit 0 | 4.78 s |
+| Tests | `cargo test --workspace --locked --no-fail-fast` | exit 0 — **3014 passed / 0 failed / 0 ignored**, 72 result lines | ~181 s |
+| Rustdoc | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | exit 0 | 24.78 s |
+| Secrets | `gitleaks git --config .gitleaks.toml` | exit 0 — no leaks found (22.92 MB) | 37.5 s |
+| Whole gate block | — | — | 4 m 18 s |
+
+Test-suite counts in the 2027-01-01 run:
+
+- Total: **3014 passed / 0 failed / 0 ignored**, 72 `test result:` lines
+  (was 3006 after release hardening, 2990 at the 2026-12-30 mission baseline).
+- Desktop crate (`apps/desktop`): **372 passed** (was 355 at the 2026-12-30
+  baseline; the continuation adds 2 registry tests in `commands.rs` and 6
+  shell tests/rewrites in `app.rs`, while the release-hardening phase added
+  the remaining delta).
+- `crates/ui-components`: **43 passed** (locale EN/AR parity, 870 unique IDs
+  each).
+- `crates/updater`: **22 passed** (unchanged from release hardening).
+- `crates/subtitle-formats`: **1789** unit + 2 + 11 + 28 integration passed.
+- No package/installer build was run locally (cloud-only rule); the desktop
+  release binary was rebuilt for screenshot capture before this gate run
+  (release build finished in 4 m 23 s from warm cache, outside the gate block).
+
+Not measured (unchanged from §5): runtime latency/throughput/memory/GPU
+benchmarks, audible audio playback, hosted CI wall times (recorded by GitHub
+Actions), and software-rendered Xvfb screenshots make no GPU/frame-rate claim.

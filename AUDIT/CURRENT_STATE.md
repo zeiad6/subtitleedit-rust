@@ -1721,8 +1721,10 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `22ce4df279113b993a00d46a25077db871a5458f`; untracked `.opencode/state/`,
   `@agent-templates`, `SubtitleEdit` preserved.
 - **Product changes:** `apps/desktop/src/commands.rs` (35 commands, 5
-  categories) with a five-menu bar and searchable command palette in
-  `app.rs`; desktop spell-check panel over `crates/spellcheck`
+  categories at that mission; expanded to 66 commands in 10 categories on
+  2027-01-01, see the last section) with a five-menu bar and searchable
+  command palette in `app.rs`; desktop spell-check panel over
+  `crates/spellcheck`
   (`apps/desktop/src/spell.rs`, D-108 now `PARTIAL`); new `crates/updater`
   crate (Ed25519-signed manifest over exact payload bytes, HTTPS artifact
   policy, SHA-256 + exact size checks, semver/channel/platform selection,
@@ -1731,7 +1733,9 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `.github/workflows/release.yml` pins Rust 1.100.0 and adds a signed-manifest
   dry-run step; `Cargo.lock` bumps `zbus`/`zvariant` to clear
   RUSTSEC-2026-0740/-0741 and the stale RUSTSEC-2026-0724 ignore is removed
-  from `deny.toml`. Locale gains 113 IDs to 788 identical EN+AR keys.
+  from `deny.toml`. Locale gains 113 IDs to 788 identical EN+AR keys at that
+  mission (834 after the release-hardening additions, 870 after the 2027-01-01
+  menu expansion).
 - **Evidence:** `cargo test --workspace --locked --no-fail-fast` 2990 passed
   / 0 failed / 0 ignored (72 result lines; desktop 355, updater 15); fmt,
   check, clippy `-D warnings`, rustdoc, `cargo deny check`, `cargo audit`
@@ -1800,3 +1804,53 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 - **Local evidence:** workspace tests 3006 passed / 0 failed / 0 ignored (72 result lines; updater 22); fmt, check, clippy `-D warnings`, `git diff --check`, `bash -n`, YAML parse pass; selftest PASS (`/tmp/opencode/selftest2.log`). Not locally run by design: release package builds (cloud only), Docker/containers (daemon unreachable), x64 Windows binaries under Wine (host arm64).
 - **Hosted verification (`e03afad`):** tagless Release dry run `52897539106` passed **6/6**: Linux/Windows cloud builds, SBOM, `emulator-windows` (Wine: portable zip, NSIS installer, installed binaries, shortcuts/registry/uninstall; clean exit after stopping the private prefix's wineserver), `emulator-linux` (clean `ubuntu:26.04` `.deb` and `fedora:44` `.rpm` installs) and `release` (signing selftest PASS, artifact validation PASS, `UNSIGNED` dry-run gate warning with checksum verification, `release_dryrun: PASS` with ephemeral key, `release-validation` artifact ID `18301579110`). Downloaded artifact: 37 files, 36-line `SHA256SUMS`, all 36 entries OK. Push CI `52897535050` 11/11 and Arabic ASR `52897535011` 1/1. Earlier dry runs `52895068938` and `52896667972` exposed the Wine `wineserver`, Fedora 43 glibc and Wine cleanup issues, all fixed; glibc 2.43 build floor documented as `D-120`.
 - **Status:** `COMPLETED_VERIFIED` for the engineering scope (cloud-only packaging, emulator checks, signing tooling/selftest, macOS package stop; `D-119` FIXED). Owner-gated items remain: signing keys/secrets and public policy unprovisioned (`D-118` PARTIAL), no tag/release/publication (`D-033` PARTIAL, `D-019` owner-gated), glibc 2.43 compatibility floor (`D-120` PARTIAL documented). Details: `AUDIT/FINAL_TEST_EVIDENCE.md` §11, `AUDIT/UPDATE_SECURITY_REVIEW.md` §10, `AUDIT/RELEASE_VERIFICATION.md` §6, `AUDIT/FINAL_RELEASE_READINESS.md` §8, `AUDIT/PLATFORM_COMPATIBILITY.md`.
+
+### Ten-menu command surface expansion — 10 menus / 66 commands (2027-01-01, base `aa67b99`)
+
+- **Base:** `aa67b99ed0cc52f00b0b979a47b05498cb09988a` (`main` = `origin/main`
+  at mission start; release-hardening baseline verified and pushed).
+- **Command registry:** `apps/desktop/src/commands.rs` expanded from 35
+  commands in 5 categories to **66 commands in 10 categories** in menu order
+  `File`, `Edit`, `Subtitle`, `Video`, `Audio`, `Tools`, `AI`, `View`,
+  `Window`, `Help`. All 35 original IDs and labels are kept; the 31 new
+  commands resolve only to existing real `Message` handlers in `app.rs`
+  (timing edit/shift/apply, spell scan, playback/preview, keyframe sweep
+  accept/dismiss, OCR, ASR/align/TTS run/cancel, sync/drift detect/cancel/
+  apply, translate document/selection, panel dismissal, update check, etc.).
+  No placeholder or dead command is registered.
+- **Availability:** `DesktopApp::command_available` gates commands on shell
+  state: draft recovery presence, undo/redo stacks, selected cue, paragraph
+  count, busy flags and loaded media/audio/results; the menu renders
+  unavailable entries disabled (`on_press_maybe(None)`) and the palette hides
+  them. A fresh app exposes 36 of 66 commands; draft commands are unavailable
+  until recovery exists and `help.check-for-updates` is unavailable while
+  offline (default).
+- **Locale:** EN and AR catalogues both add 5 menu headings and 31 command
+  labels; both catalogues now have **870 identical keys** (up from 834 at
+  `aa67b99`).
+- **Tests:** registry now has 6 tests (10-category order, unique IDs, all
+  categories populated, filter behavior); `app.rs` adds
+  `command_availability_follows_shell_state`,
+  `every_registered_command_has_a_label_in_both_languages`,
+  `every_menu_category_opens_and_closes_independently`,
+  `subtitle_menu_commands_shift_and_apply_through_the_registry`,
+  `direct_loop_menu_commands_reach_the_existing_handlers`,
+  `spell_palette_query_orders_new_commands_by_menu_order`, plus updated
+  palette/menu/draft tests. Local gates on the final tree are recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §12 (desktop tests **372 passed**).
+- **UI/evidence:** `menu_bar()` renders the 10 menus; screenshot capture
+  script recalibrated for the wider bar and now records
+  `desktop-shell-menu-subtitle.png` and `desktop-shell-menu-audio.png` plus
+  the recaptured existing set in `docs/screenshots/README.md`.
+- **Docs:** `README.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`,
+  `AUDIT/COMPETITIVE_FEATURE_MATRIX.md`, `AUDIT/FEATURE_PARITY.md`,
+  `AUDIT/FINAL_COMPLETION_REPORT.md` §11, `AUDIT/FINAL_RELEASE_READINESS.md`
+  §9, `AUDIT/FINAL_SECURITY_REVIEW.md` §11, `AUDIT/FINAL_TEST_EVIDENCE.md`
+  §12, `AUDIT/PERFORMANCE_FINAL.md` §6 and `AUDIT/AGENT_TASK_REGISTRY.md`.
+- **Residuals:** D-108/D-110 spell-check parity (per-word undo/UseAlways,
+  ChangeAll rewrite, UseAlways XML, NoBreakAfterList, bundled dictionaries)
+  was re-evaluated and remains unimplemented (no safely scoped, testable
+  drop-in exists without porting the manager internals); D-117 pinned
+  production anchor/feed/rotation, D-118/D-019 signing keys and D-033
+  tag/release remain owner-gated/external; D-120 glibc 2.43 floor and carried
+  blockers are unchanged. No tag, release, signing or publishing was done.

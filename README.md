@@ -100,11 +100,14 @@ captures of every side panel and the Arabic interface are in
   `ggml-base.bin` and 57.02% with `ggml-tiny.bin` (see
   [`AUDIT/ASR_BENCHMARKS.md`](AUDIT/ASR_BENCHMARKS.md) and
   [`AUDIT/ASR_ENGINE_EVALUATION.md`](AUDIT/ASR_ENGINE_EVALUATION.md)).
-- **Menus and command palette** — a menu bar with File, Edit, View, Tools and
-  Help dropdowns and a searchable command palette (`Ctrl/Cmd+Shift+P`, or the
-  palette button) driven by one command registry (`apps/desktop/src/commands.rs`).
-  Every registry command maps to an existing shell action; English and Arabic
-  labels and keywords come from the locale catalogue.
+- **Menus and command palette** — a menu bar with File, Edit, Subtitle, Video,
+  Audio, Tools, AI, View, Window and Help dropdowns and a searchable command
+  palette (`Ctrl/Cmd+Shift+P`, or the palette button) driven by one command
+  registry (`apps/desktop/src/commands.rs`, 66 commands in 10 categories).
+  Every registry command maps to an existing shell action, with stable ids,
+  state-based enabled/disabled availability (disabled entries stay visible in
+  menus and are hidden from the palette), and English and Arabic labels and
+  keywords from the locale catalogue.
 - **Lint and spell-check** — `lint` reproduces the upstream `seconv lint`
   rules, messages, JSON report and exit codes; the `spellcheck` crate and CLI
   verb check subtitles against local name, abbreviation and word lists with an

@@ -217,3 +217,17 @@ GUI interaction; these remain tracked as `D-019`, `D-022`, `D-033`, `D-117`,
 `D-118` and `D-120` (`D-119` is FIXED after hosted run `52897539106` on
 `e03afad` passed 6/6). Local throwaway-key selftest and unit gates pass; hosted
 workflow behavior is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §11.
+
+## 11. Continuation — ten-menu surface (2027-01-01, base `aa67b99`)
+
+The ten-menu / 66-command expansion did not modify `crates/updater`, the
+desktop update flow, `.github/workflows/release.yml`, signing scripts or the
+release policy, and introduced no dependency, secret, network endpoint or
+filesystem path. The 31 new menu commands dispatch only to existing validated
+`Message` handlers, and `DesktopApp::command_available` only restricts when a
+command can run (disabled in menus, hidden in palette) — it cannot widen
+reach. The trust-boundary analysis in §1–§4 and the residual risks in §10.2
+(signing keys/secrets, live signed feed, user-configurable anchor, emulator
+scope, glibc 2.43 floor) remain unchanged. UI/security notes for the new
+surface are in `AUDIT/FINAL_SECURITY_REVIEW.md` §11; local gate results are in
+`AUDIT/FINAL_TEST_EVIDENCE.md` §12.

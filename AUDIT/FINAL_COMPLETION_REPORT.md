@@ -287,7 +287,8 @@ evidenced.
 
 Mission: "ZEIDEXSOFT SUBTITLE EDIT — COMPLETE PRODUCT ENGINEERING, UI/UX
 TRANSFORMATION, TOOLCHAIN MODERNIZATION & SECURE AUTO-UPDATES", base
-`main@22ce4df`.
+`main@22ce4df`. This section is the 2026-12-31 snapshot; the command surface
+was expanded on 2027-01-01 (ten menus / 66 commands, §11).
 
 ### 10.1 What was added and verified locally
 
@@ -358,3 +359,43 @@ TRANSFORMATION, TOOLCHAIN MODERNIZATION & SECURE AUTO-UPDATES", base
   step succeeded. The first follow-up commit `fd4023f` had CI run
   `52882720611` fail 9/11 because a new test used `/bin/true`, fixed in
   `78b3b2e` — `AUDIT/FINAL_TEST_EVIDENCE.md` §10.4.
+
+## 11. Continuation — ten-menu / 66-command command surface (2027-01-01, base `aa67b99`)
+
+- **Baseline:** `aa67b99ed0cc52f00b0b979a47b05498cb09988a` (`main` =
+  `origin/main`), release-hardening complete and pushed. Untracked
+  `.opencode/state/`, `@agent-templates`, `SubtitleEdit` preserved.
+- **Command registry:** `apps/desktop/src/commands.rs` now holds **66
+  commands in 10 categories** in menu order File, Edit, Subtitle, Video,
+  Audio, Tools, AI, View, Window, Help. All 35 prior IDs are preserved; the
+  31 new entries resolve only to existing `Message` handlers in `app.rs`
+  (timing apply/shift, spell scan, playback/preview, keyframe sweep, OCR,
+  ASR/align/TTS, sync/drift, translation, panel dismissal, update check,
+  undo/redo). No placeholder or dead command was added.
+- **Availability and locale:** `DesktopApp::command_available` gates commands
+  by shell state (recovery list, undo/redo, selected cue, paragraph count,
+  busy flags, media/audio/result presence, offline mode);
+  `menu_bar()` renders all ten menus and disables unavailable entries, the
+  palette hides them. EN+AR catalogues both carry **870 identical keys**
+  (five menu headings and 31 command labels added).
+- **Tests:** 6 registry tests and new/updated `app.rs` tests for availability,
+  EN/AR label coverage, independent menu toggling, Subtitle timing commands,
+  direct-loop handlers and palette ordering. Full local gates and hosted
+  results on the commit are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §12.
+- **UI evidence:** release desktop binary rebuilt; screenshot capture script
+  recalibrated for the ten-menu bar and all captures retaken, adding
+  `desktop-shell-menu-subtitle.png` and `desktop-shell-menu-audio.png`
+  (`docs/screenshots/README.md`).
+- **Docs:** `README.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`, living audit
+  records updated; history kept as dated snapshots.
+- **Residual gaps:** D-108/D-110 spell-check parity (per-word undo/UseAlways,
+  ChangeAll rewrite, UseAlways XML, NoBreakAfterList, bundled dictionaries)
+  was evaluated for this mission and left unimplemented (no safely scoped
+  change without porting the manager internals); D-117 pinned production
+  anchor/feed/rotation, D-118/D-019 signing keys/secrets, D-033 tag/release
+  and D-120 glibc floor are unchanged owner/external gates. No tag, release,
+  signing, package build or publication was performed.
+- **Status:** `COMPLETED_VERIFIED` for the menu/command expansion scope
+  (local gates + hosted runs recorded in §12 of the evidence file);
+  overall product remains `PARTIALLY_COMPLETED` with the documented owner and
+  external blockers.

@@ -70,3 +70,25 @@ Run on 2026-12-28 from `/root/Downloads/subtitleedit-rust`:
 - `cargo fmt --all -- --check` → exit 0.
 - `cargo check --workspace --all-targets --locked --offline` → exit 0
   (finished in 11.09 s using the existing target cache).
+
+## 6. Mission continuation recovery — ten-menu surface (2027-01-01)
+
+The release-hardening phase of the same master mission completed at
+`aa67b99ed0cc52f00b0b979a47b05498cb09988a` (`main` = `origin/main`, release
+dry run `52897539106` 6/6 and push CI `52899061307` 11/11). The remaining
+product-breadth requirements recovered from the master prompt and earlier
+handoff/audit records for the continuation are:
+
+| Requirement | Baseline state at `aa67b99` | Continuation target | Final state |
+|---|---|---|---|
+| Menu surface covers the required product domains | 5 categories / 35 commands: File, Edit, View, Tools, Help | 10 categories in order File, Edit, Subtitle, Video, Audio, Tools, AI, View, Window, Help generated from the central registry, with real handlers and no placeholders | Implemented: 66 commands across 10 categories, all resolvable to existing `Message` handlers |
+| Command palette and keyboard/test integration | Palette filters 35 commands; no state-based enabled/disabled gating | Preserve palette/keyboard behavior, add shell-state availability gating (disabled in menus, hidden in palette), tests for availability, labels, menus and ordering | Implemented and tested (`command_available`; registry 6 tests; desktop 372 tests) |
+| Arabic/English parity | 834 identical EN+AR IDs at `aa67b99` (788 at the 2026-12-30 mission baseline before the release-hardening locale additions) | Labels for every new menu and command in both languages, no duplicate IDs, parity tests | Implemented: 870 identical IDs each |
+| UI evidence | 17 captures (5-menu bar) | Recalibrate the capture script for the wider bar, recapture the set and add menu captures | Implemented: 19 PNGs recaptured 2027-01-01 including `desktop-shell-menu-subtitle.png` and `desktop-shell-menu-audio.png` |
+| Spell-check parity residual (D-108/D-110) | `PARTIAL` | Evaluate a safe per-word undo/UseAlways increment or record the honest residual | Re-evaluated; remains `PARTIAL` with the recorded reason (no safely scoped drop-in without porting manager internals) |
+| Release signing/feed/tag (D-019/D-033/D-117/D-118/D-120) | Owner/external gated | Do not fabricate or expand scope; keep fail-closed gates | Unchanged; no tag, release, signing, package build or publish performed |
+| Preserved untracked paths | `.opencode/state/`, `@agent-templates`, `SubtitleEdit` | Leave untouched | Untouched |
+
+Skills, toolchain and dependency set were not changed by this continuation:
+the five pinned `.agents/skills/` entries, Rust 1.100.0 and the locked
+dependency graph remain as recorded in §4 and `AUDIT/TOOLCHAIN_EVALUATION.md`.

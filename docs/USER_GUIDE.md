@@ -36,7 +36,8 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > mission adds the `spellcheck` library crate (word/name/abbreviation lists,
 > duplicate detection and a local `enchant-2`/`hunspell`/`aspell` backend) and
 > the CLI `lint` and `spellcheck` commands. The current mission adds a menu bar
-> with five dropdown menus and a searchable command palette driven by one
+> with ten dropdown menus (File, Edit, Subtitle, Video, Audio, Tools, AI, View,
+> Window, Help; 66 commands) and a searchable command palette driven by one
 > command registry, a desktop spell-check panel (background scan, one/all
 > replacement, ignore and user-dictionary add), and a signed-update system: the
 > `updater` crate (Ed25519 manifest signature, SHA-256 and size checks, staged
@@ -116,7 +117,7 @@ Package and binary names are the ones in `Cargo.toml`: `subtitle-edit-cli` and
 
 | Area | Contents |
 |---|---|
-| Menu bar | Five dropdown menus driven by `apps/desktop/src/commands.rs`: **File** (New, Open, Save, Save as, Burn subtitles, Restore draft, Discard draft), **Edit** (Undo, Redo, Insert, Delete, Split, Merge, Sort, Find next, Replace, Replace all), **View** (theme, Media, OCR, AI, Workspace, Speech, Batch, Preferences, Spell check, Update center), **Tools** (Timing and text checks, Fix all, Open media, Open speech audio, Open OCR image), **Help** (Command palette, Focus editor, Keyboard shortcuts). Commands that are unavailable are disabled; configurable shortcuts are shown beside entries. Next to the menus: **Command palette** button, an amber update badge when an offer is available, and the light/dark theme toggle. |
+| Menu bar | Ten dropdown menus driven by `apps/desktop/src/commands.rs` (66 commands in 10 categories): **File** (New, Open, Save, Save as, Burn subtitles, Restore draft, Discard draft), **Edit** (Undo, Redo, Insert, Delete, Split, Merge, Sort by start, Find next, Replace, Replace all), **Subtitle** (Apply timing, Shift all earlier by 1 second, Shift all later by 1 second, Run spell check), **Video** (Play / pause, Stop playback, Preview at playhead, Preview selected cue, Sweep keyframes, Accept sweep proposals, Dismiss sweep proposals, Read cues from video (OCR)), **Audio** (Transcribe speech, Cancel transcription, Align subtitles to speech, Cancel alignment, Synthesize speech, Cancel speech synthesis, Detect sync offset, Cancel sync detection, Apply sync offset, Detect timing drift, Cancel drift detection, Apply drift correction), **Tools** (Issues panel, Fix all, Open media…, Open speech audio…, Open OCR image…), **AI** (Translate document, Translate selected cue, Cancel translation), **View** (Toggle theme, Media panel, OCR panel, AI panel, AI workspace, Speech panel, Batch panel, Preferences, Spell check, Update center), **Window** (Close active panel, Focus next control, Focus previous control), **Help** (Command palette, Focus cue editor, Keyboard shortcuts, Check for updates). Commands that cannot run in the current state are shown disabled in menus and omitted from palette results; configurable shortcuts are shown beside entries. Next to the menus: **Command palette** button, an amber update badge when an offer is available, and the light/dark theme toggle. |
 | Toolbar | paragraph-count pill, active-format pill, undo/redo history label, and toggle buttons for Checks, Media, OCR, AI, Workspace, Speech, Batch and Preferences. The Spell check and Update center panels open from the **View** menu, the **Command palette** or the update badge. |
 | Search bar | find field, replace field, **Find next**, **Replace**, **Replace all**. |
 | Grid | one row per cue with fixed columns `#`, `Start`, `End`, `Dur` and `Text`; the text cell shows `⏎` for line breaks and shapes Arabic right-to-left while timecodes stay left-to-right. Virtualized, so 10,000 rows cost only the rows on screen. Click a row to select it. |
@@ -293,7 +294,7 @@ helpers live in `crates/ui-components/src/rtl.rs` (`logical_index_at`,
 `aligns_right`, `row_order`, `TextDirection`, and `is_dismiss_key` for the
 bare-Escape panel dismiss); the desktop shell follows the persisted language
 direction for window and row ordering and control alignment, while the
-English layout is unchanged. Both catalogues carry 788 message IDs. No
+English layout is unchanged. Both catalogues carry 870 message IDs. No
 keyboard-only accessibility audit has been run yet (roadmap P2.3).
 
 ## Keyboard shortcuts

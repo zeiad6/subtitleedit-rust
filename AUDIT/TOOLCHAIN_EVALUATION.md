@@ -258,3 +258,26 @@ Nothing in this document was executed as a build, test or lint by this
 evaluation; every pass/fail cited comes from `AUDIT/FINAL_TEST_EVIDENCE.md`,
 `AUDIT/DEVELOPMENT_TOOLCHAIN.md`, or the workflow files themselves as read on
 2026-12-29.
+
+## 10. Continuation re-evaluation — ten-menu surface (2027-01-01, base `aa67b99`)
+
+- **No toolchain or dependency change:** the continuation keeps Rust 1.100.0,
+  `edition = "2024"`, Iced 0.14, `unsafe_code = "forbid"`, workspace version
+  `0.1.0` and the existing locked dependency graph (`Cargo.lock` untouched, no
+  new crates, no workflow toolchain change). The earlier evaluations in this
+  document (Iced over web/Electron, Rust over .NET for the desktop shell,
+  update crates, clippy/deny/audit/gitleaks gates) remain the applicable
+  decisions; nothing in the menu expansion changes their trade-offs.
+- **Gate re-run:** `cargo fmt --all -- --check`, `git diff --check`, `bash -n`
+  over `scripts/*.sh`, `cargo check --workspace --all-targets --locked`,
+  `cargo clippy --workspace --all-targets --all-features --locked --offline --
+  -D warnings`, `cargo test --workspace --locked --no-fail-fast` (with fresh
+  totals), `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+  --locked` and `gitleaks git` are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md`
+  §12 and `AUDIT/PERFORMANCE_FINAL.md` §6. No local package/installer build
+  was run (cloud-only rule); no release workflow was dispatched beyond the
+  normal push-triggered CI/Arabic/Security/Fuzz runs recorded in §12.
+- **Static checks:** registry 66 commands / 10 categories; locale EN and AR
+  catalogues each 870 unique identical IDs; screenshot capture script
+  `bash -n` clean and 19 PNGs recaptured on 2027-01-01 (see
+  `docs/screenshots/README.md`).

@@ -5,6 +5,42 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Ten-menu command surface and 66-command registry — 2027-01-01
+
+#### Added
+
+- Expanded `apps/desktop/src/commands.rs` from 35 to **66 commands** across
+  **10 menus**: File, Edit, Subtitle, Video, Audio, Tools, AI, View, Window
+  and Help (`CommandCategory::ALL` order). All 35 original command IDs and
+  labels are preserved; the 31 new commands map only to existing real
+  `Message` handlers in `apps/desktop/src/app.rs` (no placeholder or dead
+  entries).
+- Arabic and English menu headings (`menu.subtitle`, `menu.video`,
+  `menu.audio`, `menu.ai`, `menu.window`) and labels for all new commands in
+  `crates/ui-components/src/locale.rs`; both catalogues now carry **870
+  identical message IDs** (up from 834 at `aa67b99`; the 788 figure in the
+  2026-12-30 records predates the release-hardening locale additions).
+- Shell-aware command availability (`DesktopApp::command_available`): undo/
+  redo, selected-cue apply, timing shifts, spell scan, playback/preview,
+  keyframe sweep accept/dismiss, OCR, ASR/align/TTS/sync/drift run/cancel/
+  apply, translation, panel dismissal and update-check commands are enabled
+  only when their backing state exists and no conflicting job is running.
+  Unavailable menu entries render disabled; the command palette hides them.
+- Registry and shell tests for 10-category order, unique ids, EN/AR label
+  coverage for every command, independent menu open/close, availability
+  following shell state, new command handlers reaching existing messages,
+  and palette ordering.
+
+#### Changed
+
+- `menu_bar()` now renders all ten categories with dropdowns; the Command
+  palette button, update badge and theme toggle follow the menu row.
+- Screenshot capture script recalibrated for the 10-menu bar and adds
+  `desktop-shell-menu-subtitle.png` and `desktop-shell-menu-audio.png`
+  captures; existing captures were retaken from the rebuilt release binary.
+- `README.md` and `docs/USER_GUIDE.md` describe the ten-menu bar, 66
+  commands, 870 locale IDs and availability behavior.
+
 ### Project-owned release signing, cloud emulator checks and macOS package stop — 2026-12-31
 
 #### Added

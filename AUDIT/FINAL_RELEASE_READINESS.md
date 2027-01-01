@@ -133,7 +133,8 @@ mission (`git tag -l` and `gh release list` empty before handover).
 ## 7. Mission addendum — UI/UX, toolchain and secure auto-updates (2026-12-30/31)
 
 **Posture: still NOT READY TO PUBLISH.** No tag, release, signing or
-notarization was performed (D-033/D-019 remain owner-gated).
+notarization was performed (D-033/D-019 remain owner-gated). This section is
+a dated snapshot; see §9 for the 2027-01-01 ten-menu/66-command expansion.
 
 ### 7.1 What changed on the mission tree (`main@22ce4df` + mission commit)
 
@@ -246,3 +247,26 @@ prefix cleanup race. Full results: `AUDIT/FINAL_TEST_EVIDENCE.md` §11.3.
   remain `D-117` `PARTIAL`; interactive Windows/macOS GUI verification remains
   `D-022`; carried blockers D-015, D-018, D-030, D-055, D-105, APP-05, D-032
   are unchanged.
+
+## 9. Continuation addendum — ten-menu / 66-command surface (2027-01-01, base `aa67b99`)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing, package
+build or publication was performed.
+
+- **What changed:** desktop command registry expanded from 35 commands in 5
+  categories to **66 commands in 10 categories** (File, Edit, Subtitle,
+  Video, Audio, Tools, AI, View, Window, Help), every entry wired to an
+  existing real `Message` handler; shell-state availability gating; EN+AR
+  locale catalogues at **870 identical IDs** (up from 834 at `aa67b99`). `README.md`,
+  `docs/USER_GUIDE.md`, `CHANGELOG.md` and living audit records updated.
+- **Verification:** local fmt, diff-check, workspace check, clippy
+  `-D warnings`, workspace tests, rustdoc `-D warnings`, script syntax and
+  locale parity are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §12; received
+  screenshots and metadata are in `docs/screenshots/README.md`. Hosted CI,
+  Arabic ASR, Security, Fuzz and tagless Release runs on the pushed commit are
+  recorded in the same evidence section.
+- **Mapping to release criteria:** this work addresses desktop UI/product
+  breadth only; it does not change the release-signing, feed/trust-anchor,
+  installer-signing or tag authorization gates in §7–§8. The remediation
+  list in §8.3 stays in force, and the spell-check parity residuals
+  (D-108/D-110) remain open after re-evaluation.

@@ -526,3 +526,57 @@ Push-triggered runs on `e03afad` also passed: `CI 52897535050` success
 **11/11** and `Arabic ASR benchmark 52897535011` success 1/1. No tag or GitHub
 Release exists (`git tag -l` empty; `gh release list` empty); no local release
 package was built.
+
+## 12. Continuation evidence — ten-menu / 66-command surface (2027-01-01, base `aa67b99`)
+
+This section records the verification of the continuation that expanded the
+desktop command surface from 5 categories / 35 commands to 10 categories / 66
+commands. It does not change the historical records in §1–§11.
+
+### 12.1 Static checks (final tree)
+
+| Check | Method | Result |
+|---|---|---|
+| Command registry | `apps/desktop/src/commands.rs` | 10 categories in menu-bar order (File, Edit, Subtitle, Video, Audio, Tools, AI, View, Window, Help), 66 commands, all ids unique, every command resolves through `message_for_command` to an existing `Message` handler (registry 6 tests; desktop tests `every_registered_command_maps_to_a_shell_message`, `every_registered_command_has_a_label_in_both_languages`) |
+| Command availability | `DesktopApp::command_available` | 36 of 66 available on a fresh default state; menus render unavailable entries disabled (`on_press_maybe(None)`), palette hides them; `command_availability_follows_shell_state` covers document/selection/media/ASR/align/update gating |
+| Locale parity | `crates/ui-components/src/locale.rs` | At continuation start (base `aa67b99`) EN and AR each had 834 identical IDs; the menu expansion adds 36 labels (5 `menu.*` keys `menu.subtitle/video/audio/ai/window` and 31 `command.*` keys) so EN catalogue has 870 unique IDs and AR catalogue has 870 unique IDs with identical sets; `ui-components` 43 tests pass |
+| Screenshot script | `bash -n scripts/*.sh` | exit 0 (all scripts) |
+| Screenshots | `identify docs/screenshots/*.png` + byte/SHA-256 table | 19 PNGs recaptured 2027-01-01 at 1280×820 including new `desktop-shell-menu-subtitle.png` and `desktop-shell-menu-audio.png`; `desktop-shell-1000-rows.png` remains the historical 2026-12-15 capture; table in `docs/screenshots/README.md` |
+
+### 12.2 Local gates (run after the final code edit, final tree)
+
+| Gate | Command | Result | Wall time | Log |
+|---|---|---|---|---|
+| Format | `cargo fmt --all -- --check` | exit 0 | — | `/tmp/opencode/final-gates.log` |
+| Whitespace | `git diff --check` | exit 0 | — | `/tmp/opencode/final-gates.log` |
+| Script syntax | `bash -n scripts/*.sh` | exit 0 (all) | — | `/tmp/opencode/final-gates.log` |
+| Compile | `cargo check --workspace --all-targets --locked` | exit 0 | 5.21 s (warm) | `/tmp/opencode/final-gates.log` |
+| Lint | `cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings` | exit 0 | 4.78 s (warm) | `/tmp/opencode/final-gates.log` |
+| Tests | `cargo test --workspace --locked --no-fail-fast` | exit 0 — **3014 passed, 0 failed, 0 ignored**, 72 result lines | ~181 s (01:19:53 → 01:22:54 UTC) | `/tmp/opencode/final-workspace-tests.log` |
+| Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | exit 0 | 24.78 s | `/tmp/opencode/final-doc.log` |
+| Secrets | `gitleaks git --config .gitleaks.toml` | exit 0 — no leaks found (22.92 MB scanned) | 37.5 s | `/tmp/opencode/final-gitleaks.log` |
+| Whole gate block | — | — | 4 m 18 s (01:19:40 → 01:23:58 UTC) | `/tmp/opencode/final-gates.log` |
+
+Test breakdown for the changed packages in this run: `subtitle-edit-desktop`
+372, `ui-components` 43, `subtitle-formats` 1789 (unit + capability matrix +
+fixtures parity + SCC C# parity), `updater` 22, `subtitle-edit-cli` 50 + 30
+integration, `ai-orchestrator` 65, `media-pipeline` 28. Total across all 72
+result lines: 3014 passed, 0 failed, 0 ignored (previous records: 2990 at
+`aa67b99`'s parent mission tree, 3006 after release hardening).
+
+### 12.3 Not run locally / honest limits
+
+- No local package or installer build (cloud-only rule); no Foundation or tag
+  release, signing, publishing or update feed was performed.
+- `cargo deny check`, `cargo audit` and `release_dryrun` were not re-run in this
+  continuation because `Cargo.lock`, `deny.toml`, `crates/updater`,
+  `.github/workflows/release.yml` and signing scripts were unchanged; the last
+  runs are recorded in §11 and remain applicable to the unchanged inputs.
+- Desktop and screenshot verification was performed on the Linux Xvfb host
+  only; no Windows/macOS interactive GUI, screen-reader or motion verification
+  (carried blockers unchanged).
+
+### 12.4 Hosted verification
+
+Pending until the continuation commit is pushed; results are appended below
+and in `AUDIT/AGENT_TASK_REGISTRY.md` (MU-28) once the runs complete.
