@@ -8,11 +8,16 @@
 //! trait; [`IspellBackend`] drives a local `enchant-2`, `hunspell` or `aspell` in
 //! ispell pipe mode, and [`MemoryBackend`] is an in-memory dictionary for tests and
 //! embedding. No dictionary data is bundled with the crate.
+//!
+//! The "do not break after" list files (`<lang>_NoBreakAfterList.xml` plus
+//! the `<lang>_NoBreakAfterList_User.xml` overlay) and the `Utilities.CanBreak`
+//! rules live in [`no_break_after`].
 
 pub mod backend;
 pub mod checker;
 pub mod dictionary;
 pub mod double;
+pub mod no_break_after;
 pub mod xml;
 
 use std::path::PathBuf;
@@ -34,6 +39,12 @@ pub use dictionary::{
     write_use_always_list, write_words,
 };
 pub use double::{double_line_indices, double_lines, double_word_match, find_double_words};
+pub use no_break_after::{
+    FILE_NAME_SUFFIX, NoBreakAfterEntry, NoBreakAfterItem, NoBreakAfterListInfo,
+    USER_FILE_NAME_SUFFIX, can_break, get_user_file_name, last_detected_portuguese_region,
+    load_items, load_merged, no_break_after_list_info, no_break_after_list_path,
+    no_break_after_list_user_path, set_last_detected_portuguese_region,
+};
 pub use subtitle_formats::text::remove_html_tags;
 pub use xml::{Document, Element, Node, XmlError};
 
@@ -63,6 +74,10 @@ pub enum SpellCheckError {
     /// A change-all pair kept rewriting a line without making progress.
     #[error("change-all replacement did not converge: {0}")]
     ChangeAll(String),
+    /// A no-break-after list entry has a regular expression that does not
+    /// compile.
+    #[error("invalid regex in no-break-after list: {0}")]
+    InvalidRegex(String),
 }
 
 /// Behaviour switches for [`SpellChecker`].
