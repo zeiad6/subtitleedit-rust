@@ -99,7 +99,9 @@ fn remove_html_tags(input: &str) -> String {
     }
 
     let mut chars: Vec<char> = input.chars().collect();
-    if chars.contains(&'{') {
+    // C# `Utilities.RemoveSsaTags` handles `{...}` overrides and the ASS
+    // `\N`/`\n`/`\h` escapes, so it must run when either opener is present.
+    if chars.contains(&'{') || chars.contains(&'\\') {
         chars = remove_ssa_tags(&chars);
     }
     if !chars.contains(&'<') {
@@ -742,6 +744,9 @@ mod tests {
     fn repeat_normalization_strips_tags_punctuation_and_case() {
         assert_eq!(normalize_for_repeat("<i>Hello, world!</i>"), "helloworld");
         assert_eq!(normalize_for_repeat("HELLO WORLD"), "helloworld");
+        // ASS escapes are stripped even without a {...} override block.
+        assert_eq!(normalize_for_repeat("Hello\\Nworld"), "helloworld");
+        assert_eq!(characters_per_second("Hello\\Nworld", 2_000.0), 5.0);
         assert_eq!(normalize_for_repeat("!!!"), "");
         assert!(is_repeat_of("<i>Hi!</i>", "hi"));
         assert!(!is_repeat_of("!!!", "!!!"));
