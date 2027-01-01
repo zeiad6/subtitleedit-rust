@@ -216,10 +216,16 @@ pub fn no_break_after_list_user_path(folder: &Path, language_name: &str) -> Path
 
 /// The effective list info for a language name: the resolved list file
 /// (shipped plus user overlay) with regex entries compiled.
+///
+/// An empty language name yields the empty list without touching the disk,
+/// like the C# `GetNoBreakAfterListInfo`.
 pub fn no_break_after_list_info(
     folder: &Path,
     language_name: &str,
 ) -> Result<NoBreakAfterListInfo, SpellCheckError> {
+    if language_name.is_empty() {
+        return Ok(NoBreakAfterListInfo::empty());
+    }
     let path = no_break_after_list_path(folder, language_name);
     let entries = load_merged(&path.to_string_lossy())?;
     NoBreakAfterListInfo::from_entries(entries)
@@ -259,14 +265,14 @@ pub fn load_merged(file_name: &str) -> Result<Vec<NoBreakAfterEntry>, SpellCheck
 /// it (`s[..index]`) is the head. `info` replaces the upstream
 /// `Tools.UseNoLineBreakAfter` switch: `None` selects the legacy rules
 /// (head ending "mr."/"dr."), `Some` selects the no-break-after list
-/// rules.
+/// rules. An out-of-range or non-character-boundary index returns `false`.
 pub fn can_break(
     s: &str,
     index: usize,
     language: &str,
     info: Option<&NoBreakAfterListInfo>,
 ) -> bool {
-    if index >= s.len() {
+    if index >= s.len() || !s.is_char_boundary(index) {
         return false;
     }
     let next_char = match s[index..].chars().next() {
@@ -698,7 +704,24 @@ mod tests {
         let info =
             NoBreakAfterListInfo::from_entries(vec![NoBreakAfterEntry::new("SORT OF", false)])
                 .expect("info");
-        assert!(!can_break("HE WAS SORT OF WEIRD", 12, "en", Some(&info)));
+        // Byte 11 is the space between "SORT" and "OF": the head does not end
+        // with the phrase, only the multi-word pass up to the next space does.
+        assert_eq!(&"HE WAS SORT OF WEIRD"[11..12], " ");
+        assert!(!can_break("HE WAS SORT OF WEIRD", 11, "en", Some(&info)));
+        // A break before the phrase's first word is still allowed.
+        assert!(can_break("HE WAS SORT OF WEIRD", 6, "en", Some(&info)));
+    }
+
+    #[test]
+    fn can_break_rejects_non_boundary_and_empty_language_list_is_empty() {
+        // 'é' is two bytes, so byte 1 is not a character boundary.
+        assert!(!can_break("é x", 1, "en", None));
+
+        let dir = tempfile::tempdir().expect("temp dir");
+        let info = no_break_after_list_info(dir.path(), "").expect("info");
+        assert!(info.items.is_empty());
+        assert!(!info.has_regex);
+        assert!(info.multi_word_items.is_none());
     }
 
     #[test]
