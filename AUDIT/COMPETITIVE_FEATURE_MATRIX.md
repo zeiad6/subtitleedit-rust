@@ -45,7 +45,7 @@ the release build and screenshots) and is recorded in full in
   failed, 0 ignored** across 72 result lines (desktop 355, updater 15,
   ui-components locale 15 with 788 identical EN/AR IDs at that mission; the
   release-hardening phase raised them to 834 and the 2027-01-01 menu expansion
-  to 870 keys).
+  to 870 keys, and the 2027-01-01 spell-check parity slice to 895 keys).
 - `cargo run --locked -p updater --example release_dryrun` with four dummy
   artifacts: exit 0 — 2042-byte signed envelope verified against an ephemeral
   Ed25519 key, all four targets offered 0.0.1→0.1.0 with SHA-256 and size
@@ -313,3 +313,25 @@ Static counts produced in this audit (2026-12-29): desktop command IDs 35 (5 cat
   categories); locale EN+AR **870** message IDs each; desktop tests **372**.
   Earlier static counts in this document remain as the dated 2026-12-29
   snapshot.
+
+## Spell-check parity slice — 2027-01-01
+
+- Engine (`crates/spellcheck`): `SpellCheckManager` change-all rewrite (applied
+  during paragraph scanning, exact-case map lookup, trailing-apostrophe suffix
+  fallback, bounded replacement budget) and `<language>_UseAlways.xml` list
+  persistence with `SpellCheckConfig::remember_use_always_list` (default on);
+  session-only change-all pairs via `add_session_change_all_word`; 43 crate
+  tests.
+- Desktop (`apps/desktop/src/{spell,app,preferences,a11y}.rs`): per-word undo,
+  Ignore all, Add to names, Use always editor (add/remove/invalid refusal),
+  `spell_remember_use_always` toggle, localized EN/AR status and error keys;
+  desktop tests 381 (11 spell-helper tests, 5 new app tests). D-108 is
+  `FIXED`; D-110 stays `PARTIAL` (no `NoBreakAfterList`, bundled dictionaries,
+  Voikko/in-process Hunspell, UTF-16 indices).
+- CLI (`apps/cli`): `spellcheck --change-all FROM=TO` (repeatable, session
+  only) and `--no-use-always`, applies persisted UseAlways by default and
+  reports automatic `replacements` / `totalReplacements`; 25 long flags total.
+  D-112 remains `OPEN` for the rest of the `seconv` surface.
+- Locale catalogues: **895 identical EN/AR message IDs** (870 + 25 spell keys);
+  desktop tests 381; workspace local gates 3045 passed / 0 failed / 0 ignored
+  (`AUDIT/FINAL_TEST_EVIDENCE.md` §13).

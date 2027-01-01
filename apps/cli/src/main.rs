@@ -458,13 +458,27 @@ fn run() -> i32 {
                         .help("Accept English words spelled with a dropped g (runnin')"),
                 )
                 .arg(
+                    Arg::new("change-all")
+                        .long("change-all")
+                        .value_name("FROM=TO")
+                        .action(ArgAction::Append)
+                        .num_args(1)
+                        .help("Session-only replacement pair FROM=TO (repeatable); applied while scanning"),
+                )
+                .arg(
+                    Arg::new("no-use-always")
+                        .long("no-use-always")
+                        .action(ArgAction::SetTrue)
+                        .help("Ignore the dictionary folder's <language>_UseAlways.xml list"),
+                )
+                .arg(
                     Arg::new("json")
                         .long("json")
                         .action(ArgAction::SetTrue)
                         .help("Print the spell-check report as JSON"),
                 )
                 .after_help(
-                    "The tool talks to a local enchant-2, hunspell or aspell dictionary over the ispell pipe protocol; no text leaves the machine and no dictionary data is bundled. A missing tool or dictionary is an error.\n\nExamples:\n  subtitle-edit-cli spellcheck movie.srt --language en_US\n  subtitle-edit-cli spellcheck movie.srt --language en_US --dictionary-folder Dictionaries --json\n\nExit codes: 0 clean, 1 misspellings found, 2 error.",
+                    "The tool talks to a local enchant-2, hunspell or aspell dictionary over the ispell pipe protocol; no text leaves the machine and no dictionary data is bundled. A missing tool or dictionary is an error.\n\nExamples:\n  subtitle-edit-cli spellcheck movie.srt --language en_US\n  subtitle-edit-cli spellcheck movie.srt --language en_US --dictionary-folder Dictionaries --json\n  subtitle-edit-cli spellcheck movie.srt --language en_US --change-all teh=the --no-use-always\n\nExit codes: 0 clean, 1 misspellings found, 2 error.",
                 ),
         )
         .get_matches();
@@ -812,9 +826,21 @@ fn run() -> i32 {
             if patterns.is_empty() {
                 eprintln!("error: 'spellcheck' requires at least one file or pattern.");
                 eprintln!(
-                    "usage: subtitle-edit-cli spellcheck <pattern>... --language <code> [--json]"
+                    "usage: subtitle-edit-cli spellcheck <pattern>... --language <code> [--json] [--change-all FROM=TO] [--no-use-always]"
                 );
                 return 2;
+            }
+            let mut change_all = Vec::new();
+            if let Some(values) = submatches.get_many::<String>("change-all") {
+                for value in values {
+                    match spell_check::parse_change_all_pair(value) {
+                        Ok(pair) => change_all.push(pair),
+                        Err(error) => {
+                            eprintln!("error: {error}");
+                            return 2;
+                        }
+                    }
+                }
             }
             let options = SpellCheckOptions {
                 language: submatches
@@ -824,6 +850,8 @@ fn run() -> i32 {
                 dictionary_folder: submatches.get_one::<PathBuf>("dictionary-folder").cloned(),
                 spell_binary: submatches.get_one::<PathBuf>("spell-binary").cloned(),
                 treat_in_apostrophe_as_ing: submatches.get_flag("treat-in-apostrophe-as-ing"),
+                change_all,
+                no_use_always: submatches.get_flag("no-use-always"),
             };
             match spell_check::spell_check_files(&patterns, &options) {
                 Ok(summary) => {

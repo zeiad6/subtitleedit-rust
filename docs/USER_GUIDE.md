@@ -39,7 +39,8 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > with ten dropdown menus (File, Edit, Subtitle, Video, Audio, Tools, AI, View,
 > Window, Help; 66 commands) and a searchable command palette driven by one
 > command registry, a desktop spell-check panel (background scan, one/all
-> replacement, ignore and user-dictionary add), and a signed-update system: the
+> replacement, ignore/ignore all, add word/name, UseAlways list persistence and
+> per-word undo), and a signed-update system: the
 > `updater` crate (Ed25519 manifest signature, SHA-256 and size checks, staged
 > replacement, manual rollback) and a desktop **Update center** panel. No
 > update feed or trust anchor is embedded; you provide an HTTPS manifest URL
@@ -218,18 +219,27 @@ and TTML writers.
   `SUBTITLE_RUST_AI_API_KEY`), or keeps the token in the OS credential store;
   only the name/reference is written to `preferences.json`, never the value.
   Runtime and model are not bundled. Offline mode is on by default.
-- **Spell check** — set a language (default `en_US`), a dictionary folder and an
+- **Spell check** — set a language (default `en_US`), a dictionary folder, an
   optional spell-backend binary (empty probes installed `enchant-2`,
-  `hunspell` or `aspell` through the `spellcheck` crate). **Scan document**
-  runs in a background task over the current cue texts; results list each
-  flagged word with its paragraph and suggestions, or a clean message. You can
-  apply a suggestion, change all exact occurrences of the word in the document
-  (one undo step), ignore a finding, or add the word to the user dictionary in
-  the configured dictionary folder. Editing the document after a scan marks
-  the results stale, and a second scan cannot start while one is running. No
-  dictionary data is bundled and no network request is made. **Browse…**
-  pickers fill the folder and binary fields (the chosen values are saved with
-  the rest of preferences).
+  `hunspell` or `aspell` through the `spellcheck` crate) and the **Remember
+  use-always list** toggle (on by default). **Scan document** runs in a
+  background task over the current cue texts; results list each flagged word
+  with its paragraph and suggestions, or a clean message. For a finding you
+  can apply a suggestion, change all exact occurrences of the word in the
+  document (one undo step; the rewrite is also recorded as a UseAlways pair),
+  ignore the finding, **Ignore all** occurrences of the word, add the word to
+  the user dictionary, or **Add to names**. The **Use always** section lists
+  pairs for the current language, adds a pair with **Add pair**, removes one
+  with **Remove**, and refuses an empty or equal pair. With **Remember
+  use-always list** on and a dictionary folder and language set, pairs are
+  written to `<language>_UseAlways.xml`; with it off, pairs stay session only.
+  **Undo** reverses the last spell action (text edits, finding, ignored word
+  and any disk or session list change); a new scan clears the spell undo
+  history. Editing the document after a scan marks the results stale, and a
+  second scan cannot start while one is running. No dictionary data is
+  bundled and no network request is made. **Browse…** pickers fill the folder
+  and binary fields (the chosen values are saved with the rest of
+  preferences).
 - **Update center** — shows the current version, channel, manifest URL,
   Ed25519 trust anchor, status, an offer card (version, notes, artifact size,
   SHA-256, rollback), a session history of checks and installs, **Check for
@@ -252,8 +262,8 @@ batch defaults (output directory, target format and overwrite), then saves or
 resets the whole panel in one validated write. An invalid value is reported in
 the panel, not written. The Update center and Spell check panels keep their
 own fields (update manifest URL, channel and trust anchor; spell language,
-dictionary folder and backend binary) and persist them through the same
-preferences file when their settings are saved.
+dictionary folder, backend binary and remember-use-always toggle) and persist
+them through the same preferences file when their settings are saved.
 
 The per-user configuration directory (a JSON sidecar each) is:
 
@@ -266,7 +276,7 @@ The per-user configuration directory (a JSON sidecar each) is:
 
 | File/directory | Purpose |
 |---|---|
-| `preferences.json` | theme, language, autosave seconds, validation rules, shortcuts, batch output directory/target/overwrite, AI endpoint/model/token-variable/language-pair/consent, update manifest URL/channel/Ed25519 trust anchor, spell language/dictionary folder/backend binary |
+| `preferences.json` | theme, language, autosave seconds, validation rules, shortcuts, batch output directory/target/overwrite, AI endpoint/model/token-variable/language-pair/consent, update manifest URL/channel/Ed25519 trust anchor, spell language/dictionary folder/backend binary/remember-use-always |
 | `recent.json` | the recent-files list, bounded to 10 entries (the strip shows up to 6) |
 | `recovery/` | autosave snapshots, one payload in the document's own format plus a JSON sidecar with the original path and format |
 
@@ -294,7 +304,7 @@ helpers live in `crates/ui-components/src/rtl.rs` (`logical_index_at`,
 `aligns_right`, `row_order`, `TextDirection`, and `is_dismiss_key` for the
 bare-Escape panel dismiss); the desktop shell follows the persisted language
 direction for window and row ordering and control alignment, while the
-English layout is unchanged. Both catalogues carry 870 message IDs. No
+English layout is unchanged. Both catalogues carry 895 message IDs. No
 keyboard-only accessibility audit has been run yet (roadmap P2.3).
 
 ## Keyboard shortcuts
@@ -362,7 +372,7 @@ cargo run -p subtitle-edit-cli -- spellcheck movie.srt --language en_US --dictio
 | `align` | `AUDIO TRANSCRIPT` required; `--language LANG` required (BCP-47, e.g. `en`, `ar`); `-o/--output PATH` optional (defaults to `<audio stem>.aligned.srt` beside the audio); `--to FORMAT` writer (default `srt`); `--whisper-cli PATH` and `--whisper-model PATH` must be given together or neither (neither uses `SUBTITLE_RUST_WHISPER_CLI`, `SUBTITLE_RUST_WHISPER_MODEL` and `PATH`); `--force` replaces an existing output. A blank transcript is refused before running or writing. Exit codes: 0 written, 2 nothing written |
 | `translate` | `FILE` required; `--to LANG` required (target BCP-47, e.g. `ar`, `ar-EG`, `en`); `-o/--output PATH` optional (defaults to translating in place); `--format FORMAT` requires `--output` (defaults to the detected input format); `--llama-completion PATH` overrides `SUBTITLE_RUST_LLAMA_COMPLETION` and `PATH`; `--llama-model PATH` overrides `SUBTITLE_RUST_LLAMA_MODEL`; `--force` replaces an existing output other than the input. Local only: the CLI configures no cloud provider, so a missing local runtime/model is an error. Exit codes: 0 written, 2 nothing written |
 | `lint` | `PATTERN...` files or glob patterns (`*`/`?` expanded per directory, case-insensitive de-duplication); `--json` prints the report as JSON (`totalFiles`, `cleanFiles`, `totalIssues`, `files[{path, issueCount, issues[{type, paragraphNumber, message}]}]`). Rules and messages mirror upstream `seconv lint`: empty text, more than two lines, lines over 43 characters after HTML removal (UTF-16 length), unbalanced `<i>`/`<b>`, display duration outside 1000–8000 ms, overlaps and gaps under 24 ms. Exit codes: 0 all clean, 1 issues or a load error, 2 usage error |
-| `spellcheck` | `PATTERN...` files or glob patterns; `--language CODE` required (dictionary code such as `en_US`); `--dictionary-folder DIR` loads `<code>_se.xml`, name, abbreviation and user lists from there; `--spell-binary PATH` selects `enchant-2`, `hunspell` or `aspell` (defaults to a `PATH` lookup); `--treat-in-apostrophe-as-ing`; `--json` prints `{totalFiles, cleanFiles, totalIssues, files[{path, issueCount, issues[{paragraphNumber, word, index, suggestions}]}]}`. Local only: the tool talks to the local dictionary over the ispell pipe protocol and performs no network I/O. Exit codes: 0 clean, 1 misspellings found, 2 error (missing tool, dictionary or list, or no matched files) |
+| `spellcheck` | `PATTERN...` files or glob patterns; `--language CODE` required (dictionary code such as `en_US`); `--dictionary-folder DIR` loads `<code>_se.xml`, name, abbreviation and user lists from there and `<code>_UseAlways.xml` pairs by default; `--spell-binary PATH` selects `enchant-2`, `hunspell` or `aspell` (defaults to a `PATH` lookup); `--treat-in-apostrophe-as-ing`; `--change-all FROM=TO` repeatable session-only change-all pair (invalid pair exits 2 with `expected FROM=TO`); `--no-use-always` ignores the persisted UseAlways list; `--json` prints `{totalFiles, cleanFiles, totalIssues, totalReplacements, files[{path, issueCount, replacements, issues[{paragraphNumber, word, index, suggestions}]}]}`. Local only: the tool talks to the local dictionary over the ispell pipe protocol and performs no network I/O. Exit codes: 0 clean, 1 misspellings found, 2 error (missing tool, dictionary or list, invalid `--change-all` pair, or no matched files) |
 
 Batch conversion plans the whole run first: with several inputs the output
 must be an existing directory, two inputs may not map to the same output path,
@@ -386,12 +396,17 @@ inference is used. Both commands exit `2` without writing on errors.
 1000–8000 ms, 24 ms gap) and does not write files; the `--settings` threshold
 overlay is not implemented (D-112). `spellcheck` uses the `spellcheck` crate
 with the same local-only rule as `align`/`translate`: no dictionary data is
-bundled, a missing backend, list or matched file is exit `2`, and the CLI
-reports only misspellings (duplicate word/line helpers exist in the crate but
-are not wired into the command; the desktop **Spell check** panel is a separate
-UI over the same crate and adds suggestions, one/all replacement, ignore and
-user-dictionary add — D-108 is closed for the desktop panel, D-110 still tracks
-upstream-only internals).
+bundled, a missing backend, list or matched file is exit `2`. The CLI applies
+persisted `<language>_UseAlways.xml` pairs and any `--change-all FROM=TO`
+session pairs during the scan, reports the resulting automatic `replacements`
+(both per file and as `totalReplacements` in JSON, plus text lines when
+nonzero), and lists remaining misspellings; duplicate word/line helpers exist
+in the crate but are not wired into the command. The desktop **Spell check**
+panel is a separate UI over the same crate and adds suggestions, one/all
+replacement, ignore/ignore all, user-dictionary and name add, UseAlways list
+editing and per-word undo (D-108 fixed 2027-01-01; D-110 still tracks
+upstream-only internals such as bundled dictionaries, `NoBreakAfterList` and
+UTF-16 indices).
 
 ## Supported formats
 

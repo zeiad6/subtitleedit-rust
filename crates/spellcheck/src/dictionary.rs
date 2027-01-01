@@ -342,6 +342,64 @@ pub fn remove_from_user_dictionary(
     write_document(&path, &document)
 }
 
+/// The file holding persisted "use always" pairs for one language.
+///
+/// Matches `UseAlwaysListFile.GetFileName`: `<folder>/<language>_UseAlways.xml`.
+pub fn use_always_list_path(folder: &Path, language_name: &str) -> PathBuf {
+    folder.join(format!("{language_name}_UseAlways.xml"))
+}
+
+/// `UseAlwaysListFile.Load`: read `<UseAlways><Pair from="..." to="..." /></UseAlways>`.
+///
+/// A missing file is an empty list. Pairs without both attributes are ignored,
+/// and the first pair for a `from` key wins, like the C# `Dictionary` load.
+pub fn read_use_always_list(path: &Path) -> Result<HashMap<String, String>, SpellCheckError> {
+    let mut pairs = HashMap::new();
+    if !path.exists() {
+        return Ok(pairs);
+    }
+    let document = read_document(path)?;
+    for pair in document.root.children_named("Pair") {
+        let Some(from) = pair
+            .attributes
+            .iter()
+            .find(|(name, _)| name == "from")
+            .map(|(_, value)| value)
+        else {
+            continue;
+        };
+        let Some(to) = pair
+            .attributes
+            .iter()
+            .find(|(name, _)| name == "to")
+            .map(|(_, value)| value)
+        else {
+            continue;
+        };
+        if !pairs.contains_key(from) {
+            pairs.insert(from.clone(), to.clone());
+        }
+    }
+    Ok(pairs)
+}
+
+/// `UseAlwaysListFile.Save`: write the pairs in a deterministic key order.
+pub fn write_use_always_list(
+    path: &Path,
+    pairs: &HashMap<String, String>,
+) -> Result<(), SpellCheckError> {
+    let mut root = Element::new("UseAlways");
+    let mut sorted: Vec<(&String, &String)> = pairs.iter().collect();
+    sorted.sort_by(|left, right| left.0.cmp(right.0));
+    for (from, to) in sorted {
+        let mut pair = Element::new("Pair");
+        pair.attributes.push(("from".to_string(), from.clone()));
+        pair.attributes.push(("to".to_string(), to.clone()));
+        root.children.push(Node::Element(pair));
+    }
+    write_document(path, &Document { root })
+}
+
 /// `StringExtensions.FixExtraSpaces`.
 pub fn fix_extra_spaces(text: &str) -> String {
     if text.is_empty() {
@@ -771,5 +829,74 @@ mod tests {
         assert_eq!(fix_extra_spaces("a  \nb"), "a\nb");
         assert_eq!(fix_extra_spaces("a\n  b"), "a\nb");
         assert_eq!(fix_extra_spaces("a   b"), "a b");
+    }
+
+    #[test]
+    fn use_always_path_uses_the_language_file_name() {
+        assert_eq!(
+            use_always_list_path(Path::new("/dict"), "en_US"),
+            PathBuf::from("/dict/en_US_UseAlways.xml")
+        );
+    }
+
+    #[test]
+    fn use_always_load_handles_missing_files_and_bad_pairs() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let missing = directory.path().join("en_US_UseAlways.xml");
+        assert!(
+            read_use_always_list(&missing)
+                .expect("missing is empty")
+                .is_empty()
+        );
+
+        std::fs::write(
+            &missing,
+            "<UseAlways>\
+             <Pair from=\"teh\" to=\"the\" />\
+             <Pair from=\"teh\" to=\"tee\" />\
+             <Pair from=\"only\" />\
+             <Pair to=\"missing\" />\
+             <Pair from=\"recieve\" to=\"receive\" />\
+             </UseAlways>",
+        )
+        .expect("write list");
+        let pairs = read_use_always_list(&missing).expect("reads");
+        assert_eq!(pairs.len(), 2);
+        assert_eq!(pairs.get("teh").map(String::as_str), Some("the"));
+        assert_eq!(pairs.get("recieve").map(String::as_str), Some("receive"));
+    }
+
+    #[test]
+    #[allow(clippy::disallowed_methods)] // Test re-reads the tiny file it just wrote.
+    fn use_always_write_round_trips_and_sorts_pairs() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = use_always_list_path(directory.path(), "en_US");
+        let pairs = HashMap::from([
+            ("zeta".to_string(), "z".to_string()),
+            ("alpha & beta".to_string(), "a \"b\"".to_string()),
+        ]);
+        write_use_always_list(&path, &pairs).expect("writes");
+        let text = std::fs::read_to_string(&path).expect("saved");
+        assert!(text.contains("<UseAlways>"), "{text}");
+        assert!(
+            text.contains("<Pair from=\"alpha &amp; beta\" to=\"a &quot;b&quot;\" />"),
+            "{text}"
+        );
+        assert!(
+            text.find("from=\"alpha").expect("alpha") < text.find("from=\"zeta").expect("zeta"),
+            "pairs are sorted by from: {text}"
+        );
+        assert_eq!(read_use_always_list(&path).expect("reads"), pairs);
+    }
+
+    #[test]
+    fn use_always_malformed_xml_is_an_error() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = use_always_list_path(directory.path(), "en_US");
+        std::fs::write(&path, "<UseAlways><Pair from=\"a\" to=\"b\">").expect("write bad xml");
+        assert!(matches!(
+            read_use_always_list(&path),
+            Err(SpellCheckError::Xml { .. })
+        ));
     }
 }

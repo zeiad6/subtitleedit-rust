@@ -22,14 +22,16 @@ pub use backend::{
     find_system_backend, parse_ispell_output,
 };
 pub use checker::{
-    MAX_DICTIONARY_ANSWERS, SpellChecker, WordLists, is_at_sentence_start,
-    is_email_url_or_hash_tag, is_number, is_part_of_html_or_assa_tag, not_same_special_ending,
+    MAX_DICTIONARY_ANSWERS, ParagraphScan, ScanMatch, SpellCheckCounters, SpellChecker, WordLists,
+    WordVerdict, is_at_sentence_start, is_email_url_or_hash_tag, is_number,
+    is_part_of_html_or_assa_tag, not_same_special_ending,
 };
 pub use dictionary::{
     MAX_LIST_BYTES, NameList, REMOVED_ELEMENT_NAME, SPLIT_CHARS, SpellCheckWord,
     add_to_user_dictionary, contains_letter, fix_extra_spaces, is_split_char, load_abbreviations,
-    normalize_user_dictionary_word, read_removed_words, read_words, remove_from_user_dictionary,
-    split_words, write_removed_words, write_words,
+    normalize_user_dictionary_word, read_removed_words, read_use_always_list, read_words,
+    remove_from_user_dictionary, split_words, use_always_list_path, write_removed_words,
+    write_use_always_list, write_words,
 };
 pub use double::{double_line_indices, double_lines, double_word_match, find_double_words};
 pub use subtitle_formats::text::remove_html_tags;
@@ -58,15 +60,30 @@ pub enum SpellCheckError {
     /// The dictionary backend could not answer, timed out or misbehaved.
     #[error("spell-check backend error: {0}")]
     Backend(String),
+    /// A change-all pair kept rewriting a line without making progress.
+    #[error("change-all replacement did not converge: {0}")]
+    ChangeAll(String),
 }
 
 /// Behaviour switches for [`SpellChecker`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpellCheckConfig {
     /// English-only rule: accept words ending in `in'` as if they ended in `ing`
     /// (`runnin'` -> `running`). Off by default, like upstream
     /// `SpellCheckConfig.TreatInApostropheAsIng`.
     pub treat_in_apostrophe_as_ing: bool,
+    /// Remember "use always" (change-all) pairs in `<language>_UseAlways.xml`.
+    /// On by default, like upstream `ToolsSettings.RememberUseAlwaysList`.
+    pub remember_use_always_list: bool,
+}
+
+impl Default for SpellCheckConfig {
+    fn default() -> Self {
+        Self {
+            treat_in_apostrophe_as_ing: false,
+            remember_use_always_list: true,
+        }
+    }
 }
 
 impl SpellCheckConfig {
@@ -80,6 +97,12 @@ impl SpellCheckConfig {
         self.treat_in_apostrophe_as_ing = enabled;
         self
     }
+
+    /// Enable or disable persisting "use always" pairs.
+    pub fn with_remember_use_always_list(mut self, enabled: bool) -> Self {
+        self.remember_use_always_list = enabled;
+        self
+    }
 }
 
 #[cfg(test)]
@@ -90,10 +113,19 @@ mod tests {
     fn default_config_matches_upstream() {
         let config = SpellCheckConfig::new();
         assert!(!config.treat_in_apostrophe_as_ing);
+        assert!(config.remember_use_always_list);
         assert_eq!(
             config.clone().with_treat_in_apostrophe_as_ing(true),
             SpellCheckConfig {
-                treat_in_apostrophe_as_ing: true
+                treat_in_apostrophe_as_ing: true,
+                remember_use_always_list: true,
+            }
+        );
+        assert_eq!(
+            config.with_remember_use_always_list(false),
+            SpellCheckConfig {
+                treat_in_apostrophe_as_ing: false,
+                remember_use_always_list: false,
             }
         );
     }

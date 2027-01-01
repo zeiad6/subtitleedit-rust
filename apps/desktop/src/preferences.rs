@@ -434,6 +434,8 @@ pub struct Preferences {
     pub spell_dictionary_folder: String,
     /// Spell-check backend binary; empty resolves one on PATH.
     pub spell_binary: String,
+    /// Whether "change all" pairs are written to `<language>_UseAlways.xml`.
+    pub spell_remember_use_always: bool,
 }
 
 /// Where the AI panel runs its translation.
@@ -505,6 +507,7 @@ impl Default for Preferences {
             spell_language: "en_US".to_string(),
             spell_dictionary_folder: String::new(),
             spell_binary: String::new(),
+            spell_remember_use_always: true,
         }
     }
 }
@@ -715,6 +718,7 @@ impl Preferences {
             spell_language: "en_US".to_string(),
             spell_dictionary_folder: String::new(),
             spell_binary: String::new(),
+            spell_remember_use_always: true,
         })
     }
 

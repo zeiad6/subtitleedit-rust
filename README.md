@@ -113,9 +113,14 @@ captures of every side panel and the Arabic interface are in
   verb check subtitles against local name, abbreviation and word lists with an
   installed `enchant-2`, `hunspell` or `aspell` dictionary. The desktop
   spell-check panel scans the document in a background task, lists findings
-  with suggestions, replaces one or all exact occurrences (one undo step),
-  ignores a finding, or adds a word to the user dictionary in the configured
-  dictionary folder. No dictionary data is bundled (D-110 tracks remaining
+  with suggestions, replaces one or all exact occurrences as one undo step,
+  ignores one or all occurrences, adds a word to the user dictionary or adds a
+  name, and keeps a Use always replacement list persisted as
+  `<language>_UseAlways.xml` when **Remember use-always list** is on
+  (session-only otherwise, with per-word undo for text and list edits). The
+  CLI applies the persisted Use always list by default and accepts repeatable
+  `--change-all FROM=TO` and `--no-use-always`, reporting automatic
+  replacements. No dictionary data is bundled (D-110 tracks remaining
   upstream internals).
 - **Signed updates** — the `updater` crate verifies a base64 Ed25519-signed
   JSON manifest over the exact payload bytes, requires HTTPS URLs, checks
@@ -200,6 +205,7 @@ subtitle-edit-cli translate movie.srt --to ar -o translated.srt
 # lint rules, JSON report and local spell-check (installed dictionary required)
 subtitle-edit-cli lint movie.srt --json
 subtitle-edit-cli spellcheck movie.srt --language en_US --dictionary-folder Dictionaries
+subtitle-edit-cli spellcheck movie.srt --language en_US --dictionary-folder Dictionaries --change-all teh=the --no-use-always
 ```
 
 `align` needs an installed `whisper-cli` and whisper model (or
@@ -210,7 +216,9 @@ outputs are kept unless `--force` is passed; `--json` is available on
 `compare`, `lint` and `spellcheck`. `spellcheck` needs an installed
 `enchant-2`, `hunspell` or `aspell` (or `--spell-binary`) and does no network
 I/O; a missing tool, dictionary or list is an error (exit 2), never a silent
-pass.
+pass. It applies `<language>_UseAlways.xml` pairs from the dictionary folder
+unless `--no-use-always` is passed; `--change-all FROM=TO` adds a repeatable
+session-only pair and an invalid pair exits 2.
 
 ## Build and test
 
@@ -255,7 +263,7 @@ subtitle-edit-desktop --help
 | Formats | 418 of 429 upstream identifiers; 47 read-only by design; format-inherent loss is named in the round-trip test. |
 | Arabic ASR | Measured on 30 FLEURS `ar_eg` clips with the tiny and base whisper models only; larger models and other dialects are unmeasured. |
 | Security | The Rust history has no known leaked secrets; an upstream C# credential remains an upstream blocker (D-015). `cargo audit` reports allowed advisories for `ttf-parser 0.25.1` and `lru 0.16.4` with no fixed upstream release (D-030, D-055). |
-| Lint and spell-check | `lint` follows the upstream `seconv lint` rules and report; `spellcheck` is a local-only CLI verb and desktop panel over the `spellcheck` crate. The panel needs an installed `enchant-2`/`hunspell`/`aspell` backend and does no network I/O; no dictionary data is bundled, and upstream internals such as `UseAlways.xml`, `NoBreakAfterList` and UTF-16 indices remain unimplemented (D-110). |
+| Lint and spell-check | `lint` follows the upstream `seconv lint` rules and report; `spellcheck` is a local-only CLI verb and desktop panel over the `spellcheck` crate. The panel and CLI apply `UseAlways` pairs and change-all rewrites (persisted `<language>_UseAlways.xml` or session-only) and need an installed `enchant-2`/`hunspell`/`aspell` backend; no network I/O, no dictionary data bundled, and remaining upstream internals (`NoBreakAfterList`, Voikko/in-process Hunspell, UTF-16 indices) stay in D-110. |
 | Updates | The `updater` crate and desktop Update center verify signed manifests and artifacts before replacing a portable binary and support manual rollback. No production trust anchor/feed ships, no signed feed has been tested end to end, and Windows/macOS code signing remains owner-gated (D-019, D-033). |
 
 The full blocker list and evidence are in

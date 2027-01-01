@@ -832,3 +832,207 @@ fn spellcheck_without_patterns_exits_two() {
         "{stderr}"
     );
 }
+
+#[test]
+fn spellcheck_with_an_invalid_change_all_pair_exits_two() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("spell.srt");
+    write(&input, SRT);
+
+    let output = run(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en_US",
+        "--change-all",
+        "nope",
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("expected FROM=TO"), "{stderr}");
+}
+
+/// A UseAlways fixture: `teh` is replaced with `hello`, which the fake
+/// backend accepts, so the file ends up clean with one replacement.
+#[cfg(unix)]
+fn write_use_always_fixture(
+    directory: &std::path::Path,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    let input = directory.join("spell.srt");
+    write(&input, "1\n00:00:00,500 --> 00:00:02,000\nteh world\n");
+    let dictionary = directory.join("dict");
+    write(
+        &dictionary.join("en_US_UseAlways.xml"),
+        "<UseAlways>\n\t<Pair from=\"teh\" to=\"hello\" />\n</UseAlways>\n",
+    );
+    let tool = directory.join("fake-enchant");
+    write_script(&tool, FAKE_ISPELL);
+    (input, dictionary)
+}
+
+#[cfg(unix)]
+fn contains_file_named(root: &Path, name: &str) -> bool {
+    for entry in std::fs::read_dir(root).expect("the temp dir reads") {
+        let path = entry.expect("a directory entry").path();
+        if path.is_dir() {
+            if contains_file_named(&path, name) {
+                return true;
+            }
+        } else if path.ends_with(name) {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(unix)]
+#[test]
+fn spellcheck_applies_the_persisted_use_always_list() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let (input, dictionary) = write_use_always_fixture(directory.path());
+
+    let output = run_retrying(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en_US",
+        "--dictionary-folder",
+        dictionary.to_str().expect("a UTF-8 path"),
+        "--spell-binary",
+        directory
+            .path()
+            .join("fake-enchant")
+            .to_str()
+            .expect("a UTF-8 path"),
+        "--json",
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the spell-check JSON parses");
+    assert_eq!(json["totalIssues"], 0);
+    assert_eq!(json["cleanFiles"], 1);
+    assert_eq!(json["totalReplacements"], 1);
+    assert_eq!(json["files"][0]["issueCount"], 0);
+    assert_eq!(json["files"][0]["replacements"], 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn spellcheck_no_use_always_ignores_the_persisted_list() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let (input, dictionary) = write_use_always_fixture(directory.path());
+
+    let output = run_retrying(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en_US",
+        "--dictionary-folder",
+        dictionary.to_str().expect("a UTF-8 path"),
+        "--spell-binary",
+        directory
+            .path()
+            .join("fake-enchant")
+            .to_str()
+            .expect("a UTF-8 path"),
+        "--no-use-always",
+        "--json",
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the spell-check JSON parses");
+    assert_eq!(json["totalIssues"], 1);
+    assert_eq!(json["files"][0]["issues"][0]["word"], "teh");
+    assert_eq!(json["totalReplacements"], 0);
+    assert_eq!(json["files"][0]["replacements"], 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn spellcheck_change_all_pair_is_session_only() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("spell.srt");
+    write(&input, "1\n00:00:00,500 --> 00:00:02,000\nteh world\n");
+    let tool = directory.path().join("fake-enchant");
+    write_script(&tool, FAKE_ISPELL);
+
+    let output = run_retrying(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en_US",
+        "--spell-binary",
+        tool.to_str().expect("a UTF-8 path"),
+        "--change-all",
+        "teh=hello",
+        "--json",
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the spell-check JSON parses");
+    assert_eq!(json["totalIssues"], 0);
+    assert_eq!(json["cleanFiles"], 1);
+    assert_eq!(json["totalReplacements"], 1);
+    assert_eq!(json["files"][0]["replacements"], 1);
+    assert!(
+        !contains_file_named(directory.path(), "en_US_UseAlways.xml"),
+        "a session pair must not be persisted"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spellcheck_text_output_reports_automatic_replacements() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let (input, dictionary) = write_use_always_fixture(directory.path());
+
+    let output = run_retrying(&[
+        "spellcheck",
+        input.to_str().expect("a UTF-8 path"),
+        "--language",
+        "en_US",
+        "--dictionary-folder",
+        dictionary.to_str().expect("a UTF-8 path"),
+        "--spell-binary",
+        directory
+            .path()
+            .join("fake-enchant")
+            .to_str()
+            .expect("a UTF-8 path"),
+    ]);
+    assert!(
+        output.status.success(),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("(clean)"), "{stdout}");
+    assert!(
+        stdout.contains("  1 automatic use-always replacement(s)\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("All 1 file(s) clean."), "{stdout}");
+    assert!(
+        stdout.contains("1 automatic use-always replacement(s) applied.\n"),
+        "{stdout}"
+    );
+}

@@ -690,3 +690,65 @@ push-triggered workflows passed on that exact commit:
 | Arabic ASR benchmark | `53073991128` | success **1/1** | `arabic-benchmark` |
 
 No tag, GitHub Release, signing, package build or publication was performed.
+
+## 13. Spell-check parity slice — change-all rewrite, UseAlways list, desktop undo, CLI flags (2027-01-01, base `92f4e13`)
+
+Change set based on
+`92f4e131e05c06840240a528de717964c78de019` (the slice's own commit SHA and
+hosted runs are recorded in §13.1 after push):
+
+- Engine (`crates/spellcheck/src/{checker,dictionary,lib}.rs`):
+  `<language>_UseAlways.xml` read/write helpers plus checker reload/add/remove,
+  session-only change-all
+  pairs (`add_session_change_all_word`), `SpellCheckConfig::remember_use_always_list`
+  (default `true`) with `with_remember_use_always_list`,
+  `scan_paragraph`/`scan_line`/`check_word_in_text`, `ParagraphScan`,
+  `ScanMatch`, `WordVerdict`, `SpellCheckCounters`,
+  `SpellCheckError::ChangeAll` and a replacement budget of `tokens * 4 + 64`.
+  Change-all replaces only misspelled words with exact-case map lookup and a
+  trailing-apostrophe suffix fallback; suggestions are returned only when no
+  replacement applies.
+- Desktop (`apps/desktop/src/{spell,app,preferences,a11y}.rs`,
+  `crates/ui-components/src/locale.rs`): per-word spell undo stack
+  (`SpellUndoEntry`, `SpellUndoReverse`), Ignore all, Add to names, Use always
+  editor, `spell_remember_use_always` preference (default on),
+  disk+session merge on panel reload, change-all persistence/undo reversing
+  disk or session side effects and paragraph edits, stale-paragraph rewrite
+  guard, localized status/error keys; 25 new EN/AR `spell.*` message IDs
+  (both catalogues now **895 identical IDs**).
+- CLI (`apps/cli/src/{main,spell_check}.rs`, `apps/cli/tests/cli.rs`):
+  repeatable `--change-all FROM=TO` (first `=` split, trims, rejects empty
+  sides/equal pair with exit 2 `expected FROM=TO`), `--no-use-always`,
+  persisted UseAlways applied by default, `replacements` per file and
+  `totalReplacements` in JSON, text replacement lines when nonzero; 5 new
+  fake-backend integration tests.
+
+Test counts on this tree: `spellcheck` **43 passed**; desktop binary
+**381 passed** (11 `spell::tests`, 5 new `app::tests`); CLI **52 unit + 35
+integration passed**. Workspace total **3045 passed, 0 failed, 0 ignored**
+across 72 result lines (baseline at `92f4e13`: 3014 passed).
+
+Local gates re-run on the exact final tree after the documentation edits
+(2027-01-01 05:12:09→05:17:07 UTC; complete log
+`/tmp/opencode/spell-parity-gates.log`; an earlier run on the same code before
+the doc-only edits was also green 05:06:14→05:06:55 UTC):
+
+| Gate | Command | Result | Wall time | Log |
+|---|---|---|---|---|
+| Format | `cargo fmt --all -- --check` | exit 0 | — | `/tmp/opencode/spell-parity-gates.log` |
+| Whitespace | `git diff --check` | exit 0 | — | `/tmp/opencode/spell-parity-gates.log` |
+| Compile | `cargo check --workspace --all-targets --locked` | exit 0 | 8.16 s (warm) | `/tmp/opencode/spell-parity-gates.log` |
+| Lint | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | exit 0 | 7.45 s (warm) | `/tmp/opencode/spell-parity-gates.log` |
+| Tests | `cargo test --locked --workspace --no-fail-fast` | exit 0 — **3045 passed, 0 failed, 0 ignored**, 72 result lines (desktop 381, spellcheck 43, CLI 52 unit + 35 integration) | test build 21.28 s; reported test binaries ≈ 20 s | `/tmp/opencode/spell-parity-gates.log` |
+| Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps` | exit 0 | 25.96 s | `/tmp/opencode/spell-parity-gates.log` |
+
+`cargo deny check`, `cargo audit` and `gitleaks` were not re-run for this
+slice because `Cargo.toml`, `Cargo.lock`, `deny.toml` and workflow files are
+unchanged; their latest green runs on the unchanged dependency tree are §12.5
+(local) and §12.6 (hosted).
+
+Error-memory rows added during this slice (486 total): `clippy::disallowed_methods`
+`read_to_string` in `spellcheck::dictionary` tests, `clippy::collapsible_if`
+in `app::spell_remove_use_always`, and a desktop test side effect writing
+`~/.config/subtitle-edit-rust/preferences.json` (fixed by pointing
+`app.preferences_path` at a temp file).

@@ -250,6 +250,10 @@ pub enum FocusTarget {
     SpellFolder,
     /// The spell-checker binary field.
     SpellBinary,
+    /// The misspelled word field for a new use-always pair.
+    SpellUseAlwaysFrom,
+    /// The replacement field for a new use-always pair.
+    SpellUseAlwaysTo,
 }
 
 impl FocusTarget {
@@ -293,6 +297,8 @@ impl FocusTarget {
             Self::SpellLanguage => Id::new("focus.spell.language"),
             Self::SpellFolder => Id::new("focus.spell.folder"),
             Self::SpellBinary => Id::new("focus.spell.binary"),
+            Self::SpellUseAlwaysFrom => Id::new("focus.spell.use_always.from"),
+            Self::SpellUseAlwaysTo => Id::new("focus.spell.use_always.to"),
         }
     }
 }
@@ -363,6 +369,8 @@ pub fn focus_ring(open: WhichPanel) -> Vec<FocusTarget> {
                 FocusTarget::SpellLanguage,
                 FocusTarget::SpellFolder,
                 FocusTarget::SpellBinary,
+                FocusTarget::SpellUseAlwaysFrom,
+                FocusTarget::SpellUseAlwaysTo,
             ]);
         }
         WhichPanel::Workspace | WhichPanel::Media | WhichPanel::Issues | WhichPanel::None => {}
@@ -762,6 +770,8 @@ mod tests {
             FocusTarget::SpellLanguage,
             FocusTarget::SpellFolder,
             FocusTarget::SpellBinary,
+            FocusTarget::SpellUseAlwaysFrom,
+            FocusTarget::SpellUseAlwaysTo,
         ];
         targets.extend((0..ACTIONS.len()).map(FocusTarget::Shortcut));
         let ids: std::collections::BTreeSet<String> = targets
@@ -818,6 +828,8 @@ mod tests {
                 FocusTarget::SpellLanguage,
                 FocusTarget::SpellFolder,
                 FocusTarget::SpellBinary,
+                FocusTarget::SpellUseAlwaysFrom,
+                FocusTarget::SpellUseAlwaysTo,
             ]
         );
     }

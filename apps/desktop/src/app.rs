@@ -363,6 +363,38 @@ const DIALOG_SUBTITLE_EXTENSIONS: &[&str] = &[
     "zeg",
 ];
 
+/// A side effect of a spell action that lives outside the document.
+#[derive(Clone, Debug)]
+enum SpellUndoReverse {
+    /// Only the document and issue list changed.
+    None,
+    /// A word added to `<language>_user.xml`.
+    UserWord(String),
+    /// A name added to the names list.
+    Name(String),
+    /// A use-always pair added or updated.
+    UseAlways {
+        from: String,
+        previous_to: Option<String>,
+        persisted: bool,
+    },
+}
+
+/// One spell-check action that can be undone from the panel.
+#[derive(Clone, Debug)]
+struct SpellUndoEntry {
+    /// The localized description of the action, shown when it is undone.
+    description: String,
+    /// The findings before the action.
+    issues: Vec<spell::SpellIssue>,
+    /// The session ignore list before the action.
+    ignored: Vec<String>,
+    /// Paragraph texts before the action, to restore through one snapshot.
+    paragraph_edits: Vec<(usize, String)>,
+    /// The side effect to reverse outside the document.
+    reverse: SpellUndoReverse,
+}
+
 /// The shell's state.
 pub struct DesktopApp {
     document: Document,
@@ -733,6 +765,20 @@ pub struct DesktopApp {
     spell_issues: Vec<spell::SpellIssue>,
     /// A generation counter that makes a stale scan result harmless.
     spell_generation: u64,
+    /// Words ignored for this session by "ignore all".
+    spell_ignored: Vec<String>,
+    /// The persisted and session "use always" pairs shown in the panel.
+    spell_use_always: Vec<spell::UseAlwaysPair>,
+    /// "Use always" pairs kept only for this session.
+    spell_session_pairs: Vec<spell::UseAlwaysPair>,
+    /// Whether change-all pairs are written to `<language>_UseAlways.xml`.
+    spell_remember_use_always: bool,
+    /// Spell actions that can still be undone, newest last.
+    spell_undo: Vec<SpellUndoEntry>,
+    /// The misspelled-word input for a new "use always" pair.
+    spell_use_always_from: String,
+    /// The replacement input for a new "use always" pair.
+    spell_use_always_to: String,
 }
 
 /// What the user did.
@@ -1086,15 +1132,31 @@ pub enum Message {
     /// Scan the open document with the configured backend.
     RunSpellcheck,
     /// The background spell scan finished.
-    SpellcheckFinished(u64, Result<Vec<spell::SpellIssue>, spell::SpellFailure>),
+    SpellcheckFinished(u64, Result<spell::SpellScan, spell::SpellFailure>),
     /// Replace one finding with a suggestion, by finding index.
     SpellApplySuggestion(usize, String),
     /// Replace every occurrence of one finding's word.
     SpellChangeAll(usize, String),
     /// Remove one finding from the list without editing.
     SpellIgnore(usize),
+    /// Remove every finding of one word and ignore it for this session.
+    SpellIgnoreAll(usize),
     /// Add one finding's word to the user dictionary.
     SpellAddWord(usize),
+    /// Add one finding's word to the names list.
+    SpellAddName(usize),
+    /// Undo the last spell action.
+    SpellUndo,
+    /// Toggle whether use-always pairs are remembered on disk.
+    SpellRememberToggled,
+    /// Remove one use-always pair by its misspelled word.
+    SpellRemoveUseAlways(String),
+    /// The new use-always "from" text changed.
+    SpellUseAlwaysFromChanged(String),
+    /// The new use-always "to" text changed.
+    SpellUseAlwaysToChanged(String),
+    /// Add the typed use-always pair.
+    SpellAddUseAlways,
 }
 
 /// Turn a blocking task's `JoinError` into the user-visible error string.
@@ -1280,6 +1342,7 @@ impl DesktopApp {
         let spell_language = preferences.spell_language.clone();
         let spell_folder = preferences.spell_dictionary_folder.clone();
         let spell_binary = preferences.spell_binary.clone();
+        let spell_remember_use_always = preferences.spell_remember_use_always;
         let recovery = RecoveryStore::default_store();
         let recoveries = recovery
             .as_ref()
@@ -1471,6 +1534,13 @@ impl DesktopApp {
             spell_status: String::new(),
             spell_issues: Vec::new(),
             spell_generation: 0,
+            spell_ignored: Vec::new(),
+            spell_use_always: Vec::new(),
+            spell_session_pairs: Vec::new(),
+            spell_remember_use_always,
+            spell_undo: Vec::new(),
+            spell_use_always_from: String::new(),
+            spell_use_always_to: String::new(),
         }
     }
 
@@ -2789,6 +2859,7 @@ impl DesktopApp {
                     self.show_media = false;
                     self.show_update_center = false;
                     self.spell_error.clear();
+                    self.spell_reload_use_always();
                     self.focus_panel_entry(WhichPanel::Spellcheck)
                 } else {
                     self.focus_after_close(WhichPanel::Spellcheck)
@@ -2828,8 +2899,43 @@ impl DesktopApp {
                 self.spell_ignore(index);
                 Task::none()
             }
+            Message::SpellIgnoreAll(index) => {
+                self.spell_ignore_all(index);
+                Task::none()
+            }
             Message::SpellAddWord(index) => {
                 self.spell_add_word(index);
+                Task::none()
+            }
+            Message::SpellAddName(index) => {
+                self.spell_add_name(index);
+                Task::none()
+            }
+            Message::SpellUndo => {
+                self.spell_undo();
+                Task::none()
+            }
+            Message::SpellRememberToggled => {
+                self.spell_remember_use_always = !self.spell_remember_use_always;
+                self.preferences.spell_remember_use_always = self.spell_remember_use_always;
+                self.persist_preferences();
+                self.spell_reload_use_always();
+                Task::none()
+            }
+            Message::SpellRemoveUseAlways(from) => {
+                self.spell_remove_use_always(from);
+                Task::none()
+            }
+            Message::SpellUseAlwaysFromChanged(value) => {
+                self.spell_use_always_from = value;
+                Task::none()
+            }
+            Message::SpellUseAlwaysToChanged(value) => {
+                self.spell_use_always_to = value;
+                Task::none()
+            }
+            Message::SpellAddUseAlways => {
+                self.spell_add_use_always();
                 Task::none()
             }
         }
@@ -3540,6 +3646,9 @@ impl DesktopApp {
         let language = self.spell_language.trim().to_string();
         let folder = self.spell_folder.trim().to_string();
         let binary = self.spell_binary.trim().to_string();
+        let ignored = self.spell_ignored.clone();
+        let session_pairs = self.spell_session_pairs.clone();
+        let remember_use_always = self.spell_remember_use_always;
         self.spell_busy = true;
         self.spell_error.clear();
         self.spell_issues.clear();
@@ -3551,8 +3660,16 @@ impl DesktopApp {
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    spell::scan_texts(&language, &folder, &binary, &texts)
-                        .map_err(spell::SpellFailure::from)
+                    spell::scan_texts(
+                        &language,
+                        &folder,
+                        &binary,
+                        &texts,
+                        &ignored,
+                        &session_pairs,
+                        remember_use_always,
+                    )
+                    .map_err(spell::SpellFailure::from)
                 })
                 .await
                 .unwrap_or_else(|error| {
@@ -3569,18 +3686,49 @@ impl DesktopApp {
     fn spellcheck_finished(
         &mut self,
         generation: u64,
-        result: Result<Vec<spell::SpellIssue>, spell::SpellFailure>,
+        result: Result<spell::SpellScan, spell::SpellFailure>,
     ) {
         if generation != self.spell_generation {
             return;
         }
         self.spell_busy = false;
         match result {
-            Ok(issues) => {
-                let count = issues.len();
-                self.spell_issues = issues;
+            Ok(scan) => {
+                let rewrites: Vec<(usize, String)> = scan
+                    .rewrites
+                    .into_iter()
+                    .filter_map(|rewrite| {
+                        self.document
+                            .paragraph(rewrite.paragraph_index)
+                            .filter(|paragraph| paragraph.text == rewrite.before)
+                            .map(|_| (rewrite.paragraph_index, rewrite.after))
+                    })
+                    .collect();
+                if !rewrites.is_empty() {
+                    self.document.replace_texts(&rewrites);
+                    self.refresh_editor();
+                }
+                let count = scan.issues.len();
+                self.spell_issues = scan.issues;
+                self.spell_use_always = scan.use_always;
+                self.spell_undo.clear();
                 self.spell_error.clear();
-                self.spell_status = if count == 0 {
+                self.spell_status = if scan.replacements > 0 {
+                    if count == 0 {
+                        self.tf(
+                            "spell.clean_after_replacements",
+                            &[("count", &scan.replacements.to_string())],
+                        )
+                    } else {
+                        self.tf(
+                            "spell.found_after_replacements",
+                            &[
+                                ("count", &count.to_string()),
+                                ("replacements", &scan.replacements.to_string()),
+                            ],
+                        )
+                    }
+                } else if count == 0 {
                     self.t("spell.clean")
                 } else {
                     self.tf("spell.found", &[("count", &count.to_string())])
@@ -3618,11 +3766,76 @@ impl DesktopApp {
             spell::SpellFailure::AddMissingFolder => self.t("spell.error.add_missing_folder"),
             spell::SpellFailure::AddMissingLanguage => self.t("spell.error.add_missing_language"),
             spell::SpellFailure::AddDictionary => self.t("spell.error.add_dictionary"),
+            spell::SpellFailure::RemoveDictionary => self.t("spell.error.remove_dictionary"),
+            spell::SpellFailure::Names => self.t("spell.error.names"),
+            spell::SpellFailure::UseAlways => self.t("spell.error.use_always"),
             spell::SpellFailure::Scan => self.t("spell.error.scan"),
             spell::SpellFailure::Internal(detail) => {
                 self.tf("spell.error.internal", &[("error", detail)])
             }
         }
+    }
+
+    /// Whether a use-always write has a folder and language to target.
+    fn spell_can_persist_use_always(&self) -> bool {
+        self.spell_remember_use_always
+            && !self.spell_folder.trim().is_empty()
+            && !self.spell_language.trim().is_empty()
+    }
+
+    /// Load the persisted use-always list for the current language and merge
+    /// session-only pairs on top.
+    fn spell_reload_use_always(&mut self) {
+        let mut merged = if self.spell_remember_use_always {
+            match spell::load_use_always(&self.spell_folder, &self.spell_language) {
+                Ok(pairs) => pairs,
+                Err(error) => {
+                    self.spell_fail_use_always(error);
+                    return;
+                }
+            }
+        } else {
+            Vec::new()
+        };
+        for pair in &self.spell_session_pairs {
+            spell::upsert_use_always(&mut merged, &pair.from, &pair.to);
+        }
+        self.spell_use_always = merged;
+    }
+
+    /// Report a use-always list failure without touching the document.
+    fn spell_fail_use_always(&mut self, error: spell::SpellError) {
+        let failure = spell::SpellFailure::from(error);
+        self.spell_status.clear();
+        self.spell_error = self.spell_error_text(&failure);
+        self.status = self.spell_error.clone();
+    }
+
+    /// Report an undo-side-effect failure and keep the undo entry.
+    fn spell_fail_undo(&mut self, error: spell::SpellError) {
+        let failure = spell::SpellFailure::from(error);
+        self.spell_status.clear();
+        self.spell_error = self.tf(
+            "spell.undo_error",
+            &[("error", &self.spell_error_text(&failure))],
+        );
+        self.status = self.spell_error.clone();
+    }
+
+    /// Record the state before a spell action so the panel can undo it.
+    fn spell_push_undo(
+        &mut self,
+        description: String,
+        paragraph_edits: Vec<(usize, String)>,
+        reverse: SpellUndoReverse,
+    ) {
+        self.spell_undo.push(SpellUndoEntry {
+            description,
+            issues: self.spell_issues.clone(),
+            ignored: self.spell_ignored.clone(),
+            paragraph_edits,
+            reverse,
+        });
     }
 
     /// Replace one finding with a suggestion and keep the remaining findings in
@@ -3644,6 +3857,16 @@ impl DesktopApp {
             self.status = self.spell_error.clone();
             return;
         };
+        let description = self.tf(
+            "spell.applied",
+            &[("word", &issue.word), ("replacement", &replacement)],
+        );
+        let old_text = paragraph.text.clone();
+        self.spell_push_undo(
+            description,
+            vec![(issue.paragraph_index, old_text)],
+            SpellUndoReverse::None,
+        );
         self.document
             .set_paragraph_text(issue.paragraph_index, updated);
         self.refresh_editor();
@@ -3664,21 +3887,69 @@ impl DesktopApp {
         self.status = self.spell_status.clone();
     }
 
-    /// Replace every occurrence of one finding's word in one undo step.
+    /// Replace every occurrence of one finding's word in one undo step and
+    /// remember the replacement as a "use always" pair.
     fn spell_change_all(&mut self, index: usize, replacement: String) {
         let Some(issue) = self.spell_issues.get(index).cloned() else {
             return;
         };
         let mut edits = Vec::new();
+        let mut edits_before = Vec::new();
         for (paragraph_index, paragraph) in self.document.subtitle().paragraphs.iter().enumerate() {
             if let Some(updated) =
                 spell::replace_all_word(&paragraph.text, &issue.word, &replacement)
+                && updated != paragraph.text
             {
                 edits.push((paragraph_index, updated));
+                edits_before.push((paragraph_index, paragraph.text.clone()));
             }
         }
+        if edits.is_empty() {
+            self.spell_issues.remove(index);
+            self.spell_error = self.t("spell.stale");
+            self.spell_status.clear();
+            self.status = self.spell_error.clone();
+            return;
+        }
+        let previous_to = self
+            .spell_use_always
+            .iter()
+            .find(|pair| pair.from == issue.word)
+            .map(|pair| pair.to.clone());
+        let persisted = self.spell_can_persist_use_always();
+        if persisted {
+            let mut disk = match spell::load_use_always(&self.spell_folder, &self.spell_language) {
+                Ok(pairs) => pairs,
+                Err(error) => {
+                    self.spell_fail_use_always(error);
+                    return;
+                }
+            };
+            spell::upsert_use_always(&mut disk, &issue.word, &replacement);
+            if let Err(error) =
+                spell::save_use_always(&self.spell_folder, &self.spell_language, &disk)
+            {
+                self.spell_fail_use_always(error);
+                return;
+            }
+            spell::remove_use_always(&mut self.spell_session_pairs, &issue.word);
+        } else {
+            spell::upsert_use_always(&mut self.spell_session_pairs, &issue.word, &replacement);
+        }
+        spell::upsert_use_always(&mut self.spell_use_always, &issue.word, &replacement);
+        let description = self.tf("spell.changed_all", &[("word", &issue.word)]);
+        self.spell_push_undo(
+            description,
+            edits_before,
+            SpellUndoReverse::UseAlways {
+                from: issue.word.clone(),
+                previous_to,
+                persisted,
+            },
+        );
         let changed = self.document.replace_texts(&edits);
         if changed == 0 {
+            self.spell_undo.pop();
             self.spell_issues.remove(index);
             self.spell_error = self.t("spell.stale");
             self.spell_status.clear();
@@ -3697,9 +3968,29 @@ impl DesktopApp {
         let Some(issue) = self.spell_issues.get(index).cloned() else {
             return;
         };
+        let description = self.tf("spell.ignored", &[("word", &issue.word)]);
+        self.spell_push_undo(description, Vec::new(), SpellUndoReverse::None);
         self.spell_issues.remove(index);
         self.spell_error.clear();
         self.spell_status = self.tf("spell.ignored", &[("word", &issue.word)]);
+        self.status = self.spell_status.clone();
+    }
+
+    /// Drop every finding of one word and remember it for the next scans.
+    fn spell_ignore_all(&mut self, index: usize) {
+        let Some(issue) = self.spell_issues.get(index).cloned() else {
+            return;
+        };
+        let description = self.tf("spell.ignored_all", &[("word", &issue.word)]);
+        self.spell_push_undo(description, Vec::new(), SpellUndoReverse::None);
+        if !spell::word_is_ignored(&issue.word, &self.spell_ignored) {
+            self.spell_ignored.push(issue.word.clone());
+        }
+        let ignored = vec![issue.word.clone()];
+        self.spell_issues
+            .retain(|found| !spell::word_is_ignored(&found.word, &ignored));
+        self.spell_error.clear();
+        self.spell_status = self.tf("spell.ignored_all", &[("word", &issue.word)]);
         self.status = self.spell_status.clone();
     }
 
@@ -3712,6 +4003,12 @@ impl DesktopApp {
             .map_err(spell::SpellFailure::from)
         {
             Ok(()) => {
+                let description = self.tf("spell.added_word", &[("word", &issue.word)]);
+                self.spell_push_undo(
+                    description,
+                    Vec::new(),
+                    SpellUndoReverse::UserWord(issue.word.clone()),
+                );
                 self.spell_issues.retain(|found| found.word != issue.word);
                 self.spell_error.clear();
                 self.spell_status = self.tf("spell.added_word", &[("word", &issue.word)]);
@@ -3726,6 +4023,188 @@ impl DesktopApp {
                 self.status = self.spell_error.clone();
             }
         }
+    }
+
+    /// Add one finding's word to the names list and drop matching findings.
+    fn spell_add_name(&mut self, index: usize) {
+        let Some(issue) = self.spell_issues.get(index).cloned() else {
+            return;
+        };
+        match spell::add_name_word(&self.spell_folder, &self.spell_language, &issue.word)
+            .map_err(spell::SpellFailure::from)
+        {
+            Ok(()) => {
+                let description = self.tf("spell.added_name", &[("word", &issue.word)]);
+                self.spell_push_undo(
+                    description,
+                    Vec::new(),
+                    SpellUndoReverse::Name(issue.word.clone()),
+                );
+                self.spell_issues.retain(|found| found.word != issue.word);
+                self.spell_error.clear();
+                self.spell_status = self.tf("spell.added_name", &[("word", &issue.word)]);
+                self.status = self.spell_status.clone();
+            }
+            Err(error) => {
+                self.spell_status.clear();
+                self.spell_error = self.tf(
+                    "spell.add_name_error",
+                    &[("error", &self.spell_error_text(&error))],
+                );
+                self.status = self.spell_error.clone();
+            }
+        }
+    }
+
+    /// Undo the newest spell action: restore the document, findings, ignored
+    /// words and any dictionary, name or use-always side effect.
+    fn spell_undo(&mut self) {
+        let Some(entry) = self.spell_undo.last().cloned() else {
+            self.spell_status = self.t("spell.nothing_to_undo");
+            self.status = self.spell_status.clone();
+            return;
+        };
+        match &entry.reverse {
+            SpellUndoReverse::None => {}
+            SpellUndoReverse::UserWord(word) => {
+                if let Err(error) =
+                    spell::remove_user_word(&self.spell_folder, &self.spell_language, word)
+                {
+                    self.spell_fail_undo(error);
+                    return;
+                }
+            }
+            SpellUndoReverse::Name(word) => {
+                if let Err(error) =
+                    spell::remove_name_word(&self.spell_folder, &self.spell_language, word)
+                {
+                    self.spell_fail_undo(error);
+                    return;
+                }
+            }
+            SpellUndoReverse::UseAlways {
+                from,
+                previous_to,
+                persisted,
+            } => {
+                if *persisted {
+                    let mut disk =
+                        match spell::load_use_always(&self.spell_folder, &self.spell_language) {
+                            Ok(pairs) => pairs,
+                            Err(error) => {
+                                self.spell_fail_use_always(error);
+                                return;
+                            }
+                        };
+                    match previous_to {
+                        Some(to) => {
+                            spell::upsert_use_always(&mut disk, from, to);
+                        }
+                        None => {
+                            spell::remove_use_always(&mut disk, from);
+                        }
+                    }
+                    if let Err(error) =
+                        spell::save_use_always(&self.spell_folder, &self.spell_language, &disk)
+                    {
+                        self.spell_fail_use_always(error);
+                        return;
+                    }
+                }
+                let mut restored = self.spell_use_always.clone();
+                match previous_to {
+                    Some(to) => {
+                        spell::upsert_use_always(&mut restored, from, to);
+                    }
+                    None => {
+                        spell::remove_use_always(&mut restored, from);
+                    }
+                }
+                self.spell_use_always = restored;
+                if !*persisted {
+                    match previous_to {
+                        Some(to) => {
+                            spell::upsert_use_always(&mut self.spell_session_pairs, from, to);
+                        }
+                        None => {
+                            spell::remove_use_always(&mut self.spell_session_pairs, from);
+                        }
+                    }
+                }
+            }
+        }
+        if !entry.paragraph_edits.is_empty() {
+            self.document.replace_texts(&entry.paragraph_edits);
+            self.refresh_editor();
+        }
+        self.spell_issues = entry.issues;
+        self.spell_ignored = entry.ignored;
+        self.spell_undo.pop();
+        self.spell_error.clear();
+        self.spell_status = self.tf("spell.undone", &[("action", &entry.description)]);
+        self.status = self.spell_status.clone();
+    }
+
+    /// Add the typed use-always pair from the list editor.
+    fn spell_add_use_always(&mut self) {
+        let from = self.spell_use_always_from.trim().to_string();
+        let to = self.spell_use_always_to.trim().to_string();
+        if from.is_empty() || to.is_empty() || from == to {
+            self.spell_status.clear();
+            self.spell_error = self.t("spell.use_always_invalid");
+            self.status = self.spell_error.clone();
+            return;
+        }
+        if self.spell_can_persist_use_always() {
+            let mut disk = match spell::load_use_always(&self.spell_folder, &self.spell_language) {
+                Ok(pairs) => pairs,
+                Err(error) => {
+                    self.spell_fail_use_always(error);
+                    return;
+                }
+            };
+            spell::upsert_use_always(&mut disk, &from, &to);
+            if let Err(error) =
+                spell::save_use_always(&self.spell_folder, &self.spell_language, &disk)
+            {
+                self.spell_fail_use_always(error);
+                return;
+            }
+            spell::remove_use_always(&mut self.spell_session_pairs, &from);
+        } else {
+            spell::upsert_use_always(&mut self.spell_session_pairs, &from, &to);
+        }
+        spell::upsert_use_always(&mut self.spell_use_always, &from, &to);
+        self.spell_use_always_from.clear();
+        self.spell_use_always_to.clear();
+        self.spell_error.clear();
+        self.spell_status = self.tf("spell.use_always_added", &[("from", &from), ("to", &to)]);
+        self.status = self.spell_status.clone();
+    }
+
+    /// Remove one use-always pair from the panel editor and its file.
+    fn spell_remove_use_always(&mut self, from: String) {
+        if self.spell_can_persist_use_always() {
+            let mut disk = match spell::load_use_always(&self.spell_folder, &self.spell_language) {
+                Ok(pairs) => pairs,
+                Err(error) => {
+                    self.spell_fail_use_always(error);
+                    return;
+                }
+            };
+            if spell::remove_use_always(&mut disk, &from)
+                && let Err(error) =
+                    spell::save_use_always(&self.spell_folder, &self.spell_language, &disk)
+            {
+                self.spell_fail_use_always(error);
+                return;
+            }
+        }
+        spell::remove_use_always(&mut self.spell_use_always, &from);
+        spell::remove_use_always(&mut self.spell_session_pairs, &from);
+        self.spell_error.clear();
+        self.spell_status = self.tf("spell.use_always_removed", &[("from", &from)]);
+        self.status = self.spell_status.clone();
     }
 
     /// A native modal picker. It blocks until the user answers, which is what
@@ -4269,6 +4748,7 @@ impl DesktopApp {
         built.spell_language = self.spell_language.clone();
         built.spell_dictionary_folder = self.spell_folder.clone();
         built.spell_binary = self.spell_binary.clone();
+        built.spell_remember_use_always = self.spell_remember_use_always;
         built.language = self.localization.current_language().code().to_string();
         let Some(path) = self.preferences_path.clone() else {
             self.preferences_error = self.t("error.preferences_unknown_dir");
@@ -4337,6 +4817,7 @@ impl DesktopApp {
         self.spell_language = self.preferences.spell_language.clone();
         self.spell_folder = self.preferences.spell_dictionary_folder.clone();
         self.spell_binary = self.preferences.spell_binary.clone();
+        self.spell_remember_use_always = self.preferences.spell_remember_use_always;
     }
 
     /// Add the files the native dialog returns, keeping the queue unique.
@@ -10918,6 +11399,24 @@ impl DesktopApp {
             }
         }
 
+        if let Some(entry) = self.spell_undo.last() {
+            body = body.push(rtl_row(
+                direction,
+                theme::SPACE_SM,
+                vec![
+                    button(text(self.t("spell.undo")).size(theme::TEXT_SMALL))
+                        .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                        .style(theme::btn_secondary)
+                        .on_press(Message::SpellUndo)
+                        .into(),
+                    text(entry.description.clone())
+                        .size(theme::TEXT_SMALL)
+                        .style(muted_text_style)
+                        .into(),
+                ],
+            ));
+        }
+
         for (index, issue) in self.spell_issues.iter().enumerate() {
             let paragraph_index = (issue.paragraph_index + 1).to_string();
             let paragraph_label = self.tf("spell.paragraph", &[("index", &paragraph_index)]);
@@ -10956,21 +11455,34 @@ impl DesktopApp {
                 card = card.push(suggestions);
             }
 
-            let mut actions: Vec<Element<'_, Message>> = vec![
+            let actions: Vec<Element<'_, Message>> = vec![
                 button(text(self.t("spell.ignore")).size(theme::TEXT_SMALL))
                     .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
                     .style(theme::btn_ghost)
                     .on_press(Message::SpellIgnore(index))
                     .into(),
+                button(text(self.t("spell.ignore_all")).size(theme::TEXT_SMALL))
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_ghost)
+                    .on_press(Message::SpellIgnoreAll(index))
+                    .into(),
+            ];
+            card = card.push(rtl_row(direction, theme::SPACE_SM, actions));
+            let mut dictionary_actions: Vec<Element<'_, Message>> = vec![
                 button(text(self.t("spell.add_word")).size(theme::TEXT_SMALL))
                     .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
                     .style(theme::btn_secondary)
                     .on_press(Message::SpellAddWord(index))
                     .into(),
+                button(text(self.t("spell.add_name")).size(theme::TEXT_SMALL))
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_secondary)
+                    .on_press(Message::SpellAddName(index))
+                    .into(),
             ];
             if let Some(first) = issue.suggestions.first() {
                 let change_all_label = self.tf("spell.change_all_hint", &[("replacement", first)]);
-                actions.push(
+                dictionary_actions.push(
                     button(text(change_all_label).size(theme::TEXT_SMALL))
                         .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
                         .style(theme::btn_secondary)
@@ -10978,7 +11490,7 @@ impl DesktopApp {
                         .into(),
                 );
             }
-            card = card.push(rtl_row(direction, theme::SPACE_SM, actions));
+            card = card.push(rtl_row(direction, theme::SPACE_SM, dictionary_actions));
             body = body.push(
                 container(card)
                     .padding(theme::SPACE_SM)
@@ -10986,6 +11498,78 @@ impl DesktopApp {
                     .style(theme::subpanel),
             );
         }
+        body = body.push(
+            text(self.t("spell.use_always_title"))
+                .size(theme::TEXT_BODY)
+                .font(theme::ui_semibold_font()),
+        );
+        body = body.push(
+            checkbox(self.spell_remember_use_always)
+                .label(self.t("spell.remember_use_always"))
+                .on_toggle(|_| Message::SpellRememberToggled)
+                .size(14)
+                .text_size(theme::TEXT_BODY)
+                .font(theme::ui_font())
+                .style(theme::checkbox_style),
+        );
+        if self.spell_use_always.is_empty() {
+            body = body.push(empty_state(
+                text(self.t("spell.use_always_empty"))
+                    .size(theme::TEXT_SMALL)
+                    .style(muted_text_style),
+            ));
+        } else {
+            for pair in &self.spell_use_always {
+                body = body.push(rtl_row(
+                    direction,
+                    theme::SPACE_SM,
+                    vec![
+                        text(format!("{} → {}", pair.from, pair.to))
+                            .size(theme::TEXT_SMALL)
+                            .into(),
+                        button(text(self.t("spell.use_always_remove")).size(theme::TEXT_HINT))
+                            .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                            .style(theme::btn_ghost)
+                            .on_press(Message::SpellRemoveUseAlways(pair.from.clone()))
+                            .into(),
+                    ],
+                ));
+            }
+        }
+        body = body.push(rtl_row(
+            direction,
+            theme::SPACE_SM,
+            vec![
+                text_input(
+                    &self.t("spell.use_always_from_placeholder"),
+                    &self.spell_use_always_from,
+                )
+                .id(FocusTarget::SpellUseAlwaysFrom.id())
+                .on_input(Message::SpellUseAlwaysFromChanged)
+                .style(theme::input)
+                .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                .size(theme::TEXT_BODY)
+                .width(Length::Fill)
+                .into(),
+                text_input(
+                    &self.t("spell.use_always_to_placeholder"),
+                    &self.spell_use_always_to,
+                )
+                .id(FocusTarget::SpellUseAlwaysTo.id())
+                .on_input(Message::SpellUseAlwaysToChanged)
+                .style(theme::input)
+                .padding([theme::INPUT_PAD_Y, theme::INPUT_PAD_X])
+                .size(theme::TEXT_BODY)
+                .width(Length::Fill)
+                .into(),
+            ],
+        ));
+        body = body.push(
+            button(text(self.t("spell.use_always_add")).size(theme::TEXT_SMALL))
+                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                .style(theme::btn_secondary)
+                .on_press(Message::SpellAddUseAlways),
+        );
         body = body.push(
             text(self.t("spell.footer"))
                 .size(theme::TEXT_HINT)
@@ -15681,6 +16265,305 @@ mod tests {
     }
 
     #[test]
+    fn spell_finished_applies_rewrites_and_skips_stale_paragraphs() {
+        let mut app = two_cue_app();
+        app.document.set_paragraph_text(0, "teh wrld");
+        app.document.set_paragraph_text(1, "teh world");
+        app.spell_generation = 7;
+        app.spell_busy = true;
+        let scan = spell::SpellScan {
+            issues: vec![spell::SpellIssue {
+                paragraph_index: 0,
+                word: "wrld".to_string(),
+                char_index: 4,
+                suggestions: Vec::new(),
+            }],
+            rewrites: vec![
+                spell::SpellRewrite {
+                    paragraph_index: 0,
+                    before: "teh wrld".to_string(),
+                    after: "the wrld".to_string(),
+                },
+                spell::SpellRewrite {
+                    paragraph_index: 1,
+                    before: "a different old text".to_string(),
+                    after: "the world".to_string(),
+                },
+            ],
+            replacements: 1,
+            use_always: vec![spell::UseAlwaysPair {
+                from: "teh".to_string(),
+                to: "the".to_string(),
+            }],
+        };
+        let _ = app.update(Message::SpellcheckFinished(7, Ok(scan)));
+        assert!(!app.spell_busy);
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "the wrld");
+        assert_eq!(
+            app.document.paragraph(1).expect("row 1").text,
+            "teh world",
+            "a paragraph edited since the scan is never overwritten"
+        );
+        assert_eq!(app.spell_issues.len(), 1);
+        assert_eq!(
+            app.spell_use_always,
+            vec![spell::UseAlwaysPair {
+                from: "teh".to_string(),
+                to: "the".to_string(),
+            }]
+        );
+        assert_eq!(
+            app.spell_status,
+            app.tf(
+                "spell.found_after_replacements",
+                &[("count", "1"), ("replacements", "1")]
+            )
+        );
+
+        app.spell_generation = 8;
+        app.spell_busy = true;
+        let clean = spell::SpellScan {
+            replacements: 2,
+            ..Default::default()
+        };
+        let _ = app.update(Message::SpellcheckFinished(8, Ok(clean)));
+        assert_eq!(
+            app.spell_status,
+            app.tf("spell.clean_after_replacements", &[("count", "2")])
+        );
+    }
+
+    #[test]
+    fn spell_ignore_all_remembers_the_word_and_undo_restores_it() {
+        let mut app = two_cue_app();
+        app.spell_issues = vec![
+            spell::SpellIssue {
+                paragraph_index: 0,
+                word: "helo".to_string(),
+                char_index: 0,
+                suggestions: Vec::new(),
+            },
+            spell::SpellIssue {
+                paragraph_index: 0,
+                word: "wrld".to_string(),
+                char_index: 5,
+                suggestions: Vec::new(),
+            },
+            spell::SpellIssue {
+                paragraph_index: 1,
+                word: "helo".to_string(),
+                char_index: 0,
+                suggestions: Vec::new(),
+            },
+        ];
+        let _ = app.update(Message::SpellIgnoreAll(0));
+        assert_eq!(app.spell_ignored, vec!["helo".to_string()]);
+        assert_eq!(app.spell_issues.len(), 1);
+        assert_eq!(app.spell_issues[0].word, "wrld");
+        assert_eq!(
+            app.spell_status,
+            app.tf("spell.ignored_all", &[("word", "helo")])
+        );
+
+        let _ = app.update(Message::SpellUndo);
+        assert!(app.spell_ignored.is_empty());
+        assert_eq!(app.spell_issues.len(), 3);
+        assert_eq!(
+            app.spell_status,
+            app.tf(
+                "spell.undone",
+                &[("action", "Ignored all occurrences of helo")]
+            )
+        );
+
+        let _ = app.update(Message::SpellUndo);
+        assert_eq!(app.spell_status, app.t("spell.nothing_to_undo"));
+        assert_eq!(app.spell_issues.len(), 3);
+    }
+
+    #[test]
+    fn spell_change_all_persists_use_always_and_undo_reverses_both() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let folder = directory.path().display().to_string();
+        let mut app = two_cue_app();
+        app.document.set_paragraph_text(0, "teh wrld");
+        app.document.set_paragraph_text(1, "teh again");
+        app.spell_folder = folder.clone();
+        app.spell_language = "en_US".to_string();
+        app.spell_remember_use_always = true;
+        app.spell_issues = vec![
+            spell::SpellIssue {
+                paragraph_index: 0,
+                word: "teh".to_string(),
+                char_index: 0,
+                suggestions: vec!["the".to_string()],
+            },
+            spell::SpellIssue {
+                paragraph_index: 0,
+                word: "wrld".to_string(),
+                char_index: 4,
+                suggestions: Vec::new(),
+            },
+        ];
+        let _ = app.update(Message::SpellChangeAll(0, "the".to_string()));
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "the wrld");
+        assert_eq!(app.document.paragraph(1).expect("row 1").text, "the again");
+        assert_eq!(app.spell_issues.len(), 1);
+        assert_eq!(
+            spell::load_use_always(&folder, "en_US").expect("reads pairs"),
+            vec![spell::UseAlwaysPair {
+                from: "teh".to_string(),
+                to: "the".to_string(),
+            }]
+        );
+        assert_eq!(
+            app.spell_use_always,
+            vec![spell::UseAlwaysPair {
+                from: "teh".to_string(),
+                to: "the".to_string(),
+            }]
+        );
+
+        let _ = app.update(Message::SpellUndo);
+        assert_eq!(app.document.paragraph(0).expect("row 0").text, "teh wrld");
+        assert_eq!(app.document.paragraph(1).expect("row 1").text, "teh again");
+        assert_eq!(app.spell_issues.len(), 2);
+        assert!(
+            spell::load_use_always(&folder, "en_US")
+                .expect("reads pairs")
+                .is_empty()
+        );
+        assert!(app.spell_use_always.is_empty());
+    }
+
+    #[test]
+    fn spell_use_always_editor_persists_only_when_remembered() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let folder = directory.path().display().to_string();
+        let mut app = two_cue_app();
+        // Toggling persists preferences: never touch the real settings file.
+        app.preferences_path = Some(directory.path().join("preferences.json"));
+        app.spell_folder = folder.clone();
+        app.spell_language = "en_US".to_string();
+        app.spell_remember_use_always = true;
+        app.preferences.spell_remember_use_always = true;
+        let _ = app.update(Message::SpellUseAlwaysFromChanged("teh".to_string()));
+        let _ = app.update(Message::SpellUseAlwaysToChanged("the".to_string()));
+        let _ = app.update(Message::SpellAddUseAlways);
+        assert_eq!(app.spell_use_always_from, "");
+        assert_eq!(app.spell_use_always_to, "");
+        assert_eq!(
+            app.spell_use_always,
+            vec![spell::UseAlwaysPair {
+                from: "teh".to_string(),
+                to: "the".to_string(),
+            }]
+        );
+        assert_eq!(
+            spell::load_use_always(&folder, "en_US").expect("reads pairs"),
+            vec![spell::UseAlwaysPair {
+                from: "teh".to_string(),
+                to: "the".to_string(),
+            }]
+        );
+
+        let _ = app.update(Message::SpellRememberToggled);
+        assert!(!app.spell_remember_use_always);
+        assert!(
+            app.spell_use_always.is_empty(),
+            "persisted pairs are hidden while remembering is off"
+        );
+        let _ = app.update(Message::SpellUseAlwaysFromChanged("recieve".to_string()));
+        let _ = app.update(Message::SpellUseAlwaysToChanged("receive".to_string()));
+        let _ = app.update(Message::SpellAddUseAlways);
+        assert_eq!(
+            app.spell_session_pairs,
+            vec![spell::UseAlwaysPair {
+                from: "recieve".to_string(),
+                to: "receive".to_string(),
+            }]
+        );
+        assert_eq!(
+            app.spell_use_always,
+            vec![spell::UseAlwaysPair {
+                from: "recieve".to_string(),
+                to: "receive".to_string(),
+            }]
+        );
+        assert_eq!(
+            spell::load_use_always(&folder, "en_US").expect("reads pairs"),
+            vec![spell::UseAlwaysPair {
+                from: "teh".to_string(),
+                to: "the".to_string(),
+            }],
+            "a session-only pair is not written to disk"
+        );
+
+        let _ = app.update(Message::SpellRememberToggled);
+        assert!(app.spell_remember_use_always);
+        assert_eq!(app.spell_use_always.len(), 2);
+        let _ = app.update(Message::SpellRemoveUseAlways("teh".to_string()));
+        assert!(
+            spell::load_use_always(&folder, "en_US")
+                .expect("reads pairs")
+                .is_empty()
+        );
+        assert_eq!(app.spell_use_always.len(), 1);
+        assert_eq!(app.spell_use_always[0].from, "recieve");
+
+        let _ = app.update(Message::SpellUseAlwaysFromChanged(" ".to_string()));
+        let _ = app.update(Message::SpellUseAlwaysToChanged(" ".to_string()));
+        let _ = app.update(Message::SpellAddUseAlways);
+        assert_eq!(app.spell_error, app.t("spell.use_always_invalid"));
+    }
+
+    #[test]
+    #[allow(clippy::disallowed_methods)] // Tests re-read the tiny files they just wrote.
+    fn spell_add_name_and_word_are_written_and_undone() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let folder = directory.path().display().to_string();
+        let mut app = two_cue_app();
+        app.spell_folder = folder.clone();
+        app.spell_language = "en_US".to_string();
+        app.spell_issues = vec![spell::SpellIssue {
+            paragraph_index: 0,
+            word: "Zeidex".to_string(),
+            char_index: 0,
+            suggestions: Vec::new(),
+        }];
+        let _ = app.update(Message::SpellAddName(0));
+        assert!(app.spell_issues.is_empty());
+        let names_file = directory.path().join("en_names_user.xml");
+        assert!(
+            std::fs::read_to_string(&names_file)
+                .expect("names file exists")
+                .contains("Zeidex")
+        );
+        let _ = app.update(Message::SpellUndo);
+        assert_eq!(app.spell_issues.len(), 1);
+        assert!(
+            !std::fs::read_to_string(&names_file)
+                .expect("names file exists")
+                .contains("Zeidex")
+        );
+
+        let _ = app.update(Message::SpellAddWord(0));
+        let user_file = directory.path().join("en_US_user.xml");
+        assert!(
+            std::fs::read_to_string(&user_file)
+                .expect("user dictionary exists")
+                .contains("zeidex")
+        );
+        let _ = app.update(Message::SpellUndo);
+        assert_eq!(app.spell_issues.len(), 1);
+        assert!(
+            !std::fs::read_to_string(&user_file)
+                .expect("user dictionary exists")
+                .contains("zeidex")
+        );
+    }
+
+    #[test]
     fn stale_spell_findings_are_reported_not_applied() {
         let mut app = two_cue_app();
         app.document.set_paragraph_text(0, "hello wrld");
@@ -15741,15 +16624,30 @@ mod tests {
             char_index: 0,
             suggestions: Vec::new(),
         };
-        let _ = app.update(Message::SpellcheckFinished(1, Ok(vec![issue.clone()])));
+        let _ = app.update(Message::SpellcheckFinished(
+            1,
+            Ok(spell::SpellScan {
+                issues: vec![issue.clone()],
+                ..Default::default()
+            }),
+        ));
         assert!(app.spell_busy, "a stale scan does not touch state");
 
-        let _ = app.update(Message::SpellcheckFinished(2, Ok(vec![issue])));
+        let _ = app.update(Message::SpellcheckFinished(
+            2,
+            Ok(spell::SpellScan {
+                issues: vec![issue],
+                ..Default::default()
+            }),
+        ));
         assert!(!app.spell_busy);
         assert_eq!(app.spell_issues.len(), 1);
         assert_eq!(app.spell_status, app.tf("spell.found", &[("count", "1")]));
 
-        let _ = app.update(Message::SpellcheckFinished(2, Ok(Vec::new())));
+        let _ = app.update(Message::SpellcheckFinished(
+            2,
+            Ok(spell::SpellScan::default()),
+        ));
         assert!(app.spell_issues.is_empty());
         assert_eq!(app.spell_status, app.t("spell.clean"));
 
@@ -15798,6 +16696,24 @@ mod tests {
             "no raw English helper text in Arabic UI: {}",
             app.spell_error
         );
+
+        for (failure, key) in [
+            (
+                spell::SpellFailure::RemoveDictionary,
+                "spell.error.remove_dictionary",
+            ),
+            (spell::SpellFailure::Names, "spell.error.names"),
+            (spell::SpellFailure::UseAlways, "spell.error.use_always"),
+        ] {
+            app.spell_generation = app.spell_generation.wrapping_add(1);
+            let generation = app.spell_generation;
+            app.spell_busy = true;
+            let _ = app.update(Message::SpellcheckFinished(generation, Err(failure)));
+            assert_eq!(
+                app.spell_error,
+                app.tf("spell.error", &[("error", &app.t(key))])
+            );
+        }
     }
 
     #[test]
@@ -15813,6 +16729,8 @@ mod tests {
         prefs.spell_language = "ar".to_string();
         prefs.spell_dictionary_folder = "/tmp/dicts".to_string();
         prefs.spell_binary = "/usr/bin/hunspell".to_string();
+        assert!(prefs.spell_remember_use_always);
+        prefs.spell_remember_use_always = false;
         prefs.save(&path).expect("save preferences");
         let loaded = Preferences::load(&path);
         assert_eq!(loaded.update_manifest_url, prefs.update_manifest_url);
@@ -15821,6 +16739,7 @@ mod tests {
         assert_eq!(loaded.spell_language, "ar");
         assert_eq!(loaded.spell_dictionary_folder, "/tmp/dicts");
         assert_eq!(loaded.spell_binary, "/usr/bin/hunspell");
+        assert!(!loaded.spell_remember_use_always);
         assert!(loaded.offline_mode);
 
         let raw = Preferences {

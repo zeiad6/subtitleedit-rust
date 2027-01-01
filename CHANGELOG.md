@@ -5,6 +5,79 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Spell-check parity — change-all rewrite, UseAlways list, desktop undo and CLI flags — 2027-01-01
+
+#### Added
+
+- Engine (`crates/spellcheck`): `<language>_UseAlways.xml` helpers
+  (`use_always_list_path`, `read_use_always_list`, `write_use_always_list`,
+  re-exported from `lib.rs`); `SpellCheckConfig::remember_use_always_list`
+  (default `true`) with `with_remember_use_always_list` and
+  `SpellChecker::{reload_use_always_list, use_always_list,
+  use_always_list_add, use_always_list_remove}`; session-only change-all pairs
+  (`SpellChecker::add_session_change_all_word`) that are never written to
+  disk.
+- Engine change-all rewrite and paragraph scanning:
+  `SpellChecker::scan_paragraph`, `scan_line`, `check_word_in_text`,
+  `ParagraphScan`, `ScanMatch`, `WordVerdict`, `SpellCheckCounters` and
+  `SpellCheckError::ChangeAll`. Change-all pairs replace only misspelled
+  words (exact-case map lookup, trailing-apostrophe suffix fallback,
+  suggestions only when no replacement applies); a scan that exceeds its
+  replacement budget (`tokens * 4 + 64`) returns `ChangeAll` instead of
+  looping.
+- Desktop: per-word spell undo stack (`SpellUndoEntry`, `SpellUndoReverse`),
+  **Ignore all**, **Add to names**, a Use always list editor (**Add pair**,
+  **Remove**, invalid-pair refusal), and the `spell_remember_use_always`
+  preference (default on) with a **Remember use-always list** toggle.
+  Change-all persists to `<language>_UseAlways.xml` when remembering is
+  enabled and a folder/language are configured, otherwise keeps a
+  session-only pair; undo reverses disk or session side effects and restores
+  paragraph edits, findings and ignored words. The panel reloads the disk list
+  merged with session pairs when opened.
+- Desktop locale: 25 new English/Arabic `spell.*` message IDs (undo, ignore
+  all, add name, UseAlways, remember toggle, clean/found after replacements
+  and extra error variants); both catalogues now carry **895 identical
+  message IDs**.
+- CLI `spellcheck`: repeatable `--change-all FROM=TO` (first `=` split,
+  trimmed, rejects empty sides or equal pair with exit 2 `expected FROM=TO`)
+  and `--no-use-always`; applies a persisted `<language>_UseAlways.xml` list
+  by default; reports automatic `replacements` per file and
+  `totalReplacements` in `--json`; text output appends replacement lines when
+  any occurred.
+
+#### Changed
+
+- Desktop spell scans now apply change-all rewrites before presenting
+  remaining findings, skip rewrites whose paragraph changed while the scan
+  ran, clear the spell undo stack on a new scan, and show localized clean /
+  found / after-replacements status messages.
+- `README.md`, `docs/USER_GUIDE.md`, `AUDIT/DEFECT_REGISTER.md` (D-108 now
+  FIXED, D-110 PARTIAL, D-112 updated), parity matrices and audit records
+  updated.
+
+#### Tests
+
+- `cargo test --locked -p spellcheck`: 43 passed.
+- `cargo test --locked -p subtitle-edit-desktop --bin subtitle-edit-desktop`:
+  381 passed (new `spell::tests` UseAlways/name/ignore/scan tests and 5 new
+  `app::tests` undo/UseAlways/name/rewrite tests).
+- `cargo test --locked -p subtitle-edit-cli`: 52 unit + 35 integration passed
+  (5 new fake-backend CLI tests for persisted UseAlways, `--no-use-always`,
+  session-only `--change-all`, invalid pair exit 2 and replacement output).
+- Workspace gates on the final tree: fmt, `git diff --check`, check, clippy
+  `-D warnings`, rustdoc `-D warnings` exit 0; `cargo test --locked
+  --workspace --no-fail-fast` **3045 passed, 0 failed, 0 ignored** across 72
+  result lines (`AUDIT/FINAL_TEST_EVIDENCE.md` §13).
+
+#### Remaining
+
+- D-110 remains `PARTIAL`: `NoBreakAfterListFile` deferred (no local
+  auto-break feature consumes it), no bundled dictionary data, no Voikko or
+  in-process Hunspell binding, and positions still use Unicode scalar
+  indices rather than UTF-16 code units.
+- D-112 remains `OPEN`: the CLI now exposes 25 long flags but is still a
+  subset of `seconv`.
+
 ### Ten-menu command surface and 66-command registry — 2027-01-01
 
 #### Added

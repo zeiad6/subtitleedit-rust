@@ -1871,3 +1871,48 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `AUDIT/FINAL_TEST_EVIDENCE.md` §12.4–§12.6. The documentation commit
   `d071a84` passed push-triggered CI `53073991078` 11/11 and Arabic ASR
   `53073991128` 1/1 (§12.7). No tag or release exists.
+
+
+### Spell-check parity — change-all rewrite, UseAlways list, desktop undo and CLI flags (2027-01-01, base `92f4e13`)
+
+- **Base:** `92f4e131e05c06840240a528de717964c78de019` (`main` = `origin/main`
+  after docs commit `d071a84`).
+- **Engine:** `crates/spellcheck/src/{checker,dictionary,lib}.rs` now port the
+  `SpellCheckManager` change-all rewrite (`scan_paragraph`/`scan_line`/
+  `check_word_in_text`, `ParagraphScan`, `ScanMatch`, `WordVerdict`,
+  `SpellCheckCounters`, `SpellCheckError::ChangeAll`, replacement budget
+  `tokens * 4 + 64`) and `<language>_UseAlways.xml` persistence
+  (`read_use_always_list`/`write_use_always_list`/`use_always_list_path`,
+  `SpellChecker::{reload_use_always_list, use_always_list,
+  use_always_list_add, use_always_list_remove}`,
+  `SpellCheckConfig::remember_use_always_list` default true, session-only
+  pairs via `add_session_change_all_word`). The crate has **43 tests**.
+- **Desktop:** `apps/desktop/src/{spell,app,preferences,a11y}.rs` add per-word
+  spell undo (`SpellUndoEntry`/`SpellUndoReverse` reversing disk/session list
+  side effects and paragraph edits), Ignore all, Add to names, a Use always
+  editor, the `spell_remember_use_always` preference (default on) with panel
+  toggle, stale-paragraph rewrite guard, disk+session merge on panel reload,
+  and localized EN/AR status/error keys. Desktop binary has **381 tests**
+  (11 `spell::tests`, 5 new `app::tests`).
+- **Locale:** 25 new `spell.*` IDs in both catalogues; EN and AR both carry
+  **895 identical message IDs** (up from 870).
+- **CLI:** `spellcheck` gains repeatable `--change-all FROM=TO` (session-only,
+  invalid pair exits 2) and `--no-use-always`, applies a persisted
+  `<language>_UseAlways.xml` list by default, and reports automatic
+  `replacements`/`totalReplacements` (JSON and text); **25 long flags** total.
+  CLI tests: 52 unit + 35 integration.
+- **Local gates:** fmt, `git diff --check`, check, clippy `-D warnings`,
+  rustdoc `-D warnings` exit 0; workspace tests **3045 passed, 0 failed, 0
+  ignored** across 72 result lines (baseline 3014) — `AUDIT/FINAL_TEST_EVIDENCE.md`
+  §13. `cargo deny`/`audit`/`gitleaks` were not re-run because dependencies
+  and workflows are unchanged (latest green §12.5/§12.6).
+- **Defect status:** D-108 **FIXED**; D-110 **PARTIAL** (remaining:
+  `NoBreakAfterListFile` deferred, no bundled dictionary data, no
+  Voikko/in-process Hunspell, UTF-16 indices); D-112 updated and still
+  `OPEN` (subset of `seconv`).
+- **Docs:** `README.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`,
+  `AUDIT/DEFECT_REGISTER.md`, `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md`,
+  `AUDIT/FEATURE_PARITY.md`, `AUDIT/COMPETITIVE_FEATURE_MATRIX.md`,
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §13, `AUDIT/AGENT_TASK_REGISTRY.md` SP-01..SP-06
+  and `AUDIT/FINAL_RELEASE_READINESS.md` §10 updated. No tag, release, signing
+  or publication was performed.

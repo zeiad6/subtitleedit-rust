@@ -20,8 +20,9 @@ use regex::{Regex, RegexBuilder};
 use crate::backend::DictionaryBackend;
 use crate::dictionary::{
     NameList, SpellCheckWord, add_to_user_dictionary, load_abbreviations,
-    normalize_user_dictionary_word, read_document, read_removed_words, read_words,
-    remove_from_user_dictionary, split_words,
+    normalize_user_dictionary_word, read_document, read_removed_words, read_use_always_list,
+    read_words, remove_from_user_dictionary, split_words, use_always_list_path,
+    write_use_always_list,
 };
 use crate::{SpellCheckConfig, SpellCheckError};
 
@@ -217,6 +218,24 @@ pub fn not_same_special_ending(
     true
 }
 
+/// Replace one token by character offsets, refusing a stale token.
+fn replace_token(text: &str, token: &SpellCheckWord, replacement: &str) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let end = token.index.checked_add(token.length)?;
+    if end > chars.len() {
+        return None;
+    }
+    let slice: String = chars[token.index..end].iter().collect();
+    if slice != token.text {
+        return None;
+    }
+    let mut result = String::with_capacity(text.len() + replacement.len());
+    result.extend(&chars[..token.index]);
+    result.push_str(replacement);
+    result.extend(&chars[end..]);
+    Some(result)
+}
+
 /// The word lists loaded for one language.
 #[derive(Debug)]
 pub struct WordLists {
@@ -229,6 +248,8 @@ pub struct WordLists {
     user_words: HashSet<String>,
     user_phrases: HashSet<String>,
     removed_words: HashSet<String>,
+    use_always_list: HashMap<String, String>,
+    remember_use_always_list: bool,
     folder: PathBuf,
     language_name: String,
 }
@@ -236,6 +257,16 @@ pub struct WordLists {
 impl WordLists {
     /// Load the word, name and removed-word lists for `language_name`.
     pub fn load(folder: &Path, language_name: &str) -> Result<Self, SpellCheckError> {
+        Self::load_with_remember(folder, language_name, true)
+    }
+
+    /// Load the lists, choosing whether `<language>_UseAlways.xml` is read
+    /// and written (`ToolsSettings.RememberUseAlwaysList`).
+    pub fn load_with_remember(
+        folder: &Path,
+        language_name: &str,
+        remember_use_always_list: bool,
+    ) -> Result<Self, SpellCheckError> {
         let name_list = NameList::load(folder, language_name)?;
         let names = name_list.names().clone();
         let mut list = Self {
@@ -248,6 +279,8 @@ impl WordLists {
             user_words: HashSet::new(),
             user_phrases: HashSet::new(),
             removed_words: HashSet::new(),
+            use_always_list: HashMap::new(),
+            remember_use_always_list,
             folder: folder.to_path_buf(),
             language_name: language_name.to_string(),
         };
@@ -321,7 +354,63 @@ impl WordLists {
         list.user_words
             .retain(|word| !list.removed_words.contains(word));
         list.rebuild_dash_index();
+        list.reload_use_always_list()?;
         Ok(list)
+    }
+
+    /// Re-read `<language>_UseAlways.xml`, dropping any prior pairs.
+    pub fn reload_use_always_list(&mut self) -> Result<(), SpellCheckError> {
+        self.use_always_list.clear();
+        if !self.remember_use_always_list {
+            return Ok(());
+        }
+        let path = use_always_list_path(&self.folder, &self.language_name);
+        for (from, to) in read_use_always_list(&path)? {
+            self.use_always_list.entry(from).or_insert(to);
+        }
+        Ok(())
+    }
+
+    /// The loaded "use always" pairs.
+    pub fn use_always_list(&self) -> &HashMap<String, String> {
+        &self.use_always_list
+    }
+
+    /// Persist a "use always" pair (`UseAlwaysListAdd`).
+    pub fn use_always_list_add(&mut self, key: &str, value: &str) -> Result<(), SpellCheckError> {
+        self.save_use_always_list(Some((key, value)), None)
+    }
+
+    /// Remove a "use always" pair (`UseAlwaysListRemove`).
+    pub fn use_always_list_remove(&mut self, key: &str) -> Result<(), SpellCheckError> {
+        self.save_use_always_list(None, Some(key))
+    }
+
+    fn save_use_always_list(
+        &mut self,
+        new_pair: Option<(&str, &str)>,
+        old_key: Option<&str>,
+    ) -> Result<(), SpellCheckError> {
+        if !self.remember_use_always_list {
+            return Ok(());
+        }
+        if let Some((key, value)) = new_pair {
+            let key = key.trim();
+            if !self.use_always_list.contains_key(key) {
+                self.use_always_list
+                    .insert(key.to_string(), value.trim().to_string());
+            }
+        }
+        if let Some(old_key) = old_key {
+            let old_key = old_key.trim();
+            if self.use_always_list.contains_key(old_key) {
+                self.use_always_list.remove(old_key);
+            }
+        }
+        write_use_always_list(
+            &use_always_list_path(&self.folder, &self.language_name),
+            &self.use_always_list,
+        )
     }
 
     fn rebuild_dash_index(&mut self) {
@@ -549,6 +638,51 @@ impl WordLists {
     }
 }
 
+/// Counters a scan reports, matching upstream `SpellChecker.NoOfSkippedWords`,
+/// `SpellCheckManager.NoOfCorrectWords` and `SpellCheckManager.NoOfNames`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SpellCheckCounters {
+    /// Tokens accepted because they are on the session ignore list.
+    pub skipped_words: usize,
+    /// Tokens accepted as correctly spelled.
+    pub correct_words: usize,
+    /// Tokens accepted because they are names.
+    pub names: usize,
+}
+
+/// The verdict for one token checked with the interactive-checker rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WordVerdict {
+    /// Whether the token is accepted.
+    pub correct: bool,
+    /// Change-all replacement for a rejected token, when one applies.
+    pub replacement: Option<String>,
+}
+
+/// The first rejected token found while scanning a paragraph.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanMatch {
+    /// Index of the token in the paragraph's token list.
+    pub word_index: usize,
+    /// The rejected token; index and length are character offsets.
+    pub word: SpellCheckWord,
+    /// Change-all replacement, when one applies. Suggestions are then empty.
+    pub replacement: Option<String>,
+    /// Dictionary suggestions when no change-all replacement applies.
+    pub suggestions: Vec<String>,
+}
+
+/// A paragraph scanned with automatic change-all replacements applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParagraphScan {
+    /// The paragraph text after automatic replacements.
+    pub text: String,
+    /// How many automatic replacements were applied.
+    pub replaced: usize,
+    /// The first issue that still needs the user, if any.
+    pub issue: Option<ScanMatch>,
+}
+
 /// The framework-independent spell checker.
 ///
 /// Holds a [`DictionaryBackend`], the optional word/name lists for one
@@ -562,7 +696,10 @@ pub struct SpellChecker {
     change_all_dictionary: HashMap<String, String>,
     dictionary_answers: RefCell<HashMap<String, bool>>,
     no_of_skipped_words: Cell<usize>,
+    no_of_correct_words: Cell<usize>,
+    no_of_names: Cell<usize>,
     treat_in_apostrophe_as_ing: bool,
+    remember_use_always_list: bool,
 }
 
 impl SpellChecker {
@@ -582,14 +719,19 @@ impl SpellChecker {
             change_all_dictionary: HashMap::new(),
             dictionary_answers: RefCell::new(HashMap::new()),
             no_of_skipped_words: Cell::new(0),
+            no_of_correct_words: Cell::new(0),
+            no_of_names: Cell::new(0),
             treat_in_apostrophe_as_ing: config.treat_in_apostrophe_as_ing,
+            remember_use_always_list: config.remember_use_always_list,
         }
     }
 
     /// Load the word, name, removed-word and abbreviation lists for a language.
     ///
     /// An empty `language_name` clears the word lists, matching upstream
-    /// `Initialize` with an empty language code.
+    /// `Initialize` with an empty language code. Persisted "use always" pairs
+    /// from `<language>_UseAlways.xml` are applied to the change-all map, like
+    /// upstream `SpellChecker.LoadWordLists`.
     pub fn load_language(
         &mut self,
         folder: &Path,
@@ -603,8 +745,35 @@ impl SpellChecker {
         self.word_lists = if language_name.is_empty() {
             None
         } else {
-            Some(WordLists::load(folder, language_name)?)
+            Some(WordLists::load_with_remember(
+                folder,
+                language_name,
+                self.remember_use_always_list,
+            )?)
         };
+        self.apply_use_always_pairs();
+        Ok(())
+    }
+
+    fn apply_use_always_pairs(&mut self) {
+        let Some(lists) = &self.word_lists else {
+            return;
+        };
+        for (from, to) in lists.use_always_list() {
+            self.change_all_dictionary.insert(from.clone(), to.clone());
+        }
+    }
+
+    /// Re-read `<language>_UseAlways.xml` and replace the change-all map with
+    /// the persisted pairs (`SpellChecker.ReloadUseAlwaysList`).
+    ///
+    /// Session-only pairs are dropped, like upstream.
+    pub fn reload_use_always_list(&mut self) -> Result<(), SpellCheckError> {
+        self.change_all_dictionary.clear();
+        if let Some(lists) = &mut self.word_lists {
+            lists.reload_use_always_list()?;
+        }
+        self.apply_use_always_pairs();
         Ok(())
     }
 
@@ -636,6 +805,32 @@ impl SpellChecker {
         self.no_of_skipped_words.get()
     }
 
+    /// How many tokens the interactive checker accepted as correct.
+    pub fn no_of_correct_words(&self) -> usize {
+        self.no_of_correct_words.get()
+    }
+
+    /// How many tokens the interactive checker accepted as names.
+    pub fn no_of_names(&self) -> usize {
+        self.no_of_names.get()
+    }
+
+    /// A snapshot of the scan counters.
+    pub fn counters(&self) -> SpellCheckCounters {
+        SpellCheckCounters {
+            skipped_words: self.no_of_skipped_words.get(),
+            correct_words: self.no_of_correct_words.get(),
+            names: self.no_of_names.get(),
+        }
+    }
+
+    /// Restore a counter snapshot, e.g. when a spell-check undo step runs.
+    pub fn restore_counters(&self, counters: SpellCheckCounters) {
+        self.no_of_skipped_words.set(counters.skipped_words);
+        self.no_of_correct_words.set(counters.correct_words);
+        self.no_of_names.set(counters.names);
+    }
+
     /// The loaded change-all pairs.
     pub fn change_all_pairs(&self) -> &HashMap<String, String> {
         &self.change_all_dictionary
@@ -654,6 +849,22 @@ impl SpellChecker {
         self.skip_all_list.insert(word.to_lowercase());
     }
 
+    /// The case variants upstream stores for an ignore-list word: the word
+    /// itself, lowercase, uppercase and, for words longer than one character,
+    /// title case.
+    fn ignore_variants(word: &str) -> Vec<String> {
+        let mut variants = vec![word.to_string(), word.to_lowercase(), word.to_uppercase()];
+        let mut chars = word.chars();
+        if let Some(first) = chars.next()
+            && word.chars().count() > 1
+        {
+            let mut title = first.to_uppercase().collect::<String>();
+            title.push_str(&chars.as_str().to_lowercase());
+            variants.push(title);
+        }
+        variants
+    }
+
     /// Ignore `word` for the rest of the session (all case variants).
     pub fn add_ignore_word(&mut self, word: &str) {
         if word.trim().is_empty() {
@@ -661,14 +872,8 @@ impl SpellChecker {
         }
         self.no_of_skipped_words
             .set(self.no_of_skipped_words.get() + 1);
-        self.insert_skip(word);
-        let mut chars = word.chars();
-        if let Some(first) = chars.next()
-            && word.chars().count() > 1
-        {
-            let mut title = first.to_uppercase().collect::<String>();
-            title.push_str(&chars.as_str().to_lowercase());
-            self.insert_skip(&title);
+        for variant in Self::ignore_variants(word) {
+            self.insert_skip(&variant);
         }
     }
 
@@ -678,23 +883,73 @@ impl SpellChecker {
         if word.trim().is_empty() {
             return;
         }
-        self.skip_all_list.remove(&word.to_lowercase());
+        for variant in Self::ignore_variants(word) {
+            self.skip_all_list.remove(&variant.to_lowercase());
+        }
     }
 
-    /// Add a change-all pair for this session (persistence lives in the UI list editor).
-    pub fn add_change_all_word(&mut self, from_word: &str, to_word: &str) {
+    /// Add a change-all pair and persist it in `<language>_UseAlways.xml`.
+    ///
+    /// Matches upstream `SpellCheckManager.ChangeAllWord`: whitespace-only or
+    /// equal pairs are ignored, an existing key keeps its first value, and the
+    /// pair is written to the "use always" list only when the key is new.
+    /// Returns whether the pair was added to the in-memory map.
+    pub fn add_change_all_word(
+        &mut self,
+        from_word: &str,
+        to_word: &str,
+    ) -> Result<bool, SpellCheckError> {
         if from_word.trim().is_empty() || to_word.trim().is_empty() {
-            return;
+            return Ok(false);
+        }
+        let from = from_word.trim();
+        let to = to_word.trim();
+        if from == to {
+            return Ok(false);
+        }
+        if self.change_all_dictionary.contains_key(from) {
+            return Ok(false);
         }
         self.change_all_dictionary
-            .insert(from_word.to_string(), to_word.to_string());
+            .insert(from.to_string(), to.to_string());
+        if let Some(lists) = &mut self.word_lists {
+            lists.use_always_list_add(from, to)?;
+        }
+        Ok(true)
     }
 
-    /// Remove a change-all pair.
-    pub fn remove_change_all_word(&mut self, from_word: &str) {
-        if !from_word.is_empty() {
-            self.change_all_dictionary.remove(from_word);
+    /// Add a change-all pair for this session only, without touching
+    /// `<language>_UseAlways.xml`.
+    ///
+    /// Applies the same whitespace, equal-pair and first-key-wins guards as
+    /// [`Self::add_change_all_word`] and returns whether the pair was added.
+    pub fn add_session_change_all_word(&mut self, from_word: &str, to_word: &str) -> bool {
+        if from_word.trim().is_empty() || to_word.trim().is_empty() {
+            return false;
         }
+        let from = from_word.trim();
+        let to = to_word.trim();
+        if from == to || self.change_all_dictionary.contains_key(from) {
+            return false;
+        }
+        self.change_all_dictionary
+            .insert(from.to_string(), to.to_string());
+        true
+    }
+
+    /// Remove a change-all pair and drop it from `<language>_UseAlways.xml`.
+    ///
+    /// Matches upstream `SpellChecker.RemoveChangeAllWord`: the in-memory key
+    /// is removed exactly as given, while the save helper trims the key.
+    pub fn remove_change_all_word(&mut self, from_word: &str) -> Result<(), SpellCheckError> {
+        if from_word.is_empty() {
+            return Ok(());
+        }
+        self.change_all_dictionary.remove(from_word);
+        if let Some(lists) = &mut self.word_lists {
+            lists.use_always_list_remove(from_word)?;
+        }
+        Ok(())
     }
 
     /// Add a name to the names list and persist it.
@@ -957,16 +1212,19 @@ impl SpellChecker {
         self.do_spell(&lower)
     }
 
-    /// Check one token in the context of the full paragraph `text`.
+    /// Context rules shared by both check paths, in upstream order: ignore
+    /// list, e-mail/URL/hashtag, number, names, markup, user words and user
+    /// phrases.
     ///
-    /// Applies, in upstream order: ignore list, e-mail/URL/hashtag, number,
-    /// names, markup, user words, user phrases, dictionary, quote-wrapped retry,
-    /// then the lowercase-word-at-sentence-start rule.
-    pub fn is_word_correct_in_text(
+    /// `words` is `Some((tokens, index))` for the interactive checker, which
+    /// counts names and looks up user phrases by neighbouring tokens; `None`
+    /// for the text-based check used by find-misspelled callers.
+    fn token_accepted_by_context_rules(
         &self,
         spell_check_word: &SpellCheckWord,
         text: &str,
-    ) -> Result<bool, SpellCheckError> {
+        words: Option<(&[SpellCheckWord], usize)>,
+    ) -> bool {
         let word = spell_check_word.text.as_str();
         if self.skip_contains(word)
             || ((word.starts_with('\'') || word.ends_with('\''))
@@ -974,30 +1232,60 @@ impl SpellChecker {
         {
             self.no_of_skipped_words
                 .set(self.no_of_skipped_words.get() + 1);
-            return Ok(true);
+            return true;
         }
         if is_email_url_or_hash_tag(word) {
-            return Ok(true);
+            return true;
         }
         if is_number(word) {
-            return Ok(true);
+            return true;
         }
         if self.is_name(word, text) {
-            return Ok(true);
+            if words.is_some() {
+                self.no_of_names.set(self.no_of_names.get() + 1);
+            }
+            return true;
         }
         if is_part_of_html_or_assa_tag(spell_check_word, text) {
-            return Ok(true);
+            return true;
         }
         if self.has_user_word(word) {
-            return Ok(true);
+            return true;
         }
-        if self
+        if let Some((tokens, index)) = words {
+            if self
+                .word_lists
+                .as_ref()
+                .is_some_and(|lists| lists.is_word_in_user_phrases_at(index, tokens))
+            {
+                return true;
+            }
+        } else if self
             .word_lists
             .as_ref()
             .is_some_and(|lists| lists.is_word_in_user_phrases(spell_check_word, text))
         {
+            return true;
+        }
+        false
+    }
+
+    /// Check one token in the context of the full paragraph `text`.
+    ///
+    /// Applies, in upstream order: ignore list, e-mail/URL/hashtag, number,
+    /// names, markup, user words, user phrases, dictionary, quote-wrapped retry,
+    /// then the lowercase-word-at-sentence-start rule. This is the base
+    /// `SpellChecker.IsWordCorrect(SpellCheckWord, text)` path: it neither
+    /// counts names/correct words nor applies change-all replacements.
+    pub fn is_word_correct_in_text(
+        &self,
+        spell_check_word: &SpellCheckWord,
+        text: &str,
+    ) -> Result<bool, SpellCheckError> {
+        if self.token_accepted_by_context_rules(spell_check_word, text, None) {
             return Ok(true);
         }
+        let word = spell_check_word.text.as_str();
         let mut is_correct = self.is_word_correct(word)?;
         if !is_correct {
             let trimmed = word.trim_matches('\'');
@@ -1014,6 +1302,158 @@ impl SpellChecker {
             return Ok(true);
         }
         self.is_lowercase_only_word_at_sentence_start(spell_check_word, text)
+    }
+
+    /// Check one token with the interactive-checker rules
+    /// (`SpellCheckManager.IsWordCorrect`).
+    ///
+    /// Applies the same context rules as [`Self::is_word_correct_in_text`] but
+    /// counts names, correct words and skipped words, looks up user phrases by
+    /// neighbouring tokens, treats a change-all pair as a replacement instead
+    /// of a correct word, and falls back to a trailing-apostrophe pair.
+    pub fn check_word_in_text(
+        &self,
+        spell_check_word: &SpellCheckWord,
+        text: &str,
+        words: &[SpellCheckWord],
+        word_index: usize,
+    ) -> Result<WordVerdict, SpellCheckError> {
+        if self.token_accepted_by_context_rules(spell_check_word, text, Some((words, word_index))) {
+            return Ok(WordVerdict {
+                correct: true,
+                replacement: None,
+            });
+        }
+        let word = spell_check_word.text.as_str();
+        let mut is_correct =
+            self.do_spell(word)? || self.is_english_in_apostrophe_actually_ing(word)?;
+        if !is_correct {
+            let trimmed = word.trim_matches('\'');
+            if !trimmed.is_empty()
+                && trimmed != word
+                && (self.do_spell(trimmed)?
+                    || self.is_name(trimmed, text)
+                    || self.has_user_word(trimmed))
+            {
+                is_correct = true;
+            }
+        }
+        is_correct =
+            is_correct || self.is_lowercase_only_word_at_sentence_start(spell_check_word, text)?;
+        if is_correct {
+            self.no_of_correct_words
+                .set(self.no_of_correct_words.get() + 1);
+            return Ok(WordVerdict {
+                correct: true,
+                replacement: None,
+            });
+        }
+        // Change-all pairs only replace misspelled words, so a stray pair on a
+        // correctly spelled word cannot rewrite it.
+        if let Some(replacement) = self.change_all_dictionary.get(word)
+            && not_same_special_ending(spell_check_word, replacement, text)
+        {
+            return Ok(WordVerdict {
+                correct: false,
+                replacement: Some(replacement.clone()),
+            });
+        }
+        let stem = word.trim_end_matches('\'');
+        if stem.len() < word.len()
+            && let Some(replacement) = self.change_all_dictionary.get(stem)
+        {
+            let suffix = &word[stem.len()..];
+            return Ok(WordVerdict {
+                correct: false,
+                replacement: Some(format!("{replacement}{suffix}")),
+            });
+        }
+        Ok(WordVerdict {
+            correct: false,
+            replacement: None,
+        })
+    }
+
+    /// Scan `text` from token index `start_word_index` and return the first
+    /// rejected token with its change-all replacement or suggestions
+    /// (`SpellCheckManager.ScanLine`).
+    pub fn scan_line(
+        &self,
+        text: &str,
+        start_word_index: usize,
+    ) -> Result<Option<ScanMatch>, SpellCheckError> {
+        let words = split_words(text);
+        for (index, word) in words.iter().enumerate().skip(start_word_index) {
+            let verdict = self.check_word_in_text(word, text, &words, index)?;
+            if !verdict.correct {
+                let suggestions = if verdict.replacement.is_none() {
+                    self.get_suggestions(&word.text)?
+                } else {
+                    Vec::new()
+                };
+                return Ok(Some(ScanMatch {
+                    word_index: index,
+                    word: word.clone(),
+                    replacement: verdict.replacement,
+                    suggestions,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Scan `text` from token index `start_word_index`, applying change-all
+    /// replacements automatically (`SpellCheckManager.CheckSpellingAsync`).
+    ///
+    /// Stops at the first rejected token that has no automatic replacement and
+    /// returns the paragraph text with every automatic replacement applied.
+    /// A pair that keeps re-introducing its own key is stopped and reported as
+    /// [`SpellCheckError::ChangeAll`] instead of growing the line without bound.
+    pub fn scan_paragraph(
+        &self,
+        text: &str,
+        start_word_index: usize,
+    ) -> Result<ParagraphScan, SpellCheckError> {
+        let mut current = text.to_string();
+        let mut index = start_word_index;
+        let mut replaced = 0usize;
+        let budget = split_words(text).len().saturating_mul(4).saturating_add(64);
+        loop {
+            let Some(found) = self.scan_line(&current, index)? else {
+                return Ok(ParagraphScan {
+                    text: current,
+                    replaced,
+                    issue: None,
+                });
+            };
+            let Some(replacement) = found.replacement.clone() else {
+                return Ok(ParagraphScan {
+                    text: current,
+                    replaced,
+                    issue: Some(found),
+                });
+            };
+            if replaced >= budget {
+                return Err(SpellCheckError::ChangeAll(format!(
+                    "\"{}\" -> \"{}\" kept rewriting the line without converging",
+                    found.word.text, replacement
+                )));
+            }
+            let Some(updated) = replace_token(&current, &found.word, &replacement) else {
+                return Ok(ParagraphScan {
+                    text: current,
+                    replaced,
+                    issue: Some(ScanMatch {
+                        replacement: None,
+                        suggestions: Vec::new(),
+                        ..found
+                    }),
+                });
+            };
+            current = updated;
+            replaced += 1;
+            index = found.word_index + 1;
+        }
     }
 
     /// Split `text` and return every token the checker rejects in context.
@@ -1297,5 +1737,340 @@ mod tests {
         assert_eq!(trimmed.len(), 6);
         let edge = SpellCheckWord::new("lokin", 0);
         assert!(not_same_special_ending(&edge, "lokin'", trimmed));
+    }
+
+    #[test]
+    fn use_always_pairs_load_apply_and_persist() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let path = use_always_list_path(folder.path(), "en_US");
+        write_use_always_list(
+            &path,
+            &HashMap::from([("teh".to_string(), "the".to_string())]),
+        )
+        .expect("writes");
+        let mut checker = SpellChecker::new(Box::new(MemoryBackend::from_words(["the", "cat"])));
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads");
+        assert_eq!(
+            checker.change_all_pairs().get("teh").map(String::as_str),
+            Some("the")
+        );
+
+        let scan = checker.scan_paragraph("teh cat", 0).expect("scans");
+        assert_eq!(scan.text, "the cat");
+        assert_eq!(scan.replaced, 1);
+        assert!(scan.issue.is_none());
+
+        assert!(checker.add_change_all_word("dog", "dot").expect("adds"));
+        assert!(
+            !checker
+                .add_change_all_word("dog", "dot")
+                .expect("duplicate")
+        );
+        assert!(
+            !checker
+                .add_change_all_word("dog", "other")
+                .expect("first pair wins")
+        );
+        assert!(!checker.add_change_all_word(" ", "x").expect("empty"));
+        assert!(!checker.add_change_all_word("same", "same").expect("equal"));
+        let saved = read_use_always_list(&path).expect("reads");
+        assert_eq!(saved.get("dog").map(String::as_str), Some("dot"));
+        assert_eq!(saved.get("teh").map(String::as_str), Some("the"));
+        assert_eq!(
+            checker.change_all_pairs().get("dog").map(String::as_str),
+            Some("dot")
+        );
+
+        checker.remove_change_all_word("dog").expect("removes");
+        assert!(!checker.change_all_pairs().contains_key("dog"));
+        let saved = read_use_always_list(&path).expect("reads");
+        assert!(!saved.contains_key("dog"));
+        assert_eq!(saved.get("teh").map(String::as_str), Some("the"));
+    }
+
+    #[test]
+    fn use_always_gating_respects_remember_setting() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let path = use_always_list_path(folder.path(), "en_US");
+        write_use_always_list(
+            &path,
+            &HashMap::from([("teh".to_string(), "the".to_string())]),
+        )
+        .expect("writes");
+        let mut checker = SpellChecker::with_config(
+            Box::new(MemoryBackend::from_words(["the"])),
+            SpellCheckConfig::default().with_remember_use_always_list(false),
+        );
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads");
+        assert!(checker.change_all_pairs().is_empty());
+
+        assert!(checker.add_change_all_word("teh", "the").expect("adds"));
+        assert_eq!(
+            checker.change_all_pairs().get("teh").map(String::as_str),
+            Some("the")
+        );
+        let saved = read_use_always_list(&path).expect("reads");
+        assert_eq!(
+            saved.get("teh").map(String::as_str),
+            Some("the"),
+            "disk list is not rewritten when remembering is off"
+        );
+        assert_eq!(saved.len(), 1);
+
+        checker.remove_change_all_word("teh").expect("removes");
+        assert!(checker.change_all_pairs().is_empty());
+        assert_eq!(
+            read_use_always_list(&path)
+                .expect("reads")
+                .get("teh")
+                .map(String::as_str),
+            Some("the"),
+            "disk list is not rewritten when remembering is off"
+        );
+    }
+
+    #[test]
+    fn session_change_all_pair_rewrites_without_writing_disk() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let path = use_always_list_path(folder.path(), "en_US");
+        let mut checker = SpellChecker::new(Box::new(MemoryBackend::from_words(["the", "cat"])));
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads");
+        assert!(checker.add_session_change_all_word("teh", "the"));
+        assert!(!checker.add_session_change_all_word("teh", "other"));
+        assert!(!checker.add_session_change_all_word("same", "same"));
+        assert!(!checker.add_session_change_all_word(" ", "the"));
+        assert!(!path.exists(), "session pairs never touch the disk list");
+        let scan = checker.scan_paragraph("teh cat", 0).expect("scans");
+        assert_eq!(scan.text, "the cat");
+        assert_eq!(scan.replaced, 1);
+        assert!(scan.issue.is_none());
+    }
+
+    #[test]
+    fn reload_use_always_list_replaces_session_pairs() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        let path = use_always_list_path(folder.path(), "en_US");
+        let mut checker = SpellChecker::new(Box::new(MemoryBackend::from_words(["the"])));
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads");
+        assert!(checker.add_change_all_word("teh", "the").expect("adds"));
+        assert!(
+            read_use_always_list(&path)
+                .expect("reads")
+                .contains_key("teh")
+        );
+
+        write_use_always_list(
+            &path,
+            &HashMap::from([("recieve".to_string(), "receive".to_string())]),
+        )
+        .expect("rewrites");
+        checker.reload_use_always_list().expect("reloads");
+        assert!(!checker.change_all_pairs().contains_key("teh"));
+        assert_eq!(
+            checker
+                .change_all_pairs()
+                .get("recieve")
+                .map(String::as_str),
+            Some("receive")
+        );
+
+        let mut bare = SpellChecker::new(Box::new(MemoryBackend::from_words(["the"])));
+        assert!(bare.add_change_all_word("teh", "the").expect("adds"));
+        bare.reload_use_always_list().expect("reloads");
+        assert!(bare.change_all_pairs().is_empty());
+    }
+
+    #[test]
+    fn load_language_reapplies_persisted_pairs_per_language() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        write_use_always_list(
+            &use_always_list_path(folder.path(), "en_US"),
+            &HashMap::from([("teh".to_string(), "the".to_string())]),
+        )
+        .expect("writes en");
+        write_use_always_list(
+            &use_always_list_path(folder.path(), "de_DE"),
+            &HashMap::from([("das".to_string(), "der".to_string())]),
+        )
+        .expect("writes de");
+        let mut checker = SpellChecker::new(Box::new(MemoryBackend::from_words(["the"])));
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads en");
+        assert!(checker.change_all_pairs().contains_key("teh"));
+        checker
+            .load_language(folder.path(), "de_DE")
+            .expect("loads de");
+        assert!(!checker.change_all_pairs().contains_key("teh"));
+        assert!(checker.change_all_pairs().contains_key("das"));
+        checker.load_language(folder.path(), "").expect("clears");
+        assert!(checker.change_all_pairs().is_empty());
+    }
+
+    #[test]
+    fn scan_line_reports_suggestions_and_first_issue() {
+        let mut dictionary = MemoryBackend::from_words(["the", "cat"]);
+        dictionary.set_suggestions("teh", ["the", "ten"]);
+        dictionary.set_suggestions("dog", ["dot"]);
+        let checker = SpellChecker::new(Box::new(dictionary));
+        let found = checker
+            .scan_line("the cat teh dog", 0)
+            .expect("scans")
+            .expect("issue");
+        assert_eq!(found.word_index, 2);
+        assert_eq!(found.word.text, "teh");
+        assert!(found.replacement.is_none());
+        assert_eq!(found.suggestions, vec!["the", "ten"]);
+    }
+
+    #[test]
+    fn change_all_skips_correct_words_and_handles_apostrophes() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        write_use_always_list(
+            &use_always_list_path(folder.path(), "en_US"),
+            &HashMap::from([
+                ("and".to_string(), "&".to_string()),
+                ("lokin".to_string(), "looking".to_string()),
+            ]),
+        )
+        .expect("writes");
+        let mut checker =
+            SpellChecker::new(Box::new(MemoryBackend::from_words(["and", "looking"])));
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads");
+
+        let verdict = checker
+            .check_word_in_text(&word("and", 0), "and", &[word("and", 0)], 0)
+            .expect("checks");
+        assert!(verdict.correct);
+        assert!(verdict.replacement.is_none());
+        assert!(checker.scan_line("and", 0).expect("scans").is_none());
+
+        let verdict = checker
+            .check_word_in_text(&word("lokin'", 0), "lokin'", &[word("lokin'", 0)], 0)
+            .expect("checks");
+        assert!(!verdict.correct);
+        assert_eq!(verdict.replacement.as_deref(), Some("looking'"));
+
+        let special_folder = tempfile::tempdir().expect("tempdir");
+        write_use_always_list(
+            &use_always_list_path(special_folder.path(), "en_US"),
+            &HashMap::from([("zokin".to_string(), "zokin'".to_string())]),
+        )
+        .expect("writes");
+        let mut special = SpellChecker::new(Box::new(MemoryBackend::from_words(["ok"])));
+        special
+            .load_language(special_folder.path(), "en_US")
+            .expect("loads");
+        let verdict = special
+            .check_word_in_text(&word("zokin", 0), "zokin' at X", &[word("zokin", 0)], 0)
+            .expect("checks");
+        assert!(!verdict.correct);
+        assert!(
+            verdict.replacement.is_none(),
+            "special ending guard: {verdict:?}"
+        );
+    }
+
+    #[test]
+    fn counters_track_skipped_correct_and_names() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            folder.path().join("en_names.xml"),
+            "<names><name>Alice</name></names>",
+        )
+        .expect("write names");
+        let mut dictionary = MemoryBackend::from_words(["hello", "world"]);
+        dictionary.set_suggestions("teh", ["the"]);
+        let mut checker = SpellChecker::new(Box::new(dictionary));
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads");
+        checker.add_ignore_word("Zzz");
+
+        let text = "Zzz Alice hello teh world";
+        let found = checker.scan_line(text, 0).expect("scans").expect("issue");
+        assert_eq!(found.word_index, 3);
+        assert_eq!(found.word.text, "teh");
+        assert_eq!(found.suggestions, vec!["the"]);
+        assert_eq!(
+            checker.counters(),
+            SpellCheckCounters {
+                skipped_words: 2,
+                correct_words: 1,
+                names: 1,
+            }
+        );
+
+        checker.restore_counters(SpellCheckCounters::default());
+        assert_eq!(checker.counters(), SpellCheckCounters::default());
+    }
+
+    #[test]
+    fn scan_paragraph_stops_at_first_real_issue_after_automatic_replacements() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        write_use_always_list(
+            &use_always_list_path(folder.path(), "en_US"),
+            &HashMap::from([("teh".to_string(), "the".to_string())]),
+        )
+        .expect("writes");
+        let mut dictionary = MemoryBackend::from_words(["the", "cat"]);
+        dictionary.set_suggestions("dog", ["dot"]);
+        let mut checker = SpellChecker::new(Box::new(dictionary));
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads");
+
+        let scan = checker.scan_paragraph("teh cat teh dog", 0).expect("scans");
+        assert_eq!(scan.text, "the cat the dog");
+        assert_eq!(scan.replaced, 2);
+        let issue = scan.issue.expect("issue");
+        assert_eq!(issue.word_index, 3);
+        assert_eq!(issue.word.text, "dog");
+        assert_eq!(issue.word.index, 12);
+        assert!(issue.replacement.is_none());
+        assert_eq!(issue.suggestions, vec!["dot"]);
+    }
+
+    #[test]
+    fn scan_paragraph_rejects_non_converging_change_all_pairs() {
+        let folder = tempfile::tempdir().expect("tempdir");
+        write_use_always_list(
+            &use_always_list_path(folder.path(), "en_US"),
+            &HashMap::from([("foo".to_string(), "foo foo".to_string())]),
+        )
+        .expect("writes");
+        let mut checker = SpellChecker::new(Box::new(MemoryBackend::from_words(["bar"])));
+        checker
+            .load_language(folder.path(), "en_US")
+            .expect("loads");
+        assert!(matches!(
+            checker.scan_paragraph("foo", 0),
+            Err(SpellCheckError::ChangeAll(_))
+        ));
+    }
+
+    #[test]
+    fn ignore_words_cover_case_variants() {
+        let mut checker = SpellChecker::new(Box::new(MemoryBackend::from_words(["ok"])));
+        checker.add_ignore_word("zaz");
+        for variant in ["zaz", "Zaz", "ZAZ", "zAZ"] {
+            assert!(checker.is_ignored_word(variant), "{variant}");
+        }
+        assert_eq!(checker.no_of_skipped_words(), 1);
+        checker.remove_ignore_word("Zaz");
+        for variant in ["zaz", "Zaz", "ZAZ"] {
+            assert!(!checker.is_ignored_word(variant), "{variant}");
+        }
+        assert_eq!(checker.no_of_skipped_words(), 1);
     }
 }

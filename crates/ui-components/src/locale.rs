@@ -4271,6 +4271,113 @@ impl Localization {
             LocalizedMessage::Simple("File selection cancelled".to_string()),
         );
         cat.insert(
+            MessageId::new("spell.ignore_all"),
+            LocalizedMessage::Simple("Ignore all".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.add_name"),
+            LocalizedMessage::Simple("Add to names".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.undo"),
+            LocalizedMessage::Simple("Undo".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.undone"),
+            LocalizedMessage::Simple("Undone: {action}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.nothing_to_undo"),
+            LocalizedMessage::Simple("Nothing to undo".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.undo_error"),
+            LocalizedMessage::Simple("Could not undo: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.ignored_all"),
+            LocalizedMessage::Simple("Ignored all occurrences of {word}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.added_name"),
+            LocalizedMessage::Simple("Added {word} to the names list".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.add_name_error"),
+            LocalizedMessage::Simple("Could not add the name: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.remember_use_always"),
+            LocalizedMessage::Simple("Remember use-always list".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_title"),
+            LocalizedMessage::Simple("Use always".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_empty"),
+            LocalizedMessage::Simple("No use-always pairs".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_from_placeholder"),
+            LocalizedMessage::Simple("Misspelled word".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_to_placeholder"),
+            LocalizedMessage::Simple("Replacement".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_add"),
+            LocalizedMessage::Simple("Add pair".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_remove"),
+            LocalizedMessage::Simple("Remove".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_added"),
+            LocalizedMessage::Simple("Added use-always pair {from} -> {to}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_removed"),
+            LocalizedMessage::Simple("Removed use-always pair {from}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_invalid"),
+            LocalizedMessage::Simple(
+                "Enter both the misspelled word and its replacement".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_error"),
+            LocalizedMessage::Simple("Could not update the use-always list: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.clean_after_replacements"),
+            LocalizedMessage::Simple(
+                "No spelling issues left; applied {count} use-always replacement(s)".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.found_after_replacements"),
+            LocalizedMessage::Simple(
+                "Found spelling issues: {count} (applied {replacements} use-always replacement(s))"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.error.remove_dictionary"),
+            LocalizedMessage::Simple("The user dictionary word could not be removed".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.names"),
+            LocalizedMessage::Simple("The names list could not be updated".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.use_always"),
+            LocalizedMessage::Simple("The use-always list could not be updated".to_string()),
+        );
+        cat.insert(
             MessageId::new("dialog.spell_folder"),
             LocalizedMessage::Simple("Choose dictionary folder".to_string()),
         );
@@ -8035,6 +8142,110 @@ impl Localization {
         cat.insert(
             MessageId::new("spell.binary_cancelled"),
             LocalizedMessage::Simple("أُلغي اختيار الملف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.ignore_all"),
+            LocalizedMessage::Simple("تجاهل الكل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.add_name"),
+            LocalizedMessage::Simple("إضافة إلى الأسماء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.undo"),
+            LocalizedMessage::Simple("تراجع".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.undone"),
+            LocalizedMessage::Simple("تم التراجع: {action}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.nothing_to_undo"),
+            LocalizedMessage::Simple("لا يوجد ما يمكن التراجع عنه".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.undo_error"),
+            LocalizedMessage::Simple("تعذّر التراجع: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.ignored_all"),
+            LocalizedMessage::Simple("تم تجاهل جميع ظهور {word}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.added_name"),
+            LocalizedMessage::Simple("أُضيفت {word} إلى قائمة الأسماء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.add_name_error"),
+            LocalizedMessage::Simple("تعذّرت إضافة الاسم: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.remember_use_always"),
+            LocalizedMessage::Simple("تذكّر قائمة الاستخدام الدائم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_title"),
+            LocalizedMessage::Simple("الاستخدام الدائم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_empty"),
+            LocalizedMessage::Simple("لا توجد أزواج استخدام دائم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_from_placeholder"),
+            LocalizedMessage::Simple("الكلمة الخاطئة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_to_placeholder"),
+            LocalizedMessage::Simple("البديل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_add"),
+            LocalizedMessage::Simple("إضافة زوج".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_remove"),
+            LocalizedMessage::Simple("إزالة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_added"),
+            LocalizedMessage::Simple("أُضيف زوج الاستخدام الدائم {from} -> {to}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_removed"),
+            LocalizedMessage::Simple("أُزيل زوج الاستخدام الدائم {from}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_invalid"),
+            LocalizedMessage::Simple("أدخل الكلمة الخاطئة والبديل معاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.use_always_error"),
+            LocalizedMessage::Simple("تعذّر تحديث قائمة الاستخدام الدائم: {error}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.clean_after_replacements"),
+            LocalizedMessage::Simple(
+                "لا توجد أخطاء إملائية متبقية؛ طُبّقت {count} عملية استبدال دائم".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.found_after_replacements"),
+            LocalizedMessage::Simple(
+                "عدد مشكلات الإملاء: {count} (طُبّقت {replacements} عملية استبدال دائم)".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("spell.error.remove_dictionary"),
+            LocalizedMessage::Simple("تعذّرت إزالة كلمة قاموس المستخدم".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.names"),
+            LocalizedMessage::Simple("تعذّر تحديث قائمة الأسماء".to_string()),
+        );
+        cat.insert(
+            MessageId::new("spell.error.use_always"),
+            LocalizedMessage::Simple("تعذّر تحديث قائمة الاستخدام الدائم".to_string()),
         );
         cat.insert(
             MessageId::new("dialog.spell_folder"),

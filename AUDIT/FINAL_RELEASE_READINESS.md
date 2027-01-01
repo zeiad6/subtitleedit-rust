@@ -286,3 +286,34 @@ build or publication was performed.
   checksums) — `AUDIT/FINAL_TEST_EVIDENCE.md` §12.6. The owner/external
   blockers in §8.3 (signing keys, live signed feed, D-033 tag authorization)
   are unchanged.
+
+
+## 10. Continuation addendum — spell-check parity slice (2027-01-01, base `92f4e13`)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing, package
+build or publication was performed.
+
+- **What changed:** `crates/spellcheck` ports the `SpellCheckManager`
+  change-all rewrite and `<language>_UseAlways.xml` list persistence
+  (`SpellCheckConfig::remember_use_always_list` default on, session-only
+  pairs); the desktop spell-check panel adds per-word undo, Ignore all, Add
+  to names, a Use always editor with the `spell_remember_use_always` toggle,
+  stale-paragraph rewrite guard and disk+session merge; the CLI `spellcheck`
+  verb adds repeatable `--change-all FROM=TO`, `--no-use-always` and automatic
+  replacement reporting (`replacements`/`totalReplacements`); EN+AR catalogues
+  carry **895 identical message IDs**. D-108 is `FIXED`; D-110 is `PARTIAL`
+  (remaining: no `NoBreakAfterList`, no bundled dictionaries, no
+  Voikko/in-process Hunspell, scalar positions instead of UTF-16); D-112 stays
+  `OPEN` with 25 long flags.
+- **Verification:** local fmt, `git diff --check`, workspace check, clippy
+  `-D warnings`, workspace tests **3045 passed / 0 failed / 0 ignored**
+  (desktop 381, spellcheck 43, CLI 52 unit + 35 integration), rustdoc
+  `-D warnings` and locale parity are recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §13. `cargo deny`/`audit`/`gitleaks` were
+  not re-run on this tree because dependencies and workflows are unchanged;
+  their latest green runs remain §12.5/§12.6. Hosted runs on the pushed slice
+  commit are recorded in the same evidence section after push.
+- **Mapping to release criteria:** this work improves parity for spell-check
+  and desktop/CLI text tooling only; it does not change the signing,
+  feed/trust-anchor, installer-signing or tag-authorization gates in §7–§8.
+  The remediation list in §8.3 stays in force.

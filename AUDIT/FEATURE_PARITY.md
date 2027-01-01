@@ -778,7 +778,7 @@ Supporting: `ITtsEngine.cs`, `TtsEngineCatalog.cs`, `TtsOutputFolder.cs`, `IPerL
 | Edit | `Edit/` | find/replace, casing, merge/split, duration adjustment (`AdjustDuration`) | P0 | |
 | Files | `Files/` | open/save, import plain text, forced-aligner setup | P0 | |
 | Subtitle comparison | `Files/Compare/` | two-file cue alignment, difference flags, counts and word statistics | P1 | Rust: `subtitle-engine::compare` and `subtitle-edit-cli compare` port the comparison core of `CompareAligner`/`CompareViewModel` with 14 engine tests and 6 CLI tests; no desktop compare window, in-cell character highlighting, merge actions or `HH:MM:SS:FF` display-equality mode (CHANGELOG 2026-12-17) |
-| Spell-check | `SpellCheck/` | `SpellCheckManager` change-all rewrite and UseAlways list, spell-check window, per-word change/undo | P1 | Rust: engine in `crates/spellcheck`, CLI `spellcheck` verb (2026-12-27), and a desktop spell-check panel (2026-12-30: background scan over an external local backend, suggestions, apply, change-all as one undo step, ignore, user-dictionary add; `apps/desktop/src/spell.rs`). Without the upstream manager's `ChangeAllDictionary` rewrite and `UseAlways.xml` list or per-word undo history (D-108 PARTIAL, D-110); token-boundary change-all and localized helper errors were fixed on 2026-12-31 (D-113, D-114) |
+| Spell-check | `SpellCheck/` | `SpellCheckManager` change-all rewrite and UseAlways list, spell-check window, per-word change/undo | P1 | Rust: engine in `crates/spellcheck` (43 tests), CLI `spellcheck` verb (2026-12-27; 2027-01-01 adds `--change-all`/`--no-use-always` and replacement reporting), and a desktop spell-check panel (`apps/desktop/src/spell.rs`, 2026-12-30; 2027-01-01 adds per-word undo, ignore all, add-name, UseAlways editor with `spell_remember_use_always`, change-all rewrite and `<lang>_UseAlways.xml` persistence — D-108 FIXED). Remaining engine internals (no `NoBreakAfterList`, no bundled dictionaries, external backend only, scalar indices) are D-110 PARTIAL; token-boundary change-all and localized helper errors fixed 2026-12-31 (D-113, D-114) |
 | Options/Settings | `Options/` | General (offline mode toggle), languages, proxy | P0 | `OfflineMode` default on |
 | OCR | `Ocr/` | OCR window, engines, download, binary/nOCR training, fallback DB, color chooser | P1 | |
 | Subtitle styling | `Assa/`, `Ssa/`, `WebVtt/`, `Ytt/` | ASS/SSA/WebVTT/YTT styling and conversion | P1 | |
@@ -791,7 +791,7 @@ Supporting: `ITtsEngine.cs`, `TtsEngineCatalog.cs`, `TtsOutputFolder.cs`, `IPerL
 
 UI shell: Avalonia 12.2.1, CommunityToolkit.Mvvm, compiled bindings, Fluent2 theme + Inter font, Optris icons, SkiaSharp/HarfBuzz. **UNVERIFIED:** Windows/macOS runtime behavior; interactive input and GPU compositing (not tested on this host). Arabic RTL present (`RightToLeftMode`, `fix-rtl` effect) and visually verified.
 
-**Rust desktop shell additions (2026-12-30, expanded 2027-01-01).** The iced desktop has a ten-menu bar (File, Edit, Subtitle, Video, Audio, Tools, AI, View, Window, Help) and a searchable command palette (`Ctrl/Cmd+Shift+P`) rendered from `apps/desktop/src/commands.rs` (**66 commands in 10 categories**, labels/keywords in English and Arabic; 870 identical EN+AR locale keys), shell-aware command availability, a spell-check panel (`apps/desktop/src/spell.rs`), and an **Update center** over the new `crates/updater` crate (Ed25519-signed HTTPS manifest, SHA-256/size verification, portable staged install, manual rollback). C# has no direct equivalent of the in-process updater or the palette; since 2026-12-31 the updater has pending-update health confirmation/auto-rollback and expiry/rotation metadata (D-116 fixed with pre-`main` residual, D-117 `PARTIAL`: no production feed/pinned trust anchor). The command surface still does not cover the full C# menu/window breadth (compare, ASSA styles, many Tools windows).
+**Rust desktop shell additions (2026-12-30, expanded 2027-01-01).** The iced desktop has a ten-menu bar (File, Edit, Subtitle, Video, Audio, Tools, AI, View, Window, Help) and a searchable command palette (`Ctrl/Cmd+Shift+P`) rendered from `apps/desktop/src/commands.rs` (**66 commands in 10 categories**, labels/keywords in English and Arabic; 895 identical EN+AR locale keys — 870 at the menu expansion plus 25 spell-check keys), shell-aware command availability, a spell-check panel (`apps/desktop/src/spell.rs`), and an **Update center** over the new `crates/updater` crate (Ed25519-signed HTTPS manifest, SHA-256/size verification, portable staged install, manual rollback). C# has no direct equivalent of the in-process updater or the palette; since 2026-12-31 the updater has pending-update health confirmation/auto-rollback and expiry/rotation metadata (D-116 fixed with pre-`main` residual, D-117 `PARTIAL`: no production feed/pinned trust anchor). The command surface still does not cover the full C# menu/window breadth (compare, ASSA styles, many Tools windows).
 
 ---
 
@@ -831,8 +831,9 @@ Measured: 50,000-cue SRT → ASS in 0.72 s, 162 MB peak RSS; `seconv --help` exi
 
 **Rust CLI status (2026-12-27).** `apps/cli/src/main.rs` exposes 12
 subcommands (`formats`, `info`, `streams`, `extract`, `compare`, `convert`,
-`edit`, `repair`, `align`, `translate`, `lint`, `spellcheck`) and 23 long
-flags. `lint` ports the C# `SubtitleLinter` rules, exact messages, JSON shape,
+`edit`, `repair`, `align`, `translate`, `lint`, `spellcheck`) and 25 long
+flags (23 at 2026-12-27; 2027-01-01 adds `spellcheck --change-all FROM=TO` and
+`--no-use-always`). `lint` ports the C# `SubtitleLinter` rules, exact messages, JSON shape,
 pattern expansion and exit codes (FP-012/FP-014 in
 `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md`); `spellcheck` is a local-only verb
 with no upstream `seconv` equivalent. The Rust CLI remains a subset/alternative
@@ -879,12 +880,15 @@ external local dictionary backend (`enchant-2`, `hunspell` or `aspell` in
 ispell `-a` pipe mode; 30 s timeout, 4 MiB stdout cap, suggestions capped at
 10). `apps/cli` adds `lint` and `spellcheck` verbs. No dictionary data is
 bundled; a missing backend, list or matched file is an error, never a silent
-pass. The 2026-12-30 desktop panel (`apps/desktop/src/spell.rs`) scans cue
-texts and applies/change-alls/ignores/adds user words, but not yet ported:
-`<lang>_UseAlways.xml`, the `SpellCheckManager` change-all post-check
-rewrite, `NoBreakAfterList`, Voikko, and per-word undo history (D-108
-PARTIAL, D-110); token-boundary change-all and localized helper errors were
-fixed on 2026-12-31 (D-113, D-114). Details and tests:
+pass. 2027-01-01 spell-check parity slice: the engine ports the `SpellCheckManager`
+change-all rewrite and `<lang>_UseAlways.xml` list, and the desktop panel adds
+per-word undo, ignore all, add-name, a UseAlways editor and the
+`spell_remember_use_always` preference (D-108 FIXED); the CLI `spellcheck`
+verb accepts `--change-all FROM=TO` and `--no-use-always` and reports
+automatic replacements. Still not ported: `NoBreakAfterListFile` (deferred;
+no local auto-break feature), bundled dictionaries, Voikko/in-process Hunspell
+and UTF-16 indices (D-110 PARTIAL). Token-boundary change-all and localized
+helper errors were fixed on 2026-12-31 (D-113, D-114). Details and tests:
 `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` §C and `AUDIT/FINAL_TEST_EVIDENCE.md`.
 
 ---
