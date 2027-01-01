@@ -83,9 +83,10 @@ unsound = "workspace"
 # Known-believed-safe advisories go here, one per line, each with a reason in
 # the PR that adds it. Do not blanket-ignore.
 ignore = [
-    # Empty as of 2026-12-30: the previous RUSTSEC-2026-0724 ignore (zbus
-    # 5.19.0) is obsolete because Cargo.lock now resolves zbus 5.19.2, which
-    # also carries the fixes for RUSTSEC-2026-0740 and RUSTSEC-2026-0741.
+    # Empty as of 2027-01-01: the previous RUSTSEC-2026-0724 ignore (zbus
+    # 5.19.0) is obsolete because Cargo.lock now resolves zbus 5.19.3, which
+    # carries the fixes for RUSTSEC-2026-0740, RUSTSEC-2026-0741 and
+    # RUSTSEC-2026-0752.
 ]
 
 # ---------------------------------------------------------------------------
