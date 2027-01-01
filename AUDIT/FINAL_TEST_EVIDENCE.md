@@ -568,15 +568,111 @@ result lines: 3014 passed, 0 failed, 0 ignored (previous records: 2990 at
 
 - No local package or installer build (cloud-only rule); no Foundation or tag
   release, signing, publishing or update feed was performed.
-- `cargo deny check`, `cargo audit` and `release_dryrun` were not re-run in this
-  continuation because `Cargo.lock`, `deny.toml`, `crates/updater`,
-  `.github/workflows/release.yml` and signing scripts were unchanged; the last
-  runs are recorded in §11 and remain applicable to the unchanged inputs.
+- `cargo deny check`, `cargo audit` and `release_dryrun` were not re-run in the
+  first continuation gate block because `Cargo.lock`, `deny.toml`,
+  `crates/updater`, `.github/workflows/release.yml` and signing scripts were
+  unchanged; the last runs are recorded in §11. After the hosted Security run
+  exposed a new advisory on `zbus 5.19.2`, `Cargo.lock` and `deny.toml` were
+  updated and `cargo deny check` / `cargo audit` were re-run locally — see
+  §12.5. `release_dryrun` was not re-run locally in either block.
 - Desktop and screenshot verification was performed on the Linux Xvfb host
   only; no Windows/macOS interactive GUI, screen-reader or motion verification
   (carried blockers unchanged).
 
-### 12.4 Hosted verification
+### 12.4 Hosted verification — first push `92302ff` (2027-01-01)
 
-Pending until the continuation commit is pushed; results are appended below
-and in `AUDIT/AGENT_TASK_REGISTRY.md` (MU-28) once the runs complete.
+Push of `92302ff` (`docs(audit): document ten-menu command surface and record
+continuation gates`; ancestry `aa67b99 → d6299b0 → ce9acfd → 92302ff`)
+triggered CI and Arabic ASR and had Security, Fuzz and a tagless Release dry
+run dispatched on that exact commit:
+
+| Workflow | Run ID | Result on `92302ff` | Jobs |
+|---|---|---|---|
+| CI | `53069084787` | success **11/11** | `check (ubuntu-latest)`, `check (windows-latest)`, `clippy (ubuntu-latest)`, `clippy (windows-latest)`, `fmt`, `test (ubuntu-latest)`, `test (windows-latest)`, `macos`, `desktop`, `benchmark`, `media-ocr` |
+| Arabic ASR benchmark | `53069084785` | success **1/1** | `arabic-benchmark` |
+| Release (`workflow_dispatch`, `dry_run=true`) | `53069149366` | success **6/6** | `build (x86_64-unknown-linux-gnu)`, `build (x86_64-pc-windows-msvc)`, `emulator test (clean distro containers, Linux x64)`, `emulator test (Wine, Windows x64)`, `sbom`, `release` |
+| Fuzz (`workflow_dispatch`) | `53069161422` | success **1/1** | `fuzz-smoke` |
+| Security (`workflow_dispatch`) | `53069155566` | **failure 3/5** | `codeql` success, `gitleaks` success, `sbom` success; `deny` failed with `error[vulnerability]`, `ID: RUSTSEC-2026-0752`, `zbus 5.19.2 registry+…`, `advisories FAILED, bans ok, licenses ok, sources ok`; `audit` failed with `error: 1 vulnerability found!` (plus the 5 allowed warnings) |
+
+Failure analysis: RUSTSEC-2026-0752 ("A deadlock can stop a D-Bus service from
+answering calls", GHSA-jpqc-cvpm-8cx4, CVSS 5.5 medium, published 2026-12-31,
+patched `^5.19.3` / `>= 6.12.0`) affects `zbus 5.19.2`, which had been pinned
+on 2026-12-30 to resolve RUSTSEC-2026-0740/-0741. No code, test or workflow
+changed between the 2026-12-31 green Security run (`b4e111c`) and this run;
+the RustSec advisory database gained the 0752 entry in between. Remediation
+and re-verification are recorded in §12.5.
+
+### 12.5 Advisory response — RUSTSEC-2026-0752, zbus 5.19.3 (2027-01-01)
+
+Change set (no `Cargo.toml`, source, test or workflow changes):
+
+- `cargo update -p zbus --precise 5.19.3` → `zbus` 5.19.2→5.19.3 and
+  `zbus_macros` 5.19.2→5.19.3 (checksums `02fe1794…` and `3d49a8f2…`). The
+  same lockfile solve re-selected the already-present `windows-sys 0.59.0`
+  (instead of 0.52.0) for five transitive entries (`errno`, `mio`, `rustix`,
+  `tempfile`, `winapi-util`); no new package name was added to `Cargo.lock`.
+- `deny.toml`: comment-only update of the `ignore = []` explanation to name
+  zbus 5.19.3 and RUSTSEC-2026-0752; `ignore` stays empty.
+- Error-memory row `dcac7bb4-0367-4163-813c-ddb205621745` (type `security`,
+  category `supply-chain`, 483 rows total).
+
+Local gates re-run on the updated lockfile tree (2027-01-01):
+
+| Gate | Command | Result | Wall time | Log |
+|---|---|---|---|---|
+| Format | `cargo fmt --all -- --check` | exit 0 | — | `/tmp/opencode/final-gates-2.log` |
+| Whitespace | `git diff --check` | exit 0 | — | `/tmp/opencode/final-supply-gates.log` |
+| Compile | `cargo check --workspace --all-targets --locked` | exit 0 | 14.87 s (warm) | `/tmp/opencode/final-gates-2.log` |
+| Lint | `cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings` | exit 0 | 8.30 s (warm) | `/tmp/opencode/final-gates-2.log` |
+| Tests | `cargo test --workspace --locked --no-fail-fast` | exit 0 — **3014 passed, 0 failed, 0 ignored**, 72 result lines (desktop 372) | ~87 s (01:43:36→01:45:03 UTC) | `/tmp/opencode/final-workspace-tests-2.log` |
+| Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | exit 0 | 9.78 s | `/tmp/opencode/final-doc-2.log` |
+| Advisories | `cargo deny check` | exit 0 — `advisories ok, bans ok, licenses ok, sources ok` | 5 s (01:45:29→01:45:34 UTC) | `/tmp/opencode/final-deny-zbus.log` |
+| Advisories | `cargo audit --file Cargo.lock` | exit 0 — `warning: 5 allowed warnings found`, no vulnerability | — | `/tmp/opencode/final-audit-zbus.log` |
+| Secrets | `gitleaks git --config .gitleaks.toml` | exit 0 — no leaks (560 commits, 23.01 MB, 9.17 s) | 01:45:39→01:45:49 UTC | `/tmp/opencode/final-gitleaks-2.log` |
+| Whole cargo gate block | fmt through rustdoc | — | 2 m 3 s (01:43:10→01:45:13 UTC) | `/tmp/opencode/final-gates-2.log` |
+
+The five `cargo audit` warnings are the unchanged allowed ones from §11:
+RUSTSEC-2026-0192 (`ttf-parser` unmaintained), RUSTSEC-2026-0371
+(`zbus_names`), RUSTSEC-2026-0370 (`zvariant`), RUSTSEC-2026-0372
+(`zvariant_derive`) and RUSTSEC-2026-0253 (`lru 0.16.4` unsound). The RUSTSEC
+advisory database now contains RUSTSEC-2026-0752 (patched `^5.19.3` /
+`>= 6.12.0`). `release_dryrun` was not re-run locally (updater crate
+unchanged); hosted re-verification is recorded in §12.6.
+
+### 12.6 Hosted verification — advisory-fix commit `0cc9665` (2027-01-01)
+
+Push of `0cc9665` (`fix(deps): bump zbus to 5.19.3 for RUSTSEC-2026-0752`)
+triggered CI and Arabic ASR and had Security, Fuzz and a tagless Release dry
+run dispatched on that exact commit; all five workflows passed:
+
+| Workflow | Run ID | Result on `0cc9665` | Jobs |
+|---|---|---|---|
+| CI | `53071303251` | success **11/11** | `check (ubuntu-latest)`, `check (windows-latest)`, `clippy (ubuntu-latest)`, `clippy (windows-latest)`, `fmt`, `test (ubuntu-latest)`, `test (windows-latest)`, `macos`, `desktop`, `benchmark`, `media-ocr` |
+| Arabic ASR benchmark | `53071303190` | success **1/1** | `arabic-benchmark` |
+| Release (`workflow_dispatch`, `dry_run=true`) | `53071313898` | success **6/6** | `build (x86_64-unknown-linux-gnu)`, `build (x86_64-pc-windows-msvc)`, `emulator test (clean distro containers, Linux x64)`, `emulator test (Wine, Windows x64)`, `sbom`, `release` |
+| Security (`workflow_dispatch`) | `53071320205` | success **5/5** | `codeql`, `gitleaks`, `audit`, `sbom`, `deny` |
+| Fuzz (`workflow_dispatch`) | `53071326642` | success **1/1** | `fuzz-smoke` |
+
+Observed evidence from the run logs:
+
+- **Security:** `audit` printed `Loaded 1722 security advisories`, `Scanning
+  Cargo.lock for vulnerabilities (515 crate dependencies)` and `warning: 5
+  allowed warnings found` (the same five advisories listed in §12.5) with no
+  vulnerability; `deny` printed `advisories ok, bans ok, licenses ok, sources
+  ok`; `gitleaks` printed `no leaks found`.
+- **Release:** the `release` job printed `selftest: PASS: signing tooling
+  verified with throwaway owner keys`, `✓ All checksums verified`, `✓ All
+  artifact validation passed`, the explicit `UNSIGNED: owner signing keys are
+  not provisioned; no package or manifest signature was verified.` warning,
+  `release_verify: checksums verified`, and `release_dryrun: PASS (ephemeral
+  key discarded; nothing was published)`. The emulator jobs printed `clean
+  Ubuntu 26.04 install verified`, `clean Fedora 44 install verified` and
+  `Wine verification passed: portable archive, installer, installed binaries
+  and uninstall`. The `release-validation` artifact (ID `18374053471`,
+  63,618,200 bytes) was downloaded to
+  `/tmp/opencode/release-validation-53071313898`: 37 files including a
+  36-line `SHA256SUMS`; `sha256sum -c SHA256SUMS` reported **36 OK / 0
+  failures**; `SHA256SUMS` sha256 is
+  `ff52e96aaae9df62c41c2e78326b03cf4a781b5bbf56a806141110afc67ef9fd`.
+- No tag or GitHub Release exists (`git tag -l` empty; `gh release list`
+  empty); no local package or installer build was performed.

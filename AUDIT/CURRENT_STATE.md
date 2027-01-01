@@ -1854,3 +1854,18 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   production anchor/feed/rotation, D-118/D-019 signing keys and D-033
   tag/release remain owner-gated/external; D-120 glibc 2.43 floor and carried
   blockers are unchanged. No tag, release, signing or publishing was done.
+- **First hosted verification and advisory response (2027-01-01):** on
+  `92302ff`, CI `53069084787` passed 11/11, Arabic ASR `53069084785` 1/1,
+  Fuzz `53069161422` 1/1, and the tagless Release dry run `53069149366`
+  passed 6/6; Security `53069155566` failed 3/5 because RustSec published
+  RUSTSEC-2026-0752 (zbus 5.19.2 D-Bus service deadlock) on 2026-12-31 after
+  the previous day's green run. `zbus`/`zbus_macros` were bumped to 5.19.3 in
+  commit `0cc9665` (`Cargo.lock` only; `deny.toml` comment updated;
+  error-memory row `dcac7bb4-0367-4163-813c-ddb205621745`); local `cargo deny
+  check`, `cargo audit --file Cargo.lock`, fmt, check, clippy, tests (3014
+  passed, 0 failed, 0 ignored), rustdoc, diff-check and gitleaks all pass on
+  the updated lockfile. All hosted runs on `0cc9665` passed: CI
+  `53071303251` 11/11, Arabic ASR `53071303190` 1/1, Fuzz `53071326642` 1/1,
+  Security `53071320205` 5/5, and the tagless Release dry run `53071313898`
+  6/6 (artifacts downloaded and 36/36 checksums verified) — recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §12.4–§12.6. No tag or release exists.

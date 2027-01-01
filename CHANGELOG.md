@@ -41,6 +41,14 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 - `README.md` and `docs/USER_GUIDE.md` describe the ten-menu bar, 66
   commands, 870 locale IDs and availability behavior.
 
+#### Fixed
+
+- `Cargo.lock`: `zbus` 5.19.2 → 5.19.3 and `zbus_macros` 5.19.2 → 5.19.3,
+  resolving RUSTSEC-2026-0752 (D-Bus service deadlock, published 2026-12-31).
+  The same lockfile solve re-selected the already-present `windows-sys
+  0.59.0` for `errno`, `mio`, `rustix`, `tempfile` and `winapi-util`;
+  `deny.toml` comment updated (`ignore` remains empty).
+
 ### Project-owned release signing, cloud emulator checks and macOS package stop — 2026-12-31
 
 #### Added

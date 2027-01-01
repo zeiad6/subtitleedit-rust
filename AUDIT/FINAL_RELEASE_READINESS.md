@@ -270,3 +270,19 @@ build or publication was performed.
   installer-signing or tag authorization gates in §7–§8. The remediation
   list in §8.3 stays in force, and the spell-check parity residuals
   (D-108/D-110) remain open after re-evaluation.
+- **Advisory response (2027-01-01):** the first hosted Security run on the
+  continuation commit (`92302ff`, run `53069155566`) failed `deny`/`audit` on
+  RUSTSEC-2026-0752 (published 2026-12-31) affecting `zbus 5.19.2`. Commit
+  `0cc9665` bumps `zbus`/`zbus_macros` to 5.19.3 (`Cargo.lock` only;
+  `deny.toml` comment updated). Local `cargo deny check`, `cargo audit`, and
+  the full fmt/check/clippy/test/rustdoc/gitleaks gate block pass on the
+  updated lockfile (`AUDIT/FINAL_TEST_EVIDENCE.md` §12.5). This clears a
+  supply-chain gate only; **posture stays NOT READY TO PUBLISH** and no tag,
+  release, signing, package build or publication was performed. Hosted
+  re-runs on `0cc9665` all passed: CI `53071303251` 11/11, Arabic ASR
+  `53071303190` 1/1, Fuzz `53071326642` 1/1, Security `53071320205` 5/5, and
+  the tagless Release dry run `53071313898` 6/6 (release job `UNSIGNED`
+  dry-run gate; downloaded `release-validation` artifact verified 36/36
+  checksums) — `AUDIT/FINAL_TEST_EVIDENCE.md` §12.6. The owner/external
+  blockers in §8.3 (signing keys, live signed feed, D-033 tag authorization)
+  are unchanged.

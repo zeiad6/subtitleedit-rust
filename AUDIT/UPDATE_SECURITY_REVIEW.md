@@ -231,3 +231,23 @@ reach. The trust-boundary analysis in §1–§4 and the residual risks in §10.2
 scope, glibc 2.43 floor) remain unchanged. UI/security notes for the new
 surface are in `AUDIT/FINAL_SECURITY_REVIEW.md` §11; local gate results are in
 `AUDIT/FINAL_TEST_EVIDENCE.md` §12.
+
+### 11.1 Advisory response — RUSTSEC-2026-0752 (2027-01-01)
+
+The hosted Security run `53069155566` on the continuation commit `92302ff`
+failed its `deny` and `audit` jobs on RUSTSEC-2026-0752 (zbus 5.19.2 D-Bus
+service deadlock, patched `^5.19.3` / `>= 6.12.0`), published 2026-12-31.
+Commit `0cc9665` bumps `zbus`/`zbus_macros` to 5.19.3 in `Cargo.lock` (and
+re-selects the existing `windows-sys 0.59.0` for five transitive crates);
+`deny.toml` comment updated, `ignore` still empty. This touches only the
+credential-store dependency chain (`cloud-providers → keyring → secret-service
+→ zbus`), not `crates/updater`, the desktop update flow, release signing or
+the update manifest trust chain, so the update-system trust-boundary analysis
+in §1–§5 and residual risks in §10.2 stand unchanged. Local `cargo deny
+check`, `cargo audit --file Cargo.lock`, and the full gate block pass on the
+updated lockfile; hosted re-run results are recorded in
+`AUDIT/FINAL_TEST_EVIDENCE.md` §12.5–§12.6. All hosted workflows on `0cc9665`
+passed: Security `53071320205` 5/5 (audit 5 allowed warnings, deny all ok),
+CI `53071303251` 11/11, Arabic ASR `53071303190` 1/1, Fuzz `53071326642` 1/1,
+and the tagless Release dry run `53071313898` 6/6 (still `UNSIGNED` dry-run,
+no publish).

@@ -261,22 +261,34 @@ evaluation; every pass/fail cited comes from `AUDIT/FINAL_TEST_EVIDENCE.md`,
 
 ## 10. Continuation re-evaluation — ten-menu surface (2027-01-01, base `aa67b99`)
 
-- **No toolchain or dependency change:** the continuation keeps Rust 1.100.0,
-  `edition = "2024"`, Iced 0.14, `unsafe_code = "forbid"`, workspace version
-  `0.1.0` and the existing locked dependency graph (`Cargo.lock` untouched, no
-  new crates, no workflow toolchain change). The earlier evaluations in this
-  document (Iced over web/Electron, Rust over .NET for the desktop shell,
-  update crates, clippy/deny/audit/gitleaks gates) remain the applicable
-  decisions; nothing in the menu expansion changes their trade-offs.
+- **Toolchain unchanged; one lockfile advisory patch:** the continuation
+  keeps Rust 1.100.0, `edition = "2024"`, Iced 0.14, `unsafe_code =
+  "forbid"`, workspace version `0.1.0`, no new crate names and no workflow
+  toolchain change. After the first hosted Security run exposed RUSTSEC-2026-0752
+  (zbus 5.19.2, published 2026-12-31), commit `0cc9665` bumps the existing
+  `zbus`/`zbus_macros` to 5.19.3 (`cargo update -p zbus --precise 5.19.3`);
+  the same lockfile solve re-selected the already-present `windows-sys 0.59.0`
+  for five transitive crates (`errno`, `mio`, `rustix`, `tempfile`,
+  `winapi-util`), with no `Cargo.toml` change. `deny.toml` is comment-only
+  (`ignore = []`). The earlier evaluations in this document (Iced over
+  web/Electron, Rust over .NET for the desktop shell, update crates,
+  clippy/deny/audit/gitleaks gates) remain the applicable decisions; nothing
+  in the menu expansion or the patch bump changes their trade-offs.
 - **Gate re-run:** `cargo fmt --all -- --check`, `git diff --check`, `bash -n`
   over `scripts/*.sh`, `cargo check --workspace --all-targets --locked`,
   `cargo clippy --workspace --all-targets --all-features --locked --offline --
   -D warnings`, `cargo test --workspace --locked --no-fail-fast` (with fresh
   totals), `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
   --locked` and `gitleaks git` are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md`
-  §12 and `AUDIT/PERFORMANCE_FINAL.md` §6. No local package/installer build
-  was run (cloud-only rule); no release workflow was dispatched beyond the
-  normal push-triggered CI/Arabic/Security/Fuzz runs recorded in §12.
+  §12. After the lockfile patch, `cargo deny check` (`advisories ok, bans ok,
+  licenses ok, sources ok`), `cargo audit --file Cargo.lock` (exit 0, 5
+  allowed warnings) and the full gate block were re-run on the updated tree
+  (§12.5). No local package/installer build was run (cloud-only rule); hosted
+  CI, Arabic ASR, Security, Fuzz and tagless Release dry-run runs on the
+  pushed commits are recorded in §12.4 and §12.6. On `0cc9665` all five
+  passed: CI `53071303251` 11/11, Arabic ASR `53071303190` 1/1, Security
+  `53071320205` 5/5, Fuzz `53071326642` 1/1, Release dry run `53071313898`
+  6/6.
 - **Static checks:** registry 66 commands / 10 categories; locale EN and AR
   catalogues each 870 unique identical IDs; screenshot capture script
   `bash -n` clean and 19 PNGs recaptured on 2027-01-01 (see

@@ -395,6 +395,18 @@ was expanded on 2027-01-01 (ten menus / 66 commands, §11).
   anchor/feed/rotation, D-118/D-019 signing keys/secrets, D-033 tag/release
   and D-120 glibc floor are unchanged owner/external gates. No tag, release,
   signing, package build or publication was performed.
+- **Post-push advisory response (2027-01-01):** on `92302ff`, CI
+  `53069084787` (11/11), Arabic ASR `53069084785` (1/1), Fuzz `53069161422`
+  (1/1) and the tagless Release dry run `53069149366` (6/6) all passed, while
+  Security `53069155566` failed `deny`/`audit` on RUSTSEC-2026-0752
+  (published 2026-12-31, affecting zbus 5.19.2). Commit `0cc9665` bumps
+  `zbus`/`zbus_macros` to 5.19.3 (`Cargo.lock` only; `deny.toml` comment
+  updated); local deny/audit and the full gate block pass on the updated
+  tree (`AUDIT/FINAL_TEST_EVIDENCE.md` §12.5). Hosted re-runs on `0cc9665`
+  all passed: CI `53071303251` (11/11), Arabic ASR `53071303190` (1/1),
+  Fuzz `53071326642` (1/1), Security `53071320205` (5/5) and the tagless
+  Release dry run `53071313898` (6/6; artifact 36/36 checksums verified) —
+  §12.6.
 - **Status:** `COMPLETED_VERIFIED` for the menu/command expansion scope
   (local gates + hosted runs recorded in §12 of the evidence file);
   overall product remains `PARTIALLY_COMPLETED` with the documented owner and

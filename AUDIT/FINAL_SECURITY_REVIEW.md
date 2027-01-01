@@ -283,10 +283,45 @@ screenshot capture script on top of `aa67b99`.
 | Locale catalogues | `crates/ui-components/src/locale.rs` | 5 menu keys and 31 command labels added to both English and Arabic catalogues; parity tests confirm identical 870-key sets and no duplicate IDs. No new external data or secrets. |
 | Capture tooling | `scripts/capture_desktop_screenshots.sh` | Screen capture under Xvfb with hardcoded click coordinates and a synthetic bilingual fixture; no network, no repository writes outside the output directory argument. `bash -n` clean. |
 
-- No new dependency, lockfile change, capability, permission, network call or
-  secret was introduced by this continuation. `unsafe_code = "forbid"` is
-  unchanged.
+- The menu/locale/screenshot change set introduced no new dependency,
+  lockfile change, capability, permission, network call or secret.
+  `unsafe_code = "forbid"` is unchanged. (A lockfile-only advisory response
+  was added after the first hosted Security run — see §11.1.)
 - Local gate results and hosted Security/gitleaks results on the pushed
   commit are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §12.
 - Residual security gates (signed update trust chain, owner signing keys,
   D-117/D-118/D-019) are unchanged from §10.
+
+### 11.1 Post-push advisory response — RUSTSEC-2026-0752 (2027-01-01)
+
+- The first hosted Security run on the continuation commit `92302ff`
+  (`53069155566`) passed `codeql`, `gitleaks` and `sbom` but failed `deny`
+  (`advisories FAILED, bans ok, licenses ok, sources ok`) and `audit`
+  (`error: 1 vulnerability found!`) on **RUSTSEC-2026-0752**: "A deadlock can
+  stop a D-Bus service from answering calls" (`GHSA-jpqc-cvpm-8cx4`, CVSS 5.5
+  medium, published 2026-12-31, patched `^5.19.3` / `>= 6.12.0`). The advisory
+  database gained the entry after the 2026-12-31 green Security run; no
+  project code changed in between.
+- Dependency path: `cloud-providers → keyring → zbus-secret-service-keyring-store
+  → secret-service → zbus` (desktop/CLI credential-store integration).
+- Remediation in commit `0cc9665`: `cargo update -p zbus --precise 5.19.3`
+  raises `zbus` and `zbus_macros` 5.19.2→5.19.3 (checksums verified in
+  `Cargo.lock`); the same lockfile solve re-selected the already-present
+  `windows-sys 0.59.0` for five transitive crates (`errno`, `mio`, `rustix`,
+  `tempfile`, `winapi-util`); no `Cargo.toml`, source, test or workflow file
+  changed. `deny.toml` updates only the explanatory comment while `ignore`
+  stays empty.
+- Local re-verification: `cargo deny check` exit 0 (`advisories ok, bans ok,
+  licenses ok, sources ok`), `cargo audit --file Cargo.lock` exit 0 with the
+  five unchanged allowed warnings, `gitleaks git` exit 0 (no leaks), and the
+  full fmt/check/clippy/test/rustdoc gate block passes (3014 tests passed,
+  0 failed, 0 ignored). Evidence and hosted re-run results are in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §12.5–§12.6; error-memory row
+  `dcac7bb4-0367-4163-813c-ddb205621745`.
+- Hosted re-verification on `0cc9665`: Security `53071320205` passed **5/5**
+  (`codeql`, `gitleaks`, `audit`, `sbom`, `deny`; `audit` 5 allowed warnings,
+  no vulnerability; `deny` `advisories ok, bans ok, licenses ok, sources ok`;
+  `gitleaks` `no leaks found`), and CI `53071303251` (11/11), Arabic ASR
+  `53071303190` (1/1), Fuzz `53071326642` (1/1) and the tagless Release dry
+  run `53071313898` (6/6, `UNSIGNED` dry-run gate, artifact 36/36 checksums)
+  also passed.
