@@ -43,7 +43,8 @@ pub use no_break_after::{
     FILE_NAME_SUFFIX, NoBreakAfterEntry, NoBreakAfterItem, NoBreakAfterListInfo,
     USER_FILE_NAME_SUFFIX, can_break, get_user_file_name, last_detected_portuguese_region,
     load_items, load_merged, no_break_after_list_info, no_break_after_list_path,
-    no_break_after_list_user_path, set_last_detected_portuguese_region,
+    no_break_after_list_user_path, preserve_added_items, save_items, save_user_changes,
+    set_last_detected_portuguese_region,
 };
 pub use subtitle_formats::text::remove_html_tags;
 pub use xml::{Document, Element, Node, XmlError};

@@ -5,7 +5,17 @@
 //! product: the shipped `<lang>_NoBreakAfterList.xml` plus the user
 //! overlay `<lang>_NoBreakAfterList_User.xml`, where `<Item>` entries are
 //! added to the shipped list and `<Removed>` entries take shipped items
-//! out of it.
+//! out of it. [`save_user_changes`], [`save_items`] and
+//! [`preserve_added_items`] write the same overlay format the C# editor
+//! uses.
+//!
+//! Two deliberate approximations: regex entries are compiled by the Rust
+//! `regex` crate, which accepts a subset of .NET regex syntax (no
+//! lookaround or backreferences; matching runs in linear time, so upstream's
+//! `RegexOptions.Compiled` and timeout have no counterpart), and the active
+//! list is not cached across calls (upstream caches it per language and
+//! exposes `ResetNoBreakAfterList`), so edits are visible on the next call
+//! without a reset.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -13,11 +23,14 @@ use std::sync::Mutex;
 
 use crate::SpellCheckError;
 use crate::dictionary::read_document;
-use crate::xml::{Document, Element};
+use crate::xml::{Document, Element, Node, render};
 
-/// The shipped list file name suffix: "<lang>_NoBreakAfterList.xml".
+/// The root element name of a list file.
+const ROOT_ELEMENT: &str = "NoBreakAfterList";
+
+/// The shipped list file name suffix: "`<lang>_NoBreakAfterList.xml`".
 pub const FILE_NAME_SUFFIX: &str = "_NoBreakAfterList.xml";
-/// The user overlay file name suffix: "<lang>_NoBreakAfterList_User.xml".
+/// The user overlay file name suffix: "`<lang>_NoBreakAfterList_User.xml`".
 pub const USER_FILE_NAME_SUFFIX: &str = "_NoBreakAfterList_User.xml";
 
 /// The `<Item>` element name.
@@ -233,18 +246,17 @@ pub fn no_break_after_list_info(
 
 /// Reads the `<Item>` entries of a list file. A missing file is empty.
 pub fn load_items(file_name: &str) -> Result<Vec<NoBreakAfterEntry>, SpellCheckError> {
-    let path = Path::new(file_name);
-    let Some(document) = read_list_document(path)? else {
-        return Ok(Vec::new());
-    };
-    Ok(entries_of_element(&document, ITEM_ELEMENT))
+    load_element_entries(file_name, ITEM_ELEMENT)
 }
 
 /// The effective list: the shipped items minus the user's removed entries,
 /// plus the user's added entries, in that order and without duplicates.
 pub fn load_merged(file_name: &str) -> Result<Vec<NoBreakAfterEntry>, SpellCheckError> {
     let user_file_name = get_user_file_name(file_name);
-    let removed = load_removed_entries(&user_file_name)?;
+    let removed: HashSet<NoBreakAfterEntry> =
+        load_element_entries(&user_file_name, REMOVED_ELEMENT)?
+            .into_iter()
+            .collect();
     let mut result = Vec::new();
     let mut seen = HashSet::new();
     for entry in load_items(file_name)?
@@ -256,6 +268,80 @@ pub fn load_merged(file_name: &str) -> Result<Vec<NoBreakAfterEntry>, SpellCheck
         }
     }
     Ok(result)
+}
+
+/// Saves `wanted` as the effective list for `file_name` by writing only the
+/// difference against the shipped file to the user overlay file, like the C#
+/// `NoBreakAfterListFile.SaveUserChanges`. With no difference the overlay
+/// file is deleted.
+pub fn save_user_changes(
+    file_name: &str,
+    wanted: impl IntoIterator<Item = NoBreakAfterEntry>,
+) -> Result<(), SpellCheckError> {
+    let shipped = load_items(file_name)?;
+    let shipped_set: HashSet<NoBreakAfterEntry> = shipped.iter().cloned().collect();
+    let mut wanted_seen = HashSet::new();
+    let mut wanted_list = Vec::new();
+    for entry in wanted {
+        if wanted_seen.insert(entry.clone()) {
+            wanted_list.push(entry);
+        }
+    }
+    let wanted_set: HashSet<NoBreakAfterEntry> = wanted_list.iter().cloned().collect();
+    let added: Vec<NoBreakAfterEntry> = wanted_list
+        .iter()
+        .filter(|entry| !shipped_set.contains(*entry))
+        .cloned()
+        .collect();
+    let mut removed_seen = HashSet::new();
+    let removed: Vec<NoBreakAfterEntry> = shipped
+        .iter()
+        .filter(|entry| !wanted_set.contains(*entry) && removed_seen.insert((*entry).clone()))
+        .cloned()
+        .collect();
+    write_user_file(&get_user_file_name(file_name), &added, &removed)
+}
+
+/// Writes a plain list file with `items`, like the C# `SaveItems` (used for a
+/// language without a shipped file).
+pub fn save_items(
+    file_name: &str,
+    items: impl IntoIterator<Item = NoBreakAfterEntry>,
+) -> Result<(), SpellCheckError> {
+    let items: Vec<NoBreakAfterEntry> = items.into_iter().collect();
+    write_list_file(file_name, &items, &[])
+}
+
+/// Keeps items the previous shipped file had and the new one lacks as user
+/// additions, like the C# `PreserveAddedItems`. Removals can't be told apart
+/// from upstream changes and are not carried over.
+pub fn preserve_added_items(
+    file_name: &str,
+    previous_items: impl IntoIterator<Item = NoBreakAfterEntry>,
+) -> Result<(), SpellCheckError> {
+    let user_file_name = get_user_file_name(file_name);
+    let shipped: HashSet<NoBreakAfterEntry> = load_items(file_name)?.into_iter().collect();
+    let user_items = load_items(&user_file_name)?;
+    let user_removed = load_element_entries(&user_file_name, REMOVED_ELEMENT)?;
+    let known: HashSet<NoBreakAfterEntry> = user_items
+        .iter()
+        .chain(user_removed.iter())
+        .cloned()
+        .collect();
+
+    let mut seen = HashSet::new();
+    let mut missing = Vec::new();
+    for entry in previous_items {
+        if !shipped.contains(&entry) && !known.contains(&entry) && seen.insert(entry.clone()) {
+            missing.push(entry);
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+
+    let added: Vec<NoBreakAfterEntry> = user_items.into_iter().chain(missing).collect();
+    write_user_file(&user_file_name, &added, &user_removed)
 }
 
 /// Port of the C# `Utilities.CanBreak(string s, int index, string language)`.
@@ -376,7 +462,9 @@ fn entries_of_element(document: &Document, element_name: &str) -> Vec<NoBreakAft
     let mut entries = Vec::new();
     for node in document.root.children_named(element_name) {
         let text = node.text_content();
-        if text.trim().is_empty() {
+        // Like C# `Load`, only an empty inner text is skipped; whitespace-only
+        // entries are kept (a literal becomes an empty item after TrimStart).
+        if text.is_empty() {
             continue;
         }
         let is_regex = attribute_of(node, REGEX_ATTRIBUTE)
@@ -386,14 +474,68 @@ fn entries_of_element(document: &Document, element_name: &str) -> Vec<NoBreakAft
     entries
 }
 
-fn load_removed_entries(file_name: &str) -> Result<HashSet<NoBreakAfterEntry>, SpellCheckError> {
+fn load_element_entries(
+    file_name: &str,
+    element_name: &str,
+) -> Result<Vec<NoBreakAfterEntry>, SpellCheckError> {
     let path = Path::new(file_name);
     let Some(document) = read_list_document(path)? else {
-        return Ok(HashSet::new());
+        return Ok(Vec::new());
     };
-    Ok(entries_of_element(&document, REMOVED_ELEMENT)
-        .into_iter()
-        .collect())
+    Ok(entries_of_element(&document, element_name))
+}
+
+fn write_user_file(
+    user_file_name: &str,
+    added: &[NoBreakAfterEntry],
+    removed: &[NoBreakAfterEntry],
+) -> Result<(), SpellCheckError> {
+    if added.is_empty() && removed.is_empty() {
+        let path = Path::new(user_file_name);
+        if path.exists() {
+            match std::fs::remove_file(path) {
+                Ok(()) => {}
+                Err(source) if source.kind() == std::io::ErrorKind::NotFound => {}
+                Err(source) => {
+                    return Err(SpellCheckError::Io {
+                        path: path.to_path_buf(),
+                        source,
+                    });
+                }
+            }
+        }
+        return Ok(());
+    }
+    write_list_file(user_file_name, added, removed)
+}
+
+fn write_list_file(
+    file_name: &str,
+    items: &[NoBreakAfterEntry],
+    removed: &[NoBreakAfterEntry],
+) -> Result<(), SpellCheckError> {
+    let mut root = Element::new(ROOT_ELEMENT);
+    append_entries(&mut root, ITEM_ELEMENT, items);
+    append_entries(&mut root, REMOVED_ELEMENT, removed);
+    let path = Path::new(file_name);
+    let text = render(&Document { root });
+    std::fs::write(path, text).map_err(|source| SpellCheckError::Io {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+fn append_entries(root: &mut Element, element_name: &str, entries: &[NoBreakAfterEntry]) {
+    for entry in entries {
+        let mut node = Element::new(element_name);
+        if entry.is_regex {
+            // C# writes bool.TrueString ("True"); readers match it case-insensitively.
+            node.attributes
+                .push((REGEX_ATTRIBUTE.to_string(), "True".to_string()));
+        }
+        node.children.push(Node::Text(entry.text.clone()));
+        root.children.push(Node::Element(node));
+    }
 }
 
 /// Port of `NoBreakAfterItem.EndsWithWholeWord`: the line must end with
@@ -454,7 +596,7 @@ mod tests {
     }
 
     #[test]
-    fn load_items_reads_literal_regex_entries_and_skips_empty_ones() {
+    fn load_items_reads_literal_regex_entries_and_skips_only_empty_ones() {
         let dir = tempfile::tempdir().expect("temp dir");
         let file_name = "en_NoBreakAfterList.xml";
         write_list(
@@ -464,14 +606,20 @@ mod tests {
         );
         let entries = load_items(&path_str(&dir.path().join(file_name))).expect("loads");
         let texts: Vec<&str> = entries.iter().map(|entry| entry.text.as_str()).collect();
-        assert_eq!(texts, vec!["Dr", "Mr.", "^\\d+$", "a+b"]);
+        // C# `Load` skips only an empty inner text; a whitespace-only entry is
+        // kept and becomes an empty literal item after TrimStart.
+        assert_eq!(texts, vec!["Dr", "Mr.", "^\\d+$", "a+b", "   "]);
         assert_eq!(
             entries
                 .iter()
                 .map(|entry| entry.is_regex)
                 .collect::<Vec<bool>>(),
-            vec![false, false, true, true]
+            vec![false, false, true, true, false]
         );
+        let mut info_entries = entries.clone();
+        info_entries.pop();
+        let info = NoBreakAfterListInfo::from_entries(info_entries).expect("info");
+        assert_eq!(info.items.len(), 4);
     }
 
     #[test]
@@ -654,6 +802,171 @@ mod tests {
             no_break_after_list_user_path(dir.path(), "en"),
             dir.path().join("en_NoBreakAfterList_User.xml")
         );
+    }
+
+    fn shipped_fixture(dir: &Path) -> std::path::PathBuf {
+        write_list(
+            dir,
+            "en_NoBreakAfterList.xml",
+            r#"<NoBreakAfterList><Item>Mr.</Item><Item>Dr.</Item><Item RegEx="True">^\d+$</Item></NoBreakAfterList>"#,
+        );
+        dir.join("en_NoBreakAfterList.xml")
+    }
+
+    #[test]
+    #[allow(clippy::disallowed_methods)] // Test re-reads the tiny files it just wrote.
+    fn save_user_changes_writes_only_difference_and_leaves_shipped_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let shipped = shipped_fixture(dir.path());
+        let shipped_before = std::fs::read_to_string(&shipped).expect("reads");
+        let wanted = vec![
+            NoBreakAfterEntry::new("Mr.", false),
+            NoBreakAfterEntry::new(r"^\d+$", true),
+            NoBreakAfterEntry::new("Prof.", false),
+        ];
+        save_user_changes(&path_str(&shipped), wanted).expect("saves");
+
+        assert_eq!(
+            std::fs::read_to_string(&shipped).expect("reads"),
+            shipped_before
+        );
+        let user = dir.path().join("en_NoBreakAfterList_User.xml");
+        assert_eq!(
+            load_items(&path_str(&user)).expect("loads"),
+            vec![NoBreakAfterEntry::new("Prof.", false)]
+        );
+        assert_eq!(
+            load_merged(&path_str(&shipped)).expect("loads"),
+            vec![
+                NoBreakAfterEntry::new("Mr.", false),
+                NoBreakAfterEntry::new(r"^\d+$", true),
+                NoBreakAfterEntry::new("Prof.", false),
+            ]
+        );
+    }
+
+    #[test]
+    fn replacing_shipped_file_keeps_user_edits() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let shipped = shipped_fixture(dir.path());
+        // Removes "Dr." and adds "Prof." relative to the shipped file.
+        save_user_changes(
+            &path_str(&shipped),
+            vec![
+                NoBreakAfterEntry::new("Mr.", false),
+                NoBreakAfterEntry::new(r"^\d+$", true),
+                NoBreakAfterEntry::new("Prof.", false),
+            ],
+        )
+        .expect("saves");
+
+        write_list(
+            dir.path(),
+            "en_NoBreakAfterList.xml",
+            r#"<NoBreakAfterList><Item>Mr.</Item><Item>Dr.</Item><Item>Mrs.</Item><Item RegEx="True">^\d+$</Item></NoBreakAfterList>"#,
+        );
+        assert_eq!(
+            load_merged(&path_str(&shipped)).expect("loads"),
+            vec![
+                NoBreakAfterEntry::new("Mr.", false),
+                NoBreakAfterEntry::new("Mrs.", false),
+                NoBreakAfterEntry::new(r"^\d+$", true),
+                NoBreakAfterEntry::new("Prof.", false),
+            ]
+        );
+    }
+
+    #[test]
+    fn save_user_changes_back_to_shipped_deletes_user_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let shipped = shipped_fixture(dir.path());
+        let user = dir.path().join("en_NoBreakAfterList_User.xml");
+        save_user_changes(
+            &path_str(&shipped),
+            vec![NoBreakAfterEntry::new("Mr.", false)],
+        )
+        .expect("saves");
+        assert!(user.exists());
+
+        let shipped_items = load_items(&path_str(&shipped)).expect("loads");
+        save_user_changes(&path_str(&shipped), shipped_items).expect("saves");
+        assert!(!user.exists());
+    }
+
+    #[test]
+    #[allow(clippy::disallowed_methods)] // Test re-reads the tiny file it just wrote.
+    fn regex_and_text_with_same_value_are_different_entries() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let shipped = shipped_fixture(dir.path());
+        let mut wanted = load_items(&path_str(&shipped)).expect("loads");
+        wanted.push(NoBreakAfterEntry::new(r"^\d+$", false));
+        save_user_changes(&path_str(&shipped), wanted).expect("saves");
+
+        let merged = load_merged(&path_str(&shipped)).expect("loads");
+        assert_eq!(
+            merged.iter().filter(|entry| entry.text == r"^\d+$").count(),
+            2
+        );
+        let user = dir.path().join("en_NoBreakAfterList_User.xml");
+        let user_xml = std::fs::read_to_string(&user).expect("reads");
+        assert!(user_xml.contains(r"<Item>^\d+$</Item>"));
+    }
+
+    #[test]
+    fn preserve_added_items_keeps_items_missing_from_new_shipped_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let shipped = shipped_fixture(dir.path());
+        let previous = vec![
+            NoBreakAfterEntry::new("Mr.", false),
+            NoBreakAfterEntry::new("Dr.", false),
+            NoBreakAfterEntry::new(r"^\d+$", true),
+            NoBreakAfterEntry::new("Prof.", false),
+            NoBreakAfterEntry::new(r"St\.", true),
+        ];
+        preserve_added_items(&path_str(&shipped), previous).expect("saves");
+
+        let user = dir.path().join("en_NoBreakAfterList_User.xml");
+        let user_items = load_items(&path_str(&user)).expect("loads");
+        assert_eq!(
+            user_items,
+            vec![
+                NoBreakAfterEntry::new("Prof.", false),
+                NoBreakAfterEntry::new(r"St\.", true),
+            ]
+        );
+        assert!(user_items[1].is_regex);
+    }
+
+    #[test]
+    fn preserve_added_items_nothing_added_writes_no_user_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let shipped = shipped_fixture(dir.path());
+        let current = load_items(&path_str(&shipped)).expect("loads");
+        preserve_added_items(&path_str(&shipped), current).expect("saves");
+        assert!(!dir.path().join("en_NoBreakAfterList_User.xml").exists());
+    }
+
+    #[test]
+    #[allow(clippy::disallowed_methods)] // Test re-reads the tiny file it just wrote.
+    fn save_items_writes_plain_list_file_and_escapes_xml() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("xx_NoBreakAfterList.xml");
+        let entries = vec![
+            NoBreakAfterEntry::new("SORT OF", false),
+            NoBreakAfterEntry::new("A & B <x>", false),
+            NoBreakAfterEntry::new(r"\d+", true),
+        ];
+        save_items(&path_str(&file), entries.clone()).expect("saves");
+        assert_eq!(load_items(&path_str(&file)).expect("loads"), entries);
+
+        let content = std::fs::read_to_string(&file).expect("reads");
+        assert!(content.contains("<NoBreakAfterList>"));
+        assert!(content.contains(r#"<Item RegEx="True">\d+</Item>"#));
+        assert!(content.contains("<Item>A &amp; B &lt;x&gt;</Item>"));
+
+        let empty = dir.path().join("yy_NoBreakAfterList.xml");
+        save_items(&path_str(&empty), Vec::new()).expect("saves");
+        assert!(load_items(&path_str(&empty)).expect("loads").is_empty());
     }
 
     #[test]
