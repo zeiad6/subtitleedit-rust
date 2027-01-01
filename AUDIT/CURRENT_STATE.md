@@ -1868,4 +1868,6 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `53071303251` 11/11, Arabic ASR `53071303190` 1/1, Fuzz `53071326642` 1/1,
   Security `53071320205` 5/5, and the tagless Release dry run `53071313898`
   6/6 (artifacts downloaded and 36/36 checksums verified) — recorded in
-  `AUDIT/FINAL_TEST_EVIDENCE.md` §12.4–§12.6. No tag or release exists.
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §12.4–§12.6. The documentation commit
+  `d071a84` passed push-triggered CI `53073991078` 11/11 and Arabic ASR
+  `53073991128` 1/1 (§12.7). No tag or release exists.

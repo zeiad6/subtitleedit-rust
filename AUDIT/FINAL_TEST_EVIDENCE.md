@@ -676,3 +676,17 @@ Observed evidence from the run logs:
   `ff52e96aaae9df62c41c2e78326b03cf4a781b5bbf56a806141110afc67ef9fd`.
 - No tag or GitHub Release exists (`git tag -l` empty; `gh release list`
   empty); no local package or installer build was performed.
+
+### 12.7 Docs commit `d071a84` verification (2027-01-01)
+
+The documentation commit `d071a84` (`docs(audit): record zbus advisory
+response and hosted verification on 0cc9665`, audit docs + `CHANGELOG.md`
+only, no code, dependency or workflow change) was pushed to `main` and its
+push-triggered workflows passed on that exact commit:
+
+| Workflow | Run ID | Result on `d071a84` | Jobs |
+|---|---|---|---|
+| CI | `53073991078` | success **11/11** | `check (ubuntu-latest)`, `check (windows-latest)`, `clippy (ubuntu-latest)`, `clippy (windows-latest)`, `fmt`, `test (ubuntu-latest)`, `test (windows-latest)`, `macos`, `desktop`, `benchmark`, `media-ocr` |
+| Arabic ASR benchmark | `53073991128` | success **1/1** | `arabic-benchmark` |
+
+No tag, GitHub Release, signing, package build or publication was performed.
