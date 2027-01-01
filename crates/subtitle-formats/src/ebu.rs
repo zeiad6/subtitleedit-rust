@@ -28,8 +28,13 @@
 //! * Chinese (`LanguageCode=75`) writes 16-bit Unicode in the C# code. This
 //!   port refuses such a header instead of writing bytes the reader only
 //!   half-understands.
-//! * Teletext box/double-height control codes are not emitted. The C# writer
-//!   makes them configurable; the reader accepts and ignores them here.
+//! * Teletext box/double-height control codes are off by default. The C#
+//!   writer defaults `EbuStlTeletextUseBox` and
+//!   `EbuStlTeletextUseDoubleHeight` to on; this port defaults
+//!   [`EbuStlTeletextOptions`] to off so the written bytes stay identical to
+//!   previous releases, and emits the C# sequences only when a caller enables
+//!   them through [`EbuStl::to_bytes_with_options`]. The reader accepts and
+//!   ignores them either way.
 //! * A fresh header says language code `00` (unknown) and uses the current UTC
 //!   date. The C# writer auto-detects a language and uses local time; this port
 //!   has no dependency-free local-time source and no language-detection engine,
@@ -79,6 +84,31 @@ const LANGUAGE_CODE_CHINESE: &str = "75";
 const TELETEXT_COLORS: [&str; 8] = [
     "Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White",
 ];
+
+/// Writer options for the teletext box and double-height control codes.
+///
+/// The C# writer reads these from `EbuStlTeletextUseBox` and
+/// `EbuStlTeletextUseDoubleHeight`, whose defaults are **on**. The Rust
+/// default is deliberately **off** for both fields so that
+/// [`BinarySubtitleFormat::to_bytes`] (and every existing caller and test)
+/// keeps producing exactly the bytes it produced before these options
+/// existed; enabling them reproduces the C# emission exactly.
+///
+/// The codes are only written for a teletext header (display standard code
+/// `1`/`2`). For open subtitling (`DSC=0`) the C# writer ignores the settings
+/// entirely - no start/end codes and a single `8Ah` line break - and so does
+/// this port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EbuStlTeletextOptions {
+    /// Start and end each cue with the teletext box codes (`0Bh`/`0Ah`),
+    /// matching the C# `EbuStlTeletextUseBox` setting. Default: `false`
+    /// (C#: `true`).
+    pub use_box: bool,
+    /// Write the double-height control codes (`0Dh`), matching the C#
+    /// `EbuStlTeletextUseDoubleHeight` setting. Default: `false` (C#:
+    /// `true`).
+    pub use_double_height: bool,
+}
 
 /// EBU STL.
 #[derive(Debug)]
@@ -600,6 +630,7 @@ impl EbuStl {
         table: &str,
         teletext: bool,
         cue: usize,
+        options: &EbuStlTeletextOptions,
     ) -> Result<Vec<[u8; TEXT_LEN]>, FormatError> {
         if table != "00" && !matches!(table, "01" | "02" | "03" | "04") {
             return Err(FormatError::SerializeFailed(format!(
@@ -607,7 +638,7 @@ impl EbuStl {
                 cue + 1
             )));
         }
-        EbuTextEncoder::new(text, table, teletext, cue).encode()
+        EbuTextEncoder::new(text, table, teletext, cue, *options).encode()
     }
 
     /// Split encoded text into 112-byte fields without splitting a combining
@@ -646,6 +677,7 @@ struct EbuTextEncoder<'text, 'table> {
     table: &'table str,
     cue: usize,
     teletext: bool,
+    options: EbuStlTeletextOptions,
     bytes: Vec<u8>,
     last_color: Option<u8>,
     last_was_end_color: bool,
@@ -653,12 +685,19 @@ struct EbuTextEncoder<'text, 'table> {
 }
 
 impl<'text, 'table> EbuTextEncoder<'text, 'table> {
-    fn new(text: &'text str, table: &'table str, teletext: bool, cue: usize) -> Self {
+    fn new(
+        text: &'text str,
+        table: &'table str,
+        teletext: bool,
+        cue: usize,
+        options: EbuStlTeletextOptions,
+    ) -> Self {
         Self {
             text,
             table,
             cue,
             teletext,
+            options,
             bytes: Vec::new(),
             last_color: None,
             last_was_end_color: false,
@@ -667,13 +706,52 @@ impl<'text, 'table> EbuTextEncoder<'text, 'table> {
     }
 
     /// Encode the cue and split the bytes into TTI fields.
+    ///
+    /// The teletext start-of-text codes go in front of the first line and the
+    /// box end codes after the last one, exactly where the C# writer puts
+    /// them (before `EncodeText` splits the field at 112 bytes), so the
+    /// sequences can straddle a block boundary like the C# overflow does.
     fn encode(mut self) -> Result<Vec<[u8; TEXT_LEN]>, FormatError> {
+        if self.teletext {
+            self.bytes.extend_from_slice(self.start_sequence());
+        }
         let normalized = Self::normalize(self.text);
         let lines = text::split_lines(&normalized);
         for (index, line) in lines.iter().enumerate() {
             self.encode_line(index, line)?;
         }
+        if self.teletext && self.options.use_box {
+            self.bytes.extend_from_slice(&[0x0a, 0x0a]); // 0a==end box
+        }
         EbuStl::split_fields(&self.bytes)
+    }
+
+    /// The start-of-text control codes the C# writer prepends to a teletext
+    /// cue (`DisplayStandardCode != "0"`): `0Dh` is double height, `0Bh`
+    /// starts a box.
+    fn start_sequence(&self) -> &'static [u8] {
+        match (self.options.use_box, self.options.use_double_height) {
+            (true, true) => &[0x0d, 0x0b, 0x0b],
+            (true, false) => &[0x0b, 0x0b],
+            (false, true) => &[0x0d],
+            (false, false) => &[],
+        }
+    }
+
+    /// The line-break control codes for a teletext cue, ported from the C#
+    /// `EncodeText` newline selection (open subtitling never reaches this:
+    /// its `DSC=0` forces a single `8Ah` in `start_line`). The box-only case
+    /// runs two `8Ah` CR/LFs - the C# `EbuStlNewLineRows` setting at its
+    /// default of two, which this port does not expose.
+    fn newline_sequence(&self) -> &'static [u8] {
+        match (self.options.use_box, self.options.use_double_height) {
+            // 0a==end box, 0d==double height, 0b==start box
+            (true, true) => &[0x0a, 0x0a, 0x8a, 0x8a, 0x0d, 0x0b, 0x0b],
+            // end box, two CR/LFs, start box
+            (true, false) => &[0x0a, 0x0a, 0x8a, 0x8a, 0x0b, 0x0b],
+            (false, true) => &[0x8a, 0x8a, 0x0d, 0x0d],
+            (false, false) => &[0x8a, 0x8a],
+        }
     }
 
     /// Apply the substitutions required by the character tables.
@@ -731,13 +809,19 @@ impl<'text, 'table> EbuTextEncoder<'text, 'table> {
     }
 
     /// Start another line, retaining the active teletext colour.
+    ///
+    /// A teletext header breaks the line with the options' sequence (the C#
+    /// `EncodeText` newline, default `[8Ah 8Ah]`); open subtitling always
+    /// uses the single `8Ah` the C# `DSC=0` override forces.
     fn start_line(&mut self) {
-        self.bytes.push(0x8a);
         if self.teletext {
-            self.bytes.push(0x8a);
+            let newline = self.newline_sequence();
+            self.bytes.extend_from_slice(newline);
             if let Some(color) = self.last_color {
                 self.bytes.push(color);
             }
+        } else {
+            self.bytes.push(0x8a);
         }
     }
 
@@ -1120,6 +1204,36 @@ impl BinarySubtitleFormat for EbuStl {
     }
 
     fn to_bytes(&self, subtitle: &Subtitle) -> Result<Vec<u8>, FormatError> {
+        self.write(subtitle, &EbuStlTeletextOptions::default())
+    }
+}
+
+impl EbuStl {
+    /// Write `subtitle` as EBU STL bytes with the given teletext box and
+    /// double-height control-code options.
+    ///
+    /// [`BinarySubtitleFormat::to_bytes`] delegates to this method with
+    /// [`EbuStlTeletextOptions::default()`] (both options off), so plain
+    /// writes stay byte-identical to earlier releases. With the options
+    /// enabled for a teletext header (`DSC=1`/`2`) the writer emits the same
+    /// start-of-text, line-break and box-end sequences as the C# `Ebu`
+    /// writer; an open-subtitling header (`DSC=0`) ignores the options exactly
+    /// as C# does.
+    pub fn to_bytes_with_options(
+        &self,
+        subtitle: &Subtitle,
+        options: &EbuStlTeletextOptions,
+    ) -> Result<Vec<u8>, FormatError> {
+        self.write(subtitle, options)
+    }
+
+    /// The writer behind [`BinarySubtitleFormat::to_bytes`] and
+    /// [`EbuStl::to_bytes_with_options`].
+    fn write(
+        &self,
+        subtitle: &Subtitle,
+        options: &EbuStlTeletextOptions,
+    ) -> Result<Vec<u8>, FormatError> {
         if subtitle.paragraphs.len() > 99_999 {
             return Err(FormatError::SerializeFailed(
                 "EBU STL stores at most 99,999 subtitles".to_string(),
@@ -1163,7 +1277,7 @@ impl BinarySubtitleFormat for EbuStl {
         for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
             let (alignment, text) = Self::take_alignment(&paragraph.text);
             let text = text.trim();
-            let fields = Self::encode_text(text, &table, teletext, index)?;
+            let fields = Self::encode_text(text, &table, teletext, index, options)?;
             let (vertical_position, justification) = Self::position_for(
                 paragraph,
                 alignment,
@@ -1429,14 +1543,22 @@ mod tests {
     #[test]
     fn the_dash_code_is_an_em_dash_and_accepts_an_en_dash() {
         assert_eq!(EbuStl::decode_text_field(b"\xd0", "00", false, true), "—");
-        let fields = EbuStl::encode_text("— –", "00", false, 0).expect("both dashes encode");
+        let fields = EbuStl::encode_text("— –", "00", false, 0, &EbuStlTeletextOptions::default())
+            .expect("both dashes encode");
         assert_eq!(&fields[0][..3], b"\xd0 \xd0");
     }
 
     #[test]
     fn combining_accents_decode_from_two_bytes_and_write_back() {
         let mut header = EbuHeader::default_header();
-        let fields = EbuStl::encode_text("Àé Ć ñ Ğ Č", "00", false, 0).expect("text encodes");
+        let fields = EbuStl::encode_text(
+            "Àé Ć ñ Ğ Č",
+            "00",
+            false,
+            0,
+            &EbuStlTeletextOptions::default(),
+        )
+        .expect("text encodes");
         header.set_counts(1, 1).expect("counts fit");
         let mut bytes = header.as_bytes().to_vec();
         let mut tti = [0u8; BLOCK_LEN];
@@ -1532,7 +1654,8 @@ mod tests {
     #[test]
     fn a_combining_accent_is_not_split_across_blocks() {
         let text = format!("{}À", "A".repeat(111));
-        let fields = EbuStl::encode_text(&text, "00", false, 0).expect("text encodes");
+        let fields = EbuStl::encode_text(&text, "00", false, 0, &EbuStlTeletextOptions::default())
+            .expect("text encodes");
         assert_eq!(fields.len(), 2);
         assert_eq!(fields[0][TEXT_LEN - 1], PADDING);
         assert_eq!(fields[1][0], 0xc1);
@@ -1745,7 +1868,8 @@ mod tests {
 
     #[test]
     fn the_dotless_i_circumflex_pair_is_written_like_subtitle_edit() {
-        let fields = EbuStl::encode_text("ı̂", "00", false, 0).expect("the pair encodes");
+        let fields = EbuStl::encode_text("ı̂", "00", false, 0, &EbuStlTeletextOptions::default())
+            .expect("the pair encodes");
         assert_eq!(&fields[0][..2], &[0xc3, b'i']);
         assert_eq!(
             EbuStl::decode_text_field(&fields[0], "00", false, true),
@@ -1857,5 +1981,236 @@ mod tests {
                 .unwrap_or_else(|error| panic!("table {table}: {error}"));
             assert_eq!(loaded.paragraphs[0].text, text, "table {table}");
         }
+    }
+
+    /// A one-cue subtitle whose header says teletext (`DSC=1`).
+    fn teletext_subtitle(text: &str) -> Subtitle {
+        let mut header = EbuHeader::default_header();
+        header.set_field(11, "1");
+        let mut subtitle = Subtitle::empty();
+        subtitle.header = header.to_subtitle_header();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            text,
+            TimeCode::new(1000.0),
+            TimeCode::new(2000.0),
+        ));
+        subtitle
+    }
+
+    /// Zero the two GSI creation/modification dates (bytes 224..236), which
+    /// the writer stamps with the current UTC date on every save.
+    fn without_dates(mut bytes: Vec<u8>) -> Vec<u8> {
+        bytes[224..236].fill(0);
+        bytes
+    }
+
+    /// True when `field` contains `sequence` as one run of bytes.
+    fn field_contains(field: &[u8], sequence: &[u8]) -> bool {
+        field
+            .windows(sequence.len())
+            .any(|window| window == sequence)
+    }
+
+    /// Assert `field` starts with `expected` and is padding right after it.
+    fn assert_field_prefix(field: &[u8], expected: &[u8]) {
+        assert_eq!(&field[..expected.len()], expected);
+        assert_eq!(field[expected.len()], PADDING, "padding follows the text");
+    }
+
+    #[test]
+    fn teletext_options_default_to_off_and_keep_the_plain_bytes() {
+        // Deliberate Rust/C# difference: C# defaults both settings on, this
+        // port defaults both off so plain writes stay byte-identical.
+        let options = EbuStlTeletextOptions::default();
+        assert_eq!(options, EbuStlTeletextOptions::default());
+        assert!(!options.use_box);
+        assert!(!options.use_double_height);
+        assert_eq!(
+            options,
+            EbuStlTeletextOptions {
+                use_box: false,
+                use_double_height: false,
+            }
+        );
+
+        let subtitle = teletext_subtitle("Hello\nWorld");
+        let plain = EbuStl.to_bytes(&subtitle).expect("the cue writes");
+        let with_default = EbuStl
+            .to_bytes_with_options(&subtitle, &options)
+            .expect("the cue writes");
+        assert_eq!(without_dates(plain.clone()), without_dates(with_default));
+
+        // No start codes: the field opens with the text itself, and the
+        // default teletext line break is still the plain double 8Ah.
+        let field = &block(&plain, 0)[16..];
+        assert!(field.starts_with(b"Hello"));
+        assert!(field_contains(field, &[0x8a, 0x8a]));
+        assert!(!field.contains(&0x0b), "no box start code by default");
+        assert!(!field.contains(&0x0a), "no box end code by default");
+    }
+
+    #[test]
+    fn teletext_box_and_double_height_emit_the_csharp_sequences() {
+        let subtitle = teletext_subtitle("Hello\nWorld");
+        let options = EbuStlTeletextOptions {
+            use_box: true,
+            use_double_height: true,
+        };
+        let bytes = EbuStl
+            .to_bytes_with_options(&subtitle, &options)
+            .expect("the cue writes");
+        // Start: 0Dh double height, 0Bh 0Bh start box. Newline: end box,
+        // two 8Ah, double height again, start box. End: 0Ah 0Ah, then padding.
+        let mut expected = vec![0x0d, 0x0b, 0x0b];
+        expected.extend_from_slice(b"Hello");
+        expected.extend_from_slice(&[0x0a, 0x0a, 0x8a, 0x8a, 0x0d, 0x0b, 0x0b]);
+        expected.extend_from_slice(b"World");
+        expected.extend_from_slice(&[0x0a, 0x0a]);
+        assert_field_prefix(&block(&bytes, 0)[16..], &expected);
+    }
+
+    #[test]
+    fn teletext_box_only_emits_the_csharp_sequences() {
+        let subtitle = teletext_subtitle("Hello\nWorld");
+        let options = EbuStlTeletextOptions {
+            use_box: true,
+            use_double_height: false,
+        };
+        let bytes = EbuStl
+            .to_bytes_with_options(&subtitle, &options)
+            .expect("the cue writes");
+        // Box-only newline: end box, two 8Ah (the C# EbuStlNewLineRows
+        // default of two), start box. No double-height code anywhere.
+        let mut expected = vec![0x0b, 0x0b];
+        expected.extend_from_slice(b"Hello");
+        expected.extend_from_slice(&[0x0a, 0x0a, 0x8a, 0x8a, 0x0b, 0x0b]);
+        expected.extend_from_slice(b"World");
+        expected.extend_from_slice(&[0x0a, 0x0a]);
+        let field = &block(&bytes, 0)[16..];
+        assert_field_prefix(field, &expected);
+        assert!(!field.contains(&0x0d), "no double-height code");
+    }
+
+    #[test]
+    fn teletext_double_height_only_emits_the_csharp_sequences() {
+        let subtitle = teletext_subtitle("Hello\nWorld");
+        let options = EbuStlTeletextOptions {
+            use_box: false,
+            use_double_height: true,
+        };
+        let bytes = EbuStl
+            .to_bytes_with_options(&subtitle, &options)
+            .expect("the cue writes");
+        // Double-height-only newline repeats 0Dh twice, and with no box
+        // there is no end-box code after the last line.
+        let mut expected = vec![0x0d];
+        expected.extend_from_slice(b"Hello");
+        expected.extend_from_slice(&[0x8a, 0x8a, 0x0d, 0x0d]);
+        expected.extend_from_slice(b"World");
+        let field = &block(&bytes, 0)[16..];
+        assert_field_prefix(field, &expected);
+        assert!(!field.contains(&0x0a), "no end-box code");
+        assert!(!field.contains(&0x0b), "no start-box code");
+    }
+
+    #[test]
+    fn teletext_colour_is_repeated_after_the_newline_sequence() {
+        // The C# writer prepends the start codes before EncodeText sees the
+        // first colour, and re-emits the active colour after a newline.
+        let subtitle = teletext_subtitle("<font color=\"Red\">red\nplain</font>");
+        let options = EbuStlTeletextOptions {
+            use_box: true,
+            use_double_height: true,
+        };
+        let bytes = EbuStl
+            .to_bytes_with_options(&subtitle, &options)
+            .expect("the cue writes");
+        let mut expected = vec![0x0d, 0x0b, 0x0b, 0x01];
+        expected.extend_from_slice(b"red");
+        expected.extend_from_slice(&[0x0a, 0x0a, 0x8a, 0x8a, 0x0d, 0x0b, 0x0b, 0x01]);
+        expected.extend_from_slice(b"plain");
+        expected.extend_from_slice(&[0x0a, 0x0a]);
+        assert_field_prefix(&block(&bytes, 0)[16..], &expected);
+    }
+
+    #[test]
+    fn open_subtitling_ignores_the_teletext_options() {
+        let mut header = EbuHeader::default_header();
+        header.set_field(11, "0");
+        let mut subtitle = Subtitle::empty();
+        subtitle.header = header.to_subtitle_header();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Line one\nLine two",
+            TimeCode::new(1000.0),
+            TimeCode::new(2000.0),
+        ));
+        let options = EbuStlTeletextOptions {
+            use_box: true,
+            use_double_height: true,
+        };
+        let bytes = EbuStl
+            .to_bytes_with_options(&subtitle, &options)
+            .expect("the cue writes");
+        assert_eq!(bytes[11], b'0');
+
+        // DSC=0 forces a single 8Ah line break and no box/double-height
+        // codes at all, so the bytes match a plain write exactly.
+        let plain = EbuStl.to_bytes(&subtitle).expect("the cue writes");
+        assert_eq!(without_dates(bytes.clone()), without_dates(plain));
+        let field = &block(&bytes, 0)[16..];
+        assert_field_prefix(field, b"Line one\x8aLine two");
+        assert!(!field.contains(&0x0a), "no end-box code");
+        assert!(!field.contains(&0x0b), "no start-box code");
+        assert!(!field.contains(&0x0d), "no double-height code");
+        assert!(
+            !field_contains(field, &[0x8a, 0x8a]),
+            "open subtitling breaks lines with a single 8Ah"
+        );
+    }
+
+    #[test]
+    fn a_long_teletext_cue_with_box_spans_blocks_and_reads_back() {
+        let text = format!("{}\n{}", "A".repeat(100), "B".repeat(100));
+        let subtitle = teletext_subtitle(&text);
+        let options = EbuStlTeletextOptions {
+            use_box: true,
+            use_double_height: true,
+        };
+        let bytes = EbuStl
+            .to_bytes_with_options(&subtitle, &options)
+            .expect("the cue writes");
+
+        // 3 start bytes + 100 + 7 newline + 100 + 2 end-box bytes = 212,
+        // split over two TTI blocks like the C# overflow stream.
+        assert_eq!(bytes.len(), HEADER_LEN + 2 * BLOCK_LEN);
+        assert_eq!(&bytes[238..243], b"00002", "two TTI blocks");
+        assert_eq!(&bytes[243..248], b"00001", "one subtitle");
+        let first = block(&bytes, 0);
+        let second = block(&bytes, 1);
+        assert_eq!(&first[1..3], &[0, 0]);
+        assert_eq!(&second[1..3], &[0, 0]);
+        assert_eq!(first[3], 0, "the first block continues");
+        assert_eq!(second[3], LAST_BLOCK);
+        assert_eq!(&first[5..13], &second[5..13], "one timing for the cue");
+        assert!(first[16..].starts_with(&[0x0d, 0x0b, 0x0b]));
+        assert!(field_contains(
+            &first[16..],
+            &[0x0a, 0x0a, 0x8a, 0x8a, 0x0d, 0x0b, 0x0b]
+        ));
+        assert!(
+            field_contains(&second[16..], &[0x0a, 0x0a, PADDING]),
+            "the end-box codes close the text before the padding"
+        );
+
+        // The reader ignores 0Ah/0Bh/0Dh and collapses the repeated 8Ah,
+        // so the two blocks merge back into the original two lines.
+        let mut loaded = Subtitle::empty();
+        EbuStl
+            .load_subtitle_bytes(&mut loaded, &bytes, "boxed.stl")
+            .expect("the boxed cue loads");
+        assert_eq!(loaded.paragraphs.len(), 1);
+        assert_eq!(loaded.paragraphs[0].text, text);
     }
 }
