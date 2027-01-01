@@ -48,11 +48,15 @@
 //! ## Documented differences from C#
 //!
 //! - The C# writers read a process-wide current frame rate (23.976 by
-//!   default). The crate has no global project settings, so the writer always
-//!   uses 23.976 fps and `1001/24000s` frame duration. This is defect D-051.
-//!   The reader does not apply that global rate: FCPXML rational values are
-//!   media seconds, so they are read directly and the document's own
-//!   `frameDuration` and `tcFormat` are left authoritative.
+//!   default). The crate has no global project settings, so the default clock
+//!   is 23.976 fps and the writers that read the rate (1.4 Text, 1.5-1.14 and
+//!   Captions) take it per instance through [`FcpXml::new_with_frame_rate`] /
+//!   [`FcpXml::with_frame_rate`]. The frame duration (`GetFrameDuration`),
+//!   media-time scale (`GetFrameTime`), `tcFormat` (`GetNdfDf`) and caption
+//!   format name follow the C# tables. This leaves the project-setting part of
+//!   defect D-051 open. The reader does not apply a global rate: FCPXML
+//!   rational values are media seconds, so they are read directly and the
+//!   document's own `frameDuration` and `tcFormat` are left authoritative.
 //! - The C# 1.5 writer quantizes a `SkiaSharp` colour into four floating-point
 //!   channels. The port has no colour dependency and represents a colour as a
 //!   `#rrggbb` string, writing that string directly. Legacy four-float
@@ -86,9 +90,9 @@ use crate::markup::{attribute, find_tag_end};
 use crate::text::{decode_html_entities, remove_ssa_tags, strip_html_tags};
 use crate::{FormatError, SubtitleFormat};
 
-/// The FCPXML frame duration for the fixed writer rate.
-const DEFAULT_FRAME_DURATION: &str = "1001/24000s";
-/// The scale used by the C# 1.5 writer for rational media times.
+/// The C# default project frame rate.
+const DEFAULT_FRAME_RATE: f64 = 23.976;
+/// The scale used by the C# 1.5 writer for rational media times at 23.976 fps.
 const DEFAULT_TIME_SCALE: i64 = 2_400_000;
 /// The scale used by the older clip writers for title times.
 const LEGACY_TIME_SCALE: i64 = 60_000;
@@ -189,15 +193,40 @@ impl FcpXmlVariant {
 }
 
 /// A Final Cut Pro XML format.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FcpXml {
     variant: FcpXmlVariant,
+    frame_rate: f64,
 }
 
 impl FcpXml {
-    /// Construct one of the Final Cut Pro XML identifiers.
+    /// Construct one of the Final Cut Pro XML identifiers at the C# default
+    /// 23.976 fps.
     pub const fn new(variant: FcpXmlVariant) -> Self {
-        Self { variant }
+        Self {
+            variant,
+            frame_rate: DEFAULT_FRAME_RATE,
+        }
+    }
+
+    /// Construct with a custom writer frame rate (e.g. 25.0, 29.97). A
+    /// non-finite or non-positive rate falls back to the C# default 23.976.
+    pub fn new_with_frame_rate(variant: FcpXmlVariant, frame_rate: f64) -> Self {
+        Self {
+            variant,
+            frame_rate: normalize_frame_rate(frame_rate),
+        }
+    }
+
+    /// Builder-style frame-rate override for the writer.
+    pub fn with_frame_rate(mut self, frame_rate: f64) -> Self {
+        self.frame_rate = normalize_frame_rate(frame_rate);
+        self
+    }
+
+    /// The writer frame rate in frames per second.
+    pub fn frame_rate(&self) -> f64 {
+        self.frame_rate
     }
 
     /// The identifier this instance represents.
@@ -1440,6 +1469,92 @@ fn convert_to_i64(value: f64) -> Option<i64> {
     Some(rounded as i64)
 }
 
+/// Reject a rate the writers cannot use, falling back to the C# default.
+fn normalize_frame_rate(frame_rate: f64) -> f64 {
+    if frame_rate.is_finite() && frame_rate > 0.0 {
+        frame_rate
+    } else {
+        DEFAULT_FRAME_RATE
+    }
+}
+
+/// The C# `FinalCutProXml15.GetFrameDuration` table.
+fn frame_duration_for(frame_rate: f64) -> &'static str {
+    if (frame_rate - 23.976).abs() < 0.01 {
+        "1001/24000s"
+    } else if (frame_rate - 24.0).abs() < 0.01 {
+        "1/24s"
+    } else if (frame_rate - 25.0).abs() < 0.01 {
+        "1/25s"
+    } else if (frame_rate - 29.97).abs() < 0.01 {
+        "1001/30000s"
+    } else if (frame_rate - 30.0).abs() < 0.01 {
+        "1/30s"
+    } else if (frame_rate - 50.0).abs() < 0.01 {
+        "1/50s"
+    } else if (frame_rate - 59.94).abs() < 0.01 {
+        "1001/60000s"
+    } else if (frame_rate - 60.0).abs() < 0.01 {
+        "1/60s"
+    } else {
+        "1/25s"
+    }
+}
+
+/// The rational-media-time scale `FinalCutProXml15.GetFrameTime` uses.
+fn frame_time_scale(frame_rate: f64) -> i64 {
+    if (frame_rate - 23.976).abs() < 0.01 || (frame_rate - 24.0).abs() < 0.01 {
+        2_400_000
+    } else if (frame_rate - 25.0).abs() < 0.01 {
+        2_500_000
+    } else if (frame_rate - 29.97).abs() < 0.01 || (frame_rate - 30.0).abs() < 0.01 {
+        3_000_000
+    } else if (frame_rate - 50.0).abs() < 0.01 {
+        5_000_000
+    } else if (frame_rate - 59.94).abs() < 0.01 || (frame_rate - 60.0).abs() < 0.01 {
+        6_000_000
+    } else {
+        2_500_000
+    }
+}
+
+/// The C# `FinalCutProXml15.GetFrameTime`.
+fn frame_time(milliseconds: f64, frame_rate: f64) -> Result<String, FormatError> {
+    rational_time(milliseconds, frame_time_scale(frame_rate))
+}
+
+/// The C# `FinalCutProXml15.GetNdfDf`.
+fn ndf_df_for(frame_rate: f64) -> &'static str {
+    if (frame_rate % 1.0).abs() < 0.01 {
+        "NDF"
+    } else {
+        "DF"
+    }
+}
+
+/// The C# `FinalCutProXmlCaptions.GetFcpFormatName`.
+fn fcp_format_name(frame_rate: f64) -> Option<&'static str> {
+    if (frame_rate - 23.976).abs() < 0.01 {
+        Some("FFVideoFormat1080p2398")
+    } else if (frame_rate - 24.0).abs() < 0.01 {
+        Some("FFVideoFormat1080p24")
+    } else if (frame_rate - 25.0).abs() < 0.01 {
+        Some("FFVideoFormat1080p25")
+    } else if (frame_rate - 29.97).abs() < 0.01 {
+        Some("FFVideoFormat1080p2997")
+    } else if (frame_rate - 30.0).abs() < 0.01 {
+        Some("FFVideoFormat1080p30")
+    } else if (frame_rate - 50.0).abs() < 0.01 {
+        Some("FFVideoFormat1080p50")
+    } else if (frame_rate - 59.94).abs() < 0.01 {
+        Some("FFVideoFormat1080p5994")
+    } else if (frame_rate - 60.0).abs() < 0.01 {
+        Some("FFVideoFormat1080p60")
+    } else {
+        None
+    }
+}
+
 /// Write milliseconds as a rational media time.
 fn rational_time(milliseconds: f64, scale: i64) -> Result<String, FormatError> {
     if !milliseconds.is_finite() || milliseconds < 0.0 {
@@ -1468,22 +1583,34 @@ fn near_whole_seconds(milliseconds: f64) -> Option<i64> {
 }
 
 /// The frame-aligned caption time used by the C# writer.
-fn caption_frame_time(milliseconds: f64) -> Result<String, FormatError> {
+fn caption_frame_time(milliseconds: f64, frame_rate: f64) -> Result<String, FormatError> {
     if !milliseconds.is_finite() || milliseconds < 0.0 {
         return Err(FormatError::SerializeFailed(
             "a caption time is not a finite, non-negative number".to_string(),
         ));
     }
-    let frames = convert_to_i64(milliseconds * 24_000.0 / (1_001_000.0)).ok_or_else(|| {
+    let duration = frame_duration_for(frame_rate);
+    let trimmed = duration.trim_end_matches('s');
+    let (frame_numerator, frame_denominator) = match trimmed.split_once('/') {
+        Some((numerator, denominator)) => (
+            numerator.parse::<i64>().unwrap_or(1),
+            denominator.parse::<i64>().unwrap_or(1),
+        ),
+        None => (trimmed.parse::<i64>().unwrap_or(1), 1),
+    };
+    let frames = convert_to_i64(
+        milliseconds * frame_denominator as f64 / (1_000.0 * frame_numerator as f64),
+    )
+    .ok_or_else(|| {
         FormatError::SerializeFailed("a caption time is outside the supported range".to_string())
     })?;
     if frames <= 0 {
         return Ok("0s".to_string());
     }
-    let numerator = frames.checked_mul(1_001).ok_or_else(|| {
+    let numerator = frames.checked_mul(frame_numerator).ok_or_else(|| {
         FormatError::SerializeFailed("a caption time is outside the supported range".to_string())
     })?;
-    Ok(format!("{numerator}/24000s"))
+    Ok(format!("{numerator}/{frame_denominator}s"))
 }
 
 /// The sequence duration used by the title writers.
@@ -1599,22 +1726,28 @@ fn write_clip_video(subtitle: &Subtitle, _title: &str) -> Result<String, FormatE
 }
 
 /// Write the FCPXML 1.4 title/text shape.
-fn write_title_text(subtitle: &Subtitle, _title: &str) -> Result<String, FormatError> {
-    let mut output = String::from(
+fn write_title_text(
+    subtitle: &Subtitle,
+    _title: &str,
+    frame_rate: f64,
+) -> Result<String, FormatError> {
+    let frame_duration = frame_duration_for(frame_rate);
+    let tc_format = ndf_df_for(frame_rate);
+    let mut output = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n\
          <!DOCTYPE fcpxml>\n\
          \n\
          <fcpxml version=\"1.4\">\n\
            <resources>\n\
-             <format height=\"1080\" width=\"1440\" frameDuration=\"1001/24000s\" id=\"r1\"/>\n\
+             <format height=\"1080\" width=\"1440\" frameDuration=\"{frame_duration}\" id=\"r1\"/>\n\
              <effect id=\"r2\" uid=\".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti\" name=\"Basic Title\"/>\n\
            </resources>\n\
            <library location=\"\">\n\
              <event name=\"Title\" uid=\"15A02C43-1B7A-4CF8-8007-5C266E77A91E\">\n\
                <project name=\"SUBTITLES\" uid=\"E04A4539-1369-47C8-AC44-F459A96AC90F\">\n\
-                 <sequence duration=\"929s\" format=\"r1\" tcStart=\"0s\" tcFormat=\"DF\" audioLayout=\"stereo\" audioRate=\"48k\">\n\
+                 <sequence duration=\"929s\" format=\"r1\" tcStart=\"0s\" tcFormat=\"{tc_format}\" audioLayout=\"stereo\" audioRate=\"48k\">\n\
                    <spine>\n\
-                     <gap name=\"Gap\" offset=\"0s\" duration=\"929s\" start=\"3600s\">\n",
+                     <gap name=\"Gap\" offset=\"0s\" duration=\"929s\" start=\"3600s\">\n"
     );
     for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
         let text = plain_text(&paragraph.text);
@@ -1626,10 +1759,10 @@ fn write_title_text(subtitle: &Subtitle, _title: &str) -> Result<String, FormatE
         let start = paragraph.start_time.total_milliseconds();
         let offset = near_whole_seconds(start)
             .map(|seconds| format!("{seconds}s"))
-            .unwrap_or(rational_time(start, DEFAULT_TIME_SCALE)?);
+            .unwrap_or(frame_time(start, frame_rate)?);
         let duration_text = near_whole_seconds(duration)
             .map(|seconds| format!("{seconds}s"))
-            .unwrap_or(rational_time(duration, DEFAULT_TIME_SCALE)?);
+            .unwrap_or(frame_time(duration, frame_rate)?);
         // The C# writer appends one `<text-style>` per styled run, back to back and
         // with no whitespace between them, each with its own `<text-style-def>`;
         // the reader's styled walk reads them as separate runs, so the cue's
@@ -1728,19 +1861,25 @@ fn write_clip_title(subtitle: &Subtitle, title: &str) -> Result<String, FormatEr
 }
 
 /// Write the title-name shape.
-fn write_title_name(subtitle: &Subtitle, _title: &str) -> Result<String, FormatError> {
+fn write_title_name(
+    subtitle: &Subtitle,
+    _title: &str,
+    frame_rate: f64,
+) -> Result<String, FormatError> {
     let duration = sequence_duration(subtitle)?;
+    let frame_duration = frame_duration_for(frame_rate);
+    let tc_format = ndf_df_for(frame_rate);
     let mut output = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n\
          <fcpxml version=\"1.8\">\n\
            <resources>\n\
-             <format height=\"1024\" width=\"1980\" frameDuration=\"{DEFAULT_FRAME_DURATION}\" id=\"r1\"/>\n\
+             <format height=\"1024\" width=\"1980\" frameDuration=\"{frame_duration}\" id=\"r1\"/>\n\
              <effect id=\"r2\" uid=\".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti\" name=\"Basic Title\"/>\n\
            </resources>\n\
            <library location=\"\">\n\
              <event name=\"Title\">\n\
                <project name=\"SUBTITLES\">\n\
-                 <sequence duration=\"{duration}s\" format=\"r1\" tcStart=\"0s\" tcFormat=\"DF\" audioLayout=\"stereo\" audioRate=\"48k\">\n\
+                 <sequence duration=\"{duration}s\" format=\"r1\" tcStart=\"0s\" tcFormat=\"{tc_format}\" audioLayout=\"stereo\" audioRate=\"48k\">\n\
                    <spine>\n\
                      <gap name=\"Gap\" offset=\"0s\" duration=\"{duration}s\" start=\"0s\">\n"
     );
@@ -1754,9 +1893,9 @@ fn write_title_name(subtitle: &Subtitle, _title: &str) -> Result<String, FormatE
         output.push_str(&format!(
             "                       <title name=\"{}\" lane=\"1\" offset=\"{}\" ref=\"r2\" duration=\"{}\" start=\"{}\"/>\n",
             escape_xml_attribute(&text),
-            rational_time(paragraph.start_time.total_milliseconds(), DEFAULT_TIME_SCALE)?,
-            rational_time(cue_duration, DEFAULT_TIME_SCALE)?,
-            rational_time(paragraph.start_time.total_milliseconds(), DEFAULT_TIME_SCALE)?,
+            frame_time(paragraph.start_time.total_milliseconds(), frame_rate)?,
+            frame_time(cue_duration, frame_rate)?,
+            frame_time(paragraph.start_time.total_milliseconds(), frame_rate)?,
         ));
     }
     output.push_str(
@@ -1817,7 +1956,15 @@ fn write_gap(subtitle: &Subtitle, _title: &str) -> Result<String, FormatError> {
 }
 
 /// Write the native caption shape.
-fn write_captions(subtitle: &Subtitle, title: &str) -> Result<String, FormatError> {
+fn write_captions(
+    subtitle: &Subtitle,
+    title: &str,
+    frame_rate: f64,
+) -> Result<String, FormatError> {
+    let frame_duration = frame_duration_for(frame_rate);
+    let format_name = fcp_format_name(frame_rate)
+        .map(|name| format!(" name=\"{name}\""))
+        .unwrap_or_default();
     let language = subtitle
         .paragraphs
         .iter()
@@ -1836,7 +1983,7 @@ fn write_captions(subtitle: &Subtitle, title: &str) -> Result<String, FormatErro
         .map(|paragraph| paragraph.end_time.total_milliseconds())
         .unwrap_or(0.0)
         .max(1_000.0);
-    let sequence_duration = caption_frame_time(total)?;
+    let sequence_duration = caption_frame_time(total, frame_rate)?;
     let project_name = if title.trim().is_empty() {
         "Subtitle Edit subtitle"
     } else {
@@ -1847,7 +1994,7 @@ fn write_captions(subtitle: &Subtitle, title: &str) -> Result<String, FormatErro
          <!DOCTYPE fcpxml>\n\
          <fcpxml version=\"1.8\">\n\
            <resources>\n\
-             <format id=\"r1\" name=\"FFVideoFormat1080p2398\" frameDuration=\"{DEFAULT_FRAME_DURATION}\" width=\"1920\" height=\"1080\"/>\n\
+             <format id=\"r1\"{format_name} frameDuration=\"{frame_duration}\" width=\"1920\" height=\"1080\"/>\n\
            </resources>\n\
            <library>\n\
              <event name=\"Subtitle Edit\">\n\
@@ -1900,7 +2047,7 @@ fn write_captions(subtitle: &Subtitle, title: &str) -> Result<String, FormatErro
                          </text>\n\
  {definitions}\
                        </caption>\n",
-            caption_frame_time(paragraph.start_time.total_milliseconds())?,
+            caption_frame_time(paragraph.start_time.total_milliseconds(), frame_rate)?,
             escape_xml_attribute(&name),
             caption_frame_time(
                 cue_duration_ms(paragraph)
@@ -1909,6 +2056,7 @@ fn write_captions(subtitle: &Subtitle, title: &str) -> Result<String, FormatErro
                             "a cue duration is outside the supported range".to_string(),
                         )
                     })?,
+                frame_rate,
             )?,
             escape_xml_attribute(language),
             if placement_top { "top" } else { "bottom" },
@@ -1978,19 +2126,22 @@ fn write_versioned_titles(
     subtitle: &Subtitle,
     version: &str,
     _title: &str,
+    frame_rate: f64,
 ) -> Result<String, FormatError> {
     let duration = sequence_duration(subtitle)?;
+    let frame_duration = frame_duration_for(frame_rate);
+    let tc_format = ndf_df_for(frame_rate);
     let mut output = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n\
          <fcpxml version=\"{version}\">\n\
            <resources>\n\
-             <format height=\"1024\" width=\"1980\" frameDuration=\"{DEFAULT_FRAME_DURATION}\" id=\"r1\"/>\n\
+             <format height=\"1024\" width=\"1980\" frameDuration=\"{frame_duration}\" id=\"r1\"/>\n\
              <effect id=\"r2\" uid=\".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti\" name=\"Basic Title\"/>\n\
            </resources>\n\
            <library location=\"\">\n\
              <event name=\"Title\">\n\
                <project name=\"SUBTITLES\">\n\
-                 <sequence duration=\"{duration}s\" format=\"r1\" tcStart=\"0s\" tcFormat=\"DF\" audioLayout=\"stereo\" audioRate=\"48k\">\n\
+                 <sequence duration=\"{duration}s\" format=\"r1\" tcStart=\"0s\" tcFormat=\"{tc_format}\" audioLayout=\"stereo\" audioRate=\"48k\">\n\
                    <spine>\n"
     );
     for (index, paragraph) in subtitle.paragraphs.iter().enumerate() {
@@ -2006,9 +2157,9 @@ fn write_versioned_titles(
                        <param name=\"Position\" key=\"9999/999166631/999166633/1/100/101\" value=\"-1.67499 -470.934\"/>\n\
                        <text>\n",
             escape_xml_attribute(&title),
-            rational_time(paragraph.start_time.total_milliseconds(), DEFAULT_TIME_SCALE)?,
-            rational_time(cue_duration, DEFAULT_TIME_SCALE)?,
-            rational_time(paragraph.start_time.total_milliseconds(), DEFAULT_TIME_SCALE)?,
+            frame_time(paragraph.start_time.total_milliseconds(), frame_rate)?,
+            frame_time(cue_duration, frame_rate)?,
+            frame_time(paragraph.start_time.total_milliseconds(), frame_rate)?,
         ));
         // The C# appends each run to `<text>` with no whitespace between them, and
         // each definition to `<title>`; a reader that walks the runs as text
@@ -2069,18 +2220,23 @@ fn write_versioned_titles(
 }
 
 /// Write one variant's document.
-fn write_document(subtitle: &Subtitle, title: &str, spec: Spec) -> Result<String, FormatError> {
+fn write_document(
+    subtitle: &Subtitle,
+    title: &str,
+    spec: Spec,
+    frame_rate: f64,
+) -> Result<String, FormatError> {
     match spec.writer {
         WriterKind::ClipParameter => write_clip_parameter(subtitle, title),
         WriterKind::ClipVideo => write_clip_video(subtitle, title),
-        WriterKind::TitleText => write_title_text(subtitle, title),
+        WriterKind::TitleText => write_title_text(subtitle, title, frame_rate),
         WriterKind::ClipTitle => write_clip_title(subtitle, title),
-        WriterKind::TitleName => write_title_name(subtitle, title),
+        WriterKind::TitleName => write_title_name(subtitle, title, frame_rate),
         WriterKind::Gap => write_gap(subtitle, title),
-        WriterKind::Captions => write_captions(subtitle, title),
+        WriterKind::Captions => write_captions(subtitle, title, frame_rate),
         WriterKind::ChapterMarker => write_chapter_markers(subtitle, title),
         WriterKind::VersionedTitle => {
-            write_versioned_titles(subtitle, spec.version.unwrap_or("1.5"), title)
+            write_versioned_titles(subtitle, spec.version.unwrap_or("1.5"), title, frame_rate)
         }
     }
 }
@@ -2142,7 +2298,7 @@ impl SubtitleFormat for FcpXml {
 
     fn to_text(&self, subtitle: &Subtitle, title: String) -> Result<String, FormatError> {
         let spec = Spec::for_variant(self.variant);
-        write_document(subtitle, &title, spec)
+        write_document(subtitle, &title, spec, self.frame_rate)
     }
 }
 
@@ -2464,5 +2620,96 @@ line two</text-style></text>
         let format = FcpXml::new(FcpXmlVariant::Xml15);
         let mut subtitle = Subtitle::empty();
         let _ = format.load_subtitle(&mut subtitle, &lines(&document), "clip.fcpxml");
+    }
+
+    #[test]
+    fn writer_frame_rate_drives_frame_duration_time_scale_and_ndf_df() {
+        let subtitle = sample_subtitle();
+        let at_25 = FcpXml::new_with_frame_rate(FcpXmlVariant::Xml15, 25.0);
+        let text = at_25
+            .to_text(&subtitle, "clip".to_string())
+            .expect("25 fps writes");
+        assert!(text.contains("frameDuration=\"1/25s\""), "{text}");
+        assert!(text.contains("tcFormat=\"NDF\""), "{text}");
+        assert!(text.contains("offset=\"2500000/2500000s\""), "{text}");
+        assert!(text.contains("duration=\"5000000/2500000s\""), "{text}");
+        let at_2997 = FcpXml::new_with_frame_rate(FcpXmlVariant::Xml15, 29.97);
+        let text = at_2997
+            .to_text(&subtitle, "clip".to_string())
+            .expect("29.97 fps writes");
+        assert!(text.contains("frameDuration=\"1001/30000s\""), "{text}");
+        assert!(text.contains("tcFormat=\"DF\""), "{text}");
+        assert!(text.contains("offset=\"3000000/3000000s\""), "{text}");
+        assert!(text.contains("duration=\"6000000/3000000s\""), "{text}");
+    }
+
+    #[test]
+    fn default_and_builder_frame_rates_match_the_csharp_mapping() {
+        assert_eq!(FcpXml::new(FcpXmlVariant::Xml15).frame_rate(), 23.976);
+        assert_eq!(
+            FcpXml::new(FcpXmlVariant::Xml15)
+                .with_frame_rate(30.0)
+                .frame_rate(),
+            30.0
+        );
+        assert_eq!(
+            FcpXml::new_with_frame_rate(FcpXmlVariant::Xml15, 0.0).frame_rate(),
+            23.976
+        );
+        assert_eq!(
+            FcpXml::new_with_frame_rate(FcpXmlVariant::Xml15, f64::NAN).frame_rate(),
+            23.976
+        );
+        assert_eq!(frame_duration_for(24.0), "1/24s");
+        assert_eq!(frame_duration_for(50.0), "1/50s");
+        assert_eq!(frame_duration_for(59.94), "1001/60000s");
+        assert_eq!(frame_duration_for(60.0), "1/60s");
+        assert_eq!(frame_duration_for(12.0), "1/25s");
+        assert_eq!(ndf_df_for(24.0), "NDF");
+        assert_eq!(ndf_df_for(29.97), "DF");
+        assert_eq!(fcp_format_name(25.0), Some("FFVideoFormat1080p25"));
+        assert_eq!(fcp_format_name(12.0), None);
+    }
+
+    #[test]
+    fn title_text_writer_follows_the_selected_frame_rate() {
+        let subtitle = Subtitle::new(vec![Paragraph::new(
+            1,
+            "Hello",
+            TimeCode::new(1_234.0),
+            TimeCode::new(2_734.0),
+        )]);
+        let at_25 = FcpXml::new_with_frame_rate(FcpXmlVariant::Xml14Text, 25.0);
+        let text = at_25
+            .to_text(&subtitle, "clip".to_string())
+            .expect("25 fps title text writes");
+        assert!(text.contains("frameDuration=\"1/25s\""), "{text}");
+        assert!(text.contains("tcFormat=\"NDF\""), "{text}");
+        assert!(text.contains("offset=\"3085000/2500000s\""), "{text}");
+        assert!(text.contains("duration=\"3750000/2500000s\""), "{text}");
+        let whole = FcpXml::new_with_frame_rate(FcpXmlVariant::Xml14Text, 25.0)
+            .to_text(&sample_subtitle(), "clip".to_string())
+            .expect("whole-second title text writes");
+        assert!(whole.contains("offset=\"1s\""), "{whole}");
+        assert!(whole.contains("duration=\"2s\""), "{whole}");
+    }
+
+    #[test]
+    fn caption_writer_follows_the_selected_frame_rate() {
+        let subtitle = sample_subtitle();
+        let at_25 = FcpXml::new_with_frame_rate(FcpXmlVariant::XmlCaptions, 25.0);
+        let text = at_25
+            .to_text(&subtitle, "clip".to_string())
+            .expect("25 fps captions write");
+        assert!(text.contains("frameDuration=\"1/25s\""), "{text}");
+        assert!(text.contains("name=\"FFVideoFormat1080p25\""), "{text}");
+        assert!(text.contains("offset=\"25/25s\""), "{text}");
+        let at_2997 = FcpXml::new_with_frame_rate(FcpXmlVariant::XmlCaptions, 29.97);
+        let text = at_2997
+            .to_text(&subtitle, "clip".to_string())
+            .expect("29.97 fps captions write");
+        assert!(text.contains("frameDuration=\"1001/30000s\""), "{text}");
+        assert!(text.contains("name=\"FFVideoFormat1080p2997\""), "{text}");
+        assert!(text.contains("offset=\"30030/30000s\""), "{text}");
     }
 }

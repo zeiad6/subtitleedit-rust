@@ -1916,3 +1916,54 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `AUDIT/FINAL_TEST_EVIDENCE.md` §13, `AUDIT/AGENT_TASK_REGISTRY.md` SP-01..SP-06
   and `AUDIT/FINAL_RELEASE_READINESS.md` §10 updated. No tag, release, signing
   or publication was performed.
+
+### Format-parity wave — Adobe Encore, frame clocks, EBU-TT and Netflix TTML (2027-01-01, base `9f51af4`)
+
+- **Base:** `9f51af437952b48b6635d32f2c4be2e59516b8d2` (`main` = `origin/main`).
+- **Adobe Encore (D-048):** `adobe_encore.rs` ports the C#
+  `AutoBreakLineMoreThanTwoLines` path for cues with more than two lines
+  (43/33 defaults, markup-tag lifting, `CanBreak`/`GetBreakCost` partition,
+  continuation indent), `RemoveHtmlTags(text, true)` writer stripping,
+  `//`-join and `@Italic@` readers with `FixInvalidItalicTags`, `FixUpperTags`
+  and the UTF-16 200-character continuation guard; **27 tests** (18 at base,
+  +9). Remaining documented approximation: short-cue split omits the
+  `AutoBreakLinePrivate`/`TextSplit.AutoBreak` heuristics and language
+  detection; no C# fixture corpus.
+- **Frame clocks (D-051):** frame-rate-aware constructors for `Scenarist`
+  (`new_with_frame_rate`), the xmeml family (`FinalCutProXml`) and the FCPXML
+  family (`FcpXml` — frame duration/time scale/NDF-DF/caption format names from
+  the pinned C# `FinalCutProXml15.cs`), plus validation of the existing
+  `AdobeEncore::new_with_frame_rate`; non-positive/non-finite values fall back
+  to 23.976. Tests: `scenarist` 8 (+2), `fcp_xmeml` 21 (+3), `fcp_fcpxml` 83
+  (+4). Still no project-wide frame-rate setting and drop-frame identifiers
+  stay labels.
+- **EBU-TT (D-052):** bounded `<style>` chain resolution and colour-spelling
+  normalization in `ebu_tt.rs`; **13 tests** (+3). Full teletext profile items
+  (global settings, images, embedded fonts, animation, span timing) remain
+  outside the subset.
+- **Netflix TTML (D-060):** `netflix_tt.rs` adds the `TimedText10` base loader
+  cleanups (trim, blank-line collapse, default `{\an2}` drop) and the C#
+  UTF-16 `Length > 6 && text[5] == '}'` writer alignment-strip guard; **21
+  tests** (+2). Japanese blank lines stay; no kinsoku/long-line split exists in
+  either C# reader; documented style-index/div-timing subset remains.
+- **EBU STL (D-047):** re-reviewed with no code change (delegated free-model
+  subagent returned at its usage limit); documented divergences remain `OPEN`.
+- **Local gates:** fmt, `git diff --check`, check, clippy `-D warnings`,
+  workspace tests **3068 passed, 0 failed, 0 ignored** across 72 result lines
+  (desktop 381, spellcheck 43, CLI 52 unit + 35 integration, subtitle-formats
+  1812), rustdoc `-D warnings`; log
+  `/tmp/opencode/format-parity-gates-final.log`. D-111: local `cargo audit`
+  rerun 2027-01-01 exit 0, 1,722 advisories, 515 crate dependencies, same 5
+  allowed warnings (`/tmp/opencode/cargo-audit-2027-01-01.log`).
+  `cargo deny`/`gitleaks` were not re-run because dependencies and workflows
+  are unchanged (latest green §12.5/§12.6).
+- **Defect status:** D-048 `PARTIAL`; D-051 stays `OPEN` (no project-wide
+  frame-rate setting/drop-frame arithmetic); D-052 stays `OPEN` (documented
+  profile subset); D-060 stays `PARTIAL`; D-047 stays `OPEN`; D-111 stays
+  `PARTIAL` (yanked-crate check still not a formal result).
+- **Docs:** `README.md`, `docs/USER_GUIDE.md`, `CHANGELOG.md`,
+  `AUDIT/DEFECT_REGISTER.md`, `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md`,
+  `AUDIT/FEATURE_PARITY.md`, `AUDIT/COMPETITIVE_FEATURE_MATRIX.md`,
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §13.1/§14, `AUDIT/AGENT_TASK_REGISTRY.md`
+  FPW-01..FPW-07 and `AUDIT/FINAL_RELEASE_READINESS.md` §11 updated. No tag,
+  release, signing or publication was performed.

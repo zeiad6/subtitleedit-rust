@@ -317,3 +317,33 @@ build or publication was performed.
   and desktop/CLI text tooling only; it does not change the signing,
   feed/trust-anchor, installer-signing or tag-authorization gates in §7–§8.
   The remediation list in §8.3 stays in force.
+
+
+## 11. Continuation addendum — format-parity wave (2027-01-01, base `9f51af4`)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing, package
+build or publication was performed.
+
+- **What changed:** Adobe Encore `LineTabNewLine` ports the C# 3+ line
+  auto-break DP with 43/33 defaults and `RemoveHtmlTags(text, true)` writer
+  stripping, reader `//`/`@Italic@` repair and UTF-16 200-character guard
+  (`adobe_encore` 27 tests, D-048 `PARTIAL`); `Scenarist`, `FinalCutProXml`
+  and `FcpXml` gain frame-rate-aware constructors and `AdobeEncore` validates
+  its constructor (non-positive/non-finite -> 23.976; no project-wide
+  frame-rate setting, D-051 `OPEN`); EBU-TT adds bounded `<style>` chains
+  (depth 3, cycle guard) and colour-spelling normalization (D-052 `OPEN`
+  documented subset); Netflix Timed Text adds base loader cleanups and the C#
+  alignment-strip guard (D-060 `PARTIAL`). D-047 remains documented `OPEN`.
+- **Verification:** local fmt, `git diff --check`, workspace check, clippy
+  `-D warnings`, workspace tests **3068 passed / 0 failed / 0 ignored**
+  (subtitle-formats 1812), and rustdoc `-D warnings` recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §14 (log
+  `/tmp/opencode/format-parity-gates-final.log`). D-111 local `cargo audit`
+  rerun 2027-01-01 exit 0 with the same 5 allowed warnings
+  (`/tmp/opencode/cargo-audit-2027-01-01.log`); `cargo deny`/`gitleaks` were
+  not re-run (dependencies/workflows unchanged; latest green §12.5/§12.6).
+  Hosted runs for the pushed format-parity commit are recorded in §14.1 after
+  push; §13.1 records the verified runs on `9f51af4`.
+- **Mapping to release criteria:** format parity work does not change the
+  signing, feed/trust-anchor, installer-signing or tag-authorization gates in
+  §7–§8; the §8.3 remediation list stays in force.

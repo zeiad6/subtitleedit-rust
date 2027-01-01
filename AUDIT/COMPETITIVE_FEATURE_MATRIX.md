@@ -45,7 +45,9 @@ the release build and screenshots) and is recorded in full in
   failed, 0 ignored** across 72 result lines (desktop 355, updater 15,
   ui-components locale 15 with 788 identical EN/AR IDs at that mission; the
   release-hardening phase raised them to 834 and the 2027-01-01 menu expansion
-  to 870 keys, and the 2027-01-01 spell-check parity slice to 895 keys).
+  to 870 keys and the 2027-01-01 spell-check parity slice to 895 keys; the
+  2027-01-01 format-parity wave ran **3068 passed, 0 failed, 0 ignored**
+  across 72 result lines, subtitle-formats 1812).
 - `cargo run --locked -p updater --example release_dryrun` with four dummy
   artifacts: exit 0 — 2042-byte signed envelope verified against an ephemeral
   Ed25519 key, all four targets offered 0.0.1→0.1.0 with SHA-256 and size
@@ -335,3 +337,28 @@ Static counts produced in this audit (2026-12-29): desktop command IDs 35 (5 cat
 - Locale catalogues: **895 identical EN/AR message IDs** (870 + 25 spell keys);
   desktop tests 381; workspace local gates 3045 passed / 0 failed / 0 ignored
   (`AUDIT/FINAL_TEST_EVIDENCE.md` §13).
+
+## Format-parity wave — 2027-01-01
+
+- Adobe Encore (`crates/subtitle-formats/src/adobe_encore.rs`): the
+  `LineTabNewLine` writer ports the C# 3+ line auto-break DP (43/33 defaults,
+  continuation indent), all six writers strip tags with
+  `RemoveHtmlTags(text, true)` semantics, readers convert `//` and alternate
+  `@Italic@` then run `FixInvalidItalicTags`, `FixUpperTags` ported and the
+  UTF-16 200-character continuation guard applied; 27 module tests.
+- Frame clocks (`scenarist.rs`, `fcp_xmeml.rs`, `fcp_fcpxml.rs`,
+  `adobe_encore.rs`): frame-rate-aware constructors with the pinned C#
+  `FinalCutProXml15.cs` mapping and 23.976 fallback for invalid values; no
+  project-wide frame-rate setting (D-051 stays OPEN).
+- EBU-TT (`crates/subtitle-formats/src/ebu_tt.rs`): bounded `<style>` chain
+  resolution (depth 3, cycle guard) and `#RGB`/named colour normalization;
+  13 module tests.
+- Netflix Timed Text (`crates/subtitle-formats/src/netflix_tt.rs`): base
+  loader trim/blank-line/`{\an2}` cleanups and the C# alignment-strip guard;
+  21 module tests; documented style-index/div-timing subset remains.
+- Module tests current: `adobe_encore` 27, `ebu_tt` 13, `fcp_fcpxml` 83,
+  `fcp_xmeml` 21, `netflix_tt` 21, `scenarist` 8; workspace local gates
+  **3068 passed / 0 failed / 0 ignored** across 72 result lines
+  (`AUDIT/FINAL_TEST_EVIDENCE.md` §14). D-047 remains documented OPEN; D-048
+  is `PARTIAL`, D-051/D-052 stay `OPEN` with documented limits, D-060 stays
+  `PARTIAL`.

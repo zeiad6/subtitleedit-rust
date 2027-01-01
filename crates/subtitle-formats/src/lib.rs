@@ -905,7 +905,7 @@ impl FormatRegistry {
             // Scenarist shares `.txt` with TMPlayer, whose loose
             // `HH:MM:SS:text` shape also matches a Scenarist cue line. The
             // specific reader must be asked first.
-            Box::new(formats::Scenarist),
+            Box::new(formats::Scenarist::new()),
             Box::new(formats::SubViewer2),
             Box::new(formats::SubViewer1),
             // A Grid 608 caption is SubRip-shaped (numbered blocks with

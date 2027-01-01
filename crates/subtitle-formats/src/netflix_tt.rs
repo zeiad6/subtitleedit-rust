@@ -47,14 +47,18 @@
 //!   the document's `<initial>` values, for the styling each profile reads;
 //! - `xml:lang`, the `<region>` of a cue and the region's placement.
 //!
-//! - `NetflixTimedText.LoadSubtitle` drops every leading `{\anX}` tag except
-//!   `{\an8}` after the base load; the writer drops whichever one decided the
-//!   region and applies `HtmlUtil.FixInvalidItalicTags` to the cue text;
+//! - `NetflixTimedText.LoadSubtitle` applies the base loader's cue cleanups —
+//!   `Trim()`, collapsing blank lines and dropping the default `{\an2}` — and
+//!   then drops every other leading `{\anX}` tag but `{\an8}`; the writer drops
+//!   whichever one decided the region under the C# `Length > 6` guard (a bare
+//!   `{\an7}` stays) and applies `HtmlUtil.FixInvalidItalicTags` to the cue
+//!   text;
 //! - an ASS/SSA `[V4+ Styles]` header on the subtitle is converted to TTML
 //!   `<style>` elements on write, with the font family, weight, italic, colour
 //!   and size of each style — the C# `convertedFromSubStationAlpha` fallback;
 //! - the Japanese reader trims the tail of a cue (`ReadParagraph`'s
-//!   `TrimEnd`) and maps regions by name or by their placement attributes,
+//!   `TrimEnd`) — never its head, and without the Netflix loader's blank-line
+//!   collapse — and maps regions by name or by their placement attributes,
 //!   including vertical writing and the three screen thirds.
 //!
 //! ## What is not covered
@@ -83,9 +87,11 @@
 //!   [`remove_tags`] for callers that convert to another format;
 //! - `NetflixImsc11JapaneseToAss`, the LambdaCap ruby/bouten mapping and the
 //!   Netflix quality checks that use them are separate C# identifiers. There
-//!   is no kinsoku-style rewrapping in the C# reader: forced `<br/>` breaks and
-//!   the region's alignment are the line-breaking rules it applies, and both
-//!   are read and written here.
+//!   is no kinsoku-style rewrapping or long-line splitting in either C#
+//!   reader — not `TimedText10.ReadParagraph`, not
+//!   `NetflixImsc11Japanese.ReadParagraph`: forced `<br/>` breaks and the
+//!   region's alignment are the line-breaking rules they apply, and both are
+//!   read and written here.
 
 use std::collections::{HashMap, HashSet};
 
@@ -303,6 +309,26 @@ fn strip_alignment_tag(text: &str) -> &str {
         && matches!(bytes.get(5), Some(b'}'))
         && matches!(bytes.get(4), Some(code) if matches!(code, b'1'..=b'7' | b'9' | b','));
     if is_tag { &text[6..] } else { text }
+}
+
+/// Collapse the blank lines the C# `TimedText10` loader collapses.
+///
+/// The C# replaces `Environment.NewLine + Environment.NewLine` with a single
+/// newline until none is left; on this platform that is `\n`, and
+/// `str::replace` scans left-to-right over non-overlapping matches exactly as
+/// `String.Replace` does, so a run of three newlines ends as one.
+fn collapse_blank_lines(text: &str) -> String {
+    let mut collapsed = text.to_string();
+    while collapsed.contains("\n\n") {
+        collapsed = collapsed.replace("\n\n", "\n");
+    }
+    collapsed
+}
+
+/// Drop one leading `{\an2}` tag — the default alignment the C#
+/// `TimedText10.LoadSubtitle` pass removes after the load.
+fn strip_default_alignment(text: &str) -> &str {
+    text.strip_prefix("{\\an2}").unwrap_or(text)
 }
 
 /// Remove the control characters the C# `RemoveControlCharactersButWhiteSpace`
@@ -768,8 +794,13 @@ fn load_netflix(subtitle: &mut Subtitle, lines: &[String]) -> Result<(), FormatE
         {
             text.insert_str(0, anchor);
         }
-        // Netflix keeps the top-center placement and drops every other one.
-        let text = strip_alignment_tag(&text).to_string();
+        // The C# base loader trims the cue, collapses its blank lines and then
+        // drops the default `{\an2}`; the Netflix post-pass drops one more
+        // leading anchor, keeping only `{\an8}`.
+        let text = text.trim();
+        let text = collapse_blank_lines(text);
+        let text = strip_default_alignment(&text);
+        let text = strip_alignment_tag(text).to_string();
         let mut paragraph = Paragraph::new(
             0,
             text,
@@ -907,13 +938,33 @@ fn styled_runs(line: &str) -> Vec<StyledRun> {
 ///
 /// The writer decides the region from the tag and then removes it, so the text
 /// it writes carries no alignment marker, as the C# `NetflixTimedText.ToText`
-/// does.
+/// does. Its guard counts UTF-16 units — `StartsWith("{\an") && Length > 6 &&
+/// text[5] == '}'`, then `Remove(0, 6)` — which here means: the prefix spells
+/// `{\an`, the character at unit four is a single unit (were it astral, unit
+/// five would be its low surrogate and not `}`), the character at unit five is
+/// `}` and a seventh unit follows. A bare `{\an7}` and a `{\an99}` therefore
+/// both stay, as in C#.
 fn strip_leading_alignment(text: &str) -> &str {
-    let bytes = text.as_bytes();
-    let is_tag = bytes.starts_with(b"{\\an")
-        && matches!(bytes.get(5), Some(b'}'))
-        && bytes.get(4).is_some_and(u8::is_ascii_digit);
-    if is_tag { &text[6..] } else { text }
+    if !text.starts_with("{\\an") {
+        return text;
+    }
+    // Units 0-3 are the `{\an` prefix the check above already matched.
+    let mut rest = text.char_indices().skip(4);
+    let Some((_, unit_four)) = rest.next() else {
+        return text;
+    };
+    if unit_four.len_utf16() != 1 {
+        return text;
+    }
+    let Some((_, unit_five)) = rest.next() else {
+        return text;
+    };
+    if unit_five != '}' {
+        return text;
+    }
+    // `Length > 6`: one more unit must follow the closing brace, and the
+    // `Remove(0, 6)` lands where that unit starts.
+    rest.next().map_or(text, |(start, _)| &text[start..])
 }
 
 /// Write one cue as a Netflix `<p>` element.
@@ -2256,9 +2307,19 @@ mod tests {
         assert_eq!(strip_alignment_tag("{\\an9}gone"), "gone");
         assert_eq!(strip_alignment_tag("{\\anX}kept"), "{\\anX}kept");
         assert_eq!(strip_alignment_tag("no tag"), "no tag");
-        // The writer's own strip takes any of them.
+        // The writer's own strip takes any of them, but only past the C#'s
+        // six-unit floor: a bare `{\an7}` and a two-digit tag both stay.
         assert_eq!(strip_leading_alignment("{\\an8}gone"), "gone");
         assert_eq!(strip_leading_alignment("{\\an1}gone"), "gone");
+        assert_eq!(strip_leading_alignment("{\\an7}"), "{\\an7}");
+        assert_eq!(strip_leading_alignment("{\\an99}kept"), "{\\an99}kept");
+        assert_eq!(strip_leading_alignment("{\\anZ}gone"), "gone");
+        // The base loader's own passes: the default alignment goes once, the
+        // blank lines collapse to a fixed point.
+        assert_eq!(strip_default_alignment("{\\an2}gone"), "gone");
+        assert_eq!(strip_default_alignment("{\\an8}kept"), "{\\an8}kept");
+        assert_eq!(collapse_blank_lines("a\n\n\nb"), "a\nb");
+        assert_eq!(collapse_blank_lines("a\nb"), "a\nb");
         // A region percentage needs both components.
         assert_eq!(percent_y("10.000% 80.000%"), Some(80.0));
         assert_eq!(percent_y("80%"), None);
@@ -2526,6 +2587,40 @@ mod tests {
         assert_eq!(reloaded.paragraphs.len(), 3);
         assert_eq!(reloaded.paragraphs[0].text, "Dropped");
         assert_eq!(reloaded.paragraphs[1].text, "{\\an8}Kept");
-        assert_eq!(reloaded.paragraphs[2].text, "{\\an2}Once");
+        // The base loader's `{\an2}` pass and the Netflix regex pass each
+        // drop one leading tag, so both of these go — as in C#.
+        assert_eq!(reloaded.paragraphs[2].text, "Once");
+    }
+
+    #[test]
+    fn loading_trims_the_cue_and_collapses_its_blank_lines() {
+        let source = r#"<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en"><head><metadata><ttm:title>Netflix Subtitle</ttm:title></metadata></head><body><div><p begin="1s" end="2s">  Hello  </p><p begin="2s" end="3s">one<br/><br/>two</p></div></body></tt>"#;
+        let reloaded = load(&NetflixTimedText, source, "x.dfxp");
+        assert_eq!(reloaded.paragraphs.len(), 2);
+        // The C# `Trim()` runs after the region anchor is prepended, so the
+        // cue's own surrounding space goes.
+        assert_eq!(reloaded.paragraphs[0].text, "Hello");
+        // `<br/><br/>` reaches the text as a blank line, which the C# loader
+        // collapses back to a single break.
+        assert_eq!(reloaded.paragraphs[1].text, "one\ntwo");
+    }
+
+    #[test]
+    fn the_japanese_loader_keeps_blank_lines_that_the_netflix_one_collapses() {
+        let source = JAPANESE_FIXTURE.replace(
+            "region=\"bottom-left-justified\">こんにちは</p>",
+            "region=\"bottom-left-justified\">one<br/><br/>two</p>",
+        );
+        let reloaded = load(&NetflixImsc11Japanese, &source, "netflix.xml");
+        // The C# Japanese `ReadParagraph` only trims the tail: no `Trim()` on
+        // the head and no blank-line collapse.
+        assert_eq!(reloaded.paragraphs[0].text, "one\n\ntwo");
+
+        let netflix = "<tt xmlns=\"http://www.w3.org/ns/ttml\" \
+                       xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\" xml:lang=\"en\">\
+                       <head><metadata><ttm:title>Netflix Subtitle</ttm:title></metadata></head>\
+                       <body><div><p begin=\"1s\" end=\"2s\">one<br/><br/>two</p></div></body></tt>";
+        let reloaded = load(&NetflixTimedText, netflix, "x.dfxp");
+        assert_eq!(reloaded.paragraphs[0].text, "one\ntwo");
     }
 }

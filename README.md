@@ -70,7 +70,11 @@ captures of every side panel and the Arabic interface are in
   matrix. The 11 remaining are eight C# helper/base identifiers and three
   formats the original leaves unregistered; see [`AUDIT/FEATURE_PARITY.md`](AUDIT/FEATURE_PARITY.md).
   Every registered writer is round-trip tested, with format-inherent exceptions
-  named in the test.
+  named in the test. Documented parity work in the current wave covers Adobe
+  Encore auto-break/tag handling, frame-rate-aware Scenarist and Final Cut Pro
+  writers, EBU-TT style chains and colour spellings, and Netflix Timed Text
+  loader cleanups; remaining per-format divergences are listed in
+  [`AUDIT/DEFECT_REGISTER.md`](AUDIT/DEFECT_REGISTER.md).
 - **Desktop editor** — opens through native dialogs, drag-and-drop, a recent
   list or a command-line file argument; saves with the format chosen by
   extension; virtualized grid; text editor; search and replace; exact timing;
@@ -260,7 +264,7 @@ subtitle-edit-desktop --help
 | Cloud AI | One OpenAI-compatible adapter exists and is exercised by loopback tests; no commercial endpoint is called by CI, and paid/GPU inference is untested (D-024). |
 | Accessibility | Keyboard navigation, focus ring and English/Arabic catalogues exist; the iced 0.14 shell has no AccessKit/live-region support, so screen-reader use is not supported or claimed (APP-05). |
 | Installers | Linux `.deb`/`.rpm` and Windows NSIS setup/portable zip are built in the cloud and checked in the tagless release dry run, the native Windows installer test, a Wine emulator job and clean Ubuntu/Fedora container installs; macOS `.dmg` packaging is intentionally not built. Project signing tooling exists but owner keys are not provisioned, so artifacts are unsigned (D-019) and no tag or GitHub release exists (D-033). |
-| Formats | 418 of 429 upstream identifiers; 47 read-only by design; format-inherent loss is named in the round-trip test. |
+| Formats | 418 of 429 upstream identifiers; 47 read-only by design; format-inherent loss is named in the round-trip test. Per-format divergences are tracked in `AUDIT/DEFECT_REGISTER.md` (D-047, D-048, D-051, D-052, D-060). |
 | Arabic ASR | Measured on 30 FLEURS `ar_eg` clips with the tiny and base whisper models only; larger models and other dialects are unmeasured. |
 | Security | The Rust history has no known leaked secrets; an upstream C# credential remains an upstream blocker (D-015). `cargo audit` reports allowed advisories for `ttf-parser 0.25.1` and `lru 0.16.4` with no fixed upstream release (D-030, D-055). |
 | Lint and spell-check | `lint` follows the upstream `seconv lint` rules and report; `spellcheck` is a local-only CLI verb and desktop panel over the `spellcheck` crate. The panel and CLI apply `UseAlways` pairs and change-all rewrites (persisted `<language>_UseAlways.xml` or session-only) and need an installed `enchant-2`/`hunspell`/`aspell` backend; no network I/O, no dictionary data bundled, and remaining upstream internals (`NoBreakAfterList`, Voikko/in-process Hunspell, UTF-16 indices) stay in D-110. |

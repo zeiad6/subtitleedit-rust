@@ -1135,7 +1135,7 @@ blank line inside
         // cues or a SubRip file, and Scenarist does not claim its lines.
         assert!(!DvdSubtitleSystem.is_mine(&scenarist_lines, "a.txt"));
         assert!(!DvdSubtitleSystem.is_mine(&srt_lines, "a.txt"));
-        assert!(!Scenarist.is_mine(&system_lines, "a.txt"));
+        assert!(!Scenarist::new().is_mine(&system_lines, "a.txt"));
         // A System cue whose text carries the `//` line join is refused by
         // the Adobe Encore reader registered ahead of it.
         assert!(!AdobeEncore::new(AdobeEncoreVariant::Standard).is_mine(&system_lines, "a.txt"));

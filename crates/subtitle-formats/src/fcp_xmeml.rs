@@ -24,15 +24,15 @@
 //!
 //! ## Frame rates
 //!
-//! - **Writer**: uses a hard-coded `DEFAULT_FRAME_RATE` of 23.976
-//!   (the C# default clock). This is a deliberate deviation from the C#,
-//!   which reads `Configuration.Settings.General.CurrentFrameRate` — a user
-//!   setting. The Rust port follows the same pattern as `AdobeEncore`/`AvidCaption`/
-//!   `Spruce` (defect D-051): the writer writes the C# default clock.
+//! - **Writer**: defaults to 23.976 fps (the C# default clock). Use
+//!   [`FinalCutProXml::new_with_frame_rate`] / [`FinalCutProXml::with_frame_rate`]
+//!   (and the same constructors on the other xmeml variants) to write a fixed
+//!   non-default clock such as 25 fps. This is a deliberate deviation from the
+//!   C#, which reads `Configuration.Settings.General.CurrentFrameRate` — a user
+//!   setting. There is no project-wide frame-rate setting (D-051 residual).
 //! - **Reader**: honours the document's own `<rate><timebase>` element and
 //!   the `<ntsc>` flag. The `ApplyNtsc` rule: `timebase * 1000.0 / 1001.0` when
-//!   ntsc text is TRUE (case-insensitive), falling back to 23.976. This is
-//!   again a deliberate deviation from the C#, which reads a user setting.
+//!   ntsc text is TRUE (case-insensitive), falling back to 23.976.
 //!
 //! ## What is covered
 //!
@@ -53,7 +53,9 @@
 //!   note explaining why.
 //! - `&` / `<` / `>` / `"` entity expansion / DTD handling — the crate
 //!   deliberately does not resolve entities or expand DTDs.
-//! - Frame rates from user settings; the writer always uses 23.976.
+//! - Drop-frame semicolon identifiers are not used by xmeml frame clocks; no
+//!   drop-frame arithmetic is applied (label-only / not applicable).
+//! - Project-wide frame-rate settings; the writer uses an instance-fixed clock.
 
 use core::{Paragraph, Subtitle, TimeCode};
 
@@ -75,10 +77,19 @@ struct FcpXmemlSpec {
     detection_marker: &'static str,
 }
 
+fn normalize_frame_rate(frame_rate: f64) -> f64 {
+    if frame_rate.is_finite() && frame_rate > 0.0 {
+        frame_rate
+    } else {
+        DEFAULT_FRAME_RATE
+    }
+}
+
 /// One of the four Final Cut Pro xmeml format identifiers.
 #[derive(Debug)]
 pub struct FinalCutProXml {
     spec: FcpXmemlSpec,
+    frame_rate: f64,
 }
 
 impl FinalCutProXml {
@@ -90,7 +101,25 @@ impl FinalCutProXml {
                 extension: "xml",
                 detection_marker: "<generatoritem",
             },
+            frame_rate: DEFAULT_FRAME_RATE,
         }
+    }
+
+    /// Construct with a custom writer frame rate (e.g. 25.0).
+    ///
+    /// Non-finite or non-positive values fall back to the C# default 23.976.
+    /// The reader still honors the document's own `<rate><timebase>/<ntsc>`.
+    pub fn new_with_frame_rate(frame_rate: f64) -> Self {
+        Self {
+            frame_rate: normalize_frame_rate(frame_rate),
+            ..Self::new()
+        }
+    }
+
+    /// Builder-style frame-rate override.
+    pub fn with_frame_rate(mut self, frame_rate: f64) -> Self {
+        self.frame_rate = normalize_frame_rate(frame_rate);
+        self
     }
 }
 
@@ -131,7 +160,7 @@ impl SubtitleFormat for FinalCutProXml {
     }
 
     fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
-        write_xmeml(subtitle, _title.as_str())
+        write_xmeml(subtitle, _title.as_str(), self.frame_rate)
     }
 }
 
@@ -863,8 +892,8 @@ const GENERATORITEM: &str = r#"  <generatoritem id='Outline Text{number}'>
             </generatoritem>"#;
 
 /// Write the subtitle as an xmeml v5 document.
-fn write_xmeml(subtitle: &Subtitle, title: &str) -> Result<String, FormatError> {
-    let frame_rate = DEFAULT_FRAME_RATE;
+fn write_xmeml(subtitle: &Subtitle, title: &str, frame_rate: f64) -> Result<String, FormatError> {
+    let frame_rate = normalize_frame_rate(frame_rate);
     let ntsc = ntsc_flag(frame_rate);
     let timebase = frame_rate_string(frame_rate);
     let uuid = uuid_from_header(subtitle).unwrap_or_else(|| fresh_uuid(subtitle));
@@ -967,6 +996,7 @@ impl FinalCutProXml {
 #[derive(Debug)]
 pub struct FinalCutProTestXml {
     spec: FcpXmemlSpec,
+    frame_rate: f64,
 }
 
 impl FinalCutProTestXml {
@@ -978,7 +1008,22 @@ impl FinalCutProTestXml {
                 extension: "xml",
                 detection_marker: "<generatoritem",
             },
+            frame_rate: DEFAULT_FRAME_RATE,
         }
+    }
+
+    /// Construct with a custom writer frame rate (e.g. 25.0).
+    pub fn new_with_frame_rate(frame_rate: f64) -> Self {
+        Self {
+            frame_rate: normalize_frame_rate(frame_rate),
+            ..Self::new()
+        }
+    }
+
+    /// Builder-style frame-rate override.
+    pub fn with_frame_rate(mut self, frame_rate: f64) -> Self {
+        self.frame_rate = normalize_frame_rate(frame_rate);
+        self
     }
 }
 
@@ -1016,7 +1061,7 @@ impl SubtitleFormat for FinalCutProTestXml {
     }
 
     fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
-        write_xmeml(subtitle, _title.as_str())
+        write_xmeml(subtitle, _title.as_str(), self.frame_rate)
     }
 }
 
@@ -1024,6 +1069,7 @@ impl SubtitleFormat for FinalCutProTestXml {
 #[derive(Debug)]
 pub struct FinalCutProTest2Xml {
     spec: FcpXmemlSpec,
+    frame_rate: f64,
 }
 
 impl FinalCutProTest2Xml {
@@ -1035,7 +1081,22 @@ impl FinalCutProTest2Xml {
                 extension: "xml",
                 detection_marker: "<generatoritem",
             },
+            frame_rate: DEFAULT_FRAME_RATE,
         }
+    }
+
+    /// Construct with a custom writer frame rate (e.g. 25.0).
+    pub fn new_with_frame_rate(frame_rate: f64) -> Self {
+        Self {
+            frame_rate: normalize_frame_rate(frame_rate),
+            ..Self::new()
+        }
+    }
+
+    /// Builder-style frame-rate override.
+    pub fn with_frame_rate(mut self, frame_rate: f64) -> Self {
+        self.frame_rate = normalize_frame_rate(frame_rate);
+        self
     }
 }
 
@@ -1073,7 +1134,7 @@ impl SubtitleFormat for FinalCutProTest2Xml {
     }
 
     fn to_text(&self, subtitle: &Subtitle, _title: String) -> Result<String, FormatError> {
-        write_xmeml(subtitle, _title.as_str())
+        write_xmeml(subtitle, _title.as_str(), self.frame_rate)
     }
 }
 
@@ -1087,6 +1148,8 @@ impl SubtitleFormat for FinalCutProTest2Xml {
 #[derive(Debug)]
 pub struct FinalCutProImage {
     spec: FcpXmemlSpec,
+    #[allow(dead_code)]
+    frame_rate: f64,
 }
 
 impl FinalCutProImage {
@@ -1098,7 +1161,22 @@ impl FinalCutProImage {
                 extension: "xml",
                 detection_marker: "<generatoritem",
             },
+            frame_rate: DEFAULT_FRAME_RATE,
         }
+    }
+
+    /// Construct with a custom writer frame rate (e.g. 25.0).
+    pub fn new_with_frame_rate(frame_rate: f64) -> Self {
+        Self {
+            frame_rate: normalize_frame_rate(frame_rate),
+            ..Self::new()
+        }
+    }
+
+    /// Builder-style frame-rate override.
+    pub fn with_frame_rate(mut self, frame_rate: f64) -> Self {
+        self.frame_rate = normalize_frame_rate(frame_rate);
+        self
     }
 }
 
@@ -1567,5 +1645,83 @@ mod tests {
             .expect_err("the C# writer is a stub, so the port refuses");
         assert!(matches!(error, FormatError::SerializeFailed(_)));
         assert!(error.to_string().contains("unimplemented"), "{error}");
+    }
+
+    #[test]
+    fn default_23_976_writer_still_uses_ntsc_24_clock() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Hello",
+            TimeCode::new(0.0),
+            TimeCode::new(1_000.0),
+        ));
+        let text = FinalCutProXml::new()
+            .to_text(&subtitle, "t".to_string())
+            .expect("write");
+        assert!(text.contains("<timebase>24</timebase>"), "{text}");
+        assert!(text.contains("<ntsc>TRUE</ntsc>"), "{text}");
+        assert!(text.contains("<end>24</end>"), "{text}");
+    }
+
+    #[test]
+    fn custom_25fps_writer_emits_25fps_clock_and_round_trips() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Hello",
+            TimeCode::new(0.0),
+            TimeCode::new(1_000.0),
+        ));
+        subtitle.paragraphs.push(Paragraph::new(
+            2,
+            "World",
+            TimeCode::new(1_000.0),
+            TimeCode::new(2_000.0),
+        ));
+        let format = FinalCutProXml::new_with_frame_rate(25.0);
+        let text = format.to_text(&subtitle, "t".to_string()).expect("write");
+        assert!(text.contains("<timebase>25</timebase>"), "{text}");
+        assert!(text.contains("<ntsc>FALSE</ntsc>"), "{text}");
+        // 1 second at 25fps = 25 frames.
+        assert!(text.contains("<start>0</start>"), "{text}");
+        assert!(text.contains("<end>25</end>"), "{text}");
+        assert!(text.contains("<start>25</start>"), "{text}");
+        assert!(text.contains("<end>50</end>"), "{text}");
+
+        let lines = crate::text::split_lines(&text);
+        let mut reloaded = Subtitle::empty();
+        FinalCutProXml::new()
+            .load_subtitle(&mut reloaded, &lines, "movie.xml")
+            .expect("reload");
+        assert_eq!(reloaded.paragraphs.len(), 2);
+        assert_eq!(
+            reloaded.paragraphs[0].end_time.total_milliseconds(),
+            1_000.0
+        );
+        assert_eq!(
+            reloaded.paragraphs[1].start_time.total_milliseconds(),
+            1_000.0
+        );
+        assert_eq!(
+            reloaded.paragraphs[1].end_time.total_milliseconds(),
+            2_000.0
+        );
+    }
+
+    #[test]
+    fn non_positive_frame_rate_falls_back_to_default_for_xmeml() {
+        let mut subtitle = Subtitle::empty();
+        subtitle.paragraphs.push(Paragraph::new(
+            1,
+            "Hello",
+            TimeCode::new(0.0),
+            TimeCode::new(1_000.0),
+        ));
+        let text = FinalCutProXml::new_with_frame_rate(0.0)
+            .to_text(&subtitle, "t".to_string())
+            .expect("write");
+        assert!(text.contains("<timebase>24</timebase>"), "{text}");
+        assert!(text.contains("<ntsc>TRUE</ntsc>"), "{text}");
     }
 }

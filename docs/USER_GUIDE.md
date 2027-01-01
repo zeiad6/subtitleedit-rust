@@ -444,6 +444,20 @@ extension, reader/writer status, priority — lives in that matrix and in
 tested: write then read must keep its cues; format-inherent exceptions are
 named in `crates/testing/tests/registry_round_trip.rs`.
 
+Format-parity work dated 2027-01-01 narrows four upstream gaps without
+claiming byte-for-byte parity: Adobe Encore `LineTabNewLine` rebalances cues
+with three or more lines through the C# auto-break defaults (43/33) and all six
+Encore writers strip tags with `RemoveHtmlTags(text, true)` semantics;
+Scenarist, Final Cut Pro xmeml/FCPXML and Adobe Encore accept a per-instance
+frame rate (`new_with_frame_rate`, default 23.976) while no project-wide
+frame-rate setting exists; EBU-TT resolves bounded `<style>` chains (depth 3)
+and normalizes `#RGB`/named colours to `#rrggbb`; Netflix Timed Text trims
+cues, collapses blank lines, drops the default `{\an2}` and applies the C#
+alignment-strip guard. Remaining per-format approximations (Adobe Encore short
+cue split heuristics, the partial EBU-TT profile, the Netflix TTML subset and
+the documented EBU STL corners in D-047) are listed in
+`AUDIT/DEFECT_REGISTER.md` and each module's documentation.
+
 ## Troubleshooting and known limitations
 
 | Symptom / question | What the docs say |

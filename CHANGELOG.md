@@ -5,6 +5,57 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Format-parity wave — Adobe Encore, frame clocks, EBU-TT and Netflix TTML — 2027-01-01
+
+#### Added
+
+- Adobe Encore (`crates/subtitle-formats/src/adobe_encore.rs`): the
+  `LineTabNewLine` writer ports the C# `AutoBreakLineMoreThanTwoLines` path
+  for cues with more than two lines (C# 43/33 defaults, markup-tag lifting,
+  `CanBreak`/`GetBreakCost` partition and `\n\t\t\t\t` continuation
+  indent), leaving two-line cues as authored; all six writers strip tags with
+  `HtmlUtil.RemoveHtmlTags(text, true)` semantics (`@Italic@` first, SSA tags
+  and recognised HTML removed, invalid-italic repair triggered by `< `);
+  readers convert `//` to a newline only when none is present, alternate
+  `@Italic@` into `<i>`/`</i>` then run `FixInvalidItalicTags`, trim
+  continuations and apply the C# UTF-16 200-character guard; `FixUpperTags`
+  is ported as the single case-folding pass.
+- Frame-rate-aware constructors: `Scenarist::new_with_frame_rate`,
+  `FinalCutProXml::new_with_frame_rate`/`with_frame_rate` (all xmeml
+  variants), `FcpXml::new_with_frame_rate`/`with_frame_rate` (FCPXML 1.4–1.14
+  title/caption writers) and validation of `AdobeEncore::new_with_frame_rate`;
+  non-positive or non-finite values fall back to 23.976, and FCPXML maps frame
+  duration, time scale, NDF/DF and caption format names from the pinned C#
+  `FinalCutProXml15.cs`.
+- EBU-TT (`crates/subtitle-formats/src/ebu_tt.rs`): bounded `<style>` chain
+  resolution (parent style before child, later span style references still win
+  colours, flags OR, inline `tts:*` still wins, depth cap 3 with cycle guard)
+  and colour-spelling normalization (`#RGB`, `#RRGGBB` and the eight named
+  teletext colours to six-digit hex).
+- Netflix Timed Text (`crates/subtitle-formats/src/netflix_tt.rs`): the
+  `TimedText10` base loader cleanups (cue trim, blank-line collapse, dropping
+  the default `{\an2}`) now run before the Netflix anchor pass, and the writer
+  alignment-strip guard follows the C# UTF-16
+  `StartsWith("{\an") && Length > 6 && text[5] == '}'` rule; the Japanese
+  profile keeps its blank lines.
+
+#### Changed
+
+- Documented remaining approximations: Adobe Encore's short-cue split omits
+  the C# `AutoBreakLinePrivate`/`TextSplit.AutoBreak` heuristics and language
+  detection (so the French spacing rule does not fire), and the workspace has
+  no project-wide frame-rate setting or drop-frame arithmetic (D-048, D-051).
+- `README.md`, `docs/USER_GUIDE.md`, `AUDIT/DEFECT_REGISTER.md` (D-048 and
+  D-051 updated, D-052/D-060/D-111 annotated, D-047 remains OPEN), parity
+  matrices and audit records updated.
+
+#### Tests
+
+- `cargo test --locked --workspace --no-fail-fast`: **3068 passed, 0 failed,
+  0 ignored** across 72 result lines (subtitle-formats **1812**; `adobe_encore`
+  27, `ebu_tt` 13, `fcp_fcpxml` 83, `fcp_xmeml` 21, `netflix_tt` 21,
+  `scenarist` 8).
+
 ### Spell-check parity — change-all rewrite, UseAlways list, desktop undo and CLI flags — 2027-01-01
 
 #### Added

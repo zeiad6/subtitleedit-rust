@@ -752,3 +752,109 @@ Error-memory rows added during this slice (486 total): `clippy::disallowed_metho
 in `app::spell_remove_use_always`, and a desktop test side effect writing
 `~/.config/subtitle-edit-rust/preferences.json` (fixed by pointing
 `app.preferences_path` at a temp file).
+
+### 13.1 Hosted runs on slice commit `9f51af4` (verified 2027-01-01)
+
+The spell-check parity slice commit
+`9f51af437952b48b6635d32f2c4be2e59516b8d2` was pushed to `main`; all
+push-triggered and dispatched runs on that exact commit passed:
+
+| Workflow | Run ID | Result on `9f51af4` | Jobs |
+|---|---|---|---|
+| CI | `53093549752` | success **11/11** | `clippy (windows-latest)`, `check (ubuntu-latest)`, `clippy (ubuntu-latest)`, `desktop`, `test (ubuntu-latest)`, `test (windows-latest)`, `macos`, `check (windows-latest)`, `fmt`, `benchmark`, `media-ocr` |
+| Arabic ASR benchmark | `53093549733` | success **1/1** | `arabic-benchmark` |
+| Security | `53094256867` | success **5/5** | `sbom`, `gitleaks`, `deny`, `codeql`, `audit` |
+| Fuzz | `53094263949` | success **1/1** | `fuzz-smoke` |
+| Release (tagless dry run) | `53094271931` | success **6/6** | `build (x86_64-pc-windows-msvc)`, `build (x86_64-unknown-linux-gnu)`, `sbom`, `emulator test (Wine, Windows x64)`, `emulator test (clean distro containers, Linux x64)`, `release` |
+
+No tag or GitHub Release exists; no production signing or publication was
+performed.
+
+## 14. Format-parity wave — Adobe Encore, frame clocks, EBU-TT, Netflix TTML (2027-01-01, base `9f51af4`)
+
+Change set based on
+`9f51af437952b48b6635d32f2c4be2e59516b8d2` (the wave's own commit SHA and
+hosted runs on it are recorded at the end of this section in a follow-up
+documentation commit after push, mirroring §13.1):
+
+- Adobe Encore (`crates/subtitle-formats/src/adobe_encore.rs`): the
+  `LineTabNewLine` writer ports the C# `AutoBreakLineMoreThanTwoLines` path
+  for cues with more than two lines (C# 43/33 defaults, markup-tag lifting,
+  `CanBreak`/`GetBreakCost` partition, `\n\t\t\t\t` continuation indent);
+  all six writers strip tags with `HtmlUtil.RemoveHtmlTags(text, true)`
+  semantics; readers convert `//` to a newline only when none is present,
+  alternate `@Italic@` into `<i>`/`</i>` then run `FixInvalidItalicTags`, trim
+  continuations and apply the C# UTF-16 200-character guard; `FixUpperTags`
+  ported as a single case-folding pass. Documented approximation remains for
+  short-cue split heuristics (`AutoBreakLinePrivate`/`TextSplit.AutoBreak`)
+  and language detection; no C# fixture corpus. **27 module tests** (18 at
+  base, +9; 26 before the constructor validation test).
+- Frame clocks (`scenarist.rs`, `fcp_xmeml.rs`, `fcp_fcpxml.rs`,
+  `adobe_encore.rs`, `lib.rs`, `dvd_subtitle.rs`): frame-rate-aware
+  constructors — `Scenarist::new_with_frame_rate`,
+  `FinalCutProXml::new_with_frame_rate`/`with_frame_rate` (all xmeml
+  variants), `FcpXml::new_with_frame_rate`/`with_frame_rate` (FCPXML 1.4–1.14
+  title/caption writers using the pinned C# `FinalCutProXml15.cs` frame
+  duration, time scale, NDF/DF and caption format-name mapping), and validation
+  of `AdobeEncore::new_with_frame_rate`; non-positive or non-finite values fall
+  back to 23.976. `Scenarist::new()` registered in `lib.rs`; `dvd_subtitle`
+  test uses it. No project-wide frame-rate setting or drop-frame arithmetic
+  (D-051 stays `OPEN`). Tests: `scenarist` 8 (+2), `fcp_xmeml` 21 (+3),
+  `fcp_fcpxml` 83 (+4), `adobe_encore` 27 (+1 validation).
+- EBU-TT (`crates/subtitle-formats/src/ebu_tt.rs`): bounded `<style>` chain
+  resolution (parent before child, depth cap `MAX_STYLE_CHAIN_DEPTH = 3`,
+  cycle guard, later span style references win colours, flags OR, inline
+  `tts:*` wins) and colour-spelling normalization (`#RGB`, `#RRGGBB`, eight
+  named teletext colours to `#rrggbb`). **13 module tests** (10 at base, +3);
+  the documented profile subset (global settings, images, embedded fonts,
+  animation, span timing) remains D-052 `OPEN`.
+- Netflix Timed Text (`crates/subtitle-formats/src/netflix_tt.rs`): the
+  `TimedText10` base loader cleanups (trim, blank-line collapse, default
+  `{\an2}` drop) run before the Netflix anchor pass; writer alignment-strip
+  guard follows C# UTF-16 `StartsWith("{\an") && Length > 6 && text[5] == '}'`;
+  Japanese blank lines kept. **21 module tests** (+2); documented
+  style-index/div-timing subset remains D-060 `PARTIAL`.
+- EBU STL (D-047): re-reviewed without code change (delegated free-model
+  subagent returned at its usage limit); documented divergences remain `OPEN`.
+
+### 14.1 Local gates on the final tree
+
+Local gates were run on the exact final tree 2027-01-01 06:27:20→06:36:15 UTC
+(complete log `/tmp/opencode/format-parity-gates-final.log`). An earlier run
+on the same code before the clippy fix (`/tmp/opencode/format-parity-gates.log`,
+06:11:41→06:23:30 UTC) had fmt/diff/check/test/doc pass and clippy exit 101
+with four diagnostics in `adobe_encore.rs`; those were fixed (log
+`/tmp/opencode/clippy-subtitle-formats-fix.log`) and the full workspace gate
+was re-run:
+
+| Gate | Command | Result | Wall time | Log |
+|---|---|---|---|---|
+| Format | `cargo fmt --all -- --check` | exit 0 | 4 s | `/tmp/opencode/format-parity-gates-final.log` |
+| Whitespace | `git diff --check` | exit 0 | 0 s | `/tmp/opencode/format-parity-gates-final.log` |
+| Compile | `cargo check --workspace --all-targets --locked` | exit 0 | 79 s | `/tmp/opencode/format-parity-gates-final.log` |
+| Lint | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | exit 0 | 96 s | `/tmp/opencode/format-parity-gates-final.log` |
+| Tests | `cargo test --locked --workspace --no-fail-fast` | exit 0 — **3068 passed, 0 failed, 0 ignored**, 72 result lines (subtitle-formats 1812, desktop 381, spellcheck 43, CLI 52 unit + 35 integration) | 307 s | `/tmp/opencode/format-parity-gates-final.log` |
+| Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps` | exit 0 | 48 s | `/tmp/opencode/format-parity-gates-final.log` |
+
+Workspace total **3068 passed, 0 failed, 0 ignored** across 72 result lines
+(baseline at `9f51af4`: 3045 passed; delta +23: `adobe_encore` 18→27,
+`ebu_tt` 10→13, `fcp_fcpxml` 79→83, `fcp_xmeml` 18→21, `scenarist` 6→8,
+`netflix_tt` 19→21; subtitle-formats package 1812).
+
+`cargo deny check`, `gitleaks` and hosted `cargo audit` were not re-run for
+this wave because `Cargo.toml`, `Cargo.lock`, `deny.toml` and workflow files
+are unchanged; their latest green runs on the unchanged dependency tree are
+§12.5 (local) and §12.6 (hosted). A local `cargo audit` rerun on 2027-01-01
+exited 0 (1,722 advisories loaded, 515 crate dependencies, 5 allowed warnings
+`RUSTSEC-2026-0192`, `-0370`, `-0371`, `-0372`, `-0253`; log
+`/tmp/opencode/cargo-audit-2027-01-01.log`), recorded under D-111.
+
+Error-memory rows added during this wave (490 total):
+`0b81a122-bf2a-4e0a-a645-c4b149ea0ab6` (Python insertion split a Rust string
+literal), `11f78690-72d4-4982-9dc2-b2a6ce4903bc` (test expectation — C# only
+auto-breaks 3+ line cues), and
+`d0237b0b-aacc-4f92-a6a5-300ef8d568b8` (workspace clippy diagnostics in
+`adobe_encore.rs`: `collapsible_if`, `needless_bool`, `needless_range_loop`).
+
+No tag or GitHub Release exists (`git tag -l` empty; `gh release list`
+empty); no production signing or publication was performed.

@@ -9,8 +9,8 @@
 //! ```
 //!
 //! The leading field is the cue number, the two clocks are `hh:mm:ss:ff`
-//! frames at the editor's default 23.976 fps, and a tab inside the text is a
-//! line break. The C# writer clamps the frame field with
+//! frames at the format's frame rate (the C# default 23.976 fps), and a tab
+//! inside the text is a line break. The C# writer clamps the frame field with
 //! `MillisecondsToFramesMaxFrameRate`, and the reader converts it back with
 //! `FramesToMillisecondsMax999`; the port uses the same pair of helpers.
 //!
@@ -20,7 +20,11 @@
 //!
 //! Documented limits:
 //!
-//! - the frame rate is the C# default 23.976 rather than a project setting;
+//! - the frame rate defaults to the C# 23.976 and is configurable per reader or
+//!   writer through `Scenarist::new_with_frame_rate`; there is no project-wide
+//!   frame-rate setting (defect D-051);
+//! - the clock is a colon-separated non-drop clock; drop-frame arithmetic is
+//!   not part of this format;
 //! - the two-digit hour field cannot represent 100 hours or more, so the writer
 //!   clamps the hour field at 99;
 //! - tag-only styling is removed on write, as the C# `HtmlUtil.RemoveHtmlTags`
@@ -39,11 +43,38 @@ const MINIMUM_GAP: f64 = 24.0;
 
 /// Scenarist (`.txt`).
 #[derive(Debug)]
-pub struct Scenarist;
+pub struct Scenarist {
+    frame_rate: f64,
+}
+
+impl Default for Scenarist {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl Scenarist {
+    /// Construct with the C# default 23.976 fps.
+    pub const fn new() -> Self {
+        Self {
+            frame_rate: FRAME_RATE,
+        }
+    }
+
+    /// Construct with a custom frame rate (e.g. 25.0, 29.97). A non-finite or
+    /// non-positive rate falls back to the C# default 23.976.
+    pub fn new_with_frame_rate(frame_rate: f64) -> Self {
+        Self {
+            frame_rate: if frame_rate.is_finite() && frame_rate > 0.0 {
+                frame_rate
+            } else {
+                FRAME_RATE
+            },
+        }
+    }
+
     /// Parse one `hh:mm:ss:ff` frame clock.
-    fn parse_clock(text: &str) -> Option<TimeCode> {
+    fn parse_clock(&self, text: &str) -> Option<TimeCode> {
         let bytes = text.as_bytes();
         if bytes.len() != 11
             || bytes[2] != b':'
@@ -68,7 +99,7 @@ impl Scenarist {
             .checked_add(minutes.checked_mul(60_000)?)?
             .checked_add(seconds.checked_mul(1_000)?)?;
         let milliseconds =
-            whole as f64 + frames_to_milliseconds_max_999_at(frames as f64, FRAME_RATE);
+            whole as f64 + frames_to_milliseconds_max_999_at(frames as f64, self.frame_rate);
         if milliseconds.is_finite()
             && (0.0..=TimeCode::MAX_SUPPORTED_TOTAL_MILLIS).contains(&milliseconds)
         {
@@ -79,7 +110,7 @@ impl Scenarist {
     }
 
     /// Parse one cue line, returning its times and text.
-    fn parse_cue(line: &str) -> Option<(TimeCode, TimeCode, String)> {
+    fn parse_cue(&self, line: &str) -> Option<(TimeCode, TimeCode, String)> {
         let line = line.strip_prefix('\u{feff}').unwrap_or(line);
         let bytes = line.as_bytes();
         if bytes.len() < 29
@@ -90,8 +121,8 @@ impl Scenarist {
         {
             return None;
         }
-        let start = Self::parse_clock(line.get(5..16)?)?;
-        let end = Self::parse_clock(line.get(17..28)?)?;
+        let start = self.parse_clock(line.get(5..16)?)?;
+        let end = self.parse_clock(line.get(17..28)?)?;
         let text = line.get(29..).unwrap_or_default().trim();
         Some((start, end, text.replace('\t', NEWLINE)))
     }
@@ -109,11 +140,11 @@ impl Scenarist {
 
     /// The C# `SubtitleFormat.MillisecondsToFramesMaxFrameRate`: rounded and
     /// clamped, never carried into the next second.
-    fn format_clock(time: &TimeCode) -> String {
+    fn format_clock(&self, time: &TimeCode) -> String {
         let (hours, minutes, seconds, milliseconds) = Self::split_clock(time);
-        let frames = (milliseconds as f64 / (TimeCode::BASE_UNIT / FRAME_RATE))
+        let frames = (milliseconds as f64 / (TimeCode::BASE_UNIT / self.frame_rate))
             .round()
-            .clamp(0.0, (FRAME_RATE - 0.01).floor()) as i64;
+            .clamp(0.0, (self.frame_rate - 0.01).floor()) as i64;
         format!("{hours:02}:{minutes:02}:{seconds:02}:{frames:02}")
     }
 }
@@ -134,7 +165,7 @@ impl SubtitleFormat for Scenarist {
             if line.trim().is_empty() {
                 continue;
             }
-            if Self::parse_cue(line).is_some() {
+            if self.parse_cue(line).is_some() {
                 cues += 1;
             } else {
                 errors += 1;
@@ -155,7 +186,7 @@ impl SubtitleFormat for Scenarist {
         let mut errors = 0usize;
         for raw in lines {
             let line = raw.strip_prefix('\u{feff}').unwrap_or(raw);
-            if let Some((start, end, text)) = Self::parse_cue(line) {
+            if let Some((start, end, text)) = self.parse_cue(line) {
                 subtitle
                     .paragraphs
                     .push(Paragraph::new(0, text, start, end));
@@ -198,8 +229,8 @@ impl SubtitleFormat for Scenarist {
             output.push_str(&format!(
                 "{:04}\t{}\t{}\t{}",
                 index + 1,
-                Self::format_clock(&paragraph.start_time),
-                Self::format_clock(&paragraph.end_time),
+                self.format_clock(&paragraph.start_time),
+                self.format_clock(&paragraph.end_time),
                 text
             ));
             output.push_str(NEWLINE);
@@ -229,7 +260,7 @@ mod tests {
     fn load(text: &str) -> Subtitle {
         let lines = crate::text::split_lines(text);
         let mut subtitle = Subtitle::empty();
-        Scenarist
+        Scenarist::new()
             .load_subtitle(&mut subtitle, &lines, "clip.txt")
             .expect("the fixture loads");
         subtitle
@@ -241,7 +272,7 @@ mod tests {
             ("Très bien\nمرحبا بالعالم", 500.0, 1_500.0),
             ("第二行", 2_500.0, 3_500.0),
         ]);
-        let text = Scenarist
+        let text = Scenarist::new()
             .to_text(&original, "clip".to_string())
             .expect("the cues write");
         assert!(
@@ -285,16 +316,16 @@ mod tests {
     #[test]
     fn detection_is_shape_based_and_rejects_other_txt_formats() {
         let scenarist = vec!["0001\t00:00:01:00\t00:00:02:00\thello".to_string()];
-        assert!(Scenarist.is_mine(&scenarist, "clip.txt"));
+        assert!(Scenarist::new().is_mine(&scenarist, "clip.txt"));
 
         let adobe = vec!["00:00:01:00 00:00:02:00 hello".to_string()];
-        assert!(!Scenarist.is_mine(&adobe, "clip.txt"));
+        assert!(!Scenarist::new().is_mine(&adobe, "clip.txt"));
         assert!(!AdobeEncore::new(AdobeEncoreVariant::Standard).is_mine(&scenarist, "clip.txt"));
 
         let sony = vec!["00:00:01:00 - 00:00:02:00  \thello".to_string()];
-        assert!(!Scenarist.is_mine(&sony, "clip.txt"));
-        assert!(!Scenarist.is_mine(&[String::new()], "clip.txt"));
-        assert!(!Scenarist.is_mine(&["garbage".to_string()], "clip.txt"));
+        assert!(!Scenarist::new().is_mine(&sony, "clip.txt"));
+        assert!(!Scenarist::new().is_mine(&[String::new()], "clip.txt"));
+        assert!(!Scenarist::new().is_mine(&["garbage".to_string()], "clip.txt"));
     }
 
     #[test]
@@ -317,11 +348,11 @@ mod tests {
         );
         let mut subtitle = Subtitle::empty();
         assert!(
-            Scenarist
+            Scenarist::new()
                 .load_subtitle(&mut subtitle, &lines, "clip.txt")
                 .is_err()
         );
-        assert!(!Scenarist.is_mine(&lines, "clip.txt"));
+        assert!(!Scenarist::new().is_mine(&lines, "clip.txt"));
     }
 
     #[test]
@@ -331,5 +362,49 @@ mod tests {
         let gap = reloaded.paragraphs[1].start_time.total_milliseconds()
             - reloaded.paragraphs[0].end_time.total_milliseconds();
         assert!((gap - MINIMUM_GAP).abs() < 0.01, "gap was {gap}");
+    }
+
+    #[test]
+    fn custom_25fps_round_trip() {
+        let format = Scenarist::new_with_frame_rate(25.0);
+        let original = subtitle(&[("Hello", 1_000.0, 1_960.0)]);
+        let text = format
+            .to_text(&original, "clip".to_string())
+            .expect("the cue writes");
+        assert!(
+            text.starts_with("0001\t00:00:01:00\t00:00:01:24\tHello"),
+            "{text:?}"
+        );
+        let mut reloaded = Subtitle::empty();
+        format
+            .load_subtitle(&mut reloaded, &crate::text::split_lines(&text), "clip.txt")
+            .expect("the 25 fps clock reloads");
+        assert_eq!(
+            reloaded.paragraphs[0].start_time.total_milliseconds(),
+            1_000.0
+        );
+        assert_eq!(
+            reloaded.paragraphs[0].end_time.total_milliseconds(),
+            1_960.0
+        );
+        // The same clock read at the default 23.976 is a different time.
+        let default_read = load(&text);
+        assert!((default_read.paragraphs[0].end_time.total_milliseconds() - 1_960.0).abs() > 1.0);
+    }
+
+    #[test]
+    fn non_positive_frame_rate_falls_back_to_default() {
+        assert_eq!(Scenarist::new_with_frame_rate(0.0).frame_rate, FRAME_RATE);
+        assert_eq!(Scenarist::new_with_frame_rate(-25.0).frame_rate, FRAME_RATE);
+        assert_eq!(
+            Scenarist::new_with_frame_rate(f64::NAN).frame_rate,
+            FRAME_RATE
+        );
+        assert_eq!(
+            Scenarist::new_with_frame_rate(f64::INFINITY).frame_rate,
+            FRAME_RATE
+        );
+        assert_eq!(Scenarist::new().frame_rate, FRAME_RATE);
+        assert_eq!(Scenarist::default().frame_rate, FRAME_RATE);
     }
 }

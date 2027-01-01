@@ -32,15 +32,23 @@
 //!   as per-span `<box>` tags rather than a document flag; the application has
 //!   no STL settings block to seed, so only double height is carried from the
 //!   document itself;
-//! - images, embedded fonts, animation, timing on `<span>` and style
-//!   inheritance beyond one level are not interpreted;
+//! - images, embedded fonts, animation, and timing on `<span>` begin/end are
+//!   not interpreted;
 //! - unknown elements inside a cue are dropped, keeping their text. GSI fields
 //!   are not reverse-engineered out of a binary STL header (the C# reads them
 //!   with its `Ebu.ReadHeader`), but every metadata element of an EBU-TT source
 //!   and the `sem:teletext` attributes survive a round trip;
 //! - the writer normalizes colours to `#rrggbb` and uses the conventional
 //!   teletext style ids (`textRed`, ...) where the value is one of the eight
-//!   teletext colours.
+//!   teletext colours;
+//! - `<style>` elements may reference other styles through their own `style`
+//!   attribute; the chain is followed up to three `<style>` levels with cycle
+//!   protection (C# resolves only the span's direct references). Later ids in
+//!   a space-separated reference list still override an earlier colour, and
+//!   inline `tts:*` attributes still override referenced styles, as in C#;
+//! - colour spellings are normalized to `#rrggbb`; accepted forms include
+//!   `#RGB`, `#RRGGBB`, and named teletext colours (black, red, green, yellow,
+//!   blue, magenta, cyan, white).
 
 use std::collections::BTreeMap;
 
@@ -88,6 +96,8 @@ const MAX_SCAN_ELEMENTS: usize = 20_000;
 const HEARING_IMPAIRED_TYPE: &str = "hearing-impaired";
 /// The Subtitle Edit metadata namespace for DVB teletext page details.
 const SE_METADATA_NAMESPACE: &str = "urn:subtitleedit:metadata";
+/// How many `<style>` elements one reference chain may traverse.
+const MAX_STYLE_CHAIN_DEPTH: usize = 3;
 
 /// EBU-TT Part 1.
 #[derive(Debug)]
@@ -280,6 +290,8 @@ struct StyleInfo {
     text_align: Option<String>,
     /// `tts:fontSize` of `1c 2c` / `100% 200%`, the C# double-height marker.
     double_height: bool,
+    /// Original `style` attribute text from the `<style>` element, for chain resolution.
+    style_attribute: Option<String>,
 }
 
 /// The teletext row a `<region>` describes, when it has one.
@@ -466,12 +478,14 @@ impl EbuTt {
                 let value = value.trim();
                 value.eq_ignore_ascii_case("1c 2c") || value.eq_ignore_ascii_case("100% 200%")
             });
+            let style_attribute = attribute(tag, "style").map(str::to_string);
             styles.insert(
                 id.to_string(),
                 StyleInfo {
                     style,
                     text_align,
                     double_height,
+                    style_attribute,
                 },
             );
         }
@@ -805,22 +819,50 @@ fn push_text(text: &str, style: Option<&RunStyle>, runs: &mut Vec<Run>) {
     }
 }
 
+/// Apply the style references of one `<span style="...">` tag.
+///
+/// The C# reader walks the space-separated ids in order: a later id's colour
+/// replaces an earlier one, and its flags are ORed. Each `<style>` may also
+/// carry its own `style` attribute; that chain is resolved first so the
+/// referring style's own attributes win, with cycle protection and a bounded
+/// depth.
 fn apply_style_refs(style: &mut RunStyle, tag: &str, styles: &BTreeMap<String, StyleInfo>) {
     let Some(references) = attribute(tag, "style") else {
         return;
     };
+    let mut visiting: Vec<&str> = Vec::new();
     for reference in references.split_whitespace() {
-        let Some(info) = styles.get(reference) else {
-            continue;
-        };
-        if info.style.color.is_some() {
-            style.color = info.style.color.clone();
-        }
-        style.boxed |= info.style.boxed;
-        style.italic |= info.style.italic;
-        style.bold |= info.style.bold;
-        style.underline |= info.style.underline;
+        apply_style_chain(style, reference, styles, 1, &mut visiting);
     }
+}
+
+fn apply_style_chain<'a>(
+    style: &mut RunStyle,
+    id: &'a str,
+    styles: &'a BTreeMap<String, StyleInfo>,
+    depth: usize,
+    visiting: &mut Vec<&'a str>,
+) {
+    if depth > MAX_STYLE_CHAIN_DEPTH || visiting.contains(&id) {
+        return;
+    }
+    let Some(info) = styles.get(id) else {
+        return;
+    };
+    if let Some(parents) = info.style_attribute.as_deref() {
+        visiting.push(id);
+        for parent in parents.split_whitespace() {
+            apply_style_chain(style, parent, styles, depth + 1, visiting);
+        }
+        visiting.pop();
+    }
+    if let Some(color) = &info.style.color {
+        style.color = Some(color.clone());
+    }
+    style.boxed |= info.style.boxed;
+    style.italic |= info.style.italic;
+    style.bold |= info.style.bold;
+    style.underline |= info.style.underline;
 }
 
 /// Inline styling is not valid EBU-TT but appears in files in the wild.
@@ -1685,5 +1727,88 @@ mod tests {
         ));
         let written = EbuTt.to_text(&fresh, String::new()).unwrap();
         assert!(written.contains("tts:fontSize=\"1c 1c\""), "{written}");
+    }
+
+    fn document_with(styling: &str, cue: &str) -> String {
+        format!(
+            r##"<?xml version="1.0" encoding="UTF-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" xmlns:ebuttm="urn:ebu:tt:metadata" ttp:timeBase="media" ttp:cellResolution="40 24" xml:lang="en">
+  <head>
+    <metadata>
+      <ebuttm:documentMetadata>
+        <ebuttm:documentEbuttVersion>v1.0</ebuttm:documentEbuttVersion>
+      </ebuttm:documentMetadata>
+    </metadata>
+    <styling>
+{styling}
+    </styling>
+  </head>
+  <body>
+    <div>
+      <p begin="00:00:01.000" end="00:00:02.000">{cue}</p>
+    </div>
+  </body>
+</tt>"##
+        )
+    }
+
+    fn first_cue_text(source: &str) -> String {
+        let mut subtitle = Subtitle::empty();
+        EbuTt
+            .load_subtitle(&mut subtitle, &lines(source), "a.xml")
+            .unwrap();
+        subtitle.paragraphs[0].text.clone()
+    }
+
+    #[test]
+    fn later_style_references_and_inline_attributes_win() {
+        let styling = r##"      <style xml:id="redStyle" tts:color="#f00"/>
+      <style xml:id="blueStyle" tts:color="blue"/>
+      <style xml:id="italicStyle" tts:fontStyle="italic"/>"##;
+        let text = first_cue_text(&document_with(
+            styling,
+            r#"<span style="redStyle blueStyle italicStyle">later wins</span>"#,
+        ));
+        assert_eq!(text, "<font color=\"#0000ff\"><i>later wins</i></font>");
+
+        let text = first_cue_text(&document_with(
+            styling,
+            r##"<span style="redStyle" tts:color="#0f0" tts:fontStyle="italic">inline wins</span>"##,
+        ));
+        assert_eq!(text, "<font color=\"#00ff00\"><i>inline wins</i></font>");
+    }
+
+    #[test]
+    fn style_chains_resolve_parent_before_child_and_stop_on_cycles_and_depth() {
+        let styling = r##"      <style xml:id="base" tts:color="#ff0000" tts:fontStyle="italic"/>
+      <style xml:id="child" style="base" tts:color="#0000ff"/>
+      <style xml:id="grandchild" style="child" tts:fontWeight="bold"/>"##;
+        let text = first_cue_text(&document_with(
+            styling,
+            r#"<span style="grandchild">chained</span>"#,
+        ));
+        assert_eq!(text, "<font color=\"#0000ff\"><i><b>chained</b></i></font>");
+
+        let cycle = r##"      <style xml:id="a" style="b" tts:color="#ff0000"/>
+      <style xml:id="b" style="a" tts:color="#0000ff"/>"##;
+        let text = first_cue_text(&document_with(cycle, r#"<span style="a">cycle</span>"#));
+        assert_eq!(text, "<font color=\"#ff0000\">cycle</font>");
+
+        let deep = r##"      <style xml:id="d1" tts:color="#ff0000"/>
+      <style xml:id="d2" style="d1" tts:fontStyle="italic"/>
+      <style xml:id="d3" style="d2" tts:fontWeight="bold"/>
+      <style xml:id="d4" style="d3" tts:textDecoration="underline"/>"##;
+        let text = first_cue_text(&document_with(deep, r#"<span style="d4">bounded</span>"#));
+        assert_eq!(text, "<i><b><u>bounded</u></b></i>");
+    }
+
+    #[test]
+    fn colour_spellings_normalize_to_six_digit_hex() {
+        assert_eq!(normalize_color("#abc").as_deref(), Some("#aabbcc"));
+        assert_eq!(normalize_color("#FF00AA").as_deref(), Some("#ff00aa"));
+        assert_eq!(normalize_color("Blue").as_deref(), Some("#0000ff"));
+        assert_eq!(normalize_color("white").as_deref(), Some("#ffffff"));
+        assert_eq!(normalize_color("#12345"), None);
+        assert_eq!(normalize_color("chartreuse"), None);
     }
 }
