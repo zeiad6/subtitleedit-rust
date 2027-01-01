@@ -8,6 +8,10 @@
 //! - Diarization support (speaker separation)
 //! - [`migration`]: the mapping from the original's 35 STT identifiers to Rust
 //!   provider descriptors
+//! - [`timing_fix`]: C# `SpeechToTextTimingFixer` equivalents for waveform-based
+//!   onset shortening, overlap removal and display-duration caps
+//! - [`quality`]: C# `SpeechToTextQualityReport` equivalents for transcript
+//!   defect reporting and log formatting
 
 use crate::runtime::WhisperCli;
 use core::{Paragraph, Subtitle, TimeCode};
@@ -15,8 +19,19 @@ use std::path::Path;
 
 pub mod migration;
 pub mod profiles;
+pub mod quality;
 pub mod runtime;
+pub mod timing_fix;
 pub mod vad;
+
+pub use quality::{
+    SPARSE_CHARS_PER_SECOND, SPARSE_MIN_DURATION_MS, SpeechToTextQualityIssue,
+    SpeechToTextQualityIssueType, SpeechToTextQualityReport,
+};
+pub use timing_fix::{
+    MIN_DURATION_MS, PERCENTAGE_MAX, shorten_long_duration, shorten_via_wave_peaks,
+    sort_and_remove_overlaps,
+};
 
 /// A word-level segment returned by an ASR system.
 #[derive(Clone, Debug, PartialEq)]
