@@ -1219,7 +1219,8 @@ were manually dispatched on the branch head `72f5eca` and passed (verified
 | Fuzz | `53258037389` | success **1/1** | `fuzz-smoke` |
 | Release (tagless dry run) | `53258040644` | success **6/6** | `build (x86_64-pc-windows-msvc)`, `build (x86_64-unknown-linux-gnu)`, `emulator test (clean distro containers, Linux x64)`, `emulator test (Wine, Windows x64)`, `release`, `sbom` |
 
-No tag, release, signing key or publication was created. `main` was not
-modified; the work stays on `wave27/updater-policy`. Any subsequent docs-only
-commit on the branch changes audit records only, not the verified tree
-`72f5eca` (code identical to `a56b9e6`).
+No tag, release, signing key or publication was created. At the time of that
+branch verification `main` was not modified and the work stayed on
+`wave27/updater-policy`. Wave 27 (including its wave 26 base) was later
+fast-forward merged into `main` at `119f002`; final integrated hosted
+verification on `main` is recorded in §20.

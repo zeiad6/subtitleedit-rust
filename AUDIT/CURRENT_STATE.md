@@ -2163,3 +2163,10 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `PARTIALLY COMPLETE` because of the remaining updater D-124/D-126 gaps,
   owner-gated release/signing/feed items (D-033, D-019, D-122, D-125) and
   broader parity items.
+- **Integrated into `main` (2027-01-02):** `wave27/updater-policy` (including
+  its unmerged `wave26/cli-timing-transforms` base) was fast-forward merged
+  into local `main` and pushed to `origin/main` at `119f002`; GitHub reported
+  an admin bypass of 10 expected required status checks for that direct push.
+  No history was rewritten and no tag/release/signing was created. Final
+  integrated hosted verification on `main` is recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §20.

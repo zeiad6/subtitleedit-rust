@@ -503,3 +503,20 @@ package publication or `main` change was made. Branch
   (`D-019`), D-033 tag/release authorization, D-126 updater E2E/workflow
   hardening, and the external resource items in §3. The §7–§8 release gates
   stay in force.
+
+## 17. Integration addendum — Wave 27 fast-forward merged into `main` (2027-01-02)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing key, feed or
+publication was created.
+
+- **Merge:** `wave27/updater-policy` (which contains the unmerged
+  `wave26/cli-timing-transforms` commits) was fast-forward merged into `main`
+  and pushed to `origin/main` at `119f002`; the six branch commits
+  (`16b72ba`, `8bce53d`, `308302b`, `a56b9e6`, `72f5eca`, `119f002`) were
+  preserved without rewrite. GitHub reported an admin bypass of 10 expected
+  required status checks for the direct push.
+- **Final integrated verification:** hosted workflows are run on the merged
+  `main` tree and recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §20; this
+  supersedes the branch-head-only view in §16. The merge does not change the
+  D-124 `PARTIAL` status, the remaining D-122/D-123/D-125/D-126 blockers, or
+  the owner-gated release/signing gates.
