@@ -5,6 +5,59 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 26 CLI — `seconv` convert timing and cleanup transforms — 2027-01-02
+
+#### Added
+
+- `convert` gains the C# `seconv` timing/cleanup options in
+  `SubtitleConverter.ApplyTransformsAndSaveAsync` order: `--offset` (plain
+  milliseconds or `:`, `,`, `.` separated `ss:ms`, `mm:ss:ms`, `hh:mm:ss:ms`
+  forms with repeated leading `+`/`-` toggling), `--fps` + `--target-fps`
+  (whole-millisecond frame-rate conversion), `--change-speed PERCENT`
+  (scales times by `100 / PERCENT`, rounded half away from zero),
+  `--adjust-duration MS` (adds to every cue end while keeping the minimum
+  display time, gap to the next cue and maximum display length),
+  `--delete-first COUNT`, `--delete-last COUNT`, `--delete-contains TEXT`
+  (case-sensitive) and `--renumber START` (applied after every deletion).
+  All accept the colon/equals spellings (`--offset:00:00:01:500`,
+  `--targetfps:23.976`, `--adjustduration:-100`), including hyphen-leading
+  values.
+- `--settings` now also supplies `general.currentFrameRate` as the source
+  rate for `--target-fps` when `--fps` is absent (profile overlay included;
+  default 23.976) and its three `general.*` display/gap thresholds feed
+  `--adjust-duration`. Invalid settings values are rejected like the other
+  thresholds.
+- Library: `subtitle_timing::change_frame_rate_whole_milliseconds`,
+  `change_speed_percent`, `DisplayTimeLimits` and
+  `adjust_display_time_seconds`; `apps/cli/src/transform.rs` with
+  `parse_offset` (C# `OffsetParser` messages), `ConvertTransforms`,
+  `ConvertTiming`; `convert_with_transforms` entry point in
+  `apps/cli/src/lib.rs` (`convert_with_options` stays the no-transform
+  wrapper).
+
+#### Changed
+
+- Validation is fail-fast before planning or writing: `--fps` without
+  `--target-fps`, non-finite/non-positive `--fps`/`--target-fps`, or
+  `--change-speed <= 0` exit `2` and leave existing outputs untouched.
+  Documented intentional differences from C# live in
+  `apps/cli/src/transform.rs`: `--fps` requires `--target-fps` and invalid
+  rates are refused instead of silently accepted.
+- CLI long flags go from 29 to 38 across the same 12 subcommands (D-112 and
+  FP-016 updated; the remaining `seconv` surface such as replace rules,
+  burn-in, OCR, translation providers and ASSA style options is still open).
+
+#### Tests
+
+- `subtitle-timing` 4 -> 15 unit tests (rounding, clean-join clamp,
+  pre-existing overlaps, speed thresholds, duration min/gap/max/wrong-way,
+  custom limits); `transform.rs` 16 unit tests; `settings.rs` +2;
+  `main.rs` +1 colon-form test; `apps/cli/tests/cli.rs` +10 integration tests
+  (upstream frame-rate and speed fixtures, settings/profile rate, default
+  23.976, adjust-duration limits, deletions/renumbering order, blank/empty
+  no-ops, batch transforms, invalid flags exit 2 without writing).
+  Workspace: 3154 passed, 0 failed, 0 ignored across 72 result lines.
+
 ### Wave 25 CLI — `seconv` settings/profile overlay and encoding options — 2027-01-02
 
 #### Added

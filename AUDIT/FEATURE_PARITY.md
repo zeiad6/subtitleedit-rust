@@ -831,20 +831,26 @@ Measured: 50,000-cue SRT → ASS in 0.72 s, 162 MB peak RSS; `seconv --help` exi
 
 **Rust CLI status (2027-01-02).** `apps/cli/src/main.rs` exposes 12
 subcommands (`formats`, `info`, `streams`, `extract`, `compare`, `convert`,
-`edit`, `repair`, `align`, `translate`, `lint`, `spellcheck`) and 29 long
+`edit`, `repair`, `align`, `translate`, `lint`, `spellcheck`) and 38 long
 flags (23 at 2026-12-27; 2027-01-01 adds `spellcheck --change-all FROM=TO` and
 `--no-use-always`; 2027-01-02 adds `convert --settings`, `--profile`,
-`--encoding`, `--input-encoding-fallback` and `lint --settings`). `lint` ports
+`--encoding`, `--input-encoding-fallback` and `lint --settings`; wave 26 adds
+`convert --offset`, `--fps`, `--target-fps`, `--change-speed`,
+`--adjust-duration`, `--delete-first`, `--delete-last`, `--delete-contains`
+and `--renumber`, plus `--targetfps`/`--adjustduration` aliases). `lint` ports
 the C# `SubtitleLinter` rules, exact messages, JSON shape, pattern expansion,
 exit codes and `--settings` threshold overrides (FP-012/FP-014/FP-013 in
 `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md`); `convert` ports the C# encoding
-selection/BOM/fallback policy and the lenient `seconv` settings JSON schema
-with unknown-key warnings and `--profile` overlays; `spellcheck` is a
-local-only verb with no upstream `seconv` equivalent. The Rust CLI remains a
-subset/alternative rather than a full `seconv` port: C# `HelpDisplay.cs` has
-131 `ShowParameter` entries (10 subcommands + 121 options/flags), and Rust has
-no equivalents for burn-in/effects, OCR options, translation providers, ASSA
-styles, frame rate, replace rules or the FCE/RF fix flags (D-112).
+selection/BOM/fallback policy, the lenient `seconv` settings JSON schema with
+unknown-key warnings and `--profile` overlays, and the C#
+`ApplyTransformsAndSaveAsync` timing/cleanup transforms in upstream order
+(offset, frame rate, speed, duration adjust, deletions, renumber); `spellcheck`
+is a local-only verb with no upstream `seconv` equivalent. The Rust CLI
+remains a subset/alternative rather than a full `seconv` port: C#
+`HelpDisplay.cs` has 131 `ShowParameter` entries (10 subcommands + 121
+options/flags), and Rust has no equivalents for burn-in/effects, OCR options,
+translation providers, ASSA styles, replace rules, plain-text/merge options,
+image outputs or the FCE/RF fix flags (D-112).
 
 ---
 

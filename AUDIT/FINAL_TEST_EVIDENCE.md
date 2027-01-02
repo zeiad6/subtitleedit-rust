@@ -1045,3 +1045,74 @@ by the push; Security, Fuzz and the tagless Release dry run dispatched with
 No tag, release, signing key or publication was created. The follow-up
 audit-docs commit is documentation-only; its push-triggered CI and Arabic ASR
 runs are checked after push.
+
+## 18. Wave 26 CLI timing transforms — `seconv` offset, frame rate, speed, duration, delete and renumber (2027-01-02, base `79e7a8d`, code commit `16b72ba`)
+
+Branch `wave26/cli-timing-transforms` (local only, not pushed). This slice
+closes the timing/cleanup part of D-112 / FP-016 by porting C#
+`SubtitleConverter.ApplyTransformsAndSaveAsync`: `--offset`,
+`--fps`/`--target-fps`, `--change-speed`, `--adjust-duration`,
+`--delete-first`, `--delete-last`, `--delete-contains`, `--renumber`, in that
+order (`--renumber` last). `general.currentFrameRate` from `--settings`
+(including the `--profile` overlay) is the default source rate for
+`--target-fps`; `general.subtitleMinimumDisplayMilliseconds`,
+`subtitleMaximumDisplayMilliseconds` and `minimumMillisecondsBetweenLines`
+drive `--adjust-duration` limits (defaults 1000/8000/24). CLI long flags go
+from 29 to 38 (12 subcommands unchanged).
+
+### 18.1 Local gates on the final code tree (`16b72ba`)
+
+| Check | Command | Result |
+|---|---|---|
+| Formatting | `cargo fmt --all -- --check` | exit 0 |
+| Whitespace | `git diff --check` | exit 0 |
+| Clippy | `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0 |
+| Tests | `cargo test --workspace --locked --no-fail-fast` | **3154 passed, 0 failed, 0 ignored** across 72 result lines (`EXIT=0`) |
+| Rustdoc | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | exit 0 |
+| CLI integration | `cargo test -p subtitle-edit-cli --test cli --locked` | 46 passed, 0 failed |
+| CLI unit | `cargo test -p subtitle-timing -p subtitle-edit-cli --lib --locked` | 15 `subtitle-timing` + 101 `subtitle-edit-cli` lib unit tests passed, 0 failed |
+
+Logs (local Windows host; equivalent `/tmp/opencode/...` on POSIX):
+`C:\Users\Enterprise07\AppData\Local\Temp\opencode\wave26-clippy.log`,
+`wave26-test.log`, `wave26-doc.log`, `cli-int.log`.
+
+Test delta over the baseline run on `main@79e7a8d` (3114 passed, 0 failed,
+72 result lines; log `baseline-test.log`): +40 tests. `subtitle-timing` +11
+(4 -> 15: whole-millisecond frame rate conversion, speed change,
+display-time adjustment), `apps/cli/src/transform.rs` 16 new unit tests,
+`settings.rs` +2 (14 total: `currentFrameRate` load/overlay/rejection),
+`main.rs` +1 (colon forms, 7 total), `apps/cli/tests/cli.rs` +10 (36 -> 46).
+Measured package counts on this tree: CLI 101 lib + 7 main + 46 integration,
+desktop 376, `subtitle-formats` 1819, `spellcheck` 71. Earlier wave-25 text
+in §17.1 cited 3177 total / CLI 86+48 / desktop 381; those figures are not
+reproduced by the tree at `79e7a8d` and are not used here.
+
+### 18.2 Coverage of the slice
+
+- Upstream fixture assertions reproduced: `FrameRateConversionTest`
+  25 -> 23.976 fps (`1,000 -> 4,000` becomes `00:00:01,043 --> 00:00:04,171`;
+  `5,000 -> 8,000` becomes `00:00:05,214 --> 00:00:08,342`), `ChangeSpeedTest`
+  100.1001% (`1500 -> 1499`, `3500 -> 3497`, `5000 -> 4995`), `OffsetParser`
+  forms/sign toggling and exact error strings, `DeleteFirst`/`DeleteLast`/
+  `DeleteContains` renumbering, and `--renumber` applied after deletions.
+- `--adjust-duration` tests cover minimum duration (floor 100 ms), gap to the
+  next cue, maximum display cap, wrong-way no-op and `--settings` overrides.
+- Invalid `--offset`, `--fps` without `--target-fps`, non-finite/non-positive
+  `--fps`/`--target-fps`/`--change-speed` exit 2 before planning or writing;
+  with a pre-existing output and `--force` the sentinel file stays untouched.
+- Intentional differences documented in `apps/cli/src/transform.rs`: `--fps`
+  requires `--target-fps` (Rust writers do not read a global frame rate, so
+  `--fps` alone would be a silent no-op); non-positive or non-finite rates
+  and `--change-speed` are rejected fail-fast vs C# accepting arbitrary
+  doubles and ignoring non-positive `--target-fps`; `--change-speed <= 0`
+  keeps the C# message `--change-speed must be greater than 0 (got N).`
+- `--target-fps` without `--fps` uses `general.currentFrameRate` from
+  `--settings`/`--profile`, then the C# default 23.976; batch conversion
+  applies the transforms to every input.
+
+### 18.3 Hosted verification
+
+**NOT_RUN** for `16b72ba`: the branch is local and was not pushed (no push
+authorization/credential was verified for this wave). Latest hosted runs
+remain those on `de28ee7` recorded in §17.3. No tag, release, signing key or
+publication was created.

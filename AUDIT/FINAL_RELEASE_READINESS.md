@@ -76,7 +76,7 @@ Only the mission's final status vocabulary is used.
 | D-032 — SonarCloud non-required checks | `PARTIALLY_COMPLETED` | External quality service, not a required gate; annotations addressed in prior waves, rerun outside this mission |
 | D-108 — desktop spell-check window/manager/undo/UseAlways | `NOT_IMPLEMENTED` | Engine + CLI exist; desktop integration absent (P1) |
 | D-110 — spell-check internals parity | `PARTIALLY_COMPLETED` | No ChangeAllDictionary rewrite, UseAlways list, NoBreakAfterList, bundled dictionaries, Voikko/in-process Hunspell; scalar indices not UTF-16 |
-| D-112 — CLI subset of `seconv` | `PARTIALLY_COMPLETED` | 12 subcommands / 23 long flags vs 10 / 121 options (131 `ShowParameter` entries); no `--settings` overlay |
+| D-112 — CLI subset of `seconv` | `PARTIALLY_COMPLETED` | 12 subcommands / 38 long flags vs 10 / 121 options (131 `ShowParameter` entries); settings overlay, encoding options and convert timing/cleanup transforms ported; burn-in/effects, OCR options, translation providers, ASSA styles, replace rules and FCE/RF flags remain absent |
 | D-111 — local yanked-crate audit query | `IMPLEMENTED_UNVERIFIED` | Host registry timeout locally; hosted Security workflow runs the check (result in `AUDIT/FINAL_TEST_EVIDENCE.md`) |
 | Independent second-model review | `BLOCKED_EXTERNAL_RESOURCE` | Subagent provider errors and free usage limit; direct verification only (`AUDIT/FINAL_COMPLETION_BASELINE.md` §5) |
 | Format long tail / AI engine long tail / UI breadth / accessibility / bundled models | `PARTIALLY_COMPLETED` | `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` and `AUDIT/FINAL_COMPETITIVE_SCORECARD.md` list each row |
@@ -426,3 +426,34 @@ package build or publication was performed.
 - **Mapping to release criteria:** the slice reduces CLI parity debt but does
   not change the signing, feed/trust-anchor, installer-signing or
   tag-authorization gates in §7–§8; the §8.3 remediation list stays in force.
+
+## 15. Continuation addendum — Wave 26 CLI timing transforms (2027-01-02, base `79e7a8d`, code commit `16b72ba`)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing key,
+package build or publication was performed. Branch
+`wave26/cli-timing-transforms` is local only (not pushed).
+
+- **What changed:** `convert` gains the C# `seconv` timing/cleanup options in
+  `ApplyTransformsAndSaveAsync` order — `--offset`, `--fps`/`--target-fps`,
+  `--change-speed`, `--adjust-duration`, `--delete-first`, `--delete-last`,
+  `--delete-contains`, `--renumber` — plus colon/equals spellings.
+  `--settings` now also feeds `general.currentFrameRate` (default source for
+  `--target-fps`, profile overlay included) and the three `general.*`
+  display/gap thresholds used by `--adjust-duration`. Invalid values exit 2
+  before any file is touched. CLI long flags 29 -> 38; D-112 remains OPEN
+  for the rest of `seconv` (replace rules, burn-in/effects, OCR, translation
+  providers, ASSA styles, FCE/RF flags), FP-016 remains `PARTIAL_PARITY`.
+- **Verification:** local `cargo fmt --all -- --check`, `git diff --check`,
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` all
+  exit 0; `cargo test --workspace --locked --no-fail-fast` **3154 passed /
+  0 failed / 0 ignored** across 72 result lines (baseline on `79e7a8d`: 3114
+  passed; +40 new tests), recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §18.1.
+  Logs: `C:\Users\Enterprise07\AppData\Local\Temp\opencode\wave26-*.log`.
+- **Hosted CI:** NOT_RUN for `16b72ba` (local branch, no push). Latest hosted
+  runs remain those on `de28ee7` in §14 / evidence §17.3. The local gates
+  pass; the definition-of-done hosted gate for this commit is still open, so
+  this wave is recorded as `PARTIALLY COMPLETE`, not `COMPLETE AND VERIFIED`.
+- **Mapping to release criteria:** the slice reduces CLI parity debt; it does
+  not change the signing, feed/trust-anchor, installer-signing, tag or
+  hosted-CI gates in §7–§8. The §8.3 remediation list stays in force.

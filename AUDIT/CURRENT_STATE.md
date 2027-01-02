@@ -2075,3 +2075,41 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   Security `53236076337` 5/5, Fuzz `53236083881` 1/1, Release dry run
   `53236068645` 6/6 (`AUDIT/FINAL_TEST_EVIDENCE.md` §17.3). Signing keys,
   tag and public release remain owner-gated (D-019, D-033).
+
+## Wave 26 CLI slice — `seconv` convert timing and cleanup transforms (2027-01-02, base `main@79e7a8d`)
+
+- **Branch/commit:** `wave26/cli-timing-transforms`, code commit `16b72ba`
+  (local only, not pushed; no tag, release, signing or publication).
+- **What changed:** `convert` offers the C# `seconv` timing/cleanup options
+  in `SubtitleConverter.ApplyTransformsAndSaveAsync` order: `--offset`
+  (plain ms or `:`, `,`, `.` separated tokens with repeated sign toggling),
+  `--fps` + `--target-fps` (whole-millisecond conversion rounded half away
+  from zero), `--change-speed PERCENT`, `--adjust-duration MS`,
+  `--delete-first`, `--delete-last`, `--delete-contains` (ordinal) and
+  `--renumber` (last). Colon/equals spellings and hyphen-leading values work
+  (`--offset:-00:00:01:500`, `--targetfps=25`, `--adjustduration:-100`).
+  `--settings` now also feeds `general.currentFrameRate` as the default
+  source rate for `--target-fps` and the `general.*` display/gap thresholds
+  for `--adjust-duration`. Invalid values exit 2 before anything is written.
+  CLI long flags 29 -> 38 (12 subcommands unchanged).
+- **Engine/API:** `crates/subtitle-timing` adds
+  `change_frame_rate_whole_milliseconds`, `change_speed_percent`,
+  `DisplayTimeLimits`, `adjust_display_time_seconds` (+11 tests, 15 total);
+  `apps/cli/src/transform.rs` adds `parse_offset`, `ConvertTransforms`,
+  `ConvertTiming` (16 unit tests); `apps/cli/src/lib.rs` adds
+  `convert_with_transforms`.
+- **Local gates (`16b72ba`):** `cargo fmt --all -- --check`, `git diff
+  --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` all
+  exit 0; `cargo test --workspace --locked --no-fail-fast` **3154 passed /
+  0 failed / 0 ignored** across 72 result lines (baseline on `main@79e7a8d`:
+  3114 passed, +40 tests). CLI 101 lib + 7 main + 46 integration tests.
+  Logs: `C:\Users\Enterprise07\AppData\Local\Temp\opencode\wave26-*.log`.
+- **Docs:** `CHANGELOG.md`, `docs/USER_GUIDE.md`,
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §18, `AUDIT/DEFECT_REGISTER.md` D-112,
+  `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` FP-013/FP-016 plus "what changed",
+  `AUDIT/FEATURE_PARITY.md` CLI status, `AUDIT/FINAL_RELEASE_READINESS.md`
+  §15, `AUDIT/AGENT_TASK_REGISTRY.md` W26-01/W26-02.
+- **Hosted runs:** NOT_RUN for this branch (local only); latest hosted
+  evidence remains `main@de28ee7` (§17.3). Readiness remains
+  `PARTIALLY COMPLETE`.

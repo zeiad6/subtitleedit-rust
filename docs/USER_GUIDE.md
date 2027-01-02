@@ -366,7 +366,7 @@ cargo run -p subtitle-edit-cli -- spellcheck movie.srt --language en_US --dictio
 | `streams` | `FILE...` — the tracks a media container holds, with resolution and channel count |
 | `extract` | `FILE --track INDEX` required; `-o/--output PATH` optional, defaulting to `<stem>.track<INDEX>.srt` |
 | `compare` | `LEFT RIGHT`; `--ignore-whitespace`, `--ignore-formatting`, `--ignore-numbering`, `--ignore-time-ms MS` (default `0`), `--show all\|differences\|text` (default `all`), `--letters` (count changed words letter by letter), `--json` |
-| `convert` | `FILE...` required; `--to FORMAT` required (writer name such as `"SubRip"`, or an extension — the name wins for shared `.sub`/`.txt`/`.stl`); `-o/--output PATH` required (a file for one input, a directory for a batch); `--force` to replace an existing output; `--encoding NAME` (`utf-8`, `utf-8-bom`, `utf-8-no-bom`, `source`, integer code page or `encoding_rs` label; exact `WebVTT` forces UTF-8 BOM, exact `iTunes Timed Text` forces UTF-8 without BOM and `.rtf` output is ASCII regardless); `--input-encoding-fallback NAME` for non-UTF-8 input without a BOM (ignored when `--encoding` is set); `--settings PATH` loads a `seconv` JSON settings file (unknown keys print a warning); `--profile NAME` overlays a `profiles.<name>` body from `--settings` and requires it. Colon forms such as `--settings:cfg.json` and `--encoding:utf-8-no-bom` are accepted too |
+| `convert` | `FILE...` required; `--to FORMAT` required (writer name such as `"SubRip"`, or an extension — the name wins for shared `.sub`/`.txt`/`.stl`); `-o/--output PATH` required (a file for one input, a directory for a batch); `--force` to replace an existing output; `--encoding NAME` (`utf-8`, `utf-8-bom`, `utf-8-no-bom`, `source`, integer code page or `encoding_rs` label; exact `WebVTT` forces UTF-8 BOM, exact `iTunes Timed Text` forces UTF-8 without BOM and `.rtf` output is ASCII regardless); `--input-encoding-fallback NAME` for non-UTF-8 input without a BOM (ignored when `--encoding` is set); `--settings PATH` loads a `seconv` JSON settings file (unknown keys print a warning); `--profile NAME` overlays a `profiles.<name>` body from `--settings` and requires it. Colon forms such as `--settings:cfg.json` and `--encoding:utf-8-no-bom` are accepted too; timing/cleanup transforms `--offset OFFSET`, `--fps FPS` + `--target-fps FPS`, `--change-speed PERCENT`, `--adjust-duration MS`, `--delete-first COUNT`, `--delete-last COUNT`, `--delete-contains TEXT`, `--renumber START` (order and details below) |
 | `edit` | `FILE` required; at least one of `--casing normal\|upper\|lower\|title` or `--shift-ms MS` (negative moves cues earlier, positive later); `-o/--output PATH` optional (defaults to editing in place); `--to FORMAT`; `--force` to replace an existing output. Exit codes: 0 written, 2 nothing written |
 | `repair` | `FILE` required; `-o/--output PATH` optional (defaults to repairing in place); `--to FORMAT`; `--force` to replace an existing output; `--check` reports findings and would-be repairs without writing. Exit codes: 0 done (or `--check` clean), 1 `--check` found findings, 2 nothing written |
 | `align` | `AUDIO TRANSCRIPT` required; `--language LANG` required (BCP-47, e.g. `en`, `ar`); `-o/--output PATH` optional (defaults to `<audio stem>.aligned.srt` beside the audio); `--to FORMAT` writer (default `srt`); `--whisper-cli PATH` and `--whisper-model PATH` must be given together or neither (neither uses `SUBTITLE_RUST_WHISPER_CLI`, `SUBTITLE_RUST_WHISPER_MODEL` and `PATH`); `--force` replaces an existing output. A blank transcript is refused before running or writing. Exit codes: 0 written, 2 nothing written |
@@ -382,6 +382,24 @@ after its input stem, writes are atomic, and every file is reported with its
 cue and byte counts plus a final total. Existing outputs are kept unless
 `--force` is passed. Exit codes: `0` success, `1` some files failed, `2` a
 usage or planning error.
+
+`convert` applies the C# `seconv` timing and cleanup transforms in
+`ApplyTransformsAndSaveAsync` order: `--offset` (milliseconds, or `:`, `,`,
+`.` separated `ss:ms`, `mm:ss:ms`, `hh:mm:ss:ms` tokens; repeated leading
+`+`/`-` toggle the sign), `--fps` with `--target-fps` (whole-millisecond
+frame-rate conversion rounded half away from zero; without `--fps` the source
+is `general.currentFrameRate` from `--settings`/`--profile`, else 23.976),
+`--change-speed PERCENT` (scales times by `100/PERCENT`; must be greater than
+0), `--adjust-duration MS` (adds milliseconds to each cue end while keeping
+the 100 ms minimum, the gap to the next cue and the maximum display time from
+`general.*`, defaults 1000/8000/24 ms), `--delete-first COUNT`, `--delete-last
+COUNT`, `--delete-contains TEXT` (case-sensitive substring), and finally
+`--renumber START` (the deletions renumber survivors from 1, so `--renumber`
+is applied last). Colon forms (`--offset:00:00:01:500`, `--change-speed:125`)
+and hyphen-leading values work. Invalid values exit `2` before planning or
+writing, so existing outputs are untouched. Documented differences from C#:
+`--fps` must be paired with `--target-fps`, and non-finite/non-positive frame
+rates or speeds are rejected instead of silently ignored.
 
 `align` and `translate` execute local models only. `align` calls an installed
 `whisper-cli` with the given GGML/GGUF model, keeps the transcript's wording
