@@ -2078,8 +2078,9 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 
 ## Wave 26 CLI slice — `seconv` convert timing and cleanup transforms (2027-01-02, base `main@79e7a8d`)
 
-- **Branch/commit:** `wave26/cli-timing-transforms`, code commit `16b72ba`
-  (local only, not pushed; no tag, release, signing or publication).
+- **Branch/commit:** `wave26/cli-timing-transforms`, code commit `16b72ba`,
+  audit-docs commit `8bce53d`; branch pushed to `origin` (no tag, release,
+  signing, publication or change to `main`).
 - **What changed:** `convert` offers the C# `seconv` timing/cleanup options
   in `SubtitleConverter.ApplyTransformsAndSaveAsync` order: `--offset`
   (plain ms or `:`, `,`, `.` separated tokens with repeated sign toggling),
@@ -2110,6 +2111,10 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` FP-013/FP-016 plus "what changed",
   `AUDIT/FEATURE_PARITY.md` CLI status, `AUDIT/FINAL_RELEASE_READINESS.md`
   §15, `AUDIT/AGENT_TASK_REGISTRY.md` W26-01/W26-02.
-- **Hosted runs:** NOT_RUN for this branch (local only); latest hosted
-  evidence remains `main@de28ee7` (§17.3). Readiness remains
-  `PARTIALLY COMPLETE`.
+- **Hosted runs on `8bce53d` (verified 2027-01-02):** CI `53251626059`
+  11/11, Arabic ASR `53251628936` 1/1, Security `53251631824` 5/5, Fuzz
+  `53251634751` 1/1, Release tagless dry run `53251638023` 6/6
+  (`AUDIT/FINAL_TEST_EVIDENCE.md` §18.3). The slice satisfies its local and
+  hosted gates; overall product readiness remains `PARTIALLY COMPLETE`
+  because of the remaining `seconv`/UI parity gaps and owner-gated release
+  items (D-033, D-019, D-117, etc.).

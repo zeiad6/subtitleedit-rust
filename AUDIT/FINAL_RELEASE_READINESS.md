@@ -431,7 +431,8 @@ package build or publication was performed.
 
 **Posture: still NOT READY TO PUBLISH.** No tag, release, signing key,
 package build or publication was performed. Branch
-`wave26/cli-timing-transforms` is local only (not pushed).
+`wave26/cli-timing-transforms` is pushed to `origin` (code `16b72ba`,
+audit-docs `8bce53d`); `main` was not modified.
 
 - **What changed:** `convert` gains the C# `seconv` timing/cleanup options in
   `ApplyTransformsAndSaveAsync` order — `--offset`, `--fps`/`--target-fps`,
@@ -450,10 +451,14 @@ package build or publication was performed. Branch
   0 failed / 0 ignored** across 72 result lines (baseline on `79e7a8d`: 3114
   passed; +40 new tests), recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §18.1.
   Logs: `C:\Users\Enterprise07\AppData\Local\Temp\opencode\wave26-*.log`.
-- **Hosted CI:** NOT_RUN for `16b72ba` (local branch, no push). Latest hosted
-  runs remain those on `de28ee7` in §14 / evidence §17.3. The local gates
-  pass; the definition-of-done hosted gate for this commit is still open, so
-  this wave is recorded as `PARTIALLY COMPLETE`, not `COMPLETE AND VERIFIED`.
+- **Hosted CI (verified 2027-01-02 on branch head `8bce53d`; code identical to
+  `16b72ba`, docs-only delta):** CI `53251626059` 11/11, Arabic ASR
+  `53251628936` 1/1, Security `53251631824` 5/5, Fuzz `53251634751` 1/1,
+  tagless Release dry run `53251638023` 6/6 — all success, recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §18.3. The slice satisfies its local and
+  hosted gates; the overall project remains `PARTIALLY COMPLETE` because of
+  the remaining parity gaps, unverified external-hardware/GUI items and
+  owner-gated release items (D-033, D-019, D-117, etc.).
 - **Mapping to release criteria:** the slice reduces CLI parity debt; it does
   not change the signing, feed/trust-anchor, installer-signing, tag or
   hosted-CI gates in §7–§8. The §8.3 remediation list stays in force.

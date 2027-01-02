@@ -1048,7 +1048,8 @@ runs are checked after push.
 
 ## 18. Wave 26 CLI timing transforms — `seconv` offset, frame rate, speed, duration, delete and renumber (2027-01-02, base `79e7a8d`, code commit `16b72ba`)
 
-Branch `wave26/cli-timing-transforms` (local only, not pushed). This slice
+Branch `wave26/cli-timing-transforms`, pushed to `origin` (no change to
+`main`). This slice
 closes the timing/cleanup part of D-112 / FP-016 by porting C#
 `SubtitleConverter.ApplyTransformsAndSaveAsync`: `--offset`,
 `--fps`/`--target-fps`, `--change-speed`, `--adjust-duration`,
@@ -1110,9 +1111,21 @@ reproduced by the tree at `79e7a8d` and are not used here.
   `--settings`/`--profile`, then the C# default 23.976; batch conversion
   applies the transforms to every input.
 
-### 18.3 Hosted verification
+### 18.3 Hosted verification on `8bce53d` (branch head: code `16b72ba` + audit docs)
 
-**NOT_RUN** for `16b72ba`: the branch is local and was not pushed (no push
-authorization/credential was verified for this wave). Latest hosted runs
-remain those on `de28ee7` recorded in §17.3. No tag, release, signing key or
-publication was created.
+Branch `wave26/cli-timing-transforms` was pushed to `origin` and all five
+workflows were dispatched on the branch head `8bce53d` and passed (verified
+2027-01-02, authenticated GitHub API):
+
+| Workflow | Run ID | Result on `8bce53d` | Jobs |
+|---|---|---|---|
+| CI | `53251626059` | success **11/11** | `fmt`, `desktop`, `clippy (windows-latest)`, `clippy (ubuntu-latest)`, `test (windows-latest)`, `test (ubuntu-latest)`, `check (windows-latest)`, `check (ubuntu-latest)`, `macos`, `media-ocr`, `benchmark` |
+| Arabic ASR benchmark | `53251628936` | success **1/1** | `arabic-benchmark` |
+| Security | `53251631824` | success **5/5** | `codeql`, `sbom`, `gitleaks`, `deny`, `audit` |
+| Fuzz | `53251634751` | success **1/1** | `fuzz-smoke` |
+| Release (tagless dry run) | `53251638023` | success **6/6** | `build (x86_64-unknown-linux-gnu)`, `build (x86_64-pc-windows-msvc)`, `sbom`, `emulator test (clean distro containers, Linux x64)`, `emulator test (Wine, Windows x64)`, `release` |
+
+No tag, release, signing key or publication was created. `main` was not
+modified; the work stays on `wave26/cli-timing-transforms`. Any subsequent
+docs-only commit on the branch changes audit records only, not the verified
+code tree `16b72ba`.

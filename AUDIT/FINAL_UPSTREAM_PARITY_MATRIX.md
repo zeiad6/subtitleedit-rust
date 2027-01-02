@@ -186,7 +186,10 @@ owner authorization).
   `--adjust-duration` thresholds. FP-016 behavior/tests and FP-013 tests
   updated, D-112 updated (29 -> 38 long flags); summary counts unchanged
   (31 `PARTIAL_PARITY`, 12 `PARITY_VERIFIED`, 3 `MISSING`, 2
-  `BETTER_THAN_UPSTREAM_VERIFIED`, 1 `BLOCKED`). Local gates pass; hosted CI
-  for `16b72ba` is NOT_RUN (branch not pushed).
+  `BETTER_THAN_UPSTREAM_VERIFIED`, 1 `BLOCKED`). Local gates pass and all
+  hosted workflows passed on branch head `8bce53d` (code `16b72ba` + docs):
+  CI `53251626059` 11/11, Arabic ASR `53251628936` 1/1, Security
+  `53251631824` 5/5, Fuzz `53251634751` 1/1, tagless Release dry run
+  `53251638023` 6/6 (`AUDIT/FINAL_TEST_EVIDENCE.md` §18.3).
 - No other feature row changed state in this mission. Rows that remain
   `MISSING`, `PARTIAL_PARITY` or `BLOCKED` are the honest remaining gaps.
