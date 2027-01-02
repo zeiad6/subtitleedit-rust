@@ -323,4 +323,6 @@ detection/handoff gaps remain open; D-122 owner provisioning is still required
 before a production feed can be enabled. Local gate results are recorded in
 `AUDIT/FINAL_TEST_EVIDENCE.md` §19; hosted runs on `72f5eca` (code `a56b9e6`
 plus docs) passed, including Security `53258035087` 5/5 (`audit`, `codeql`,
-`deny`, `gitleaks`, `sbom`).
+`deny`, `gitleaks`, `sbom`). Wave 27 was fast-forward merged into `main` and
+hosted verification on `fb087fb` also passed Security `53260197256` 5/5
+(`AUDIT/FINAL_TEST_EVIDENCE.md` §20).

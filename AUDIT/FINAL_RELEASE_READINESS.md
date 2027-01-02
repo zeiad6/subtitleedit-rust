@@ -515,8 +515,12 @@ publication was created.
   (`16b72ba`, `8bce53d`, `308302b`, `a56b9e6`, `72f5eca`, `119f002`) were
   preserved without rewrite. GitHub reported an admin bypass of 10 expected
   required status checks for the direct push.
-- **Final integrated verification:** hosted workflows are run on the merged
-  `main` tree and recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §20; this
-  supersedes the branch-head-only view in §16. The merge does not change the
-  D-124 `PARTIAL` status, the remaining D-122/D-123/D-125/D-126 blockers, or
-  the owner-gated release/signing gates.
+- **Final integrated verification (on `fb087fb`, docs-only delta from
+  `119f002`):** CI `53260160293` 11/11, Arabic ASR `53260160280` 1/1,
+  Security `53260197256` 5/5, Fuzz `53260199945` 1/1, tagless Release dry run
+  `53260202541` 6/6 — all success, recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §20; this supersedes the branch-head-only
+  view in §16. The merge does not change the D-124 `PARTIAL` status, the
+  remaining D-122/D-123/D-125/D-126 blockers, or the owner-gated
+  release/signing gates; overall posture remains NOT READY TO PUBLISH and
+  `PARTIALLY COMPLETE`.

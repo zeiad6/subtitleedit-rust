@@ -2167,6 +2167,9 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   its unmerged `wave26/cli-timing-transforms` base) was fast-forward merged
   into local `main` and pushed to `origin/main` at `119f002`; GitHub reported
   an admin bypass of 10 expected required status checks for that direct push.
-  No history was rewritten and no tag/release/signing was created. Final
-  integrated hosted verification on `main` is recorded in
-  `AUDIT/FINAL_TEST_EVIDENCE.md` §20.
+  No history was rewritten and no tag/release/signing was created. On the
+  merged `main` docs commit `fb087fb` (code identical to `a56b9e6`) all five
+  hosted workflows passed (verified 2027-01-02): CI `53260160293` 11/11,
+  Arabic ASR `53260160280` 1/1, Security `53260197256` 5/5, Fuzz
+  `53260199945` 1/1, Release tagless dry run `53260202541` 6/6
+  (`AUDIT/FINAL_TEST_EVIDENCE.md` §20).

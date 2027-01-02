@@ -1224,3 +1224,35 @@ branch verification `main` was not modified and the work stayed on
 `wave27/updater-policy`. Wave 27 (including its wave 26 base) was later
 fast-forward merged into `main` at `119f002`; final integrated hosted
 verification on `main` is recorded in §20.
+
+## 20. Integration into `main` — fast-forward merge and hosted verification on `fb087fb` (2027-01-02)
+
+- **Merge:** local `main` was fast-forward merged from `79e7a8d` to
+  `119f002` (bringing the six commits `16b72ba`, `8bce53d`, `308302b`,
+  `a56b9e6`, `72f5eca`, `119f002` — both the wave 26 CLI timing slice and the
+  wave 27 updater policy slice) and pushed to `origin/main`. No history was
+  rewritten, no merge commit was created, and no tag, release, signing key,
+  feed or publication was produced. GitHub reported an administrator bypass
+  of 10 expected required status checks for the direct push to protected
+  `main`.
+- **Documentation commit on `main`:** `fb087fb`
+  (`docs(audit): record fast-forward merge of wave 27 into main`) is a
+  docs-only delta on top of `119f002`; the code tree is identical to
+  `a56b9e6` / `72f5eca`.
+- **Hosted verification on `fb087fb` (verified 2027-01-02, authenticated
+  GitHub API):**
+
+| Workflow | Run ID | Result on `fb087fb` | Jobs |
+|---|---|---|---|
+| CI | `53260160293` | success **11/11** | `benchmark`, `check (ubuntu-latest)`, `check (windows-latest)`, `clippy (ubuntu-latest)`, `clippy (windows-latest)`, `desktop`, `fmt`, `macos`, `media-ocr`, `test (ubuntu-latest)`, `test (windows-latest)` |
+| Arabic ASR benchmark | `53260160280` | success **1/1** | `arabic-benchmark` |
+| Security | `53260197256` | success **5/5** | `audit`, `codeql`, `deny`, `gitleaks`, `sbom` |
+| Fuzz | `53260199945` | success **1/1** | `fuzz-smoke` |
+| Release (tagless dry run) | `53260202541` | success **6/6** | `build (x86_64-pc-windows-msvc)`, `build (x86_64-unknown-linux-gnu)`, `emulator test (clean distro containers, Linux x64)`, `emulator test (Wine, Windows x64)`, `release`, `sbom` |
+
+- **Final state:** `fb087fb` was `origin/main` immediately before this
+  evidence addendum; the addendum is a subsequent docs-only commit on `main`
+  that does not change source, tests, dependency graph or manifests. `main`
+  push workflows (CI and Arabic ASR benchmark) run on the final docs commit,
+  while the complete five-workflow suite above was executed on `fb087fb`,
+  whose code tree is identical to the merged code tree.
