@@ -1,6 +1,6 @@
 # Update System
 
-Status: engineering reference for the updater mission work on top of baseline `22ce4df` (written 2026-12-29; verified locally 2026-12-30 — see §11; updated 2026-12-31 for D-113..D-117 remediation — see §12; commit and hosted-run evidence recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9–§10). Sections 1–10 describe observed code/workflow behavior.
+Status: engineering reference for the updater mission work on top of baseline `22ce4df` (written 2026-12-29; verified locally 2026-12-30 — see §11; updated 2026-12-31 for D-113..D-117 remediation — see §12; updated 2027-01-02 for D-121 raw-artifact remediation — see §14; commit and hosted-run evidence recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §9–§10 and §16). Sections 1–10 describe observed code/workflow behavior.
 
 ## 1. Overview
 
@@ -34,7 +34,7 @@ The updater crate performs **no network I/O**. The desktop fetches bytes, then p
 | `Channel` (`Stable`, `Beta`, `Nightly`) | Release channel; serde rename `snake_case`; parses case-insensitively (`parse`, `as_str`, `ALL`). |
 | `Platform` (`Linux`, `Windows`, `Macos`) | Target OS; serde rename `snake_case`; `current()`, `parse()` (`macos`/`darwin` accepted), `as_str()`. |
 | `Arch` (`X8664`, `Aarch64`) | Target CPU; serde renames `x86_64`, `aarch64`; `current()`, `parse()` (`amd64`/`arm64` accepted), `as_str()`. |
-| `Artifact` | Manifest artifact: `platform`, `arch`, `url`, `sha256`, `size`, `archive` (default empty). Methods: `file_name()`, `has_valid_digest_shape()`. |
+| `Artifact` | Manifest artifact: `platform`, `arch`, `url`, `sha256`, `size`, `archive` (reserved, default empty; a non-empty label or archive file suffix is refused by `validate_manifest` and `apply_verified_update`). Methods: `file_name()`, `has_valid_digest_shape()`. |
 | `UpdateManifest` | Payload: `schema`, `version`, `channel`, `published_at` (default), `expires_at` (mandatory, non-empty after parsing), `key_id` (default empty), `next_trust_anchor` (default empty), `notes` (default), `notes_url` (default), `min_supported_version` (default), `mandatory` (default false), `artifacts`. Methods: `parsed_version()`, `artifact_for()`. |
 | `VerifiedManifest` | Verified result: `manifest`, `payload_sha256`, `key_fingerprint`, `next_key_fingerprint` (set only when a valid `next_trust_anchor` differs from the signing key; surfaced for rotation diagnostics, never adopted). |
 | `CheckOutcome` | `UpdateAvailable { version, artifact }` or `UpToDate { version }`; `is_update_available()`. |
@@ -50,7 +50,7 @@ The updater crate performs **no network I/O**. The desktop fetches bytes, then p
 | `verify_manifest(bytes, public_key_base64)` | Validates envelope size, decodes JSON/base64, verifies Ed25519 signature over exact payload bytes, parses/validates manifest, returns `VerifiedManifest`. |
 | `sign_envelope(payload, pkcs8_der)` | Release-tooling helper: signs payload bytes with PKCS#8 Ed25519 key and returns pretty JSON envelope. |
 | `generate_key_pair()` | Release-tooling/test helper: generates Ed25519 PKCS#8 key + base64 public key. |
-| `validate_manifest(manifest)` | Enforces schema/version/artifact/URL/digest/size/target-uniqueness/min-supported rules. |
+| `validate_manifest(manifest)` | Enforces schema/version/artifact/URL/digest/size/target-uniqueness/min-supported rules and refuses archive artifacts (raw executables only). |
 | `validate_artifact_url(url)` | Accepts only `https://` URLs with host, no whitespace/control chars, no embedded credentials. |
 | `check_for_update(manifest, current_version, channel, platform, arch)` | Freshness check against the local clock, then [`check_for_update_at`]. |
 | `check_for_update_at(manifest, current_version, channel, platform, arch, now_unix)` | Validates manifest, refuses `now >= expires_at` (`ManifestExpired`) and `now + MAX_CLOCK_SKEW_SECS < published_at` (`ManifestNotYetValid`), enforces channel match and semver comparison, selects target artifact. |
@@ -61,7 +61,7 @@ The updater crate performs **no network I/O**. The desktop fetches bytes, then p
 | `stage_artifact(directory, file_name, artifact, bytes)` | Verifies bytes, validates file name, creates dir, writes with `create_new(true)`, syncs. |
 | `apply_staged(staged, target, backup)` | Replaces target atomically-ish via renames; keeps backup; restores old target if final rename fails. |
 | `is_package_managed_path(target)` | Heuristic refusal for system/package-manager/installer-owned locations. |
-| `apply_verified_update(artifact, bytes, target, backup)` | Full local install: refuse package-managed/existing backup, verify bytes, stage temp file next to target, copy Unix mode bits, apply staged, cleanup temp on failure. |
+| `apply_verified_update(artifact, bytes, target, backup)` | Full local install: refuse archive artifacts before touching files, refuse package-managed/existing backup, verify bytes, stage temp file next to target, copy Unix mode bits, apply staged, cleanup temp on failure. |
 | `rollback(target, backup)` | Restores backup; moves failing target aside as `*.rollback-failed` during swap. |
 | `discard_backup(backup)` | Removes backup; missing backup is OK. |
 | `rollback_backup_path(target)` / `pending_update_path(target)` | Sibling paths `<name>.previous` and `<name>.pending-update`. |
@@ -103,10 +103,10 @@ The signature covers the exact decoded payload bytes (no canonicalization). Mani
     {
       "platform": "linux",
       "arch": "x86_64",
-      "url": "https://github.com/.../subtitle-edit-linux-x64.tar.gz",
+      "url": "https://github.com/.../subtitle-edit-desktop-linux-x64",
       "sha256": "<64 lowercase hex chars>",
       "size": 123456,
-      "archive": "tar.gz"
+      "archive": ""
     }
   ]
 }
@@ -134,7 +134,7 @@ Observed serialized names:
 
 1. **Check** (`DesktopApp::start_update_check`): refuse if offline/busy; validate URL and trust anchor; detect current platform/arch; fetch manifest bytes over HTTPS (`fetch_manifest_bytes`); `verify_manifest`; `check_for_update` (expiry/clock-skew policy against current time) against current `CARGO_PKG_VERSION` and selected channel.
 2. **Download** (`DesktopApp::download_update`): refuse if offline/busy/no offer; validate artifact URL; fetch artifact bytes bounded by declared size (`fetch_artifact_bytes`) with progress counter; resolve `current_exe` on the blocking worker.
-3. **Verify + stage + apply + marker** (`updater::install_verified_update`): refuses an existing pending marker, re-verifies artifact bytes, refuses package-managed target or existing backup, stages temp file beside target (`subtitle-edit-update-<pid>.tmp`), copies Unix mode bits, atomically replaces target and keeps `<name>.previous`, then writes the `<name>.pending-update` marker; if the marker write fails the replacement is rolled back and the marker removed. Returns the backup path.
+3. **Verify + stage + apply + marker** (`updater::install_verified_update`): refuses an existing pending marker, then `apply_verified_update` refuses archive artifacts (non-empty `archive` label or `.tar.gz`/`.zip`/`.tar`/`.7z`/etc. URL or file-name suffix) before touching any file, re-verifies artifact bytes, refuses package-managed target or existing backup, stages temp file beside target (`subtitle-edit-update-<pid>.tmp`), copies Unix mode bits, atomically replaces target and keeps `<name>.previous`, then writes the `<name>.pending-update` marker; if the marker write fails the replacement is rolled back and the marker removed. Returns the backup path.
 4. **UI result**: success stores the backup path, clears the offer, sets restart hint/status; failure surfaces a localized error (D-115).
 5. **Start-up classification** (`main.rs` -> `updater::begin_pending_update_launch(current_exe)`):
    - no marker -> normal boot;
@@ -177,11 +177,11 @@ Observed from `.github/workflows/release.yml` on disk:
 
 - Triggers: tag `v*` push and manual `workflow_dispatch` with `dry_run` boolean default `true`.
 - Permissions: top-level `contents: read`; release job elevates to `contents: write`, `id-token: write`, `attestations: write`.
-- Build matrix packages Linux x64 and Windows x64 archives and platform packages; macOS packages are intentionally not built (owner decision, 2026-12-31; macOS still compiles/tests in `ci.yml`). SBOM job generates CycloneDX files.
+- Build matrix packages Linux x64 and Windows x64 portable archives, platform packages and the **raw desktop executables** (`subtitle-edit-desktop-linux-x64`, `subtitle-edit-desktop-windows-x64.exe`) that the signed update manifest lists; portable archives stay manual downloads and are never update artifacts. The release validation job checks the raw binaries are ELF/PE executables and byte-identical to the archive members, and runs the raw Linux binary's `--version`. macOS packages are intentionally not built (owner decision, 2026-12-31; macOS still compiles/tests in `ci.yml`). SBOM job generates CycloneDX files.
 - Cloud emulator jobs run after the build: `emulator-windows` verifies the Windows portable zip and NSIS installer under Wine (`scripts/verify_windows_wine.sh`), and `emulator-linux` installs the `.deb` in a clean `ubuntu:26.04` container and the `.rpm` in a clean `fedora:44` container. The Linux binaries are built on Ubuntu 26.04 and require glibc 2.43 or newer (D-120).
 - Release job collects artifacts, generates `SHA256SUMS`, validates artifacts/versions, then runs the project signing/verification step (`scripts/release_sign.sh` when the owner policy and secrets are present; otherwise tagless dry runs call `scripts/release_verify.sh --allow-unsigned` and label artifacts `UNSIGNED`; a tag run fails closed). `scripts/release_signing_selftest.sh` proves the tooling with throwaway keys first.
 - The dry-run manifest step still runs with an ephemeral key inside the example after signing/verification:
-  - `cargo run --locked -p updater --example release_dryrun -- --version $WORKSPACE_VERSION --artifact linux/x86_64=dist/subtitle-edit-linux-x64.tar.gz --artifact windows/x86_64=dist/subtitle-edit-windows-x64.zip`
+  - `cargo run --locked -p updater --example release_dryrun -- --version $WORKSPACE_VERSION --artifact linux/x86_64=dist/subtitle-edit-desktop-linux-x64 --artifact windows/x86_64=dist/subtitle-edit-desktop-windows-x64.exe` (`release_dryrun` refuses archive paths; `release_sign.sh` builds the same mapping)
 - Publishing/attestation are gated: provenance attestation runs only when `github.event.inputs.dry_run != 'true'`; GitHub Release publish runs only for tag refs.
 - No workflow step creates tags. No private signing key is stored in the workflow or repository: owner secrets (`RELEASE_GPG_PRIVATE_KEY`, optional `RELEASE_GPG_PASSPHRASE`, `RELEASE_MANIFEST_SIGNING_KEY_BASE64`) are owner-provisioned; dry run uses an ephemeral key inside the example.
 
@@ -206,7 +206,7 @@ A live comparison/compilation was **not** run in this environment (crates.io acc
 - Pending marker fields are not covered by a signature; they are local state in the user-writable executable directory, validated against the active executable path and bounded in size (4096 bytes).
 - Session update history and "remind later" are not persisted.
 - Package-managed detection is heuristic (common paths only).
-- Update applies to current executable path model; it does not install OS packages/store updates.
+- Update applies to current executable path model; it does not install OS packages/store updates. It installs downloaded **raw executable bytes** verbatim over `current_exe()` and does not extract archives; a manifest artifact with a non-empty `archive` label or an archive file-name suffix is refused by `validate_manifest` and `apply_verified_update` (D-121). Portable `.tar.gz`/`.zip` archives remain manual-download assets and are not feed artifacts.
 - OS code signing/notarization and independent external audit remain external blockers (D-019).
 - Release workflow validates packaging and dry-run manifest generation; it does not publish a real signed update feed. Project-owned signing is fail-closed and unprovisioned (empty policy), so tagless dry runs report `UNSIGNED` and tag runs would fail until the owner provisions keys/secrets.
 
@@ -246,6 +246,20 @@ A live comparison/compilation was **not** run in this environment (crates.io acc
 - **D-116 (pending-update health check and auto-rollback):** `install_verified_update` writes a `<target>.pending-update` marker after a verified replace; `begin_pending_update_launch` counts the first launch as `Trial` and a second unconfirmed launch as `NeedsRollback`; `confirm_pending_update` discards the backup and clears the marker; `rollback_pending_update` restores the backup and clears the marker. `main.rs` classifies at start-up and rolls back + relaunches the restored binary with the original arguments when needed; `DesktopApp` adopts a trial, polls a 30 s health window, confirms, and retries a failed confirmation after 60 s with localized errors. Manual rollback clears the marker too.
 - **D-113/D-114/D-115:** spell-check token-boundary change-all, typed/localized spell errors, and typed/localized updater errors; all new strings are in EN and AR catalogues.
 - **Residual limits (unchanged verdict for the release goal):** no pinned production feed/anchor, no automated rotation workflow, no transparency log, no external watchdog for binaries that never reach `main`, and no live signed-feed GUI upgrade/relaunch test on Windows/macOS or a Linux desktop session. The Linux `main.rs` start-up path and restored-binary relaunch are covered by unit tests using script fixtures; the desktop app's trial/confirmation logic is covered by `app.rs` tests with a temporary target directory. Verification counts are recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §10 and defect statuses in `AUDIT/DEFECT_REGISTER.md`.
+
+## 14. Raw-artifact remediation and updater audit — 2027-01-02 (D-121..D-126)
+
+- **D-121 (F-01, FIXED locally):** the audit found the release manifest listed portable archives (`subtitle-edit-linux-x64.tar.gz`, `subtitle-edit-windows-x64.zip`) while the desktop passes downloaded bytes to `install_verified_update` → `apply_verified_update` → rename over `current_exe()` with no extraction. A real signed update would have overwritten the executable with an archive and bricked the binary before `main` (so the pending-update marker rollback could not run). Remediation:
+  - `crates/updater/src/lib.rs`: `ensure_raw_executable_artifact` refuses a non-empty `archive` label, or a URL/file-name ending in `.tar.gz`, `.tgz`, `.tar.xz`, `.txz`, `.tar.bz2`, `.tbz2`, `.tar`, `.zip`, `.7z`, `.rar`, `.dmg`, `.deb` or `.rpm`. It runs in `validate_manifest` (so `verify_manifest`, `check_for_update` and `verify_update_manifest` reject such manifests) and at the top of `apply_verified_update` before any file touch. New test `archive_artifacts_are_rejected_before_any_file_is_touched` proves the target, backup and temp paths are untouched; fixture URLs/labels were changed to raw names. Updater tests: 23 passed, 0 failed, 0 ignored.
+  - `.github/workflows/release.yml`: build matrix stages the raw desktop binary (`cp target/release/subtitle-edit-desktop* ...`) and uploads it with the portable archive; the release validation requires the raw files, checks ELF/PE magic, `cmp`s each against the portable archive member, and runs the raw Linux binary's `--version`; the ephemeral manifest dry run lists the raw files.
+  - `scripts/release_sign.sh`: manifest artifact mapping changed from `ARCHIVE_NAMES` to `UPDATE_BINARY_NAMES` (`subtitle-edit-desktop-linux-x64`, `subtitle-edit-desktop-windows-x64.exe`); `scripts/release_signing_selftest.sh` fixtures/`SHA256SUMS` include the raw files alongside the portable archives, packages and detached signatures.
+  - `crates/updater/examples/release_dryrun.rs`: describes raw executables, refuses archive paths with an explicit error, and writes `archive: ""`; desktop update test fixtures use raw artifact URLs and empty labels; `packaging/README.md` and this document describe the raw-artifact contract.
+- **D-122 (F-02, owner-blocked):** no pinned production feed/trust anchor; desktop defaults empty and fails closed; preference still lets users paste URL + anchor; policy public fields empty (`D-117` continues).
+- **D-123 (F-03 cluster, PARTIAL/OPEN):** (a) a non-starting binary has no external watchdog (`D-116` residual); (b) a healthy update quit inside the 30 s health window is auto-rolled back on the next launch; (c) no single-instance lock, so concurrent launches can race rollback; (d) a crash between the two renames or before the marker write can leave an unrecoverable state; (e) the health check is liveness-only.
+- **D-124 (F-04/F-05/F-09, OPEN):** update download has no cancel/resume and buffers up to 512 MiB in memory in the desktop request path; stale generation drops the UI callback while the install still commits; package-managed heuristic misses `/usr/local`, `/opt`, `~/.local`, Linuxbrew and per-user Windows, and NSIS installs per-machine under `Program Files` with no installer handoff; `mandatory`/`min_supported_version` are validated but never enforced in `check_for_update_at` or UI.
+- **D-125 (F-06, owner-blocked):** no Authenticode/notarization; Windows verifier asserts `NotSigned`; macOS packages are not built; no tags/releases (`D-019`, `D-033`, `D-118`).
+- **D-126 (F-07/F-08, OPEN):** updater tests lack a loopback/mock HTTP feed, real-archive end-to-end case, pinned-key vector, network-interruption/rename-failure cases, explicit downgrade test and real Windows process test; workflow has no visible environment approval/tag protection or reproducible-build comparison; `security.yml` gitleaks is not PR-triggered.
+- **Verification:** local updater tests 23 passed; `cargo clippy -p updater --all-targets --locked --offline -- -D warnings` PASS; `scripts/release_signing_selftest.sh` local PASS (see `AUDIT/FINAL_TEST_EVIDENCE.md` §17); hosted dry run pending push. No tag, release, signed feed or publish was performed.
 
 ## 13. Project-owned release signing and cloud emulator checks — 2026-12-31
 

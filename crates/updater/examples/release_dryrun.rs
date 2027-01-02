@@ -1,9 +1,11 @@
 //! Release-pipeline dry run and project-key signing for the update manifest.
 //!
-//! Given the archives the release workflow just built, this example builds a
-//! manifest in memory, signs it, verifies the envelope, checks each artifact
-//! against its digest, and proves that tampered bytes and a wrong trust anchor
-//! are rejected. By default it signs with a fresh ephemeral Ed25519 key and
+//! Given the raw desktop executables the release workflow just built, this
+//! example builds a manifest in memory, signs it, verifies the envelope,
+//! checks each artifact against its digest, and proves that tampered bytes and
+//! a wrong trust anchor are rejected. The updater replaces the current binary
+//! with the downloaded bytes verbatim, so archives are refused as manifest
+//! artifacts. By default it signs with a fresh ephemeral Ed25519 key and
 //! writes nothing; release signing passes `--signing-key-file` (an owner-held
 //! PKCS#8 key) and the pinned `--trust-anchor`, and writes the verified
 //! envelope to `--output`. Signing never publishes anything.
@@ -11,8 +13,8 @@
 //! Usage:
 //!   cargo run -p updater --example release_dryrun -- \
 //!     --version 0.1.0 \
-//!     --artifact linux/x86_64=dist/subtitle-edit-linux-x64.tar.gz \
-//!     --artifact windows/x86_64=dist/subtitle-edit-windows-x64.zip
+//!     --artifact linux/x86_64=dist/subtitle-edit-desktop-linux-x64 \
+//!     --artifact windows/x86_64=dist/subtitle-edit-desktop-windows-x64.exe
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Write as _};
@@ -43,7 +45,10 @@ USAGE:
 REQUIRED:
   --version <semver>            Release version recorded in the manifest
   --artifact <platform/arch>=<path>
-                                Built archive to list; repeat per target.
+                                Raw desktop executable to list; repeat per
+                                target. Archives (tar.gz, zip, ...) are
+                                refused because the client installs bytes
+                                verbatim and never extracts.
                                 platform: linux | windows | macos
                                 arch: x86_64 | amd64 | aarch64 | arm64
 
@@ -497,7 +502,14 @@ fn build_artifacts(specs: &[ArtifactSpec], base_url: &str) -> Result<Vec<BuiltAr
             .ok_or_else(|| format!("{} has no UTF-8 file name", spec.path.display()))?;
         if !is_safe_file_name(file_name) {
             return Err(format!(
-                "{} has a file name the updater would sanitize; use a plain archive name",
+                "{} has a file name the updater would sanitize; use a plain executable file name",
+                spec.path.display()
+            ));
+        }
+        let archive = archive_label(file_name);
+        if !archive.is_empty() {
+            return Err(format!(
+                "{} is a {archive} archive; update manifest artifacts must be raw executable binaries because the client installs downloaded bytes verbatim",
                 spec.path.display()
             ));
         }
@@ -509,7 +521,7 @@ fn build_artifacts(specs: &[ArtifactSpec], base_url: &str) -> Result<Vec<BuiltAr
             url: format!("{base}/{file_name}"),
             sha256: sha256_hex(&bytes),
             size: size as u64,
-            archive: archive_label(file_name),
+            archive: String::new(),
         };
         built.push(BuiltArtifact {
             platform: spec.platform,
@@ -568,24 +580,23 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn archive_label(file_name: &str) -> String {
-    const SUFFIXES: [(&str, &str); 6] = [
+fn archive_label(file_name: &str) -> &'static str {
+    const SUFFIXES: [(&str, &str); 7] = [
         (".tar.gz", "tar.gz"),
         (".tar.xz", "tar.xz"),
+        (".tar.bz2", "tar.bz2"),
         (".zip", "zip"),
+        (".7z", "7z"),
         (".dmg", "dmg"),
-        (".deb", "deb"),
         (".rpm", "rpm"),
     ];
+    let lower = file_name.to_ascii_lowercase();
     for (suffix, label) in SUFFIXES {
-        if file_name.to_ascii_lowercase().ends_with(suffix) {
-            return label.to_string();
+        if lower.ends_with(suffix) {
+            return label;
         }
     }
-    file_name
-        .rsplit_once('.')
-        .map(|(_, extension)| extension.to_ascii_lowercase())
-        .unwrap_or_default()
+    ""
 }
 
 fn parse_args(args: Vec<String>) -> Result<Option<Options>, String> {

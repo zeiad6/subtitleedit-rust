@@ -98,6 +98,8 @@ write_dist() {
     mkdir -p "$dist"
     printf 'linux portable archive selftest\n' > "$dist/subtitle-edit-linux-x64.tar.gz"
     printf 'windows portable archive selftest\n' > "$dist/subtitle-edit-windows-x64.zip"
+    printf 'linux raw desktop executable selftest\n' > "$dist/subtitle-edit-desktop-linux-x64"
+    printf 'windows raw desktop executable selftest\n' > "$dist/subtitle-edit-desktop-windows-x64.exe"
     cp "$WORK/subtitle-edit_0.1.0_all.deb" "$dist/"
     cp "$WORK/subtitle-edit-0.1.0-1.noarch.rpm" "$dist/"
     (
@@ -105,6 +107,8 @@ write_dist() {
         sha256sum \
             subtitle-edit-linux-x64.tar.gz \
             subtitle-edit-windows-x64.zip \
+            subtitle-edit-desktop-linux-x64 \
+            subtitle-edit-desktop-windows-x64.exe \
             subtitle-edit_0.1.0_all.deb \
             subtitle-edit-0.1.0-1.noarch.rpm > SHA256SUMS
     )

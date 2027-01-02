@@ -214,7 +214,12 @@ pub struct Artifact {
     pub sha256: String,
     /// Exact artifact size in bytes.
     pub size: u64,
-    /// Short format label, for example `tar.gz` or `zip`.
+    /// Reserved archive-format label; must be empty.
+    ///
+    /// The updater installs raw executable bytes over the current binary and
+    /// does not extract archives. A non-empty label or an archive file name is
+    /// refused by [`validate_manifest`] and [`apply_verified_update`] so a
+    /// signed archive cannot be written verbatim over the executable.
     #[serde(default)]
     pub archive: String,
 }
@@ -852,6 +857,7 @@ pub fn validate_manifest(manifest: &UpdateManifest) -> Result<(), UpdateError> {
             )));
         }
         validate_artifact_url(&artifact.url)?;
+        ensure_raw_executable_artifact(artifact)?;
         let target = (artifact.platform, artifact.arch);
         if seen.contains(&target) {
             return Err(UpdateError::InvalidManifest(format!(
@@ -861,6 +867,41 @@ pub fn validate_manifest(manifest: &UpdateManifest) -> Result<(), UpdateError> {
             )));
         }
         seen.push(target);
+    }
+    Ok(())
+}
+
+/// True when a file name carries a known archive container suffix.
+///
+/// The updater replaces `current_exe()` with the downloaded bytes verbatim;
+/// it has no extraction step. Archive-shaped artifacts are therefore refused
+/// rather than written over the executable (D-121).
+fn has_archive_suffix(name: &str) -> bool {
+    const SUFFIXES: [&str; 13] = [
+        ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tar", ".zip", ".7z", ".rar",
+        ".dmg", ".deb", ".rpm",
+    ];
+    let lower = name.to_ascii_lowercase();
+    SUFFIXES.iter().any(|suffix| lower.ends_with(suffix))
+}
+
+fn ensure_raw_executable_artifact(artifact: &Artifact) -> Result<(), UpdateError> {
+    let url_name = artifact
+        .url
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
+    if !artifact.archive.trim().is_empty()
+        || has_archive_suffix(&artifact.file_name())
+        || has_archive_suffix(url_name)
+    {
+        return Err(UpdateError::InvalidManifest(format!(
+            "{} is an archive artifact; the updater installs raw executable bytes and does not extract archives",
+            artifact.url
+        )));
     }
     Ok(())
 }
@@ -1113,6 +1154,7 @@ pub fn apply_verified_update(
     target: &Path,
     backup: &Path,
 ) -> Result<(), UpdateError> {
+    ensure_raw_executable_artifact(artifact)?;
     if is_package_managed_path(target) {
         return Err(UpdateError::PackageManaged(target.to_path_buf()));
     }
@@ -1482,10 +1524,10 @@ mod tests {
         Artifact {
             platform: Platform::Linux,
             arch: Arch::X8664,
-            url: "https://github.com/zeiad6/subtitleedit-rust/releases/download/v0.2.0/subtitle-edit-linux-x64.tar.gz".to_string(),
+            url: "https://github.com/zeiad6/subtitleedit-rust/releases/download/v0.2.0/subtitle-edit-desktop-linux-x64".to_string(),
             sha256: sha256_hex(payload),
             size: payload.len() as u64,
-            archive: "tar.gz".to_string(),
+            archive: String::new(),
         }
     }
 
@@ -1704,10 +1746,9 @@ mod tests {
             "artifacts": [{
                 "platform": "linux",
                 "arch": "x86_64",
-                "url": "https://example.com/a.tar.gz",
+                "url": "https://example.com/subtitle-edit-desktop-linux-x64",
                 "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "size": 1024,
-                "archive": "tar.gz"
+                "size": 1024
             }]
         }"#;
         let parsed: UpdateManifest = serde_json::from_str(minimal).expect("minimal manifest");
@@ -1718,6 +1759,56 @@ mod tests {
         assert!(parsed.next_trust_anchor.is_empty());
         assert!(!parsed.mandatory);
         validate_manifest(&parsed).expect("minimal manifest remains valid");
+    }
+
+    #[test]
+    fn archive_artifacts_are_rejected_before_any_file_is_touched() {
+        let payload = b"archive bytes that must never be installed verbatim";
+        let mut labeled = artifact(payload);
+        labeled.archive = "tar.gz".to_string();
+        let mut labeled_manifest = manifest(payload);
+        labeled_manifest.artifacts[0] = labeled.clone();
+        assert!(matches!(
+            validate_manifest(&labeled_manifest),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+
+        let mut zip_named = artifact(payload);
+        zip_named.url =
+            "https://github.com/zeiad6/subtitleedit-rust/releases/download/v0.2.0/subtitle-edit-windows-x64.zip"
+                .to_string();
+        let mut zip_manifest = manifest(payload);
+        zip_manifest.artifacts[0] = zip_named.clone();
+        assert!(matches!(
+            validate_manifest(&zip_manifest),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+
+        let directory = tempfile::tempdir().unwrap();
+        let target = directory.path().join("subtitle-edit-desktop");
+        let backup = directory.path().join("subtitle-edit-desktop.old");
+        fs::write(&target, b"old binary").unwrap();
+        for bad in [&labeled, &zip_named] {
+            assert!(matches!(
+                apply_verified_update(bad, payload, &target, &backup),
+                Err(UpdateError::InvalidManifest(_))
+            ));
+            assert_eq!(fs::read(&target).unwrap(), b"old binary");
+            assert!(!backup.exists());
+            assert!(
+                !directory
+                    .path()
+                    .join(format!("subtitle-edit-update-{}.tmp", std::process::id()))
+                    .exists()
+            );
+        }
+
+        let mut windows = artifact(payload);
+        windows.platform = Platform::Windows;
+        windows.url = "https://github.com/zeiad6/subtitleedit-rust/releases/download/v0.2.0/subtitle-edit-desktop-windows-x64.exe".to_string();
+        let mut windows_manifest = manifest(payload);
+        windows_manifest.artifacts[0] = windows;
+        validate_manifest(&windows_manifest).expect("a raw Windows executable is accepted");
     }
 
     #[test]
@@ -1817,13 +1908,13 @@ mod tests {
     fn file_names_are_derived_safely() {
         let payload = b"new binary bytes";
         let mut entry = artifact(payload);
-        assert_eq!(entry.file_name(), "subtitle-edit-linux-x64.tar.gz");
+        assert_eq!(entry.file_name(), "subtitle-edit-desktop-linux-x64");
         entry.url = "https://example.com/path/..%2Fevil".to_string();
         assert_eq!(entry.file_name(), "subtitle-edit-linux-x86_64.bin");
         assert!(!is_safe_file_name("../escape"));
         assert!(!is_safe_file_name(".hidden"));
         assert!(!is_safe_file_name("a/b"));
-        assert!(is_safe_file_name("subtitle-edit_0.2.0-linux.tar.gz"));
+        assert!(is_safe_file_name("subtitle-edit_0.2.0-linux"));
     }
 
     #[test]

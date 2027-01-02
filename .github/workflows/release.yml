@@ -31,10 +31,12 @@ jobs:
             target: x86_64-unknown-linux-gnu
             artifact-name: subtitle-edit-linux-x64
             archive: tar.gz
+            update-binary: subtitle-edit-desktop-linux-x64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             artifact-name: subtitle-edit-windows-x64
             archive: zip
+            update-binary: subtitle-edit-desktop-windows-x64.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,6 +59,16 @@ jobs:
         # portable directory, not an installer; the desktop's platform
         # packaging remains tracked in AUDIT/IMPLEMENTATION_STATUS.md.
         run: cargo build --locked --release -p subtitle-edit-cli -p subtitle-edit-desktop
+      - name: Stage raw desktop update binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.archive }}" == "zip" ]]; then
+            cp target/release/subtitle-edit-desktop.exe "${{ matrix.update-binary }}"
+          else
+            cp target/release/subtitle-edit-desktop "${{ matrix.update-binary }}"
+          fi
+          test -s "${{ matrix.update-binary }}"
       - name: Package archive
         shell: bash
         run: |
@@ -113,7 +125,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact-name }}
-          path: ${{ matrix.artifact-name }}.*
+          path: |
+            ${{ matrix.artifact-name }}.*
+            ${{ matrix.update-binary }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.os == 'ubuntu-latest'
         with:
@@ -302,10 +316,13 @@ jobs:
           WORKSPACE_VERSION=$(grep '^version =' ../Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
           echo "Workspace version: $WORKSPACE_VERSION"
 
-          # 1. Every expected portable archive must exist and be non-empty
+          # 1. Every expected portable archive and raw desktop update binary
+          #    must exist and be non-empty.
           EXPECTED=(
             "subtitle-edit-linux-x64.tar.gz"
             "subtitle-edit-windows-x64.zip"
+            "subtitle-edit-desktop-linux-x64"
+            "subtitle-edit-desktop-windows-x64.exe"
           )
           for f in "${EXPECTED[@]}"; do
             if [[ ! -f "$f" ]]; then
@@ -334,6 +351,36 @@ jobs:
               exit 1
             }
           done
+
+          # 1a. The raw desktop update binaries are what the signed update
+          #     manifest lists: the updater writes downloaded bytes over
+          #     current_exe() verbatim and never extracts archives. Prove they
+          #     are real executables and byte-identical to the portable archive
+          #     members; otherwise a signed update would replace the binary
+          #     with an archive.
+          if [[ "$(head -c 4 subtitle-edit-desktop-linux-x64 | od -An -tx1 | tr -d ' \n')" != "7f454c46" ]]; then
+            echo "::error::subtitle-edit-desktop-linux-x64 is not an ELF executable"
+            exit 1
+          fi
+          if [[ "$(head -c 2 subtitle-edit-desktop-windows-x64.exe)" != "MZ" ]]; then
+            echo "::error::subtitle-edit-desktop-windows-x64.exe is not a PE executable"
+            exit 1
+          fi
+          RAW_TMP="$(mktemp -d)"
+          tar -xzf subtitle-edit-linux-x64.tar.gz -C "$RAW_TMP"
+          cmp subtitle-edit-desktop-linux-x64 \
+            "$RAW_TMP/subtitle-edit-x86_64-unknown-linux-gnu/subtitle-edit-desktop" || {
+            echo "::error::subtitle-edit-desktop-linux-x64 differs from the portable archive member"
+            exit 1
+          }
+          mkdir -p "$RAW_TMP/win"
+          7z x -y -o"$RAW_TMP/win" subtitle-edit-windows-x64.zip >/dev/null
+          cmp subtitle-edit-desktop-windows-x64.exe "$RAW_TMP/win/subtitle-edit-desktop.exe" || {
+            echo "::error::subtitle-edit-desktop-windows-x64.exe differs from the portable archive member"
+            exit 1
+          }
+          rm -rf "$RAW_TMP"
+          echo "✓ raw desktop update binaries are executables matching the archives"
 
           # 1b. The unsigned Linux .deb must be present exactly once
           DEBS=(subtitle-edit_*_*.deb)
@@ -443,6 +490,14 @@ jobs:
           fi
           echo "✓ Release desktop version matches: $DESKTOP_VERSION"
 
+          chmod +x subtitle-edit-desktop-linux-x64
+          RAW_DESKTOP_VERSION=$(./subtitle-edit-desktop-linux-x64 --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
+          if [[ "$RAW_DESKTOP_VERSION" != "$WORKSPACE_VERSION" ]]; then
+            echo "::error::Raw desktop update binary version mismatch: binary=$RAW_DESKTOP_VERSION workspace=$WORKSPACE_VERSION"
+            exit 1
+          fi
+          echo "✓ Raw desktop update binary version matches: $RAW_DESKTOP_VERSION"
+
           DEB_VERSION="$(dpkg-deb --field "$DEB" Version)"
           if [[ "$DEB_VERSION" != "$WORKSPACE_VERSION" ]]; then
             echo "::error::.deb version mismatch: package=$DEB_VERSION workspace=$WORKSPACE_VERSION"
@@ -510,8 +565,8 @@ jobs:
           echo "Signing dry-run manifest for $WORKSPACE_VERSION with an ephemeral key"
           cargo run --locked -p updater --example release_dryrun -- \
             --version "$WORKSPACE_VERSION" \
-            --artifact "linux/x86_64=dist/subtitle-edit-linux-x64.tar.gz" \
-            --artifact "windows/x86_64=dist/subtitle-edit-windows-x64.zip"
+            --artifact "linux/x86_64=dist/subtitle-edit-desktop-linux-x64" \
+            --artifact "windows/x86_64=dist/subtitle-edit-desktop-windows-x64.exe"
 
       - name: Attest build provenance
         if: github.event.inputs.dry_run != 'true'

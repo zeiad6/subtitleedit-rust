@@ -27,11 +27,21 @@ compiles and runs its test suite in CI.
 | Linux x64 | `subtitle-edit_<version>_<arch>.deb` | `scripts/build_linux_deb.sh` | metadata, icons, desktop entry, extracted CLI `--version`, optional Xvfb smoke (`scripts/verify_linux_deb.sh`); clean `ubuntu:26.04` container install in the workflow |
 | Linux x64 | `subtitle-edit-<version>-1.<arch>.rpm` | `scripts/build_linux_rpm.sh` | `rpm -qip`, version, file list and icons (`rpm -qlp`); clean `fedora:44` container install in the workflow |
 | Linux (portable) | `subtitle-edit-linux-x64.tar.gz` | workflow tar step | archive members, release CLI and desktop `--version` |
+| Linux x64 (update feed) | `subtitle-edit-desktop-linux-x64` | raw copy of `target/release/subtitle-edit-desktop` | ELF magic, `cmp` against the portable archive member, `--version` |
+| Windows x64 (update feed) | `subtitle-edit-desktop-windows-x64.exe` | raw copy of `target/release/subtitle-edit-desktop.exe` | PE magic, `cmp` against the portable zip member |
 
 The release job also re-validates the collected artifacts on Ubuntu: package
 metadata and contents (`.deb` with `dpkg-deb`, `.rpm` with `rpm`, Windows
 installer and zip with `7z`), the workspace version in every name and
 `--version`, and `SHA256SUMS`.
+
+The signed update manifest lists only the **raw desktop executables**
+(`subtitle-edit-desktop-linux-x64` and `subtitle-edit-desktop-windows-x64.exe`),
+not the portable archives: the updater replaces `current_exe()` with the
+downloaded bytes verbatim and has no extraction step. `validate_manifest`,
+`apply_verified_update` and `release_dryrun` refuse archive labels or archive
+file suffixes fail-closed (D-121). The portable `.tar.gz`/`.zip` assets remain
+manual downloads.
 
 ## Signing tooling
 

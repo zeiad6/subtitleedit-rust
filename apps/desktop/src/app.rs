@@ -16110,10 +16110,10 @@ mod tests {
         let artifact = updater::Artifact {
             platform: updater::Platform::Linux,
             arch: updater::Arch::X8664,
-            url: "https://example.com/subtitle-edit.tar.gz".to_string(),
+            url: "https://example.com/subtitle-edit-desktop-linux-x64".to_string(),
             sha256: "a".repeat(64),
             size: 1024,
-            archive: "tar.gz".to_string(),
+            archive: String::new(),
         };
         let _ = app.update(Message::UpdateCheckFinished(
             4,
@@ -16806,10 +16806,10 @@ mod tests {
         let artifact = updater::Artifact {
             platform: updater::Platform::Linux,
             arch: updater::Arch::X8664,
-            url: "https://example.com/subtitle-edit.tar.gz".to_string(),
+            url: "https://example.com/subtitle-edit-desktop-linux-x64".to_string(),
             sha256: "a".repeat(64),
             size: 1024,
-            archive: "tar.gz".to_string(),
+            archive: String::new(),
         };
         app.update_available = Some(UpdateOffer {
             version: "9.9.9".to_string(),
@@ -16857,10 +16857,10 @@ mod tests {
         let artifact = updater::Artifact {
             platform: updater::Platform::Linux,
             arch: updater::Arch::X8664,
-            url: "https://example.com/subtitle-edit.tar.gz".to_string(),
+            url: "https://example.com/subtitle-edit-desktop-linux-x64".to_string(),
             sha256: "a".repeat(64),
             size: 1024,
-            archive: "tar.gz".to_string(),
+            archive: String::new(),
         };
         app.update_busy = true;
         let _ = app.update(Message::UpdateCheckFinished(
@@ -16907,10 +16907,10 @@ mod tests {
             artifact: updater::Artifact {
                 platform: updater::Platform::Linux,
                 arch: updater::Arch::X8664,
-                url: "https://example.com/subtitle-edit.tar.gz".to_string(),
+                url: "https://example.com/subtitle-edit-desktop-linux-x64".to_string(),
                 sha256: "a".repeat(64),
                 size: 1024,
-                archive: "tar.gz".to_string(),
+                archive: String::new(),
             },
         });
         let _ = app.update(Message::UpdateDownloadFinished(

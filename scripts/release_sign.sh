@@ -47,8 +47,9 @@ USAGE:
 
 REQUIRED:
   --dist-dir <dir>               Directory containing the built release files
-                                 and SHA256SUMS (the Linux and Windows portable
-                                 archives, one .deb and one .rpm in the release
+                                 and SHA256SUMS (the Linux and Windows raw
+                                 desktop update binaries, portable archives,
+                                 one .deb and one .rpm in the release
                                  pipeline).
 
 KEYS (owner-held; never committed):
@@ -296,16 +297,19 @@ if [[ "$SKIP_MANIFEST" -eq 0 ]]; then
     [[ -s "$MANIFEST_KEY_PATH" ]] || release_die "manifest signing key is empty"
 
     # macOS packages are not built by the release workflow (owner decision
-    # 2026-12-31), so only the Linux and Windows archives enter the manifest.
-    declare -A ARCHIVE_NAMES=(
-        [linux/x86_64]="subtitle-edit-linux-x64.tar.gz"
-        [windows/x86_64]="subtitle-edit-windows-x64.zip"
+    # 2026-12-31), so only the Linux and Windows raw desktop executables enter
+    # the manifest. The updater writes the downloaded bytes over current_exe()
+    # verbatim and never extracts archives, so the manifest must list the raw
+    # desktop binary (not the portable .tar.gz/.zip, which stay manual assets).
+    declare -A UPDATE_BINARY_NAMES=(
+        [linux/x86_64]="subtitle-edit-desktop-linux-x64"
+        [windows/x86_64]="subtitle-edit-desktop-windows-x64.exe"
     )
     artifact_args=()
     for target in linux/x86_64 windows/x86_64; do
-        archive="$DIST_DIR/${ARCHIVE_NAMES[$target]}"
-        [[ -f "$archive" ]] || release_die "required update archive missing: $archive"
-        artifact_args+=(--artifact "$target=$archive")
+        binary="$DIST_DIR/${UPDATE_BINARY_NAMES[$target]}"
+        [[ -f "$binary" ]] || release_die "required update desktop binary missing: $binary"
+        artifact_args+=(--artifact "$target=$binary")
     done
 
     mkdir -p "$(dirname "$MANIFEST_OUTPUT")"
