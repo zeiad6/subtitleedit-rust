@@ -3890,6 +3890,12 @@ impl Localization {
             LocalizedMessage::Simple("No update artifact for {platform}/{arch}".to_string()),
         );
         cat.insert(
+            MessageId::new("update.error.client_too_old"),
+            LocalizedMessage::Simple(
+                "This release requires version {min_supported} or newer (running {current}); install the latest release manually".to_string(),
+            ),
+        );
+        cat.insert(
             MessageId::new("update.error.insecure_url"),
             LocalizedMessage::Simple(
                 "The update URL must be an https URL without embedded credentials".to_string(),
@@ -3948,6 +3954,17 @@ impl Localization {
         cat.insert(
             MessageId::new("update.available"),
             LocalizedMessage::Simple("Version {version} is available".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.available_mandatory"),
+            LocalizedMessage::Simple("Version {version} is available and required".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.mandatory_notice"),
+            LocalizedMessage::Simple(
+                "This update includes an important fix and is required; it cannot be postponed."
+                    .to_string(),
+            ),
         );
         cat.insert(
             MessageId::new("update.offer_title"),
@@ -4044,6 +4061,10 @@ impl Localization {
             LocalizedMessage::Simple("Update {version}".to_string()),
         );
         cat.insert(
+            MessageId::new("update.badge_mandatory"),
+            LocalizedMessage::Simple("Required update {version}".to_string()),
+        );
+        cat.insert(
             MessageId::new("update.remind_later"),
             LocalizedMessage::Simple("Remind later".to_string()),
         );
@@ -4051,6 +4072,12 @@ impl Localization {
             MessageId::new("update.reminded"),
             LocalizedMessage::Simple(
                 "Update reminder dismissed. Check again whenever you like.".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.mandatory_required"),
+            LocalizedMessage::Simple(
+                "This update is required and cannot be postponed.".to_string(),
             ),
         );
         cat.insert(
@@ -4068,6 +4095,10 @@ impl Localization {
         cat.insert(
             MessageId::new("update.history_available"),
             LocalizedMessage::Simple("{version} offered".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_available_mandatory"),
+            LocalizedMessage::Simple("{version} offered (required)".to_string()),
         );
         cat.insert(
             MessageId::new("update.history_installed"),
@@ -7778,6 +7809,12 @@ impl Localization {
             LocalizedMessage::Simple("لا توجد حزمة تحديث لـ {platform}/{arch}".to_string()),
         );
         cat.insert(
+            MessageId::new("update.error.client_too_old"),
+            LocalizedMessage::Simple(
+                "يتطلب هذا الإصدار النسخة {min_supported} أو أحدث (النسخة الحالية {current})؛ ثبّت أحدث إصدار يدوياً".to_string(),
+            ),
+        );
+        cat.insert(
             MessageId::new("update.error.insecure_url"),
             LocalizedMessage::Simple(
                 "يجب أن يكون رابط التحديث https دون بيانات اعتماد مضمّنة".to_string(),
@@ -7830,6 +7867,16 @@ impl Localization {
         cat.insert(
             MessageId::new("update.available"),
             LocalizedMessage::Simple("الإصدار {version} متاح".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.available_mandatory"),
+            LocalizedMessage::Simple("الإصدار {version} متاح وإلزامي".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.mandatory_notice"),
+            LocalizedMessage::Simple(
+                "يتضمن هذا التحديث إصلاحاً مهماً وهو إلزامي؛ لا يمكن تأجيله.".to_string(),
+            ),
         );
         cat.insert(
             MessageId::new("update.offer_title"),
@@ -7928,6 +7975,10 @@ impl Localization {
             LocalizedMessage::Simple("تحديث {version}".to_string()),
         );
         cat.insert(
+            MessageId::new("update.badge_mandatory"),
+            LocalizedMessage::Simple("تحديث إلزامي {version}".to_string()),
+        );
+        cat.insert(
             MessageId::new("update.remind_later"),
             LocalizedMessage::Simple("ذكّرني لاحقاً".to_string()),
         );
@@ -7936,6 +7987,10 @@ impl Localization {
             LocalizedMessage::Simple(
                 "تم تأجيل التذكير بالتحديث. يمكنك التحقق مجدداً في أي وقت.".to_string(),
             ),
+        );
+        cat.insert(
+            MessageId::new("update.mandatory_required"),
+            LocalizedMessage::Simple("هذا التحديث إلزامي ولا يمكن تأجيله.".to_string()),
         );
         cat.insert(
             MessageId::new("update.progress"),
@@ -7952,6 +8007,10 @@ impl Localization {
         cat.insert(
             MessageId::new("update.history_available"),
             LocalizedMessage::Simple("عُرض الإصدار {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_available_mandatory"),
+            LocalizedMessage::Simple("عُرض الإصدار {version} (إلزامي)".to_string()),
         );
         cat.insert(
             MessageId::new("update.history_installed"),

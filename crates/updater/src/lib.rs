@@ -294,9 +294,16 @@ pub struct UpdateManifest {
     #[serde(default)]
     pub notes_url: String,
     /// Oldest client version this release supports directly, when declared.
+    ///
+    /// Must be a valid semver not newer than the manifest's `version`.
+    /// [`check_for_update_at`] refuses to offer the release to a client older
+    /// than this floor with [`UpdateError::ClientTooOld`].
     #[serde(default)]
     pub min_supported_version: String,
     /// True when the release carries a security fix that should not wait.
+    ///
+    /// Surfaced in [`CheckOutcome::UpdateAvailable`] so the UI can refuse to
+    /// postpone the offer.
     #[serde(default)]
     pub mandatory: bool,
     /// Downloadable artifacts.
@@ -482,12 +489,15 @@ pub struct VerifiedManifest {
 /// The outcome of checking a verified manifest for a running client.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CheckOutcome {
-    /// The listed release is newer and has an artifact for this target.
+    /// The listed release is newer, supported for this client, and has an
+    /// artifact for this target.
     UpdateAvailable {
         /// The release version.
         version: String,
         /// The matching artifact.
         artifact: Artifact,
+        /// True when the manifest marks the release mandatory.
+        mandatory: bool,
     },
     /// The client is already at or above the listed version.
     UpToDate {
@@ -590,6 +600,16 @@ pub enum UpdateError {
         platform: Platform,
         /// The wanted architecture.
         arch: Arch,
+    },
+    /// The running client is older than the manifest's `min_supported_version`.
+    #[error(
+        "the release requires version {min_supported} or newer, but the running version is {current}"
+    )]
+    ClientTooOld {
+        /// The running client version.
+        current: String,
+        /// The manifest's declared minimum supported client version.
+        min_supported: String,
     },
     /// A URL was not an acceptable HTTPS URL.
     #[error("the update URL is not acceptable: {0}")]
@@ -835,12 +855,20 @@ pub fn validate_manifest(manifest: &UpdateManifest) -> Result<(), UpdateError> {
         validate_artifact_url(&manifest.notes_url)?;
     }
     if !manifest.min_supported_version.trim().is_empty() {
-        Version::parse(manifest.min_supported_version.trim()).map_err(|_| {
-            UpdateError::InvalidManifest(format!(
-                "invalid minimum supported version {}",
-                manifest.min_supported_version
-            ))
-        })?;
+        let min_supported =
+            Version::parse(manifest.min_supported_version.trim()).map_err(|_| {
+                UpdateError::InvalidManifest(format!(
+                    "invalid minimum supported version {}",
+                    manifest.min_supported_version
+                ))
+            })?;
+        let release = manifest.parsed_version()?;
+        if min_supported > release {
+            return Err(UpdateError::InvalidManifest(format!(
+                "min_supported_version {} is newer than release version {}",
+                manifest.min_supported_version, manifest.version
+            )));
+        }
     }
     let mut seen = Vec::with_capacity(manifest.artifacts.len());
     for artifact in &manifest.artifacts {
@@ -950,9 +978,11 @@ fn is_valid_key_id(key_id: &str) -> bool {
 ///
 /// The manifest channel must match `channel`; a stable client never accepts a
 /// beta manifest and vice versa. A missing artifact for the target is an error
-/// rather than silently falling back to another platform. Freshness is checked
-/// against the system clock; use [`check_for_update_at`] for a deterministic
-/// clock.
+/// rather than silently falling back to another platform. A client older than
+/// the manifest's `min_supported_version` is refused with
+/// [`UpdateError::ClientTooOld`] instead of being offered an unsupported direct
+/// update. Freshness is checked against the system clock; use
+/// [`check_for_update_at`] for a deterministic clock.
 pub fn check_for_update(
     manifest: &UpdateManifest,
     current_version: &str,
@@ -1007,12 +1037,28 @@ pub fn check_for_update_at(
             version: manifest.version.clone(),
         });
     }
+    let min_supported = manifest.min_supported_version.trim();
+    if !min_supported.is_empty() {
+        let floor = Version::parse(min_supported).map_err(|_| {
+            UpdateError::InvalidManifest(format!(
+                "invalid minimum supported version {}",
+                manifest.min_supported_version
+            ))
+        })?;
+        if current < floor {
+            return Err(UpdateError::ClientTooOld {
+                current: current_version.trim().to_string(),
+                min_supported: min_supported.to_string(),
+            });
+        }
+    }
     let artifact = manifest
         .artifact_for(platform, arch)
         .ok_or(UpdateError::NoArtifactForTarget { platform, arch })?;
     Ok(CheckOutcome::UpdateAvailable {
         version: manifest.version.clone(),
         artifact: artifact.clone(),
+        mandatory: manifest.mandatory,
     })
 }
 
@@ -1590,10 +1636,15 @@ mod tests {
         )
         .expect("a supported check");
         match outcome {
-            CheckOutcome::UpdateAvailable { version, artifact } => {
+            CheckOutcome::UpdateAvailable {
+                version,
+                artifact,
+                mandatory,
+            } => {
                 assert_eq!(version, "0.2.0");
                 assert_eq!(artifact.sha256, sha256_hex(payload));
                 assert_eq!(artifact.size, payload.len() as u64);
+                assert!(!mandatory);
             }
             other => panic!("expected an available update, got {other:?}"),
         }
@@ -1612,6 +1663,72 @@ mod tests {
                 version: "0.2.0".to_string()
             }
         );
+    }
+
+    #[test]
+    fn mandatory_flag_and_min_supported_version_are_enforced() {
+        let payload = b"new binary bytes";
+        let check = |manifest: &UpdateManifest, current: &str| {
+            check_for_update_at(
+                manifest,
+                current,
+                Channel::Stable,
+                Platform::Linux,
+                Arch::X8664,
+                test_now(),
+            )
+        };
+
+        let mut strict = manifest(payload);
+        strict.min_supported_version = "0.1.5".to_string();
+        strict.mandatory = true;
+        validate_manifest(&strict).expect("a floor below the release version is valid");
+        assert!(matches!(
+            check(&strict, "0.1.4"),
+            Err(UpdateError::ClientTooOld {
+                ref current,
+                ref min_supported,
+            }) if current == "0.1.4" && min_supported == "0.1.5"
+        ));
+        match check(&strict, "0.1.5").expect("a client at the floor is supported") {
+            CheckOutcome::UpdateAvailable {
+                version, mandatory, ..
+            } => {
+                assert_eq!(version, "0.2.0");
+                assert!(mandatory);
+            }
+            other => panic!("expected a mandatory update, got {other:?}"),
+        }
+        assert!(matches!(
+            check(&strict, "0.2.0"),
+            Ok(CheckOutcome::UpToDate { .. })
+        ));
+
+        let mut self_floor = manifest(payload);
+        self_floor.min_supported_version = "0.2.0".to_string();
+        validate_manifest(&self_floor).expect("a floor equal to the release version is valid");
+        assert!(matches!(
+            check(&self_floor, "0.1.9"),
+            Err(UpdateError::ClientTooOld { .. })
+        ));
+        assert!(matches!(
+            check(&self_floor, "0.2.0"),
+            Ok(CheckOutcome::UpToDate { .. })
+        ));
+
+        let mut future_floor = manifest(payload);
+        future_floor.min_supported_version = "0.2.1".to_string();
+        assert!(matches!(
+            validate_manifest(&future_floor),
+            Err(UpdateError::InvalidManifest(message)) if message.contains("newer than release")
+        ));
+
+        let mut optional = manifest(payload);
+        optional.min_supported_version.clear();
+        match check(&optional, "0.1.0").expect("no declared floor") {
+            CheckOutcome::UpdateAvailable { mandatory, .. } => assert!(!mandatory),
+            other => panic!("expected an available update, got {other:?}"),
+        }
     }
 
     #[test]

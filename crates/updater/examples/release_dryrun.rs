@@ -446,15 +446,24 @@ fn verify_artifacts(
         let outcome = check_for_update(manifest, current, channel, entry.platform, entry.arch)
             .map_err(stringify)?;
         match outcome {
-            CheckOutcome::UpdateAvailable { version, artifact } => {
+            CheckOutcome::UpdateAvailable {
+                version,
+                artifact,
+                mandatory,
+            } => {
                 if artifact != entry.artifact {
                     return Err(format!(
                         "check_for_update returned a different artifact for {}/{}",
                         entry.platform, entry.arch
                     ));
                 }
+                let kind = if mandatory {
+                    "mandatory update"
+                } else {
+                    "update"
+                };
                 println!(
-                    "✓ {}/{}: update available ({current} -> {version})",
+                    "✓ {}/{}: {kind} available ({current} -> {version})",
                     entry.platform, entry.arch
                 );
             }

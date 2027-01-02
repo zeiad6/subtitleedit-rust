@@ -70,6 +70,8 @@ pub(crate) struct UpdateOffer {
     notes: String,
     /// The artifact for this target.
     artifact: updater::Artifact,
+    /// Whether the signed manifest marks this release mandatory.
+    mandatory: bool,
 }
 
 /// A trial launch of an installed update awaiting health confirmation.
@@ -119,6 +121,10 @@ pub(crate) enum UpdateProblem {
         platform: updater::Platform,
         arch: updater::Arch,
     },
+    ClientTooOld {
+        current: String,
+        min_supported: String,
+    },
     InsecureUrl,
     SizeMismatch {
         expected: u64,
@@ -159,6 +165,13 @@ impl From<updater::UpdateError> for UpdateProblem {
             updater::UpdateError::NoArtifactForTarget { platform, arch } => {
                 Self::NoArtifactForTarget { platform, arch }
             }
+            updater::UpdateError::ClientTooOld {
+                current,
+                min_supported,
+            } => Self::ClientTooOld {
+                current,
+                min_supported,
+            },
             updater::UpdateError::InsecureUrl(_) => Self::InsecureUrl,
             updater::UpdateError::SizeMismatch { expected, actual } => {
                 Self::SizeMismatch { expected, actual }
@@ -2829,7 +2842,15 @@ impl DesktopApp {
                 Task::none()
             }
             Message::RemindUpdateLater => {
-                if self.update_available.take().is_some() {
+                if self
+                    .update_available
+                    .as_ref()
+                    .is_some_and(|offer| offer.mandatory)
+                {
+                    self.update_error.clear();
+                    self.update_status = self.t("update.mandatory_required");
+                    self.status = self.update_status.clone();
+                } else if self.update_available.take().is_some() {
                     self.update_error.clear();
                     self.update_status = self.t("update.reminded");
                     self.status = self.update_status.clone();
@@ -3122,13 +3143,16 @@ impl DesktopApp {
                     platform,
                     arch,
                 )? {
-                    updater::CheckOutcome::UpdateAvailable { version, artifact } => {
-                        Ok(Some(UpdateOffer {
-                            version,
-                            notes,
-                            artifact,
-                        }))
-                    }
+                    updater::CheckOutcome::UpdateAvailable {
+                        version,
+                        artifact,
+                        mandatory,
+                    } => Ok(Some(UpdateOffer {
+                        version,
+                        notes,
+                        artifact,
+                        mandatory,
+                    })),
                     updater::CheckOutcome::UpToDate { .. } => Ok(None),
                 }
             },
@@ -3144,11 +3168,20 @@ impl DesktopApp {
         match result {
             Ok(Some(offer)) => {
                 let version = offer.version.clone();
+                let mandatory = offer.mandatory;
                 self.update_available = Some(offer);
                 self.update_error.clear();
-                self.update_status = self.tf("update.available", &[("version", &version)]);
+                let (status_key, history_key) = if mandatory {
+                    (
+                        "update.available_mandatory",
+                        "update.history_available_mandatory",
+                    )
+                } else {
+                    ("update.available", "update.history_available")
+                };
+                self.update_status = self.tf(status_key, &[("version", &version)]);
                 self.status = self.update_status.clone();
-                let entry = self.tf("update.history_available", &[("version", &version)]);
+                let entry = self.tf(history_key, &[("version", &version)]);
                 self.record_update_history(entry);
             }
             Ok(None) => {
@@ -3212,6 +3245,13 @@ impl DesktopApp {
                     ("platform", &platform.to_string()),
                     ("arch", &arch.to_string()),
                 ],
+            ),
+            UpdateProblem::ClientTooOld {
+                current,
+                min_supported,
+            } => self.tf(
+                "update.error.client_too_old",
+                &[("current", current), ("min_supported", min_supported)],
             ),
             UpdateProblem::InsecureUrl => self.t("update.error.insecure_url"),
             UpdateProblem::SizeMismatch { expected, actual } => self.tf(
@@ -7889,16 +7929,23 @@ impl DesktopApp {
         };
 
         let update_badge = match (&self.update_available, self.show_update_center) {
-            (Some(offer), false) => Some(
-                button(
-                    text(self.tf("update.badge", &[("version", &offer.version)]))
-                        .size(theme::TEXT_BODY)
-                        .font(theme::ui_medium_font()),
+            (Some(offer), false) => {
+                let badge_key = if offer.mandatory {
+                    "update.badge_mandatory"
+                } else {
+                    "update.badge"
+                };
+                Some(
+                    button(
+                        text(self.tf(badge_key, &[("version", &offer.version)]))
+                            .size(theme::TEXT_BODY)
+                            .font(theme::ui_medium_font()),
+                    )
+                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                    .style(theme::btn_warning)
+                    .on_press(Message::ToggleUpdateCenter),
                 )
-                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                .style(theme::btn_warning)
-                .on_press(Message::ToggleUpdateCenter),
-            ),
+            }
             _ => None,
         };
         let mut bar = row![
@@ -11182,28 +11229,36 @@ impl DesktopApp {
                 text(notes).size(theme::TEXT_SMALL).style(muted_text_style),
             ]
             .spacing(theme::SPACE_XS);
+            if offer.mandatory {
+                card = card.push(
+                    container(text(self.t("update.mandatory_notice")).size(theme::TEXT_SMALL))
+                        .padding(theme::SPACE_SM)
+                        .width(Length::Fill)
+                        .style(theme::callout_warning),
+                );
+            }
             let download_label = if self.update_busy {
                 self.t("update.working")
             } else {
                 self.t("update.download")
             };
-            card = card.push(rtl_row(
-                direction,
-                theme::SPACE_SM,
-                vec![
-                    button(
-                        text(download_label)
-                            .size(theme::TEXT_BODY)
-                            .font(theme::ui_medium_font()),
-                    )
-                    .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
-                    .style(theme::btn_primary)
-                    .on_press_maybe(if actions_blocked {
-                        None
-                    } else {
-                        Some(Message::DownloadUpdate)
-                    })
-                    .into(),
+            let mut offer_actions: Vec<Element<'_, Message>> = vec![
+                button(
+                    text(download_label)
+                        .size(theme::TEXT_BODY)
+                        .font(theme::ui_medium_font()),
+                )
+                .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                .style(theme::btn_primary)
+                .on_press_maybe(if actions_blocked {
+                    None
+                } else {
+                    Some(Message::DownloadUpdate)
+                })
+                .into(),
+            ];
+            if !offer.mandatory {
+                offer_actions.push(
                     button(text(self.t("update.remind_later")).size(theme::TEXT_BODY))
                         .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
                         .style(theme::btn_ghost)
@@ -11213,8 +11268,9 @@ impl DesktopApp {
                             Some(Message::RemindUpdateLater)
                         })
                         .into(),
-                ],
-            ));
+                );
+            }
+            card = card.push(rtl_row(direction, theme::SPACE_SM, offer_actions));
             body = body.push(
                 container(card)
                     .padding(theme::SPACE_SM)
@@ -16121,6 +16177,7 @@ mod tests {
                 version: "9.9.9".to_string(),
                 notes: "Test notes".to_string(),
                 artifact,
+                mandatory: false,
             })),
         ));
         assert_eq!(app.update_status, "Version 9.9.9 is available");
@@ -16815,6 +16872,7 @@ mod tests {
             version: "9.9.9".to_string(),
             notes: "Test notes".to_string(),
             artifact,
+            mandatory: false,
         });
         let _ = app.update(Message::RemindUpdateLater);
         assert!(app.update_available.is_none());
@@ -16850,6 +16908,66 @@ mod tests {
     }
 
     #[test]
+    fn mandatory_updates_cannot_be_postponed_and_client_floor_is_localized() {
+        let mut app = DesktopApp::new();
+        app.offline_mode = false;
+        app.update_busy = true;
+        app.update_generation = 11;
+        let artifact = updater::Artifact {
+            platform: updater::Platform::Linux,
+            arch: updater::Arch::X8664,
+            url: "https://example.com/subtitle-edit-desktop-linux-x64".to_string(),
+            sha256: "a".repeat(64),
+            size: 1024,
+            archive: String::new(),
+        };
+        let _ = app.update(Message::UpdateCheckFinished(
+            11,
+            Ok(Some(UpdateOffer {
+                version: "9.9.9".to_string(),
+                notes: "Security fix".to_string(),
+                artifact,
+                mandatory: true,
+            })),
+        ));
+        assert_eq!(
+            app.update_status,
+            app.tf("update.available_mandatory", &[("version", "9.9.9")])
+        );
+        assert_eq!(
+            app.update_history.last().map(String::as_str),
+            Some(
+                app.tf(
+                    "update.history_available_mandatory",
+                    &[("version", "9.9.9")]
+                )
+                .as_str()
+            )
+        );
+        let _ = app.update(Message::RemindUpdateLater);
+        assert!(
+            app.update_available.is_some(),
+            "a mandatory offer cannot be dismissed"
+        );
+        assert_eq!(app.update_status, app.t("update.mandatory_required"));
+
+        app.update_busy = true;
+        let error = UpdateFlowError::from(updater::UpdateError::ClientTooOld {
+            current: "0.1.0".to_string(),
+            min_supported: "0.2.0".to_string(),
+        });
+        let _ = app.update(Message::UpdateCheckFinished(11, Err(error)));
+        let detail = app.tf(
+            "update.error.client_too_old",
+            &[("current", "0.1.0"), ("min_supported", "0.2.0")],
+        );
+        assert_eq!(
+            app.update_error,
+            app.tf("update.error", &[("error", &detail)])
+        );
+    }
+
+    #[test]
     fn update_history_keeps_the_newest_entries_and_records_outcomes() {
         let mut app = two_cue_app();
         app.offline_mode = false;
@@ -16869,6 +16987,7 @@ mod tests {
                 version: "9.9.9".to_string(),
                 notes: "Test notes".to_string(),
                 artifact,
+                mandatory: false,
             })),
         ));
         assert_eq!(
@@ -16912,6 +17031,7 @@ mod tests {
                 size: 1024,
                 archive: String::new(),
             },
+            mandatory: false,
         });
         let _ = app.update(Message::UpdateDownloadFinished(
             7,
