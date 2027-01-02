@@ -1972,3 +1972,58 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `AUDIT/FINAL_TEST_EVIDENCE.md` §13.1/§14, `AUDIT/AGENT_TASK_REGISTRY.md`
   FPW-01..FPW-07 and `AUDIT/FINAL_RELEASE_READINESS.md` §11 updated. No tag,
   release, signing or publication was performed.
+
+## Wave 25 engine slices — EBU teletext options, ASR timing/quality, NoBreakAfterList (2027-01-02, base `main@674461d`)
+
+- **Baseline:** local `main` was 6 commits ahead of `origin/main`
+  (`674461d`): `5aaf7a5`, `4b0f50d`, `2784e11`, `81745e8`, `93b3abc`,
+  `acc3d13`; these commits had not been pushed at gate time. `origin/main`
+  stayed `674461d` (verified via `git ls-remote`/`gh api` 2027-01-02).
+- **EBU STL (D-047):** `EbuStlTeletextOptions { use_box, use_double_height }`
+  and `EbuStl::to_bytes_with_options` port the C# `EbuStlTeletextUseBox`/
+  `EbuStlTeletextUseDoubleHeight` controls (`0Bh`/`0Ah` box and `0Dh` double
+  height for teletext headers; open subtitling ignores them). Rust defaults
+  are both `false` (C# both `true`), plain `to_bytes` unchanged; no CLI or
+  desktop setting yet; `ebu.rs` 34 tests (+7).
+- **ASR timing fixer and quality report (FP-044):** `asr-engine` adds
+  `timing_fix.rs` (`find_percentage`, `shorten_via_wave_peaks`,
+  `sort_and_remove_overlaps`, `shorten_long_duration`) and `quality.rs`
+  (`SpeechToTextQualityReport`, issue types, `analyze`, log text, CalcAll
+  CPS, strict `> 0.5 ms` overlap, HTML/ASS stripping, removed lines);
+  10 + 10 tests; package 77 tests (+20). No CLI/desktop wiring or UI.
+- **Spell-check no-break-after rules (D-110):** `no_break_after.rs` ports
+  `NoBreakAfterListFile`/`Info`/`Item` and `CanBreak` (merged shipped +
+  `_User.xml` overlay, Portuguese region tracking, `save_user_changes`,
+  `save_items`, `preserve_added_items`), 28 tests; package 71 (+28).
+  Documented approximations: Rust `regex` subset (no lookaround or
+  backreferences) and no cross-call list cache. D-110 remains `PARTIAL`.
+- **Local gates on `acc3d13`:** fmt, `git diff --check`, check, clippy
+  `-D warnings`, tests **3123 passed / 0 failed / 0 ignored** across 72
+  result lines (subtitle-formats 1819, asr-engine 77, spellcheck 71,
+  desktop 381, CLI 52 unit + 35 integration, ui-components 43), rustdoc
+  `-D warnings`; logs `/tmp/opencode/gates-20270102-acc3d13.log` and
+  `/tmp/opencode/tests-20270102-acc3d13.raw`. `cargo deny`/`gitleaks`/
+  hosted `cargo audit` not re-run (dependencies/workflows unchanged).
+- **Superseded branches (not merged):** `engineering/wave25-asr` (`64501bf`)
+  and `engineering/wave25-spell` (`c0b4dd6`) are superseded by `main`
+  (identical or older module versions); `engineering/wave25-ebu` (`5aaf7a5`)
+  is an ancestor of `main`. Branches left untouched.
+- **Docs/audit:** `CHANGELOG.md`, `AUDIT/DEFECT_REGISTER.md` (D-047, D-110),
+  `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` (FP-004, FP-020/021, FP-044,
+  summary counts 31/11/4/2/1), `AUDIT/FEATURE_PARITY.md`,
+  `AUDIT/COMPETITIVE_FEATURE_MATRIX.md`, `AUDIT/FINAL_TEST_EVIDENCE.md` §15,
+  `AUDIT/FINAL_RELEASE_READINESS.md` §12,
+  `AUDIT/AGENT_TASK_REGISTRY.md` W25-01..W25-04 updated.
+- **Open at this point:** `wave25-cli` encoding/settings work remains
+  uncommitted in the `/tmp/opencode/wave25-cli` worktree; hosted runs on
+  the new commits and push remain; release signing/tag/release stay
+  owner-gated (D-019, D-033).
+
+
+## Updater security audit and D-121 raw-artifact remediation (2027-01-02, base `main@acc3d13`)
+
+- **Audit:** independent code-auditor review `/tmp/opencode/audit-updater-20270102.md` found F-01..F-09: one T1 defect (F-01), owner-blocked F-02/F-06, T2/T3 recovery defects (F-03), flow/policy gaps (F-04/F-05/F-09) and assurance/workflow gaps (F-07/F-08). Recorded as `AUDIT/DEFECT_REGISTER.md` D-121..D-126 and `AUDIT/UPDATE_SECURITY_REVIEW.md` §12.
+- **F-01 / D-121 FIXED locally (`59be04d`):** the updater installs raw executable bytes verbatim and has no extractor, so the manifest/release pipeline now publishes and validates raw per-target desktop executables (`subtitle-edit-desktop-linux-x64`, `subtitle-edit-desktop-windows-x64.exe`) instead of portable archives. `validate_manifest` and `apply_verified_update` fail closed on non-empty `archive` labels or archive URL/file suffixes before touching files; regression test added. Release workflow stages raw binaries, checks ELF/PE magic, byte-compares them with archive members and runs the raw Linux `--version`; `release_sign.sh`, `release_signing_selftest.sh`, `release_dryrun`, desktop test fixtures and docs updated. Portable archives remain manual downloads only.
+- **Local evidence:** updater 23 passed / 0 failed; desktop 381 passed / 0 failed; updater clippy `-D warnings` exit 0; `release_dryrun` rejects archive (exit 1) and passes raw (exit 0); `release_signing_selftest.sh` PASS (13 assertions); YAML/shell syntax checks OK; `cargo fmt --all -- --check` and `git diff --check` exit 0. Details: `AUDIT/FINAL_TEST_EVIDENCE.md` §16.
+- **Still blocked/open:** F-02/D-122 owner-blocked (no feed/trust anchor/keys), F-03/D-123 OPEN (watchdog, quick-exit rollback, single-instance race, crash window, liveness-only health), F-04/F-05/F-09/D-124 OPEN (cancel/resume, stale generation, package-managed gaps/handoff, mandatory/min_supported_version enforcement), F-06/D-125 owner-blocked (Authenticode/notarization, no tag/release), F-07/F-08/D-126 OPEN (test/workflow hardening). No tag, release, signed feed or publication; hosted Release dry run pending push.
+- **Wave 25 CLI worktree:** `/tmp/opencode/wave25-cli` encoding/settings work was still running in a delegated subagent at the time of this entry and is not yet committed or counted.

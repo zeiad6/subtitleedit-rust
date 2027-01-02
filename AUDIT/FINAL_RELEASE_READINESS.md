@@ -351,3 +351,51 @@ build or publication was performed.
 - **Mapping to release criteria:** format parity work does not change the
   signing, feed/trust-anchor, installer-signing or tag-authorization gates in
   §7–§8; the §8.3 remediation list stays in force.
+
+
+## 12. Continuation addendum — wave 25 engine slices (2027-01-02, base `674461d`)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing, package
+build or publication was performed.
+
+- **What changed:** EBU STL gains `EbuStlTeletextOptions`
+  (`to_bytes_with_options`; teletext box `0Bh`/`0Ah` and double-height `0Dh`
+  codes when enabled; Rust defaults both `false` vs C# `true`, open
+  subtitling ignores the options; D-047 updated, still `OPEN` because no
+  CLI/desktop setting is wired). `asr-engine` ports
+  `SpeechToTextTimingFixer` (`timing_fix.rs`: `find_percentage`,
+  `shorten_via_wave_peaks`, `sort_and_remove_overlaps`,
+  `shorten_long_duration`) and `SpeechToTextQualityReport` (`quality.rs`:
+  `analyze`, counts, log text, issue types, CalcAll CPS, strict overlap,
+  HTML/ASS stripping, removed lines); 20 tests, FP-044 moved `MISSING` ->
+  `PARTIAL_PARITY`, no CLI/desktop wiring or UI yet. `spellcheck` ports
+  `NoBreakAfterListFile`/`CanBreak` (`no_break_after.rs`: merged shipped +
+  `_User.xml` overlay, Portuguese region tracking, `save_user_changes`,
+  `save_items`, `preserve_added_items`; 28 tests; Rust regex subset and no
+  cross-call cache documented; D-110 stays `PARTIAL`, no auto-break
+  consumer yet).
+- **Verification:** local fmt, `git diff --check`, workspace check, clippy
+  `-D warnings`, workspace tests **3123 passed / 0 failed / 0 ignored**
+  across 72 result lines (subtitle-formats 1819, asr-engine 77, spellcheck
+  71, desktop 381, CLI 52 unit + 35 integration), and rustdoc `-D warnings`
+  recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §15 (logs
+  `/tmp/opencode/gates-20270102-acc3d13.log`,
+  `/tmp/opencode/tests-20270102-acc3d13.raw`). `cargo deny`/`gitleaks`/
+  hosted `cargo audit` were not re-run (dependencies and workflows
+  unchanged; latest green §12.5/§12.6). Hosted runs on the pushed commits
+  remain to be recorded after push; `wave25-cli` (encoding/settings) remains
+  uncommitted in its worktree.
+- **Mapping to release criteria:** these engine slices do not change the
+  signing, feed/trust-anchor, installer-signing or tag-authorization gates
+  in §7–§8; the §8.3 remediation list stays in force.
+
+
+## 13. Continuation addendum — updater audit and D-121 raw artifacts (2027-01-02, base `acc3d13`)
+
+**Posture: still NOT READY TO PUBLISH and NOT READY TO ENABLE AUTO-UPDATE.**
+No tag, release, signing, feed publication or package build was performed.
+
+- **Audit:** `/tmp/opencode/audit-updater-20270102.md` (F-01..F-09) is recorded in `AUDIT/DEFECT_REGISTER.md` D-121..D-126 and `AUDIT/UPDATE_SECURITY_REVIEW.md` §12.
+- **Implemented in `59be04d` (D-121, F-01):** updater manifests/release pipeline now use raw desktop executables instead of archives; `crates/updater` refuses archive labels/suffixes in `validate_manifest` and before any file touch in `apply_verified_update`; release workflow stages/validates raw ELF/PE binaries and compares them byte-for-byte with portable archive members; signing scripts/self-test, dry-run example, desktop fixtures and docs updated.
+- **Verification:** updater 23 passed, desktop 381 passed, updater clippy `-D warnings` exit 0, `release_signing_selftest.sh` PASS (13 assertions), `release_dryrun` rejects archive / passes raw, YAML and `bash -n` checks OK, fmt/diff checks exit 0 (`AUDIT/FINAL_TEST_EVIDENCE.md` §16). Hosted Release dry run on `59be04d` pending push; full workspace gates pending wave25-cli integration.
+- **Unchanged release blockers:** owner-held signing keys/secrets and pinned feed/trust anchor (D-122, D-125, D-118, D-019), tag/release authorization (D-033), updater recovery/flow gaps (D-123, D-124) and test/workflow hardening (D-126). The §7–§8 release criteria and §8.3 remediation list stay in force.

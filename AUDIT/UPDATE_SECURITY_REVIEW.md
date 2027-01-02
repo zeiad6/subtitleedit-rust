@@ -251,3 +251,52 @@ passed: Security `53071320205` 5/5 (audit 5 allowed warnings, deny all ok),
 CI `53071303251` 11/11, Arabic ASR `53071303190` 1/1, Fuzz `53071326642` 1/1,
 and the tagless Release dry run `53071313898` 6/6 (still `UNSIGNED` dry-run,
 no publish).
+
+
+## 12. Updater audit and D-121 raw-artifact remediation (2027-01-02, base `acc3d13`)
+
+An independent code-auditor review of `crates/updater`, the desktop update
+flow, signing scripts and `.github/workflows/release.yml` produced
+`/tmp/opencode/audit-updater-20270102.md` (findings F-01..F-09). The
+cryptographic core, fail-closed trust-anchor policy, redirect/privacy gates
+and package-managed refusal remain sound; the audit found one T1 defect plus
+owner-blocked and follow-up gaps.
+
+- **F-01 / D-121 — FIXED locally in `59be04d`.** The manifest previously listed
+  portable `.tar.gz`/`.zip` archives while `apply_verified_update` writes the
+  downloaded bytes verbatim over `current_exe()` and has no extractor; a
+  signed update would have overwritten the desktop binary with archive bytes
+  before any pending-marker rollback could run. The library now refuses a
+  non-empty `archive` label or known archive URL/file suffix in
+  `validate_manifest` and at the entry of `apply_verified_update`
+  (`InvalidManifest`, before any file is touched), with regression test
+  `archive_artifacts_are_rejected_before_any_file_is_touched`. The release
+  workflow stages/uploads raw per-target desktop executables
+  (`subtitle-edit-desktop-linux-x64`, `subtitle-edit-desktop-windows-x64.exe`),
+  validates ELF/PE magic, byte-compares each raw file with its portable
+  archive member and runs the raw Linux `--version`; `release_sign.sh`,
+  `release_signing_selftest.sh`, `release_dryrun.rs`, desktop fixtures and
+  docs now use the raw contract. Portable archives remain manual downloads and
+  are never update-feed artifacts.
+- **F-02 / D-122 — owner-blocked.** No production feed URL or pinned trust
+  anchor is embedded; policy keys are unprovisioned. The client continues to
+  fail closed.
+- **F-03 / D-123 — OPEN.** Non-starting-binary watchdog, quick-exit false
+  rollback, single-instance rollback race, rename/marker crash window and
+  liveness-only health check remain unfixed; the existing `D-116` residual is
+  extended by these findings.
+- **F-04/F-05/F-09 / D-124 — OPEN.** No cancel/resume (512 MiB in-memory
+  cap), stale-generation callback race, incomplete package-managed detection
+  and no installer handoff for per-machine NSIS/deb/rpm installs, and
+  `mandatory`/`min_supported_version` are not enforced.
+- **F-06 / D-125 — owner-blocked.** No Authenticode/notarization keys,
+  Windows verifier asserts `NotSigned`, macOS packages stopped, no tag/release.
+- **F-07/F-08 / D-126 — OPEN.** Missing loopback/mock-feed, pinned-key vector,
+  interruption/rename-failure, downgrade and real-Windows tests; workflow
+  hardening (tag protection/environment reviewers, reproducible-build
+  comparison, PR gitleaks) remains.
+
+Local verification is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §16. The
+update feature remains **NOT READY TO ENABLE** until F-02 owner provisioning
+and the F-03/F-04/F-05/F-09 fixes land; no tag, release or feed publication
+was performed.

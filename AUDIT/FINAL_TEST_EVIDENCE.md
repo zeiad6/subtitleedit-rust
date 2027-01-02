@@ -878,3 +878,107 @@ push; Security, Fuzz and the tagless Release dry run dispatched with
 
 No tag or GitHub Release exists (`git tag -l` empty; `gh release list`
 empty); no production signing, package publication or release was performed.
+
+## 15. Wave 25 engine slices — EBU STL teletext options, ASR timing fixer/quality report, NoBreakAfterList (2027-01-02)
+
+Local `main` carried six unpushed commits above `origin/main`
+(`674461d`): `5aaf7a5` (EBU STL teletext options), `4b0f50d`, `2784e11`
+(no-break-after list and `CanBreak`), `81745e8`, `93b3abc` (ASR timing fixer
+and quality report), and `acc3d13` (`NoBreakAfterList` save/preserve API).
+`acc3d139fd1dbdd4089669eb633207271daff320` is the gated tree. No push,
+tag, release, signing or publication was performed for these commits at
+gate time.
+
+### 15.1 Module tests added
+
+- `crates/subtitle-formats/src/ebu.rs`: `EbuStlTeletextOptions`
+  (`use_box`, `use_double_height`), `to_bytes_with_options`, teletext box
+  `0Bh`/`0Ah` and double-height `0Dh` emission with open-subtitling ignore;
+  **+7 tests** (34 in `ebu.rs`). `subtitle-formats` package **1819**
+  (was 1812 at `2935717`). D-047 updated, remains `OPEN` (Rust defaults off
+  vs C# on; no CLI/desktop setting).
+- `crates/asr-engine/src/timing_fix.rs`: `find_percentage`,
+  `shorten_via_wave_peaks`, `sort_and_remove_overlaps`,
+  `shorten_long_duration`; **10 tests**.
+- `crates/asr-engine/src/quality.rs`: `SpeechToTextQualityReport` issue
+  types, `analyze`, counts, log text, non-speech/repeated matching, CalcAll
+  CPS, strict overlap boundary, HTML/ASS tag stripping, removed lines;
+  **10 tests**. `asr-engine` package **77** (57 at `674461d`, +20);
+  FP-044 moved `MISSING` -> `PARTIAL_PARITY`.
+- `crates/spellcheck/src/no_break_after.rs`: merged shipped + `_User.xml`
+  no-break-after lists, `can_break` with Portuguese region tracking,
+  `save_user_changes`, `save_items`, `preserve_added_items`; **28 tests**
+  (`20` in `4b0f50d`, `+1` guard test in `2784e11`, `+7` save/preserve in
+  `acc3d13`). `spellcheck` package **71** (43 at `674461d`, +28). D-110
+  stays `PARTIAL` (no bundled dictionaries, no Voikko/in-process Hunspell,
+  scalar indices, no auto-break consumer, no cross-call cache).
+- Static module-test counts: `ebu.rs` 34, `timing_fix.rs` 10,
+  `quality.rs` 10, `no_break_after.rs` 28.
+
+### 15.2 Local gates on `acc3d13`
+
+Full gate block (log `/tmp/opencode/gates-20270102-acc3d13.log`, raw test
+output `/tmp/opencode/tests-20270102-acc3d13.raw`):
+
+| Gate | Command | Result |
+|---|---|---|
+| Format | `cargo fmt --all -- --check` | exit 0 (`FMT_OK`) |
+| Whitespace | `git diff --check` | exit 0 (`DIFF_OK`) |
+| Compile | `cargo check --workspace --all-targets --locked --offline` | exit 0 (`CHECK_OK`, dev profile 1m 43s) |
+| Lint | `cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings` | exit 0 (`CLIPPY_OK`, 1m 00s) |
+| Tests | `cargo test --workspace --locked --offline --no-fail-fast` | exit 0 (`TEST_EXIT=0`) — **3123 passed, 0 failed, 0 ignored**, 72 result lines |
+| Docs | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --offline` | exit 0 (`DOC_OK`, 35.98s) |
+
+Workspace total **3123 passed, 0 failed, 0 ignored** across 72 result lines
+(baseline at `674461d`: 3068 per §14; delta +55: EBU +7, `asr-engine` +20
+(57→77), `spellcheck` +28 (43→71). The 20 ASR tests and 21 of the
+no-break-after tests were already in the 3116-test intermediate run on
+`93b3abc`; `acc3d13` adds the remaining +7). Package counts:
+`subtitle-formats` 1819, `asr-engine` 77, `spellcheck` 71,
+`subtitle-edit-desktop` 381, `subtitle-edit-cli` 52 unit + 35 integration,
+`ui-components` 43.
+
+`cargo deny check`, `gitleaks` and hosted `cargo audit` were not re-run for
+these commits because `Cargo.toml`, `Cargo.lock`, `deny.toml` and workflow
+files are unchanged; their latest green runs remain §12.5/§12.6.
+
+### 15.3 Error-memory rows (DB total 501 at writing)
+
+Rows recorded for this wave: `a1913cc1-c691-488a-b7f4-f3d37684bdc9`
+(E0061 `EbuStl::encode_text` arity after adding a parameter),
+`6e0bd01a-d224-409d-9deb-b1e9001b5f04` (E0382 moved value in `load_merged`),
+`db08817a-52e6-41e4-8481-11a8134ce14a` (clippy `collapsible_if` in
+`no_break_after.rs`), `cea97f7d-da12-495b-ab1f-6082ceff52ef` (clippy
+`chars_last_cmp`), `af1b3ff4-3d2d-4e24-9e1f-26965ce530bf` (rustdoc
+unclosed `<lang>` HTML tag), `fa4905bf-7a26-42ea-9163-36a56fb50882`
+(subagent hit its step limit before verification) and
+`4e4b658a-d698-45d3-9c89-02063a95f838` (free usage limit before changes).
+
+
+## 16. Updater audit remediation — D-121 raw-artifact contract (2027-01-02, commit `59be04d`)
+
+Commit `59be04d` (`fix(updater): publish and require raw desktop update
+executables (D-121)`) changes `crates/updater/src/lib.rs`, the updater example,
+desktop update test fixtures, release scripts and `.github/workflows/release.yml`.
+
+| Check | Command / artifact | Result |
+|---|---|---|
+| Updater tests | `cargo test -p updater --locked --offline` | **23 passed, 0 failed, 0 ignored** (includes `archive_artifacts_are_rejected_before_any_file_is_touched`) |
+| Desktop tests | `cargo test -p subtitle-edit-desktop --locked --offline` | **381 passed, 0 failed, 0 ignored** (fixtures use raw desktop artifact URLs/empty archive) |
+| Updater clippy | `cargo clippy -p updater --all-targets --locked --offline -- -D warnings` | exit 0 |
+| Dry-run rejection | `cargo run --locked -q -p updater --example release_dryrun -- --version 0.2.0 --artifact linux/x86_64=<...>.tar.gz` | exit 1: archive input refused (`archive must be raw executable binaries`) |
+| Dry-run raw acceptance | `cargo run --locked -q -p updater --example release_dryrun -- --version 0.2.0 --artifact linux/x86_64=<raw linux> --artifact windows/x86_64=<raw windows .exe>` | exit 0: `release_dryrun: PASS`; tampered bytes rejected |
+| Signing self-test | `CARGO_NET_OFFLINE=true scripts/release_signing_selftest.sh` | PASS, 13 selftest assertion lines; log `/tmp/opencode/updater-selftest-20270102.log` (throwaway keys; tampered `.deb`/`.rpm`/`SHA256SUMS.asc`/manifest rejected; wrong key rejected; passphrase key verified) |
+| Release workflow parse | Python `yaml.safe_load('.github/workflows/release.yml')` | OK, jobs `build`, `emulator-windows`, `emulator-linux`, `sbom`, `release` |
+| Shell syntax | `bash -n scripts/release_sign.sh scripts/release_signing_selftest.sh scripts/release_verify.sh` | exit 0 |
+| Formatting / whitespace | `cargo fmt --all -- --check`, `git diff --check` | exit 0 |
+
+`shellcheck`, `yamllint` and `actionlint` are not installed on this host
+(NOT_RUN). The hosted Release dry run has not yet run on `59be04d`; no tag,
+release, signing key or publication was created. Full workspace gates and
+hosted runs after the `wave25-cli` integration are recorded in §17.
+
+Error-memory rows: no new Rust build/test failures were produced by the
+final updater changes (the Python docs-edit script used explicit marker
+assertions); the audit findings are recorded in `AUDIT/DEFECT_REGISTER.md`
+D-121..D-126.

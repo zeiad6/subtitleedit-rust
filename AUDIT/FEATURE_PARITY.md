@@ -50,7 +50,7 @@ read-only `ARIB` and writable `Unknown 103`–`Unknown 108`).
 | `RealTime` | `realtime` | Done | unit |
 | `SubViewer20` | `subviewer` | Done | unit |
 | `AvidStl` | `avidstl` | Done for the binary Avid layout; refuses overlong or non-Windows-1252 text instead of truncating it | unit |
-| `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers; detection rejects 1,024-byte header-only files as the C# detector does while direct loading still reads them (D-047) | unit |
+| `Ebu` | `ebu` | Done for open and teletext EBU STL; refuses text the selected character table cannot represent and does not implement the Chinese 16-bit Unicode headers; teletext box (`0Bh`/`0Ah`) and double-height (`0Dh`) emission is available through `EbuStlTeletextOptions`/`to_bytes_with_options` (Rust defaults off, C# defaults on; open subtitling ignores the options like C#); detection rejects 1,024-byte header-only files as the C# detector does while direct loading still reads them (D-047) | unit |
 | `DvbTeletext` | `dvb_teletext` | Done for the binary `.dvbttx` reader and writer, registered as `DvbTeletext` with the name `DVB Teletext`; the module family carries the Hamming and page tables, parser and writer | unit + 3 fixtures |
 | `ScenaristClosedCaptions` | `scc` | Done for pop-on captions with C# colour/italic/alignment markup and drop-frame arithmetic, and for roll-up captions in the pragmatic CEA-608 RU2/RU3/RU4 plus carriage-return subset (not a full roll-up state machine; the writer emits pop-on only; C# truncation/unknown-character fallback stays a documented refusal) (D-046) | unit + C# parity |
 | `AdobeEncore`, `AdobeEncoreLineTabNewLine`, `AdobeEncoreLineTabs`, `AdobeEncoreTabs`, `AdobeEncoreWithLineNumbers`, `AdobeEncoreWithLineNumbersNtsc` | `adobe_encore` | Done for all six line layouts; `LineTabNewLine` ports the C# `AutoBreakLineMoreThanTwoLines` DP with C# 43/33 defaults and continuation indentation (called only for 3+ line cues), writers strip tags with `RemoveHtmlTags(text, true)` semantics, readers replace `//` joins and alternate `@Italic@` then run `FixInvalidItalicTags`, and frame-rate-aware constructors exist (default 23.976). Remaining approximation: the short-cue split omits the C# `AutoBreakLinePrivate`/`TextSplit.AutoBreak` heuristics and language detection; no C# fixture corpus (D-048, D-051) | unit + desktop `.txt` Save-As |
@@ -778,14 +778,14 @@ Supporting: `ITtsEngine.cs`, `TtsEngineCatalog.cs`, `TtsOutputFolder.cs`, `IPerL
 | Edit | `Edit/` | find/replace, casing, merge/split, duration adjustment (`AdjustDuration`) | P0 | |
 | Files | `Files/` | open/save, import plain text, forced-aligner setup | P0 | |
 | Subtitle comparison | `Files/Compare/` | two-file cue alignment, difference flags, counts and word statistics | P1 | Rust: `subtitle-engine::compare` and `subtitle-edit-cli compare` port the comparison core of `CompareAligner`/`CompareViewModel` with 14 engine tests and 6 CLI tests; no desktop compare window, in-cell character highlighting, merge actions or `HH:MM:SS:FF` display-equality mode (CHANGELOG 2026-12-17) |
-| Spell-check | `SpellCheck/` | `SpellCheckManager` change-all rewrite and UseAlways list, spell-check window, per-word change/undo | P1 | Rust: engine in `crates/spellcheck` (43 tests), CLI `spellcheck` verb (2026-12-27; 2027-01-01 adds `--change-all`/`--no-use-always` and replacement reporting), and a desktop spell-check panel (`apps/desktop/src/spell.rs`, 2026-12-30; 2027-01-01 adds per-word undo, ignore all, add-name, UseAlways editor with `spell_remember_use_always`, change-all rewrite and `<lang>_UseAlways.xml` persistence — D-108 FIXED). Remaining engine internals (no `NoBreakAfterList`, no bundled dictionaries, external backend only, scalar indices) are D-110 PARTIAL; token-boundary change-all and localized helper errors fixed 2026-12-31 (D-113, D-114) |
+| Spell-check | `SpellCheck/` | `SpellCheckManager` change-all rewrite and UseAlways list, spell-check window, per-word change/undo | P1 | Rust: engine in `crates/spellcheck` (71 tests; 2027-01-02 adds `no_break_after` — `NoBreakAfterListFile` merged list + user overlay, `CanBreak` rules, save/preserve API, 28 module tests with documented regex/cache approximations), CLI `spellcheck` verb (2026-12-27; 2027-01-01 adds `--change-all`/`--no-use-always` and replacement reporting), and a desktop spell-check panel (`apps/desktop/src/spell.rs`, 2026-12-30; 2027-01-01 adds per-word undo, ignore all, add-name, UseAlways editor with `spell_remember_use_always`, change-all rewrite and `<lang>_UseAlways.xml` persistence — D-108 FIXED). Remaining engine internals (no bundled dictionaries, external backend only, scalar indices, no local auto-break consumer) are D-110 PARTIAL; token-boundary change-all and localized helper errors fixed 2026-12-31 (D-113, D-114) |
 | Options/Settings | `Options/` | General (offline mode toggle), languages, proxy | P0 | `OfflineMode` default on |
 | OCR | `Ocr/` | OCR window, engines, download, binary/nOCR training, fallback DB, color chooser | P1 | |
 | Subtitle styling | `Assa/`, `Ssa/`, `WebVtt/`, `Ytt/` | ASS/SSA/WebVTT/YTT styling and conversion | P1 | |
 | Sync | `Sync/` | time-code adjustment, frame rate, SMPTE | P1 | |
 | Tools | `Tools/` | improve time codes, speech-to-text transcript, TTS | P1 | |
 | Translate | `Translate/` | auto-translate row, dictionary, post-process | P1 | |
-| Video / ASR | `Video/SpeechToText/` | ASR engines, model download, timing fixer, quality report | P1 | |
+| Video / ASR | `Video/SpeechToText/` | ASR engines, model download, timing fixer, quality report | P1 | Rust `asr-engine` ports `SpeechToTextTimingFixer` (`timing_fix.rs`: `shorten_via_wave_peaks`, `sort_and_remove_overlaps`, `shorten_long_duration`) and `SpeechToTextQualityReport` (`quality.rs`: `analyze`, counts, log string) with 20 module tests (2027-01-02); no CLI/desktop wiring or quality-report UI yet |
 | Video / TTS | `Video/TextToSpeech/` | 34 engines, voice cloning, review, actor mapping | P1 | |
 | Help | `Help/` | about, screenshots | P2 | |
 
@@ -867,7 +867,7 @@ Persisted as JSON in user settings directory; no settings-directory relocation (
 |---|---|---|---|
 | Name list | `NameList.cs`, `NameListIndex.cs` | P0 | custom names |
 | Abbreviation list | `AbbreviationList.cs` | P0 | |
-| No-break-after list | `NoBreakAfterListFile.cs`, `NoBreakAfterItem.cs`, `NoBreakAfterListInfo.cs` | P1 | |
+| No-break-after list | `NoBreakAfterListFile.cs`, `NoBreakAfterItem.cs`, `NoBreakAfterListInfo.cs` | P1 | Ported 2027-01-02 in `crates/spellcheck/src/no_break_after.rs`: merged shipped + `_User.xml` list load, `CanBreak` rules, `save_user_changes`/`save_items`/`preserve_added_items`; 28 tests; documented approximations: Rust regex subset, no cross-call cache |
 | User dictionary | `UserDictionaryXml.cs` | P0 | |
 | Word splitting | `StringWithoutSpaceSplitToWords.cs` | P1 | |
 | Hunspell binding | `WeCantSpell.Hunspell` 7.0.1 (NuGet) | P0 | LGPL/MPL/GPL tri-licence upstream; licence file only |
@@ -885,10 +885,17 @@ change-all rewrite and `<lang>_UseAlways.xml` list, and the desktop panel adds
 per-word undo, ignore all, add-name, a UseAlways editor and the
 `spell_remember_use_always` preference (D-108 FIXED); the CLI `spellcheck`
 verb accepts `--change-all FROM=TO` and `--no-use-always` and reports
-automatic replacements. Still not ported: `NoBreakAfterListFile` (deferred;
-no local auto-break feature), bundled dictionaries, Voikko/in-process Hunspell
-and UTF-16 indices (D-110 PARTIAL). Token-boundary change-all and localized
-helper errors were fixed on 2026-12-31 (D-113, D-114). Details and tests:
+automatic replacements. 2027-01-02 spell-check engine slice: `no_break_after`
+(`NoBreakAfterListFile.cs`, 28 module tests) ports the merged shipped + user
+no-break-after lists, `CanBreak` rules with Portuguese region tracking and the
+`SaveUserChanges`/`SaveItems`/`PreserveAddedItems` write API, with documented
+approximations (Rust `regex` subset, no cross-call cache, no auto-break
+consumer yet); `asr-engine` gains the speech-to-text timing fixer and quality
+report modules (D-110 updated, not closed). Still not ported: bundled
+dictionaries, Voikko/in-process Hunspell, UTF-16 indices, and a local
+auto-break consumer for the no-break-after rules (D-110 PARTIAL).
+Token-boundary change-all and localized helper errors were fixed on
+2026-12-31 (D-113, D-114). Details and tests:
 `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` §C and `AUDIT/FINAL_TEST_EVIDENCE.md`.
 
 ---

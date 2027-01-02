@@ -5,6 +5,99 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Update system — raw executable update artifacts and audit remediation — 2027-01-02
+
+#### Security
+
+- Fixed D-121 (updater audit F-01): signed update manifests previously listed
+  portable `.tar.gz`/`.zip` archives while `apply_verified_update` overwrites
+  `current_exe()` with downloaded bytes verbatim and has no extractor. A real
+  signed update would have replaced the desktop executable with archive bytes
+  before a pending-update marker existed. `crates/updater/src/lib.rs` now
+  refuses a non-empty `archive` label or known archive URL/file suffix
+  (`.tar.gz`, `.tgz`, `.tar.xz`, `.txz`, `.tar.bz2`, `.tbz2`, `.tar`, `.zip`,
+  `.7z`, `.rar`, `.dmg`, `.deb`, `.rpm`) in `validate_manifest` and at the top
+  of `apply_verified_update`, before any file is touched. Regression test:
+  `archive_artifacts_are_rejected_before_any_file_is_touched`.
+- Recorded remaining audit findings D-122..D-126 in
+  `AUDIT/DEFECT_REGISTER.md`: owner-blocked feed/trust anchor and OS signing
+  (F-02/F-06), recovery/health-state gaps (F-03), download/cancellation,
+  package-managed detection/handoff and unenforced `mandatory`/
+  `min_supported_version` (F-04/F-05/F-09), and test/workflow hardening
+  (F-07/F-08).
+
+#### Changed
+
+- Release pipeline (`.github/workflows/release.yml`) stages and uploads raw
+  per-target desktop executables (`subtitle-edit-desktop-linux-x64`,
+  `subtitle-edit-desktop-windows-x64.exe`) alongside the portable archives,
+  requires ELF/PE magic, byte-compares each raw binary with the matching
+  portable archive member and runs the raw Linux binary's `--version`; the
+  dry-run manifest lists the raw files. Portable archives remain manual
+  downloads and are not update-feed artifacts.
+- `scripts/release_sign.sh` signs raw desktop executables in the manifest;
+  `scripts/release_signing_selftest.sh` fixtures create raw files alongside
+  archives/packages. `crates/updater/examples/release_dryrun.rs` documents the
+  raw contract, rejects archive paths and writes an empty `archive` label.
+  Desktop update test fixtures, `docs/engineering/UPDATE_SYSTEM.md` and
+  `packaging/README.md` updated.
+
+#### Tests
+
+- `cargo test -p updater --locked --offline`: 23 passed, 0 failed. Desktop:
+  381 passed, 0 failed. `cargo clippy -p updater --all-targets --locked
+  --offline -- -D warnings` exit 0. `release_dryrun` rejects an archive input
+  (exit 1) and passes raw inputs (exit 0); `release_signing_selftest.sh` PASS
+  (13 assertions). Hosted Release dry run pending push; no tag/release/feed
+  publication.
+
+
+### Wave 25 engine slices — EBU STL teletext options, ASR timing fixer/quality report, NoBreakAfterList — 2027-01-02
+
+#### Added
+
+- EBU STL (`crates/subtitle-formats/src/ebu.rs`, `5aaf7a5`):
+  `EbuStlTeletextOptions` (`use_box`, `use_double_height`) and
+  `EbuStl::to_bytes_with_options`; teletext headers (`DSC=1`/`2`) emit the
+  C# start/end box (`0Bh`/`0Ah`) and double-height (`0Dh`) control codes
+  when enabled, open subtitling (`DSC=0`) ignores the options as C# does.
+  Rust defaults stay both `false` (C# defaults both `true`), so plain
+  `to_bytes` output is unchanged; not wired to CLI/desktop yet (D-047).
+- Speech-to-text timing fixer (`crates/asr-engine/src/timing_fix.rs`,
+  `81745e8`): `find_percentage`, `shorten_via_wave_peaks` (C# 0.05/0.025/0.05 s
+  scan steps, `-1` early exits, 600 ms minimum-duration restore),
+  `sort_and_remove_overlaps` and `shorten_long_duration`; waveform input is
+  `audio_engine::Waveform` with buckets per second `1000 / bucket_ms`.
+- Speech-to-text quality report (`crates/asr-engine/src/quality.rs`,
+  `81745e8`, `93b3abc`): `SpeechToTextQualityReport`, issue types/counts and
+  log text; non-speech and repeated-text matching, duration and CalcAll CPS
+  checks, strict `> 0.5 ms` overlap boundary, HTML/ASS tag stripping and
+  removed-line tracking.
+- Spell-check no-break-after rules (`crates/spellcheck/src/no_break_after.rs`,
+  `4b0f50d`, `2784e11`, `acc3d13`): `NoBreakAfterListFile`/
+  `NoBreakAfterListInfo`/`NoBreakAfterItem` and the `Utilities.CanBreak` rules
+  ported — merged `<lang>_NoBreakAfterList.xml` + `_User.xml` overlay load,
+  `can_break` with Portuguese region tracking, `save_user_changes`,
+  `save_items` and `preserve_added_items`.
+
+#### Changed
+
+- Documented approximations: the no-break-after module compiles regex entries
+  with the Rust `regex` subset (no lookaround/backreferences) and keeps no
+  cross-call list cache (upstream caches per language); the timing fixer and
+  quality report have no CLI/desktop wiring yet; EBU teletext options default
+  off where C# defaults on and are not exposed in settings.
+- `AUDIT/DEFECT_REGISTER.md` (D-047, D-110), `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md`
+  (FP-004, FP-020/021, FP-044, summary counts), `AUDIT/FEATURE_PARITY.md` and
+  `AUDIT/COMPETITIVE_FEATURE_MATRIX.md` updated. CLI/desktop wiring,
+  quality-report UI and the remaining dictionary/Voikko/UTF-16 gaps stay open.
+
+#### Tests
+
+- Module tests: `timing_fix` 10, `quality` 10, `no_break_after` 28,
+  `ebu` +7 (`ebu.rs` 34 total); workspace totals recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md`.
+
 ### Format-parity wave — Adobe Encore, frame clocks, EBU-TT and Netflix TTML — 2027-01-01
 
 #### Added
