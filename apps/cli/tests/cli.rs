@@ -14,8 +14,16 @@ fn binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_subtitle-edit-cli"))
 }
 
+/// Read a written file as text, stripping a leading UTF-8 BOM (text
+/// writers following the C# `SaveTextFormat` policy emit one by default).
 fn text(path: &Path) -> String {
-    String::from_utf8(read_capped(path).expect("the file reads")).expect("the text is UTF-8")
+    let text =
+        String::from_utf8(read_capped(path).expect("the file reads")).expect("the text is UTF-8");
+    text.strip_prefix('\u{feff}').unwrap_or(&text).to_string()
+}
+
+fn raw_bytes(path: &Path) -> Vec<u8> {
+    read_capped(path).expect("the file reads")
 }
 
 fn run(arguments: &[&str]) -> Output {
@@ -598,6 +606,69 @@ fn lint_of_a_clean_file_reports_clean_and_exits_zero() {
 }
 
 #[test]
+fn lint_settings_overrides_thresholds_and_warns_on_unknown_keys() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("long-line.srt");
+    let long_line = "x".repeat(45);
+    write(
+        &input,
+        &format!("1\n00:00:00,500 --> 00:00:02,000\n{long_line}\n"),
+    );
+
+    let default_output = run(&["lint", input.to_str().expect("a UTF-8 path"), "--json"]);
+    assert_eq!(default_output.status.code(), Some(1));
+    let default_json: serde_json::Value =
+        serde_json::from_slice(&default_output.stdout).expect("the lint JSON parses");
+    assert_eq!(
+        default_json["files"][0]["issues"][0]["type"],
+        "line-too-long"
+    );
+
+    let settings = directory.path().join("settings.json");
+    write(
+        &settings,
+        r#"{"general": {"subtitleLineMaximumLength": 50}, "typo": 1}"#,
+    );
+    let output = run(&[
+        "lint",
+        input.to_str().expect("a UTF-8 path"),
+        "--settings",
+        settings.to_str().expect("a UTF-8 path"),
+    ]);
+    assert!(
+        output.status.success(),
+        "stderr: {}\nstdout: {}",
+        String::from_utf8_lossy(&output.stderr),
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("warning: Ignoring unknown key(s) in --settings file: typo."),
+        "{stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("All 1 file(s) clean."), "{stdout}");
+
+    let bad_settings = directory.path().join("bad.json");
+    write(
+        &bad_settings,
+        r#"{"general": {"subtitleLineMaximumLength": 0}}"#,
+    );
+    let bad = run(&[
+        "lint",
+        input.to_str().expect("a UTF-8 path"),
+        "--settings",
+        bad_settings.to_str().expect("a UTF-8 path"),
+    ]);
+    assert_eq!(bad.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&bad.stderr).contains("must be an integer >= 1"),
+        "{}",
+        String::from_utf8_lossy(&bad.stderr)
+    );
+}
+
+#[test]
 fn lint_json_reports_findings_with_upstream_messages_and_exits_one() {
     let directory = tempfile::tempdir().expect("a temp directory");
     let input = directory.path().join("issues.srt");
@@ -1035,4 +1106,401 @@ fn spellcheck_text_output_reports_automatic_replacements() {
         stdout.contains("1 automatic use-always replacement(s) applied.\n"),
         "{stdout}"
     );
+}
+
+const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
+
+/// Run one convert and return its raw output bytes, asserting success.
+fn convert_bytes(args: &[&str], output: &Path) -> Vec<u8> {
+    let output_args: Vec<String> = args
+        .iter()
+        .map(|arg| {
+            if *arg == "{OUT}" {
+                output.to_str().expect("a UTF-8 path").to_string()
+            } else {
+                (*arg).to_string()
+            }
+        })
+        .collect();
+    let references: Vec<&str> = output_args.iter().map(String::as_str).collect();
+    let result = run(&references);
+    assert!(
+        result.status.success(),
+        "args: {args:?}\nstderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    raw_bytes(output)
+}
+
+#[test]
+fn convert_defaults_to_a_utf8_bom() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+    let output = directory.path().join("out.srt");
+    let bytes = convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+        ],
+        &output,
+    );
+    assert!(bytes.starts_with(&UTF8_BOM), "{bytes:?}");
+}
+
+#[test]
+fn convert_encoding_variants_control_the_bom() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+
+    for (flag, encoded) in [
+        ("--encoding=utf-8", true),
+        ("--encoding:utf-8-bom", true),
+        ("--encoding", false),
+    ] {
+        let output = directory.path().join(format!("out-{flag}.srt"));
+        let mut args = vec![
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+        ];
+        let expects_bom = encoded;
+        if flag == "--encoding" {
+            args.push("--encoding");
+            args.push("utf-8-no-bom");
+        } else {
+            args.push(flag);
+        }
+        let bytes = convert_bytes(&args, &output);
+        assert_eq!(bytes.starts_with(&UTF8_BOM), expects_bom, "{flag}");
+    }
+}
+
+#[test]
+fn convert_empty_encoding_and_fallback_are_skipped() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+    let output = directory.path().join("out.srt");
+    // Empty/whitespace values must not fail validation and must leave the
+    // default (UTF-8 BOM) policy in place.
+    let bytes = convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--encoding:",
+            "--input-encoding-fallback=  ",
+        ],
+        &output,
+    );
+    assert!(bytes.starts_with(&UTF8_BOM), "{bytes:?}");
+}
+
+#[test]
+fn convert_unknown_encoding_fails_fast_with_a_hint() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+    let output = directory.path().join("out.srt");
+    let result = run(&[
+        "convert",
+        input.to_str().expect("a UTF-8 path"),
+        "--to",
+        "srt",
+        "--output",
+        output.to_str().expect("a UTF-8 path"),
+        "--encoding",
+        "bogus-encoding",
+    ]);
+    assert_eq!(result.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("Unknown encoding 'bogus-encoding' for --encoding"),
+        "{stderr}"
+    );
+    assert!(!output.exists());
+}
+
+#[test]
+fn convert_source_encoding_preserves_input_bom_state() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+
+    let plain = directory.path().join("plain.srt");
+    write(&plain, SRT);
+    let plain_out = directory.path().join("plain-out.srt");
+    let bytes = convert_bytes(
+        &[
+            "convert",
+            plain.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--encoding:source",
+        ],
+        &plain_out,
+    );
+    assert!(!bytes.starts_with(&UTF8_BOM), "{bytes:?}");
+
+    let bommed = directory.path().join("bom.srt");
+    let mut contents = UTF8_BOM.to_vec();
+    contents.extend_from_slice(SRT.as_bytes());
+    std::fs::write(&bommed, &contents).expect("the fixture writes");
+    let bom_out = directory.path().join("bom-out.srt");
+    let bytes = convert_bytes(
+        &[
+            "convert",
+            bommed.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--encoding",
+            "source",
+        ],
+        &bom_out,
+    );
+    assert!(bytes.starts_with(&UTF8_BOM), "{bytes:?}");
+}
+
+#[test]
+fn convert_input_encoding_fallback_decodes_legacy_bytes() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("legacy.srt");
+    // "café" in windows-1252: é is the single byte 0xE9, invalid UTF-8.
+    let mut contents: Vec<u8> = b"1\n00:00:00,500 --> 00:00:02,000\ncaf".to_vec();
+    contents.push(0xE9);
+    contents.extend_from_slice(b"\n");
+    std::fs::write(&input, &contents).expect("the fixture writes");
+    let output = directory.path().join("out.srt");
+    convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--inputencodingfallback:windows-1252",
+        ],
+        &output,
+    );
+    assert!(text(&output).contains("café"), "{}", text(&output));
+}
+
+#[test]
+fn convert_webvtt_forces_bom_and_itunes_forces_no_bom() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+
+    let vtt = directory.path().join("out.vtt");
+    let bytes = convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "vtt",
+            "--output",
+            "{OUT}",
+            "--encoding",
+            "utf-8-no-bom",
+        ],
+        &vtt,
+    );
+    assert!(bytes.starts_with(&UTF8_BOM), "{bytes:?}");
+
+    let itt = directory.path().join("out.itt");
+    let bytes = convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "iTunes Timed Text",
+            "--output",
+            "{OUT}",
+            "--encoding",
+            "utf-8-bom",
+        ],
+        &itt,
+    );
+    assert!(!bytes.starts_with(&UTF8_BOM), "{bytes:?}");
+}
+
+#[test]
+fn convert_rtf_output_is_ascii() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, "1\n00:00:00,500 --> 00:00:02,000\ncafé ☃\n");
+    let output = directory.path().join("out.rtf");
+    let bytes = convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "rtf",
+            "--output",
+            "{OUT}",
+        ],
+        &output,
+    );
+    assert!(bytes.iter().all(|byte| *byte < 0x80), "{bytes:?}");
+    assert!(
+        !bytes.windows(2).any(|pair| pair == [0xC3, 0xA9]),
+        "{bytes:?}"
+    );
+    assert!(bytes.contains(&b'?'), "{bytes:?}");
+}
+
+#[test]
+fn convert_settings_colon_and_equals_forms_load_and_warn_on_unknown_keys() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+    let settings = directory.path().join("cfg.json");
+    write(
+        &settings,
+        r#"{"generall": {"subtitleLineMaximumLength": 30}}"#,
+    );
+
+    for (label, form) in [
+        ("colon", format!("--settings:{}", settings.display())),
+        ("equals", format!("--settings={}", settings.display())),
+    ] {
+        let output = directory.path().join(format!("out-{label}.srt"));
+        let result = run(&[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            output.to_str().expect("a UTF-8 path"),
+            &form,
+        ]);
+        assert!(
+            result.status.success(),
+            "{label}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        let expected = "warning: Ignoring unknown key(s) in --settings file: generall. Check for typos, or update seconv if the key was added in a newer version.";
+        assert!(stderr.contains(expected), "{label}: {stderr}");
+    }
+}
+
+#[test]
+fn convert_empty_settings_path_is_skipped() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+    // Every empty-valued --settings form is ignored (no settings loaded,
+    // no clap empty-value error) and conversion proceeds with defaults.
+    for (label, form_args) in [
+        ("colon", vec!["--settings:"]),
+        ("equals", vec!["--settings="]),
+        ("space", vec!["--settings", ""]),
+        ("space-whitespace", vec!["--settings", "  "]),
+    ] {
+        let output = directory.path().join(format!("out-{label}.srt"));
+        let mut args: Vec<&str> = vec![
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+        ];
+        args.extend(form_args);
+        let bytes = convert_bytes(&args, &output);
+        assert!(bytes.starts_with(&UTF8_BOM), "{label}: {bytes:?}");
+    }
+}
+
+#[test]
+fn convert_profile_without_settings_is_an_error() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+    let output = directory.path().join("out.srt");
+    let result = run(&[
+        "convert",
+        input.to_str().expect("a UTF-8 path"),
+        "--to",
+        "srt",
+        "--output",
+        output.to_str().expect("a UTF-8 path"),
+        "--profile",
+        "demo",
+    ]);
+    assert_eq!(result.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains("--profile requires --settings:<path.json>"),
+        "{stderr}"
+    );
+    assert!(!output.exists());
+}
+
+#[test]
+fn convert_profile_selects_an_overlay_and_rejects_unknown_names() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+    let settings = directory.path().join("profiles.json");
+    write(&settings, r#"{"profiles": {"demo": {}, "other": null}}"#);
+
+    let output = directory.path().join("out.srt");
+    let selected = run(&[
+        "convert",
+        input.to_str().expect("a UTF-8 path"),
+        "--to",
+        "srt",
+        "--output",
+        output.to_str().expect("a UTF-8 path"),
+        "--settings",
+        settings.to_str().expect("a UTF-8 path"),
+        "--profile",
+        "demo",
+    ]);
+    assert!(
+        selected.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&selected.stderr)
+    );
+    assert!(output.exists());
+
+    let missing_output = directory.path().join("missing.srt");
+    let missing = run(&[
+        "convert",
+        input.to_str().expect("a UTF-8 path"),
+        "--to",
+        "srt",
+        "--output",
+        missing_output.to_str().expect("a UTF-8 path"),
+        "--settings",
+        settings.to_str().expect("a UTF-8 path"),
+        "--profile",
+        "absent",
+    ]);
+    assert_eq!(missing.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&missing.stderr);
+    assert!(
+        stderr.contains(
+            "error: Loading --settings file: Profile 'absent' not found in settings. Available: demo, other"
+        ),
+        "{stderr}"
+    );
+    assert!(!missing_output.exists());
 }

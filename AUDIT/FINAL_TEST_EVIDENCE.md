@@ -982,3 +982,36 @@ Error-memory rows: no new Rust build/test failures were produced by the
 final updater changes (the Python docs-edit script used explicit marker
 assertions); the audit findings are recorded in `AUDIT/DEFECT_REGISTER.md`
 D-121..D-126.
+
+
+## 17. Wave 25 CLI slice — settings/profile overlay and encoding options (2027-01-02, base `733e15e`)
+
+This slice integrates the previously uncommitted `wave25-cli` work
+(`apps/cli/src/{encoding.rs,settings.rs,lib.rs,main.rs}`,
+`apps/cli/tests/cli.rs`, `apps/cli/Cargo.toml`, `Cargo.lock`) plus the
+`no_break_after.rs` test-region guard, and completes the `--profile` overlay
+with C# error parity (`SeConvSettings.ApplyToLibSe`) and validation of
+unselected profile bodies.
+
+### 17.1 Local gates on the final code tree
+
+| Check | Command | Result |
+|---|---|---|
+| Formatting | `cargo fmt --all -- --check` | exit 0 |
+| Whitespace | `git diff --check` | exit 0 |
+| Check | `cargo check --locked --workspace --all-targets` | exit 0 |
+| Clippy | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` | exit 0 |
+| Rustdoc | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps` | exit 0 |
+| Tests | `cargo test --locked --workspace` | **3177 passed, 0 failed, 0 ignored** across 72 result lines |
+| CLI tests | `cargo test --locked -p subtitle-edit-cli` | 86 unit + 48 integration passed, 0 failed |
+
+Log: `/tmp/opencode/gates-20270102-wave25cli-sync-final.log`.
+Package counts of note: CLI 86 unit + 48 integration, desktop 381,
+`subtitle-formats` 1819, `spellcheck` 85. `cargo deny`, `gitleaks` and hosted
+`cargo audit` are not re-run here (dependencies add only `encoding_rs`, already
+in the workspace lockfile; Security workflow runs on push).
+
+### 17.2 Hosted verification
+
+Pending push; recorded after push in §17.3. No tag, release, signing key or
+publication was created.

@@ -23,7 +23,9 @@
 //!   a time (`local-providers`); this CLI configures no cloud provider, so
 //!   text stays on the machine and a missing local model is an error.
 
+pub mod encoding;
 pub mod lint;
+pub mod settings;
 pub mod spell_check;
 
 use std::collections::HashMap;
@@ -31,6 +33,7 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use crate::encoding::ConvertOptions;
 use asr_engine::runtime::WhisperCli;
 use cloud_providers::{CloudAi, cloud_error};
 use local_providers::{LlamaCompletion, LocalTranslation};
@@ -41,7 +44,7 @@ use subtitle_engine::{
     repair::{RepairReport, repair},
     validation::{ValidationIssue, ValidationRules, ValidationSeverity, validate_with},
 };
-use subtitle_formats::text::decode_lines;
+use subtitle_formats::text::{decode_lines, split_lines};
 use subtitle_formats::{
     BinaryFormatRegistry, BinarySubtitleFormat, FormatRegistry, Subtitle, SubtitleFormat,
 };
@@ -178,6 +181,16 @@ pub struct LoadedSubtitle {
     pub binary: bool,
     /// The detected text encoding, absent for binary formats.
     pub encoding: Option<String>,
+    /// Whether a UTF-8 BOM (EF BB BF) was present at the start of the input
+    /// and stripped during decoding. Used by `--encoding source` output to
+    /// preserve BOM vs no-BOM.
+    pub utf8_bom: bool,
+    /// UTF-16 endianness for `--encoding source` output: `Some(true)` for
+    /// little-endian, `Some(false)` for big-endian, `None` when the input is
+    /// not UTF-16. Set for a UTF-16 BOM or for a no-BOM UTF-16 input found by
+    /// the zero-byte sniff, so source output is written as UTF-16 with a BOM
+    /// (matching the C# `Encoding.Unicode`/`BigEndianUnicode` preamble).
+    pub utf16_bom: Option<bool>,
 }
 
 /// The writer selected by `--to`.
@@ -207,16 +220,46 @@ impl Writer {
         }
     }
 
-    /// Serialize `subtitle` into this writer's bytes.
+    /// Serialize `subtitle` into this writer's bytes, applying the C#
+    /// `SaveTextFormat` policy with default options: exact `WebVTT` gets
+    /// UTF-8 with BOM, exact `iTunes Timed Text` gets UTF-8 without BOM, an
+    /// RTF writer gets ASCII, and everything else UTF-8 with BOM. Binary
+    /// writers are unaffected.
     pub fn serialize(&self, subtitle: &Subtitle) -> Result<Vec<u8>, CliError> {
+        self.serialize_encoded(
+            subtitle,
+            &encoding::ConvertOptions::default(),
+            None,
+            Some(self.extension()),
+        )
+    }
+
+    /// Serialize like [`Writer::serialize`], but take the output path's
+    /// extension into account for the `.rtf` ASCII rule (an extensionless
+    /// path is not `.rtf`, matching C# `Path.GetExtension`).
+    pub fn serialize_for_path(
+        &self,
+        subtitle: &Subtitle,
+        output: &Path,
+    ) -> Result<Vec<u8>, CliError> {
+        self.serialize_encoded(
+            subtitle,
+            &encoding::ConvertOptions::default(),
+            None,
+            output.extension().and_then(std::ffi::OsStr::to_str),
+        )
+    }
+
+    /// Serialize into bytes for `output`, applying the C# `SaveTextFormat`
+    /// policy with `options` and `loaded` (for `--encoding source`).
+    fn serialize_encoded(
+        &self,
+        subtitle: &Subtitle,
+        options: &encoding::ConvertOptions,
+        loaded: Option<&LoadedSubtitle>,
+        output_extension: Option<&str>,
+    ) -> Result<Vec<u8>, CliError> {
         match &self.kind {
-            WriterKind::Text(format) => format
-                .to_text(subtitle, String::new())
-                .map(String::into_bytes)
-                .map_err(|error| CliError::Serialize {
-                    format: format.name().to_string(),
-                    message: error.to_string(),
-                }),
             WriterKind::Binary(format) => {
                 format
                     .to_bytes(subtitle)
@@ -224,6 +267,19 @@ impl Writer {
                         format: format.name().to_string(),
                         message: error.to_string(),
                     })
+            }
+            WriterKind::Text(format) => {
+                let text = format.to_text(subtitle, String::new()).map_err(|error| {
+                    CliError::Serialize {
+                        format: format.name().to_string(),
+                        message: error.to_string(),
+                    }
+                })?;
+                Ok(encode_text(
+                    &text,
+                    encoding::resolve_output_form(format.name(), output_extension, options),
+                    loaded,
+                ))
             }
         }
     }
@@ -332,6 +388,8 @@ pub fn load(path: &Path) -> Result<LoadedSubtitle, CliError> {
             extension: format.extension().to_string(),
             binary: true,
             encoding: None,
+            utf8_bom: false,
+            utf16_bom: None,
         });
     }
 
@@ -352,6 +410,8 @@ pub fn load(path: &Path) -> Result<LoadedSubtitle, CliError> {
         extension: format.extension().to_string(),
         binary: false,
         encoding: Some(encoding.to_string()),
+        utf8_bom: false,
+        utf16_bom: None,
     })
 }
 
@@ -364,12 +424,259 @@ pub struct Conversion {
     pub bytes: usize,
 }
 
-/// Load `input`, serialize it with `writer`, and write `output` atomically.
-pub fn convert(
+/// Load `input` with encoding options, through the binary registry first, then
+/// the text registry. Binary inputs are unaffected by the options.
+///
+/// Text decoding precedence:
+/// - Explicit `--encoding <name>` (not `source`): BOM at the start (UTF-8,
+///   UTF-16LE, UTF-16BE) still determines decoding and is stripped; without
+///   BOM the bytes are decoded with the selected encoding. The fallback is
+///   ignored. UTF-32 BOMs are a typed error rather than silent corruption.
+/// - `--encoding source` or only `--input-encoding-fallback`: BOMs first, then
+///   no-BOM UTF-16 sniff, then a valid-UTF-8 check, else the fallback
+///   encoding. `--encoding source` with no fallback uses the existing
+///   `decode_lines` auto-detection and records BOM presence.
+/// - Without `--encoding` and without fallback: existing `decode_lines`
+///   behavior exactly.
+pub fn load_with_encoding(
+    path: &Path,
+    options: &ConvertOptions,
+) -> Result<LoadedSubtitle, CliError> {
+    let bytes = read_capped(path)?;
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+
+    if let Some(format) = BinaryFormatRegistry::detect_best(&bytes, &file_name) {
+        let mut subtitle = Subtitle::empty();
+        format
+            .load_subtitle_bytes(&mut subtitle, &bytes, &file_name)
+            .map_err(|error| CliError::Load {
+                path: path.to_path_buf(),
+                format: format.name().to_string(),
+                message: error.to_string(),
+            })?;
+        return Ok(LoadedSubtitle {
+            subtitle,
+            format_name: format.name().to_string(),
+            extension: format.extension().to_string(),
+            binary: true,
+            encoding: None,
+            utf8_bom: false,
+            utf16_bom: None,
+        });
+    }
+
+    let has_utf8_bom = bytes.starts_with(&[0xEF, 0xBB, 0xBF]);
+    let has_utf16le_bom = bytes.starts_with(&[0xFF, 0xFE]);
+    let has_utf16be_bom = bytes.starts_with(&[0xFE, 0xFF]);
+    let has_utf32_bom =
+        bytes.starts_with(&[0xFF, 0xFE, 0, 0]) || bytes.starts_with(&[0, 0, 0xFE, 0xFF]);
+
+    if has_utf32_bom {
+        return Err(CliError::Usage(
+            "UTF-32 BOM input is not supported".to_string(),
+        ));
+    }
+
+    let no_options = options.encoding.is_none() && options.input_encoding_fallback.is_none();
+    let (lines, encoding_name, utf8_bom, utf16_bom) = if no_options {
+        // Without encoding options, keep the existing `decode_lines` behavior
+        // exactly (BOM handling, valid UTF-8, chardetng fallback).
+        let (detected_lines, detected_encoding) = decode_lines(&bytes);
+        (
+            detected_lines,
+            detected_encoding.to_string(),
+            has_utf8_bom,
+            if has_utf16le_bom {
+                Some(true)
+            } else if has_utf16be_bom {
+                Some(false)
+            } else {
+                None
+            },
+        )
+    } else {
+        match encoding::decode_text_with_options(
+            &bytes,
+            options.encoding,
+            options.input_encoding_fallback,
+        ) {
+            Ok(Some(detected)) => {
+                let text = detected.decode(&bytes);
+                let utf8_bom = matches!(detected, encoding::InputEncoding::Utf8 { bom: true });
+                let utf16_bom = match detected {
+                    encoding::InputEncoding::Utf16 { little_endian, .. } => Some(little_endian),
+                    _ => None,
+                };
+                (
+                    split_lines(&text),
+                    detected.name().to_string(),
+                    utf8_bom,
+                    utf16_bom,
+                )
+            }
+            Ok(None) => {
+                // `--encoding source` with no fallback and nothing detected:
+                // existing `decode_lines` auto-detection.
+                let (detected_lines, detected_encoding) = decode_lines(&bytes);
+                (detected_lines, detected_encoding.to_string(), false, None)
+            }
+            Err(error) => return Err(CliError::Usage(error.to_string())),
+        }
+    };
+
+    let format = FormatRegistry::detect_best(&lines, &file_name)
+        .ok_or_else(|| CliError::NotDetected(path.to_path_buf()))?;
+    let mut subtitle = Subtitle::empty();
+    format
+        .load_subtitle(&mut subtitle, &lines, &file_name)
+        .map_err(|error| CliError::Load {
+            path: path.to_path_buf(),
+            format: format.name().to_string(),
+            message: error.to_string(),
+        })?;
+    Ok(LoadedSubtitle {
+        subtitle,
+        format_name: format.name().to_string(),
+        extension: format.extension().to_string(),
+        binary: false,
+        encoding: Some(encoding_name),
+        utf8_bom,
+        utf16_bom,
+    })
+}
+
+/// Encode already-serialized subtitle text according to the output form.
+/// The form itself is resolved by [`encoding::resolve_output_form`] with
+/// the C# `SaveTextFormat` policy.
+///
+/// - `Utf8WithBom`: BOM EF BB BF then UTF-8 bytes.
+/// - `Utf8NoBom`: UTF-8 bytes only.
+/// - `Utf16LeWithBom`: BOM FF FE then UTF-16LE bytes.
+/// - `Utf16BeWithBom`: BOM FE FF then UTF-16BE bytes.
+/// - `Named(enc)`: encode with `enc`; unmappable chars become `?` (C#
+///   replacement fallback, not `encoding_rs` HTML numeric references).
+/// - `Ascii`: every non-ASCII char becomes `?` (C# `Encoding.ASCII`).
+/// - `Source`: use the encoding detected for the input (preserve UTF-8 BOM
+///   vs no-BOM, UTF-16LE/BE BOM, legacy code page). For a binary input, or
+///   when no input is known, write UTF-8 without BOM.
+fn encode_text(text: &str, form: encoding::OutputForm, loaded: Option<&LoadedSubtitle>) -> Vec<u8> {
+    match form {
+        encoding::OutputForm::Utf8WithBom => {
+            let mut bytes = vec![0xEF, 0xBB, 0xBF];
+            bytes.extend_from_slice(text.as_bytes());
+            bytes
+        }
+        encoding::OutputForm::Utf8NoBom => text.as_bytes().to_vec(),
+        encoding::OutputForm::Utf16LeWithBom => {
+            let mut bytes = vec![0xFF, 0xFE];
+            for c in text.encode_utf16() {
+                bytes.extend_from_slice(&c.to_le_bytes());
+            }
+            bytes
+        }
+        encoding::OutputForm::Utf16BeWithBom => {
+            let mut bytes = vec![0xFE, 0xFF];
+            for c in text.encode_utf16() {
+                bytes.extend_from_slice(&c.to_be_bytes());
+            }
+            bytes
+        }
+        encoding::OutputForm::Named(enc) => encoding::encode_with_question_replacement(enc, text),
+        encoding::OutputForm::Ascii => encoding::encode_ascii(text),
+        encoding::OutputForm::Source => {
+            let Some(loaded) = loaded else {
+                return text.as_bytes().to_vec();
+            };
+            if loaded.binary {
+                // Binary input with --encoding source: no input text encoding
+                // exists, so write text output as UTF-8 without BOM.
+                return text.as_bytes().to_vec();
+            }
+            if loaded.utf8_bom {
+                let mut bytes = vec![0xEF, 0xBB, 0xBF];
+                bytes.extend_from_slice(text.as_bytes());
+                return bytes;
+            }
+            match loaded.utf16_bom {
+                Some(true) => {
+                    let mut bytes = vec![0xFF, 0xFE];
+                    for c in text.encode_utf16() {
+                        bytes.extend_from_slice(&c.to_le_bytes());
+                    }
+                    return bytes;
+                }
+                Some(false) => {
+                    let mut bytes = vec![0xFE, 0xFF];
+                    for c in text.encode_utf16() {
+                        bytes.extend_from_slice(&c.to_be_bytes());
+                    }
+                    return bytes;
+                }
+                None => {}
+            }
+            // UTF-8 without BOM: write UTF-8 bytes as-is (do not run through
+            // `encoding_rs` where the UTF-8 encoder's BOM handling differs).
+            if let Some(name) = &loaded.encoding
+                && name.eq_ignore_ascii_case("utf-8")
+            {
+                return text.as_bytes().to_vec();
+            }
+            // Legacy code page: look up by the detected encoding name and
+            // encode with `?` replacement for unmappable characters.
+            if let Some(name) = &loaded.encoding
+                && let Some(enc) = encoding_rs::Encoding::for_label(name.as_bytes())
+            {
+                return encoding::encode_with_question_replacement(enc, text);
+            }
+            text.as_bytes().to_vec()
+        }
+    }
+}
+
+impl Writer {
+    /// Serialize `subtitle` into this writer's bytes, encoding text output
+    /// according to `options` and the loaded input's detected encoding,
+    /// applying the C# `SaveTextFormat` policy (format overrides and the
+    /// `.rtf` rule use the writer's own extension here). Binary writers are
+    /// unaffected by the options.
+    pub fn serialize_with_encoding(
+        &self,
+        subtitle: &Subtitle,
+        options: &ConvertOptions,
+        loaded: &LoadedSubtitle,
+    ) -> Result<Vec<u8>, CliError> {
+        self.serialize_encoded(subtitle, options, Some(loaded), Some(self.extension()))
+    }
+
+    /// Like [`Writer::serialize_with_encoding`], but the `.rtf` ASCII rule
+    /// keys off `output`'s actual extension, as C# `SaveTextFormat` does.
+    pub fn serialize_with_encoding_for_path(
+        &self,
+        subtitle: &Subtitle,
+        options: &ConvertOptions,
+        loaded: &LoadedSubtitle,
+        output: &Path,
+    ) -> Result<Vec<u8>, CliError> {
+        self.serialize_encoded(
+            subtitle,
+            options,
+            Some(loaded),
+            output.extension().and_then(std::ffi::OsStr::to_str),
+        )
+    }
+}
+
+/// Load `input` with `options`, serialize it with `writer`, and write
+/// `output` atomically.
+pub fn convert_with_options(
     input: &Path,
     writer: &Writer,
     output: &Path,
     force: bool,
+    options: &ConvertOptions,
 ) -> Result<Conversion, CliError> {
     if same_file(input, output) {
         return Err(CliError::SameFile(output.to_path_buf()));
@@ -378,8 +685,9 @@ pub fn convert(
         return Err(CliError::Exists(output.to_path_buf()));
     }
 
-    let loaded = load(input)?;
-    let bytes = writer.serialize(&loaded.subtitle)?;
+    let loaded = load_with_encoding(input, options)?;
+    let bytes =
+        writer.serialize_with_encoding_for_path(&loaded.subtitle, options, &loaded, output)?;
     if output.exists() && !force {
         return Err(CliError::Exists(output.to_path_buf()));
     }
@@ -391,6 +699,21 @@ pub fn convert(
         cues: loaded.subtitle.paragraphs.len(),
         bytes: bytes.len(),
     })
+}
+
+/// Load `input`, serialize it with `writer`, and write `output` atomically.
+///
+/// This is [`convert_with_options`] with default options, so text output
+/// follows the C# `SaveTextFormat` default policy: UTF-8 with BOM, except
+/// exact `WebVTT` (also BOM), exact `iTunes Timed Text` (no BOM), and a
+/// `.rtf` output path (ASCII).
+pub fn convert(
+    input: &Path,
+    writer: &Writer,
+    output: &Path,
+    force: bool,
+) -> Result<Conversion, CliError> {
+    convert_with_options(input, writer, output, force, &ConvertOptions::default())
 }
 
 /// Write through a sibling temporary file, then rename it into place.
@@ -736,7 +1059,7 @@ pub fn edit_file(
     let stats = edit_subtitle(&mut loaded.subtitle, options);
     let writer = resolve_writer(to, &loaded)?;
     let output = resolve_output(input, output, writer.extension())?;
-    let bytes = writer.serialize(&loaded.subtitle)?;
+    let bytes = writer.serialize_for_path(&loaded.subtitle, &output)?;
     write_result(input, &output, &bytes, force)?;
     Ok(EditOutcome {
         input: input.to_path_buf(),
@@ -899,7 +1222,7 @@ pub fn repair_file(
 
     let writer = resolve_writer(to, &loaded)?;
     let output = resolve_output(input, output, writer.extension())?;
-    let bytes = writer.serialize(&loaded.subtitle)?;
+    let bytes = writer.serialize_for_path(&loaded.subtitle, &output)?;
     write_result(input, &output, &bytes, force)?;
     Ok(RepairOutcome {
         input: input.to_path_buf(),
@@ -1044,7 +1367,7 @@ pub fn align_audio(
     }
 
     let subtitle = run_alignment(audio, transcript, options)?;
-    let bytes = writer.serialize(&subtitle)?;
+    let bytes = writer.serialize_for_path(&subtitle, &output)?;
     if output.exists() && !force {
         return Err(CliError::Exists(output));
     }
@@ -1186,7 +1509,7 @@ pub fn translate_file(
     let translated =
         translate_subtitle_local_first(&loaded.subtitle, &direction, Some(local), &NoCloud)
             .map_err(|error| CliError::Translation(error.to_string()))?;
-    let bytes = writer.serialize(&translated)?;
+    let bytes = writer.serialize_for_path(&translated, &output)?;
     write_result(input, &output, &bytes, force)?;
     Ok(TranslateOutcome {
         input: input.to_path_buf(),
@@ -1498,8 +1821,16 @@ mod tests {
         std::fs::write(path, contents).expect("the fixture writes");
     }
 
+    /// Read a fixture as text, stripping a leading UTF-8 BOM (the C#
+    /// `SaveTextFormat` default writers now emit one).
     fn text(path: &Path) -> String {
-        String::from_utf8(read_capped(path).expect("the file reads")).expect("the text is UTF-8")
+        let text = String::from_utf8(read_capped(path).expect("the file reads"))
+            .expect("the text is UTF-8");
+        text.strip_prefix('\u{feff}').unwrap_or(&text).to_string()
+    }
+
+    fn raw_bytes(path: &Path) -> Vec<u8> {
+        read_capped(path).expect("the file reads")
     }
 
     const SRT: &str =
@@ -2330,7 +2661,7 @@ mod tests {
         assert_eq!(outcome.language, "en");
         assert_eq!(outcome.cues, 1);
         let written = text(&output);
-        assert_eq!(outcome.bytes, written.len());
+        assert_eq!(outcome.bytes, raw_bytes(&output).len());
         assert!(written.contains("Hello world"), "{written}");
         assert!(
             written.contains("00:00:00,000 --> 00:00:01,200"),
@@ -2403,7 +2734,7 @@ mod tests {
         assert_eq!(outcome.cues, 2);
         assert_eq!(outcome.translated, 2);
         let written = text(&output);
-        assert_eq!(outcome.bytes, written.len());
+        assert_eq!(outcome.bytes, raw_bytes(&output).len());
         assert!(written.starts_with("WEBVTT"), "{written}");
         assert_eq!(written.matches("مرحبا").count(), 2, "{written}");
         assert!(!written.contains("[end of text]"), "{written}");
@@ -2411,5 +2742,138 @@ mod tests {
         let report = outcome.render();
         assert!(report.contains("via llama-completion"), "{report}");
         assert!(report.contains("(2 translated)"), "{report}");
+    }
+
+    /// Convert `SRT` to `out_name` through `writer` with `options` and
+    /// return the raw output bytes.
+    fn convert_raw(
+        directory: &Path,
+        out_name: &str,
+        writer: &Writer,
+        options: &ConvertOptions,
+    ) -> Vec<u8> {
+        let input = directory.join("sample.srt");
+        let output = directory.join(out_name);
+        write_file(&input, SRT);
+        convert_with_options(&input, writer, &output, false, options).expect("the conversion");
+        raw_bytes(&output)
+    }
+
+    fn options_with(name: &str) -> ConvertOptions {
+        ConvertOptions {
+            encoding: Some(encoding::parse_encoding(name, true, false).expect("encoding parses")),
+            input_encoding_fallback: None,
+        }
+    }
+
+    #[test]
+    fn default_text_output_carries_a_utf8_bom() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let writer = writer_for("srt").expect("srt resolves");
+        let bytes = convert_raw(
+            directory.path(),
+            "out.srt",
+            &writer,
+            &ConvertOptions::default(),
+        );
+        assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]), "{bytes:?}");
+        assert!(text(&directory.path().join("out.srt")).contains("Hello"));
+    }
+
+    #[test]
+    fn explicit_encoding_variants_control_the_bom() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let writer = writer_for("srt").expect("srt resolves");
+
+        let no_bom = convert_raw(
+            directory.path(),
+            "no-bom.srt",
+            &writer,
+            &options_with("utf-8-no-bom"),
+        );
+        assert!(!no_bom.starts_with(&[0xEF, 0xBB, 0xBF]), "{no_bom:?}");
+        assert!(no_bom.starts_with(b"1\n"), "{no_bom:?}");
+
+        let with_bom = convert_raw(
+            directory.path(),
+            "bom.srt",
+            &writer,
+            &options_with("utf-8-bom"),
+        );
+        assert!(with_bom.starts_with(&[0xEF, 0xBB, 0xBF]), "{with_bom:?}");
+    }
+
+    #[test]
+    fn webvtt_writer_forces_a_bom_over_explicit_no_bom() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let writer = writer_for("vtt").expect("vtt resolves");
+        assert_eq!(writer.name(), "WebVTT");
+        let bytes = convert_raw(
+            directory.path(),
+            "out.vtt",
+            &writer,
+            &options_with("utf-8-no-bom"),
+        );
+        assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]), "{bytes:?}");
+        assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF, b'W']), "{bytes:?}");
+    }
+
+    #[test]
+    fn itunes_timed_text_forces_no_bom_over_explicit_bom() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let writer = writer_for("iTunes Timed Text").expect("itt resolves");
+        assert_eq!(writer.name(), "iTunes Timed Text");
+        let bytes = convert_raw(
+            directory.path(),
+            "out.itt",
+            &writer,
+            &options_with("utf-8-bom"),
+        );
+        assert!(!bytes.starts_with(&[0xEF, 0xBB, 0xBF]), "{bytes:?}");
+        assert!(bytes.starts_with(b"<"), "{bytes:?}");
+    }
+
+    #[test]
+    fn source_encoding_preserves_the_input_bom_state() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let writer = writer_for("srt").expect("srt resolves");
+        let options = options_with("source");
+
+        // Input without BOM stays without BOM.
+        let input = directory.path().join("plain.srt");
+        write_file(&input, SRT);
+        let out_plain = directory.path().join("plain-out.srt");
+        convert_with_options(&input, &writer, &out_plain, false, &options).expect("the conversion");
+        assert!(!raw_bytes(&out_plain).starts_with(&[0xEF, 0xBB, 0xBF]));
+
+        // Input with a BOM keeps it.
+        let input_bom = directory.path().join("bom.srt");
+        let mut bommed = vec![0xEF, 0xBB, 0xBF];
+        bommed.extend_from_slice(SRT.as_bytes());
+        std::fs::write(&input_bom, &bommed).expect("the fixture writes");
+        let out_bom = directory.path().join("bom-out.srt");
+        convert_with_options(&input_bom, &writer, &out_bom, false, &options)
+            .expect("the conversion");
+        assert!(raw_bytes(&out_bom).starts_with(&[0xEF, 0xBB, 0xBF]));
+    }
+
+    #[test]
+    fn rtf_output_is_ascii_with_question_mark_replacement() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let writer = writer_for("rtf").expect("rtf resolves");
+        let input = directory.path().join("sample.srt");
+        let output = directory.path().join("out.rtf");
+        write_file(&input, "1\n00:00:00,500 --> 00:00:02,000\ncafé ☃\n");
+        convert_with_options(&input, &writer, &output, false, &ConvertOptions::default())
+            .expect("the conversion");
+        let bytes = raw_bytes(&output);
+        assert!(bytes.iter().all(|byte| *byte < 0x80), "{bytes:?}");
+        // No raw UTF-8 for é (C3 A9) survives the ASCII encoding: either it
+        // was escaped by the RTF writer itself (\u233?) or replaced by ?.
+        assert!(
+            !bytes.windows(2).any(|pair| pair == [0xC3, 0xA9]),
+            "{bytes:?}"
+        );
+        assert!(bytes.contains(&b'?'), "{bytes:?}");
     }
 }

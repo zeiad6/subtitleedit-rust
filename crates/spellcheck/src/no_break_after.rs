@@ -579,6 +579,29 @@ mod tests {
     use super::*;
     use std::path::Path;
 
+    /// Serializes the two tests that touch the process-global Portuguese
+    /// region state; the state is reset when the guard drops so a panicking
+    /// test cannot leak `BR` into later path-resolution tests.
+    static PORTUGUESE_REGION_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    struct PortugueseRegionGuard {
+        _guard: std::sync::MutexGuard<'static, ()>,
+    }
+
+    impl Drop for PortugueseRegionGuard {
+        fn drop(&mut self) {
+            set_last_detected_portuguese_region(None);
+        }
+    }
+
+    fn lock_portuguese_region_test() -> PortugueseRegionGuard {
+        let guard = PORTUGUESE_REGION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        set_last_detected_portuguese_region(None);
+        PortugueseRegionGuard { _guard: guard }
+    }
+
     fn write_list(dir: &Path, file_name: &str, xml: &str) {
         std::fs::write(dir.join(file_name), xml).expect("write list file");
     }
@@ -735,6 +758,7 @@ mod tests {
 
     #[test]
     fn list_path_prefers_regional_then_exact_then_base() {
+        let _region_guard = lock_portuguese_region_test();
         let dir = tempfile::tempdir().expect("temp dir");
         write_list(
             dir.path(),
@@ -771,6 +795,7 @@ mod tests {
 
     #[test]
     fn list_path_uses_regional_user_file_and_detected_portuguese_region() {
+        let _region_guard = lock_portuguese_region_test();
         let dir = tempfile::tempdir().expect("temp dir");
         write_list(
             dir.path(),

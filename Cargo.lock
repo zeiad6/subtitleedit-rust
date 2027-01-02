@@ -3781,6 +3781,7 @@ dependencies = [
  "asr-engine",
  "clap",
  "cloud-providers",
+ "encoding_rs",
  "forced-alignment",
  "local-providers",
  "serde",

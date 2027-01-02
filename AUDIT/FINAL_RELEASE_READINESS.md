@@ -399,3 +399,28 @@ No tag, release, signing, feed publication or package build was performed.
 - **Implemented in `59be04d` (D-121, F-01):** updater manifests/release pipeline now use raw desktop executables instead of archives; `crates/updater` refuses archive labels/suffixes in `validate_manifest` and before any file touch in `apply_verified_update`; release workflow stages/validates raw ELF/PE binaries and compares them byte-for-byte with portable archive members; signing scripts/self-test, dry-run example, desktop fixtures and docs updated.
 - **Verification:** updater 23 passed, desktop 381 passed, updater clippy `-D warnings` exit 0, `release_signing_selftest.sh` PASS (13 assertions), `release_dryrun` rejects archive / passes raw, YAML and `bash -n` checks OK, fmt/diff checks exit 0 (`AUDIT/FINAL_TEST_EVIDENCE.md` §16). Hosted Release dry run on `59be04d` pending push; full workspace gates pending wave25-cli integration.
 - **Unchanged release blockers:** owner-held signing keys/secrets and pinned feed/trust anchor (D-122, D-125, D-118, D-019), tag/release authorization (D-033), updater recovery/flow gaps (D-123, D-124) and test/workflow hardening (D-126). The §7–§8 release criteria and §8.3 remediation list stay in force.
+
+
+## 14. Continuation addendum — Wave 25 CLI integration (2027-01-02, base `733e15e`)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing key,
+package build or publication was performed.
+
+- **What changed:** the `wave25-cli` slice is now in `main`: `convert`
+  encoding options (`--encoding`, `--input-encoding-fallback`, colon/equals
+  spellings), lenient `seconv` JSON settings loading for `convert --settings`
+  and `lint --settings`, the `convert --profile` overlay with C# error text,
+  validation of unselected profile threshold values, and the C# `SaveTextFormat`
+  output policy (UTF-8 BOM default, WebVTT BOM, iTunes no-BOM, `.rtf` ASCII,
+  `?` replacement). CLI long flags go from 25 to 29; FP-007/FP-012/FP-013 and
+  D-112 updated.
+- **Verification:** local fmt, `git diff --check`, workspace check, clippy
+  `-D warnings`, rustdoc `-D warnings`, and workspace tests **3177 passed /
+  0 failed / 0 ignored** across 72 result lines (CLI 86 unit + 48
+  integration) recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §17.1; log
+  `/tmp/opencode/gates-20270102-wave25cli-sync-final.log`. Hosted CI, Arabic
+  ASR, Security, Fuzz and tagless Release dry run on the pushed commit are
+  recorded after push in §17.3.
+- **Mapping to release criteria:** the slice reduces CLI parity debt but does
+  not change the signing, feed/trust-anchor, installer-signing or
+  tag-authorization gates in §7–§8; the §8.3 remediation list stays in force.

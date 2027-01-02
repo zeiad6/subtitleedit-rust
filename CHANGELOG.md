@@ -5,6 +5,54 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 25 CLI — `seconv` settings/profile overlay and encoding options — 2027-01-02
+
+#### Added
+
+- `convert` gains `--encoding NAME` (UTF-8 variants, `source`, integer code
+  pages and `encoding_rs` labels; unknown names fail fast with a hint),
+  `--input-encoding-fallback NAME` (used only when the input has no BOM and is
+  not valid UTF-8) and the `--opt:value` / `--opt=value` colon spellings for
+  `--settings`, `--encoding` and `--input-encoding-fallback`
+  (`--inputencodingfallback` alias included). The output encoding follows C#'s
+  `SaveTextFormat` policy: exact `WebVTT` forces UTF-8 BOM, exact
+  `iTunes Timed Text` forces UTF-8 without BOM, `.rtf` output is ASCII (one `?`
+  per unmappable character), otherwise `--encoding` wins and the default is
+  UTF-8 BOM. Input BOMs are honoured; UTF-32 BOMs are rejected rather than
+  mis-decoded; `--encoding source` preserves the detected input encoding.
+- `convert` and `lint` gain `--settings PATH`: a JSON settings file parsed with
+  C#'s lenient reader (comments and trailing commas accepted). Recognised keys
+  are matched case-insensitively against the `seconv` schema (`general`,
+  `tools`, `tools.llamaCppAdvanced`, `removeTextForHearingImpaired`,
+  `exportImages`, `profiles`); unknown keys are collected in deterministic
+  dotted paths and printed as the upstream warning instead of being ignored
+  silently. `general.subtitleLineMaximumLength`, `maxNumberOfLines`,
+  `subtitleMinimumDisplayMilliseconds`, `subtitleMaximumDisplayMilliseconds`
+  and `minimumMillisecondsBetweenLines` drive the `lint` thresholds and are
+  validated for type and range (values in unselected profiles are validated
+  too, as C#'s typed deserialiser does). Empty/whitespace `--settings` values
+  are skipped.
+- `convert --profile NAME` overlays the named `profiles.<name>` body on the
+  base thresholds; it requires `--settings` and an unknown name fails with
+  `Profile '<name>' not found in settings. Available: ...` (exit `2`), matching
+  `SeConvSettings.ApplyToLibSe`.
+- Library: `apps/cli/src/encoding.rs` (`parse_encoding`,
+  `resolve_output_form`, `decode_text_with_options`, BOM-less UTF-16LE/BE and
+  UTF-8 sniffing), `apps/cli/src/settings.rs` (`load_settings`,
+  `load_settings_for_profile`), `convert_with_options`, `load_with_encoding`
+  and writer `serialize_with_encoding[_for_path]`; `Writer::serialize` and
+  `edit_file` now apply the same `SaveTextFormat` encoding policy, keying the
+  `.rtf` ASCII rule off the output path extension where one is known.
+
+#### Tests
+
+- `apps/cli/tests/cli.rs` adds 12 integration tests covering the default BOM,
+  encoding variants, empty/unknown encoding, `source` preservation, fallback
+  decoding, WebVTT/iTunes/RTF output rules, settings colon/equals forms and
+  warnings, empty settings, profile-required/success/unknown cases. Unit tests
+  cover encoding parsing/detection/output policy and settings schema/profile
+  validation. `cargo test -p subtitle-edit-cli`: 47 integration tests pass.
+
 ### Update system — raw executable update artifacts and audit remediation — 2027-01-02
 
 #### Security

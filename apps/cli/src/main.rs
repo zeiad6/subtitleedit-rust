@@ -7,11 +7,13 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, ArgGroup, Command, value_parser};
+use subtitle_edit_cli::encoding::{self, ConvertOptions};
+use subtitle_edit_cli::settings::{self};
 use subtitle_edit_cli::spell_check::SpellCheckOptions;
 use subtitle_edit_cli::{
-    AlignOptions, EditOptions, TranslateOptions, align_audio, compare_files, convert, edit_file,
-    extract_subtitle_track, format_time, inspect, lint, plan_jobs, repair_file, spell_check,
-    stream_list, translate_file, writer_for,
+    AlignOptions, EditOptions, TranslateOptions, align_audio, compare_files, convert_with_options,
+    edit_file, extract_subtitle_track, format_time, inspect, lint, plan_jobs, repair_file,
+    spell_check, stream_list, translate_file, writer_for,
 };
 use subtitle_engine::Casing;
 use subtitle_engine::compare::{CompareOptions, CompareVisual};
@@ -25,6 +27,8 @@ fn main() {
 }
 
 fn run() -> i32 {
+    let args: Vec<String> = std::env::args().collect();
+    let preprocessed = preprocess_settings_args(&args);
     let matches = Command::new("subtitle-edit-cli")
         .version(env!("CARGO_PKG_VERSION"))
         .about(
@@ -184,8 +188,37 @@ fn run() -> i32 {
                         .action(ArgAction::SetTrue)
                         .help("Replace an existing output file"),
                 )
+                .arg(
+                    Arg::new("settings")
+                        .long("settings")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("Path to a JSON settings file (loaded before conversion; unknown keys warn)"),
+                )
+                .arg(
+                    Arg::new("profile")
+                        .long("profile")
+                        .value_name("NAME")
+                        .value_parser(value_parser!(String))
+                        .help("Profile name from the --settings file (requires --settings)"),
+                )
+                .arg(
+                    Arg::new("encoding")
+                        .long("encoding")
+                        .value_name("NAME")
+                        .value_parser(value_parser!(String))
+                        .help("Output encoding: utf-8, utf-8-bom, utf-8-no-bom, integer code page, or encoding name. Use 'source' to keep the input encoding."),
+                )
+                .arg(
+                    Arg::new("input-encoding-fallback")
+                        .long("input-encoding-fallback")
+                        .value_name("NAME")
+                        .alias("inputencodingfallback")
+                        .value_parser(value_parser!(String))
+                        .help("Encoding to assume when input is not UTF-8 / has no BOM. Ignored when --encoding is set."),
+                )
                 .after_help(
-                    "Examples:\n  subtitle-edit-cli convert movie.srt --to vtt -o movie.vtt\n  subtitle-edit-cli convert *.srt --to \"Avid STL\" -o converted/",
+                    "Examples:\n  subtitle-edit-cli convert movie.srt --to vtt -o movie.vtt\n  subtitle-edit-cli convert *.srt --to \"Avid STL\" -o converted/\n  subtitle-edit-cli convert movie.srt --to srt -o out.srt --encoding utf-8\n  subtitle-edit-cli convert movie.srt --to srt -o out.srt --input-encoding-fallback windows-1252\n\nExit codes: 0 written, 1 partial failure, 2 nothing written.",
                 ),
         )
         .subcommand(
@@ -417,8 +450,15 @@ fn run() -> i32 {
                         .action(ArgAction::SetTrue)
                         .help("Print the lint report as JSON"),
                 )
+                .arg(
+                    Arg::new("settings")
+                        .long("settings")
+                        .value_name("PATH")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("Path to a JSON settings file overriding lint thresholds (e.g. general.subtitleLineMaximumLength)"),
+                )
                 .after_help(
-                    "Checks every paragraph for empty text, more than two lines, lines over 43 characters (after HTML removal), unbalanced <i>/<b> tags, display times outside 1000-8000 ms, and overlaps or gaps under 24 ms.\n\nExamples:\n  subtitle-edit-cli lint movie.srt\n  subtitle-edit-cli lint 'season/*.srt' --json\n\nExit codes: 0 all clean, 1 issues, a load error, no patterns or no matched files.",
+                    "Checks every paragraph for empty text, more than two lines, lines over 43 characters (after HTML removal), unbalanced <i>/<b> tags, display times outside 1000-8000 ms, and overlaps or gaps under 24 ms.\n\nExamples:\n  subtitle-edit-cli lint movie.srt\n  subtitle-edit-cli lint 'season/*.srt' --json\n  subtitle-edit-cli lint movie.srt --settings cfg.json\n\nExit codes: 0 all clean, 1 issues, a load error, no patterns or no matched files.",
                 ),
         )
         .subcommand(
@@ -481,7 +521,7 @@ fn run() -> i32 {
                     "The tool talks to a local enchant-2, hunspell or aspell dictionary over the ispell pipe protocol; no text leaves the machine and no dictionary data is bundled. A missing tool or dictionary is an error.\n\nExamples:\n  subtitle-edit-cli spellcheck movie.srt --language en_US\n  subtitle-edit-cli spellcheck movie.srt --language en_US --dictionary-folder Dictionaries --json\n  subtitle-edit-cli spellcheck movie.srt --language en_US --change-all teh=the --no-use-always\n\nExit codes: 0 clean, 1 misspellings found, 2 error.",
                 ),
         )
-        .get_matches();
+        .get_matches_from(&preprocessed);
 
     match matches.subcommand() {
         Some(("formats", _)) => {
@@ -639,7 +679,74 @@ fn run() -> i32 {
                 .get_one::<PathBuf>("output")
                 .expect("clap requires --output");
             let force = submatches.get_flag("force");
-            convert_files(&inputs, to, output, force)
+
+            // --profile selects a named overlay from the settings file, so it
+            // is meaningless (and an error in seconv) without --settings.
+            // A whitespace-only settings path counts as absent, matching
+            // C#'s IsNullOrWhiteSpace checks.
+            let settings_path = submatches
+                .get_one::<PathBuf>("settings")
+                .filter(|path| !path.to_string_lossy().trim().is_empty());
+            let profile = submatches
+                .get_one::<String>("profile")
+                .filter(|profile| !profile.trim().is_empty());
+            if profile.is_some() && settings_path.is_none() {
+                eprintln!("error: --profile requires --settings:<path.json>");
+                return 2;
+            }
+
+            // Load --settings file fail-fast before planning/writing anything.
+            if let Some(settings_path) = settings_path {
+                match settings::load_settings_for_profile(
+                    settings_path,
+                    profile.map(String::as_str),
+                ) {
+                    Ok(settings) => {
+                        if !settings.unknown_keys.is_empty() {
+                            let keys = settings.unknown_keys.join(", ");
+                            eprintln!(
+                                "warning: Ignoring unknown key(s) in --settings file: {keys}. Check for typos, or update seconv if the key was added in a newer version."
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        eprintln!("error: Loading --settings file: {error}");
+                        return 2;
+                    }
+                }
+            }
+
+            // Resolve encoding options fail-fast before planning/writing
+            // anything. Whitespace-only values are skipped entirely (seconv
+            // validates only non-whitespace values): no encoding means the
+            // default UTF-8-with-BOM policy, no fallback means auto-detect.
+            let mut options = ConvertOptions::default();
+            if let Some(enc_name) = submatches
+                .get_one::<String>("encoding")
+                .filter(|name| !name.trim().is_empty())
+            {
+                match encoding::parse_encoding(enc_name, true, false) {
+                    Ok(form) => options.encoding = Some(form),
+                    Err(error) => {
+                        eprintln!("error: {error}");
+                        return 2;
+                    }
+                }
+            }
+            if let Some(fb_name) = submatches
+                .get_one::<String>("input-encoding-fallback")
+                .filter(|name| !name.trim().is_empty())
+            {
+                match encoding::parse_encoding(fb_name, false, true) {
+                    Ok(form) => options.input_encoding_fallback = Some(form),
+                    Err(error) => {
+                        eprintln!("error: {error}");
+                        return 2;
+                    }
+                }
+            }
+
+            convert_files(&inputs, to, output, force, &options)
         }
         Some(("edit", submatches)) => {
             let input = submatches
@@ -781,12 +888,37 @@ fn run() -> i32 {
                 eprintln!("usage: subtitle-edit-cli lint <pattern>... [--json]");
                 return 1;
             }
+
+            // Load --settings file fail-fast before linting anything. A
+            // whitespace-only path counts as absent (seconv parity).
+            let thresholds = if let Some(settings_path) = submatches
+                .get_one::<PathBuf>("settings")
+                .filter(|path| !path.to_string_lossy().trim().is_empty())
+            {
+                match settings::load_settings(settings_path) {
+                    Ok(settings) => {
+                        if !settings.unknown_keys.is_empty() {
+                            let keys = settings.unknown_keys.join(", ");
+                            eprintln!(
+                                "warning: Ignoring unknown key(s) in --settings file: {keys}. Check for typos, or update seconv if the key was added in a newer version."
+                            );
+                        }
+                        settings.lint_thresholds
+                    }
+                    Err(error) => {
+                        eprintln!("error: Loading --settings file: {error}");
+                        return 2;
+                    }
+                }
+            } else {
+                lint::LintThresholds::default()
+            };
+
             let files = lint::expand_patterns(&patterns);
             if files.is_empty() {
                 eprintln!("No files matched.");
                 return 1;
             }
-            let thresholds = lint::LintThresholds::default();
             let mut reports = Vec::with_capacity(files.len());
             let mut has_error = false;
             for file in &files {
@@ -909,7 +1041,13 @@ fn print_formats() {
 }
 
 /// Convert the inputs, reporting each failure and returning a nonzero status.
-fn convert_files(inputs: &[PathBuf], to: &str, output: &Path, force: bool) -> i32 {
+fn convert_files(
+    inputs: &[PathBuf],
+    to: &str,
+    output: &Path,
+    force: bool,
+    options: &ConvertOptions,
+) -> i32 {
     let writer = match writer_for(to) {
         Ok(writer) => writer,
         Err(error) => {
@@ -929,7 +1067,7 @@ fn convert_files(inputs: &[PathBuf], to: &str, output: &Path, force: bool) -> i3
     let mut failed = 0;
     let mut cues = 0;
     for job in jobs {
-        match convert(&job.input, &writer, &job.output, force) {
+        match convert_with_options(&job.input, &writer, &job.output, force, options) {
             Ok(conversion) => {
                 cues += conversion.cues;
                 println!(
@@ -956,5 +1094,155 @@ fn convert_files(inputs: &[PathBuf], to: &str, output: &Path, force: bool) -> i3
     } else {
         eprintln!("{failed} of {total} file(s) failed");
         1
+    }
+}
+
+/// Colon-syntax options rewritten into clap's `--opt value` form before
+/// parsing (seconv accepts `--encoding:utf-8` and friends): the token as
+/// matched, and the canonical token it is rewritten to.
+const COLON_OPTIONS: &[(&str, &str)] = &[
+    ("--settings:", "--settings"),
+    ("--encoding:", "--encoding"),
+    ("--input-encoding-fallback:", "--input-encoding-fallback"),
+    ("--inputencodingfallback:", "--input-encoding-fallback"),
+];
+
+/// Rewrite colon-syntax tokens (`--settings:<path>`, `--encoding:<name>`,
+/// `--input-encoding-fallback:<name>`, `--inputencodingfallback:<name>`)
+/// into `--opt` `<value>` pairs before clap parsing, so the seconv colon
+/// syntax works anywhere on the command line. The value is everything after
+/// the first colon, so paths containing colons survive intact.
+///
+/// Does not rewrite after a `--` end-of-options marker. Empty values for
+/// `--encoding`/`--input-encoding-fallback` pass through as empty tokens
+/// (the handlers skip whitespace-empty values, matching seconv), but
+/// empty-valued `--settings` tokens are dropped entirely in every form
+/// (`--settings:`, `--settings=`, `--settings ""`): clap's `PathBuf` value
+/// parser rejects an empty value with "a value is required … but none was
+/// supplied" before the handler could treat it as absent, unlike the
+/// `String` parsers used for the encoding options. A `--settings` token
+/// with no following value at all is left alone so clap still reports the
+/// missing value.
+fn preprocess_settings_args(args: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(args.len());
+    let mut after_dash_dash = false;
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        index += 1;
+        if after_dash_dash {
+            out.push(arg.clone());
+            continue;
+        }
+        if arg == "--" {
+            after_dash_dash = true;
+            out.push(arg.clone());
+            continue;
+        }
+        // Drop empty-valued --settings in equals and space forms.
+        if arg == "--settings=" {
+            continue;
+        }
+        if arg == "--settings" && args.get(index).is_some_and(|next| next.is_empty()) {
+            index += 1; // swallow the empty value token too
+            continue;
+        }
+        let mut rewritten = false;
+        for &(prefix, canonical) in COLON_OPTIONS {
+            if let Some(rest) = arg.strip_prefix(prefix) {
+                // An empty --settings: value is dropped (see above); empty
+                // encoding values are preserved for the handlers to skip.
+                if !(prefix == "--settings:" && rest.is_empty()) {
+                    out.push(canonical.to_string());
+                    out.push(rest.to_string());
+                }
+                rewritten = true;
+                break;
+            }
+        }
+        if !rewritten {
+            out.push(arg.clone());
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::preprocess_settings_args;
+
+    fn preprocess(args: &[&str]) -> Vec<String> {
+        preprocess_settings_args(
+            &args
+                .iter()
+                .map(|arg| (*arg).to_string())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn colon_forms_rewrite_to_separate_value_tokens() {
+        assert_eq!(
+            preprocess(&["convert", "--settings:cfg.json"]),
+            ["convert", "--settings", "cfg.json"]
+        );
+        assert_eq!(
+            preprocess(&["--encoding:utf-8-no-bom"]),
+            ["--encoding", "utf-8-no-bom"]
+        );
+        assert_eq!(
+            preprocess(&["--input-encoding-fallback:windows-1252"]),
+            ["--input-encoding-fallback", "windows-1252"]
+        );
+        assert_eq!(
+            preprocess(&["--inputencodingfallback:1252"]),
+            ["--input-encoding-fallback", "1252"]
+        );
+    }
+
+    #[test]
+    fn equals_forms_and_other_tokens_pass_through_untouched() {
+        assert_eq!(
+            preprocess(&["--settings=cfg.json", "--encoding=utf-8", "movie.srt"]),
+            ["--settings=cfg.json", "--encoding=utf-8", "movie.srt"]
+        );
+    }
+
+    #[test]
+    fn empty_encoding_colon_values_become_empty_tokens() {
+        assert_eq!(preprocess(&["--encoding:"]), ["--encoding", ""]);
+        assert_eq!(
+            preprocess(&["--input-encoding-fallback:"]),
+            ["--input-encoding-fallback", ""]
+        );
+    }
+
+    #[test]
+    fn empty_settings_tokens_are_dropped_in_every_form() {
+        assert_eq!(preprocess(&["--settings:"]), Vec::<&str>::new());
+        assert_eq!(
+            preprocess(&["convert", "--settings=", "movie.srt"]),
+            ["convert", "movie.srt"]
+        );
+        assert_eq!(preprocess(&["--settings", "", "movie.srt"]), ["movie.srt"]);
+        // A bare --settings with no following token is left for clap to
+        // report as a missing value.
+        assert_eq!(preprocess(&["--settings"]), ["--settings"]);
+    }
+
+    #[test]
+    fn value_keeps_embedded_colons() {
+        assert_eq!(
+            preprocess(&["--settings:C:\\cfg\\s.json"]),
+            ["--settings", "C:\\cfg\\s.json"]
+        );
+    }
+
+    #[test]
+    fn nothing_rewrites_after_the_dash_dash_marker() {
+        assert_eq!(
+            preprocess(&["--", "--encoding:utf-8"]),
+            ["--", "--encoding:utf-8"]
+        );
     }
 }

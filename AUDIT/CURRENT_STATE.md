@@ -2027,3 +2027,47 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
 - **Local evidence:** updater 23 passed / 0 failed; desktop 381 passed / 0 failed; updater clippy `-D warnings` exit 0; `release_dryrun` rejects archive (exit 1) and passes raw (exit 0); `release_signing_selftest.sh` PASS (13 assertions); YAML/shell syntax checks OK; `cargo fmt --all -- --check` and `git diff --check` exit 0. Details: `AUDIT/FINAL_TEST_EVIDENCE.md` §16.
 - **Still blocked/open:** F-02/D-122 owner-blocked (no feed/trust anchor/keys), F-03/D-123 OPEN (watchdog, quick-exit rollback, single-instance race, crash window, liveness-only health), F-04/F-05/F-09/D-124 OPEN (cancel/resume, stale generation, package-managed gaps/handoff, mandatory/min_supported_version enforcement), F-06/D-125 owner-blocked (Authenticode/notarization, no tag/release), F-07/F-08/D-126 OPEN (test/workflow hardening). No tag, release, signed feed or publication; hosted Release dry run pending push.
 - **Wave 25 CLI worktree:** `/tmp/opencode/wave25-cli` encoding/settings work was still running in a delegated subagent at the time of this entry and is not yet committed or counted.
+
+## Wave 25 CLI slice — settings/profile overlay and encoding options (2027-01-02, base `main@733e15e`)
+
+- **Integrated locally:** the `wave25-cli` slice now lives in the main
+  worktree (`apps/cli/src/encoding.rs`, `settings.rs`, `lib.rs`, `main.rs`,
+  `tests/cli.rs`, `apps/cli/Cargo.toml`, `Cargo.lock`, plus the
+  `no_break_after.rs` test-region guard) and is committed in this sync.
+- **Features:** `convert --settings PATH` / `--profile NAME` load the lenient
+  C# `seconv` JSON schema (comments/trailing commas, case-insensitive keys,
+  deterministic dotted unknown-key warning); `profiles.<name>` overlays the
+  base thresholds and an unknown profile reports
+  `Profile '<name>' not found in settings. Available: ...` (exit 2); empty or
+  whitespace `--settings` is skipped; unselected profiles are still validated
+  for type/range. `lint --settings PATH` overrides
+  `subtitleLineMaximumLength`, `maxNumberOfLines`,
+  `subtitleMinimumDisplayMilliseconds`, `subtitleMaximumDisplayMilliseconds`
+  and `minimumMillisecondsBetweenLines`. `convert --encoding NAME` and
+  `--input-encoding-fallback NAME` (plus colon/equals spellings) implement
+  `encoding_rs` labels, UTF-8/UTF-16 forms, integer code pages, `source`
+  preservation, BOM handling, BOM-less UTF-16/UTF-8 sniffing, UTF-32 BOM
+  refusal, C# `SaveTextFormat` output overrides (WebVTT/iTunes/`.rtf`) and
+  `?` replacement. `Writer::serialize` and `edit_file` now apply the same
+  output policy (default UTF-8 BOM).
+- **Local gates (final tree before commit):** `cargo fmt --all -- --check`,
+  `git diff --check`, `cargo check --locked --workspace --all-targets`,
+  `cargo clippy --locked --workspace --all-targets --all-features -- -D
+  warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace
+  --no-deps` all exit 0; `cargo test --locked --workspace` **3177 passed /
+  0 failed / 0 ignored** across 72 result lines (CLI 86 unit + 48
+  integration; desktop 381; `subtitle-formats` 1819; `spellcheck` 85; log
+  `/tmp/opencode/gates-20270102-wave25cli-sync-final.log`). Error-memory row
+  `6fa955b5-ace9-4bed-9d9b-92b88ac7b174` records the `Option<&String>` vs
+  `Option<&str>` compile error found while wiring the profile overlay.
+- **Docs:** `CHANGELOG.md`, `docs/USER_GUIDE.md` (convert/lint flags and
+  settings paragraph), `AUDIT/DEFECT_REGISTER.md` D-112,
+  `AUDIT/FINAL_UPSTREAM_PARITY_MATRIX.md` FP-007/FP-012/FP-013 + summary
+  counts 31/12/3/2/1, `AUDIT/FEATURE_PARITY.md` CLI status,
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §17,
+  `AUDIT/FINAL_RELEASE_READINESS.md` §14 and
+  `AUDIT/AGENT_TASK_REGISTRY.md` W25-05.
+- **Sync/push:** the main worktree is committed and pushed to `origin/main`
+  in this operation; hosted CI/Arabic/Security/Fuzz and the tagless Release
+  dry run are triggered after push and recorded in `AUDIT/FINAL_TEST_EVIDENCE.md`
+  §17. Signing keys, tag and public release remain owner-gated (D-019, D-033).
