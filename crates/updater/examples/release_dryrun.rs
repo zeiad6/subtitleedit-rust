@@ -21,12 +21,13 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use updater::download::{sha256_file_hex, verify_file_against_artifact};
 use updater::{
     Arch, Artifact, Channel, CheckOutcome, DEFAULT_MANIFEST_LIFETIME_SECS, MAX_ARTIFACT_BYTES,
     Platform, SCHEMA_VERSION, UpdateError, UpdateManifest, check_for_update, format_utc_timestamp,
     generate_key_pair, is_safe_file_name, now_unix_seconds, parse_utc_timestamp,
     public_key_from_pkcs8, sha256_hex, sign_envelope, trust_anchor_fingerprint, validate_manifest,
-    verify_artifact_bytes, verify_manifest,
+    verify_manifest,
 };
 
 /// A PKCS#8 Ed25519 private key is 48 bytes; allow headroom but cap the read.
@@ -114,7 +115,7 @@ struct BuiltArtifact {
     platform: Platform,
     arch: Arch,
     artifact: Artifact,
-    bytes: Vec<u8>,
+    path: PathBuf,
 }
 
 fn main() -> ExitCode {
@@ -474,29 +475,30 @@ fn verify_artifacts(
                 );
             }
         }
-        verify_artifact_bytes(&entry.artifact, &entry.bytes).map_err(stringify)?;
-        reject_tampered_bytes(&entry.artifact, &entry.bytes)?;
+        verify_file_against_artifact(&entry.path, &entry.artifact).map_err(stringify)?;
+        reject_mismatched_digest(&entry.artifact, &entry.path)?;
         println!(
-            "✓ {}/{}: {} ({} bytes) matches manifest SHA-256; tampered bytes rejected",
+            "✓ {}/{}: {} ({} bytes) matches manifest SHA-256; tampered digest rejected",
             entry.platform,
             entry.arch,
             entry.artifact.file_name(),
-            entry.bytes.len()
+            entry.artifact.size
         );
     }
     Ok(())
 }
 
-fn reject_tampered_bytes(artifact: &Artifact, bytes: &[u8]) -> Result<(), String> {
-    let mut tampered = bytes.to_vec();
-    let index = tampered.len() / 2;
-    tampered[index] ^= 0xFF;
-    match verify_artifact_bytes(artifact, &tampered) {
+fn reject_mismatched_digest(artifact: &Artifact, path: &Path) -> Result<(), String> {
+    let mut tampered = artifact.clone();
+    let first = tampered.sha256.remove(0);
+    let replacement = if first == '0' { '1' } else { '0' };
+    tampered.sha256.insert(0, replacement);
+    match verify_file_against_artifact(path, &tampered) {
         Err(UpdateError::DigestMismatch { .. }) => Ok(()),
         Err(other) => Err(format!(
-            "tampered artifact produced an unexpected error: {other}"
+            "tampered artifact digest produced an unexpected error: {other}"
         )),
-        Ok(()) => Err("tampered artifact bytes were accepted".to_string()),
+        Ok(()) => Err("tampered artifact digest was accepted".to_string()),
     }
 }
 
@@ -522,71 +524,49 @@ fn build_artifacts(specs: &[ArtifactSpec], base_url: &str) -> Result<Vec<BuiltAr
                 spec.path.display()
             ));
         }
-        let bytes = read_bounded(&spec.path)?;
-        let size = bytes.len();
+        let declared = std::fs::metadata(&spec.path)
+            .map_err(|error| format!("cannot stat {}: {error}", spec.path.display()))?
+            .len();
+        if declared == 0 {
+            return Err(format!("{} is empty", spec.path.display()));
+        }
+        if declared > MAX_ARTIFACT_BYTES {
+            return Err(format!(
+                "{} is {declared} bytes, above the {MAX_ARTIFACT_BYTES}-byte artifact limit",
+                spec.path.display()
+            ));
+        }
+        // Hash with bounded streaming I/O; artifacts are never buffered whole.
+        let sha256 = sha256_file_hex(&spec.path).map_err(stringify)?;
+        let after = std::fs::metadata(&spec.path)
+            .map_err(|error| format!("cannot re-stat {}: {error}", spec.path.display()))?
+            .len();
+        if after != declared {
+            return Err(format!(
+                "{} changed size while hashing ({declared} then {after})",
+                spec.path.display()
+            ));
+        }
         let artifact = Artifact {
             platform: spec.platform,
             arch: spec.arch,
             url: format!("{base}/{file_name}"),
-            sha256: sha256_hex(&bytes),
-            size: size as u64,
+            sha256,
+            size: declared,
             archive: String::new(),
         };
         built.push(BuiltArtifact {
             platform: spec.platform,
             arch: spec.arch,
             artifact,
-            bytes,
+            path: spec.path.clone(),
         });
         println!(
-            "• {}: {size} bytes for {}/{}",
+            "• {}: {declared} bytes for {}/{}",
             file_name, spec.platform, spec.arch
         );
     }
     Ok(built)
-}
-
-/// Read a local release archive, bounding the read by [`MAX_ARTIFACT_BYTES`].
-///
-/// `Read::read_to_end` is disallowed workspace-wide for untrusted input. Here
-/// the input is a local archive the release job just built, and the size is
-/// checked before and after the capped read so an oversized file is refused.
-#[allow(clippy::disallowed_methods)]
-fn read_bounded(path: &Path) -> Result<Vec<u8>, String> {
-    let file =
-        File::open(path).map_err(|error| format!("cannot open {}: {error}", path.display()))?;
-    let declared = file
-        .metadata()
-        .map_err(|error| format!("cannot stat {}: {error}", path.display()))?
-        .len();
-    if declared == 0 {
-        return Err(format!("{} is empty", path.display()));
-    }
-    if declared > MAX_ARTIFACT_BYTES {
-        return Err(format!(
-            "{} is {declared} bytes, above the {MAX_ARTIFACT_BYTES}-byte artifact limit",
-            path.display()
-        ));
-    }
-    let mut bytes = Vec::with_capacity(declared as usize);
-    file.take(MAX_ARTIFACT_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    if bytes.len() as u64 > MAX_ARTIFACT_BYTES {
-        return Err(format!(
-            "{} grew beyond the {MAX_ARTIFACT_BYTES}-byte artifact limit while reading",
-            path.display()
-        ));
-    }
-    if bytes.len() as u64 != declared {
-        return Err(format!(
-            "{} changed size while reading ({} then {})",
-            path.display(),
-            declared,
-            bytes.len()
-        ));
-    }
-    Ok(bytes)
 }
 
 fn archive_label(file_name: &str) -> &'static str {

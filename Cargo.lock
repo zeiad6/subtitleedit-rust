@@ -3813,6 +3813,7 @@ dependencies = [
  "ocr-engine",
  "reqwest",
  "rfd",
+ "rustls",
  "serde",
  "serde_json",
  "spellcheck",

@@ -282,3 +282,226 @@ A live comparison/compilation was **not** run in this environment (crates.io acc
 - **Release tooling:** `release_dryrun` reports `mandatory update available` for mandatory manifests and fails verification when `--current` is below the declared floor.
 - **Tests added:** updater `mandatory_flag_and_min_supported_version_are_enforced`; desktop `mandatory_updates_cannot_be_postponed_and_client_floor_is_localized`; existing EN/AR catalogue parity and placeholder-parity tests cover the new locale keys.
 - **Remaining D-124 scope:** download cancellation/resume and streaming instead of the 512 MiB in-memory buffer, stale-generation install race, and package-managed detection/installer handoff.
+
+## 16. Streaming download, cancellation, pause/resume, memory budget and package handoff - 2027-01-02 (D-124)
+
+The legacy 512 MiB ceiling was a whole-artifact in-memory buffering limit,
+not a streaming requirement. The download path now streams every artifact to
+a `.part` file with incremental SHA-256 and bounded buffers; the artifact
+sanity limit is separate from memory use.
+
+- **Resource limits (`crates/updater/src/download.rs`):**
+  - `ResourceLimits { max_artifact_bytes, io_buffer_bytes, memory_budget_bytes }`
+    with `validate()`: `max_artifact_bytes` in `1..=MAX_ARTIFACT_BYTES`
+    (`MAX_ARTIFACT_BYTES = 2 GiB`), `io_buffer_bytes` in
+    `4 KiB..=1 MiB`, `memory_budget_bytes >= io_buffer_bytes`.
+  - `UPDATE_MEMORY_BUDGET_BYTES = 8 MiB` per update operation,
+    `DOWNLOAD_BUFFER_BYTES = 64 KiB` streaming buffer, plus a 64 KiB bounded
+    verification buffer (`verify_file_against_artifact_with_limits`).
+  - Extraction memory is 0: the updater never extracts archives; archive
+    labels and archive-style URLs/file names are rejected.
+  - `sha256_file_hex`, `verify_file_against_artifact`, examples
+    `verify_update_manifest.rs`, `release_dryrun.rs`, `feed_generator.rs`
+    and `trust_root_tool.rs` hash/verify in bounded chunks.
+- **Streaming stress evidence (`crates/updater/tests/streaming_stress.rs`):**
+  - Fast 8 MiB non-ignored test runs in every workspace suite; asserts peak
+    RSS stays within the budget and the artifact can be installed.
+  - Heavy 576 MiB test is `#[ignore]`d for normal suites and run in the
+    dedicated `updater-stress` CI job in `--release`. Local Windows release
+    measurement: 576 MiB written, finished, verified and cleaned in 5.73 s;
+    peak RSS delta 136 KiB (baseline 5972 KiB, current 6064 KiB); buffer use
+    128 KiB; extraction memory 0; write 850.3 MiB/s; verify 1120.8 MiB/s;
+    cleanup 0.082 s. OS peak-RSS is measured without a custom global
+    allocator (workspace `unsafe_code = "forbid"`).
+- **Cancellation (`CancellationToken` + `UpdateStateMachine`):** cooperative
+  checks run before manifest retrieval, during streaming download (each
+  chunk), verification, staging, install precheck and health polling.
+  `UpdateError::Cancelled`/`CancelledDeferred` are distinct idempotent
+  outcomes; cancellation removes incomplete `.part`/metadata safely, closes
+  the network response/stream, and preserves the current installation.
+  Cancellation requested while the non-interruptible atomic replace is in
+  progress is deferred (`cancelled_deferred`) and applied at the next safe
+  checkpoint instead of corrupting the swap.
+- **Pause/resume (`DownloadWriter`, `DownloadMetadata` schema 1):** the
+  desktop streams `reqwest` bytes into `DownloadWriter` (resume-aware) and
+  sends HTTP `Range` + `If-Range` with the persisted `ETag` or
+  `Last-Modified`. Metadata records URL, version, artifact identity
+  (SHA-256/size), platform/arch, validator, downloaded bytes and timestamp;
+  `load_download_metadata` validates it strictly (size cap 16 KiB, schema,
+  exact artifact match, on-disk partial length, plausible validators). If
+  the server ignores or rejects Range, reports a mismatched total/length,
+  the validator changed, or the partial is corrupt, the client discards and
+  safely restarts from zero rather than faking a resume. Cancel removes the
+  partial and metadata and allows a clean restart.
+- **Generation-safe state machine (`crates/updater/src/state.rs`):**
+  `UpdateStateMachine` holds `state`, `generation`, active operation and
+  cancellation; explicit transitions cover check/download/pause/resume/
+  install/confirm/rollback/fail/cancel. `begin` admits one operation at a
+  time and increments `generation`; every late result is checked with
+  `is_current(generation)` so stale generations cannot mutate state or
+  install. Invalid outcomes leave the active operation intact. Deterministic
+  concurrency/cancellation unit tests include
+  `full_check_pause_resume_install_and_rollback_lifecycle`,
+  `stale_generations_are_rejected_without_mutating_state`,
+  `cancellation_only_applies_to_an_active_operation_and_can_be_retried`,
+  `invalid_outcomes_leave_the_operation_active`,
+  `trial_health_transitions_are_explicit` and
+  `concurrent_begins_admit_exactly_one_operation`.
+- **Package-manager detection and handoff (`crates/updater/src/package.rs`):**
+  `detect_package_manager[_with]` explicitly detects apt/dpkg, dnf/yum/rpm,
+  pacman, flatpak, snap, Homebrew/Linuxbrew, macOS app bundles, Windows NSIS
+  per-machine/per-user installer trees and container/package-managed
+  locations (including `/usr`, `/usr/local`, `/opt`, `~/.local`, `/snap`,
+  `/var/lib/flatpak`, Homebrew prefixes and Windows Program Files/NSIS
+  uninstall registry markers) using path and `/etc/os-release` signals.
+  `PackageHandoff` gives the explicit package-manager command/handoff for
+  each detected manager; `install_transactional` fails closed with
+  `UpdateError::PackageManaged` instead of overwriting managed files.
+  Portable user-directory installs with writable parent and sufficient disk
+  space proceed transactionally with rollback. `package.rs` unit tests cover
+  every managed family and the handoff guidance; transaction tests cover the
+  `PackageManaged` refusal at install time.
+- **Desktop integration (`apps/desktop/src/update_task.rs`, `app.rs`):**
+  update work runs off the UI thread with generation-tagged messages; the UI
+  exposes pause/resume/cancel/retry and renders localized status/error
+  strings (EN/AR). The existing offline/network gate remains intact; the
+  production client uses `reqwest` with rustls and HTTPS-only validation.
+
+## 17. Transactional install, recovery, health checks and diagnostics - 2027-01-02 (D-123)
+
+Implemented in `crates/updater/src/transaction.rs`:
+
+- **Atomic persistent journal (`UpdateJournal`, schema 1, max 16 KiB):**
+  records target, version, artifact hash/size, generation, phase, timestamps
+  and up to 32 bounded transitions (`MAX_JOURNAL_TRANSITIONS`); writes are
+  atomic (temp + rename) and validated on read. Phases cover
+  planned/staging/staged/replacing/replaced/awaiting-health/committed/
+  rolling-back/rolled-back/failed/cancelled. A rollback backup
+  (`.previous`) is created and its digest recorded before replacement.
+- **Single-install state machine and locks:** per-target update lock plus
+  `acquire_instance_lock`; stale lock recovery is bounded/safe, concurrent
+  installs fail closed (`LockHeld`), and `recover_interrupted_update` repairs
+  crashes between renames or before marker creation using the journal.
+- **Health checks (`verify_installed_update`, `run_binary_health_check`,
+  `parse_health_report`):** not process-creation-only. A bounded-timeout
+  (10 s default, 20 ms polling in E2E) probe verifies the executable exists
+  and is runnable, launches it with the health flag, requires exit success
+  within timeout, kills on timeout, parses stdout JSON with
+  `{status:"ok", version:<exact version>, config_loaded:true}` and rejects
+  wrong status/version/config/malformed JSON. Failure modes covered by E2E:
+  non-starting, wrong version, config load false, non-zero exit, invalid
+  JSON, hang/timeout.
+- **Automatic idempotent rollback:** an installation stays in
+  `AwaitingHealth` with a pending marker; on health failure or unconfirmed
+  trial shutdown, rollback restores the backup, clears the marker, records
+  `RollingBack`/`Failed`, `rollback_result`, error category and sets a retry
+  block (`failed_version`, `retry_after_unix = now + 3600`,
+  `FAILED_INSTALL_RETRY_SECS`). Repeated installs of the failed version fail
+  with `RetryBlocked` without downloading/installing until the retry window
+  passes. Rolling back is idempotent; a corrupt/missing backup blocks
+  rollback with `ROLLBACK_FAILED`, preserves the backup and marker as
+  evidence, and never deletes the corrupt backup.
+- **Backup retention/stale handling:** successful confirmation removes the
+  backup and pending marker and leaves a `Committed` journal; stale or
+  unrecognized backup files are not deleted and fail closed; corrupt backup
+  digests block rollback. Stale journals/locks are safely recovered or
+  rejected per tests.
+- **Structured diagnostics (`UpdateDiagnostics`, `collect_diagnostics`,
+  `to_log_line`):** operation ID, generation, version, target, platform,
+  current phase, timestamps, bounded transition history, error category
+  (`cancelled`, `cancelled_deferred`, `verification`, `stage_failed`,
+  `install_failed`, `health_check_failed`, `rollback_failed`,
+  `rollback_requested`), recovery action/rollback result. No secrets,
+  signatures or private paths are logged.
+- **Failure injection:** unit/E2E tests inject failures at verification,
+  staging, replacement, health check, confirm, shutdown and rollback stages;
+  E2E names include `every_health_check_failure_mode_rolls_back_to_the_previous_executable`,
+  `failed_health_check_rolls_back_and_blocks_repeat_installation`,
+  `installed_trial_rolls_back_on_unconfirmed_shutdown`,
+  `corrupt_backup_blocks_rollback_and_preserves_evidence`,
+  `concurrent_attempt_and_unrecognised_backup_fail_closed`,
+  `insufficient_disk_space_is_reported_by_the_install_precheck`,
+  `unsafe_names_and_archive_vectors_stay_out_of_the_install_directory`.
+  Note: real insufficient disk space has no E2E injection point
+  (`InstallOptions::default()` probes the real volume); the precheck is
+  covered by unit tests and the E2E path uses a `u64::MAX` requirement to
+  exercise the structured refusal without filling a disk.
+
+## 18. Signed-feed end-to-end tests and rotation - 2027-01-02 (D-126)
+
+`apps/desktop/src/update_e2e.rs` is compiled into the desktop unit-test
+binary (20 tests), so existing workspace test jobs on Ubuntu/Windows/macOS
+execute it automatically. It uses:
+
+- ephemeral in-memory Ed25519 test keys and a loopback TLS HTTP server
+  (`rustls` dev-dependency) with isolated loopback-only test certificates in
+  `apps/desktop/tests/fixtures/`; untrusted-client tests reject the test TLS
+  certificate/plain HTTP;
+- disposable install directories with platform script executables and
+  per-test replay-state files; never production keys or credentials;
+- relative timestamps via `now_unix_seconds()`/`format_utc_timestamp()`, so
+  tests do not rot.
+
+Coverage includes: full signed-feed disposable-install update (download,
+verify, transactional install, health, confirm); manifest/trust rejections
+(invalid/unknown/revoked key, expired/future/modified manifest, wrong
+channel/platform/arch, downgrade, missing artifact, replay/conflict); tampered
+artifact SHA/size; TLS/plain HTTP/oversized manifest failure; interrupted
+downloads with Range/If-Range, server ignoring/rejecting/misreporting Range,
+changed validator, corrupt partial, Last-Modified fallback, pause metadata
+persistence and resume to installed, cancel cleanup and clean restart; all
+health failure modes rolling back; failed health retry block; trial rollback
+on unconfirmed shutdown; corrupt backup evidence preservation; concurrent
+attempt/unrecognized backup failure; insufficient disk precheck; key rotation
+E2E (cross-signed root v2 authorizes new key and revokes old key);
+replay/conflict across clients; unsafe names/archive vectors rejection.
+Staging/install failure, symlink/path-traversal and invalid archive vectors
+are additionally exercised by updater unit tests and artifact validation.
+
+`updater-stress` CI job runs the ignored 576 MiB release stress test and
+writes metrics to the job step summary. Test-only feed generation is
+documented in `docs/engineering/UPDATE_TRUST_AND_FEED.md`.
+
+## 19. Trust roots, key rotation and feed tooling - 2027-01-02 (D-117, D-122)
+
+See `docs/engineering/UPDATE_TRUST_AND_FEED.md` for the full architecture,
+manifest/feed layout, rotation/revocation runbook, test-only generator
+(`feed_generator`, requires `--test-only`, `TEST-ONLY-*` outputs) and
+owner-operated signing tool (`trust_root_tool`, offline, no embedded keys,
+cross-signed root transitions). Production templates in `packaging/feed/`
+are `NOT_ACTIVATED_TEMPLATE_ONLY`; production anchor/feed remain owner-gated
+(D-122 `BLOCKED`, D-117 implementation complete but production activation
+pending).
+
+## 20. Signing, notarization, release gate and supporting evidence - 2027-01-02
+
+- **D-019/D-118/D-033:** `scripts/sign_windows_installer.ps1` (owner
+  thumbprint/PFX or ephemeral `-TestCertificate`, SHA-256, RFC 3161
+  timestamp, fail-closed verification; test cert is not production trust),
+  `scripts/verify_windows_installer.ps1` optional `-SignatureMode
+  NotSigned|Signed|TestCertificate` (default unchanged `NotSigned`),
+  `packaging/macos/entitlements.plist` (reviewed empty hardened-runtime
+  exceptions), `scripts/build_macos_dmg.sh` owner mode (`--sign-identity`,
+  hardened runtime + timestamp + entitlements, DMG signing) and `--notarize`
+  (notarytool submit --wait, stapler staple/validate, spctl Gatekeeper
+  assessment; default remains ad-hoc and clearly non-distributable).
+  `.github/workflows/release.yml` splits read-only `release` validation from
+  the tag-only protected-environment `publish` job (signing secrets only in
+  `publish`, fail closed, provenance and publication only there).
+- **D-033:** `docs/engineering/RELEASE_DRY_RUN_AND_APPROVAL.md` records the
+  proposed metadata, checklist, dry-run evidence and empty owner approval;
+  no tag/publication performed.
+- **D-022:** `docs/engineering/NATIVE_GUI_VALIDATION.md` distinguishes
+  automated/non-interactive/Linux Xvfb from native Windows UIA/macOS
+  accessibility validation (native interactive NOT RUN, manual/runner
+  procedures documented).
+- **D-018:** `docs/engineering/AUDIO_VALIDATION.md` gives the L1-L6
+  evidence matrix, virtual-audio investigation and physical-hardware manual
+  plan (physical output NOT RUN).
+- **D-015:** `docs/engineering/GOOGLE_LENS_CREDENTIAL_ROTATION.md` documents
+  the upstream credential, owner, consumers and rotation/disable procedure
+  without secret values (remains BLOCKED upstream).
+- **D-030/D-055:** `docs/engineering/DEPENDENCY_ADVISORIES.md` records the
+  advisory details, dependency paths, actual use and exception fields.
+- **Owner actions:** `docs/engineering/OWNER_ACTIONS.md` is the single
+  owner-gated checklist (OA-1..OA-7).

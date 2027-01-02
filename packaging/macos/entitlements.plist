@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <!--
+    Hardened-runtime entitlements for the Developer ID build of
+    "Subtitle Edit.app" (D-118).
+
+    The app is intentionally signed WITHOUT hardened-runtime exception
+    entitlements. Review performed 2027-01-02:
+      * No JIT, no unsigned executable memory and no dyld environment
+        variables are used (no com.apple.security.cs.allow-jit,
+        allow-unsigned-executable-memory or disable-library-validation).
+      * All code ships inside the bundle and is signed with the same
+        Developer ID Application identity; no third-party plug-ins are loaded.
+      * The app is not sandboxed because it opens user-selected subtitle,
+        video and audio files through native file pickers and exposes a CLI
+        with the same file access. The CLI helper is not Mac-App-Store
+        sandboxed either.
+      * Network access is ordinary outbound HTTPS (update feed, optional
+        model downloads) and needs no sandbox entitlement outside the sandbox.
+    Add an exception only after a documented review that proves it is needed;
+    never add allow-unsigned-executable-memory or disable-library-validation
+    for convenience.
+  -->
+  <dict/>
+</plist>

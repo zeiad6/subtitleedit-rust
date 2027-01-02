@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "activation_status": "NOT_ACTIVATED_TEMPLATE_ONLY",
+  "warning": "TEMPLATE ONLY. No production trust anchor, signing key, or public feed is activated or authorized by this file. Activation requires the owner actions in docs/engineering/OWNER_ACTIONS.md.",
+  "project": "Subtitle Edit Rust",
+  "repository": "https://github.com/zeiad6/subtitleedit-rust",
+  "feed": {
+    "base_url": "REPLACE_WITH_OWNER_AUTHORIZED_HTTPS_BASE_URL",
+    "root_metadata_path": "REPLACE_WITH_PATH_TO_SIGNED_ROOT_ENVELOPE",
+    "manifest_path_template": "REPLACE_WITH_CHANNEL_AND_PLATFORM_PATH_TEMPLATE",
+    "channels": [
+      "stable",
+      "beta",
+      "nightly"
+    ],
+    "platforms": [
+      "linux",
+      "windows",
+      "macos"
+    ],
+    "architectures": [
+      "x86_64",
+      "aarch64"
+    ],
+    "manifest_lifetime_hours": 720,
+    "root_lifetime_days": 180,
+    "online_key_lifetime_days": 90,
+    "https_only": true,
+    "require_valid_signature": true,
+    "reject_downgrade_and_replay": true,
+    "resource_limits": {
+      "max_artifact_bytes": 2147483648,
+      "io_buffer_bytes": 65536,
+      "memory_budget_bytes": 8388608,
+      "max_concurrent_update_operations": 1
+    }
+  },
+  "trust": {
+    "pinned_root_fingerprints": [
+      "REPLACE_WITH_64_HEX_SHA256_OF_ROOT_PUBLIC_KEY_A",
+      "REPLACE_WITH_64_HEX_SHA256_OF_ROOT_PUBLIC_KEY_B"
+    ],
+    "root_threshold": 2,
+    "online_threshold": 1,
+    "client_feed_url_config_key": "update_feed_url",
+    "client_trust_anchor_config_key": "update_trust_anchor",
+    "note": "Clients verify manifests against an operator-pinned root or anchor. They never adopt next_trust_anchor or root metadata automatically without verifying root signatures and thresholds."
+  },
+  "signing": {
+    "root_key_holders": [
+      "REPLACE_WITH_OWNER_OR_CUSTODIAN_A",
+      "REPLACE_WITH_OWNER_OR_CUSTODIAN_B"
+    ],
+    "online_key_secret_name": "RELEASE_MANIFEST_SIGNING_KEY_BASE64",
+    "root_key_storage": "owner password manager and offline media only; never in repository or CI for routine releases",
+    "release_environment": "protected GitHub environment with required reviewers",
+    "notes": "Root keys sign trust root metadata only. Online keys sign release manifests only and are rotated using cross-signed root transitions."
+  },
+  "release": {
+    "proposed_tag_pattern": "v<semver>",
+    "publish_requires_owner_approval": true,
+    "dry_run_input": "dry_run=true"
+  }
+}

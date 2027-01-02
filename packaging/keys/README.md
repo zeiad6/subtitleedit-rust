@@ -96,9 +96,15 @@ commit anything from `$OWNER_DIR`.
 
 ### 4. Configure GitHub Actions secrets
 
-The repository needs three secrets (names only are ever visible):
+The repository needs three secrets (names only are ever visible). Store them
+on the protected GitHub environment `release-signing` (recommended) or as
+repository secrets only if environment restrictions are configured; never in
+commit files, workflow files or PR-visible variables:
 
 ```bash
+# Configure the environment first (required reviewers, tag/branch restrictions):
+# GitHub repository settings -> Environments -> release-signing.
+# Then store the values through the GitHub UI or CLI with environment scope.
 gh secret set RELEASE_GPG_PRIVATE_KEY < "$OWNER_DIR/release-gpg-private.asc"
 gh secret set RELEASE_MANIFEST_SIGNING_KEY_BASE64 < "$OWNER_DIR/manifest-signing-key.b64"
 # Only if the OpenPGP key has a passphrase:
@@ -106,11 +112,14 @@ gh secret set RELEASE_GPG_PASSPHRASE
 gh secret list
 ```
 
-The release workflow reads them only in the `release` job. With the policy
-provisioned and all required secrets present, a tagless dispatch
-(`dry_run=true`) signs and verifies the artifacts without publishing. A `v*`
-tag push without the policy or secrets fails before attestation and before
-publication. Publishing a tag remains an explicit owner decision (D-033).
+The release workflow reads them only in the tag-only `publish` job, inside
+the protected `release-signing` environment (`contents: write`,
+`id-token: write`, `attestations: write`). The `release` validation job is
+read-only and secret-free; a tagless dispatch (`dry_run=true`) never enters
+`publish`, never sees secrets and reports the artifacts as `UNSIGNED` (even
+after the policy is provisioned, it only validates checksums). A `v*` tag push
+without the policy or secrets fails before attestation and before publication.
+Publishing a tag remains an explicit owner decision (D-033).
 
 ### 5. Local verification
 
@@ -138,6 +147,10 @@ scripts/release_signing_selftest.sh
   `next_trust_anchor`; the desktop validates and surfaces it but does not adopt
   it automatically (D-117). Users update their configured trust anchor
   manually.
+- The TUF-style root/online trust architecture, cross-signed root rotations,
+  revocation, test-only feed generator and owner `trust_root_tool` runbook are
+  documented in `docs/engineering/UPDATE_TRUST_AND_FEED.md`; owner-gated steps
+  are collected in `docs/engineering/OWNER_ACTIONS.md`.
 - Removing or replacing a key in the policy makes releases signed by the old
   key fail verification, which is intentional. Keep old public keys recorded
   in git history for verifying old releases; do not keep their private keys

@@ -73,7 +73,34 @@ signature in each `.deb` (`debsigs` `_gpgorigin`) and `.rpm`, regenerates
 `SHA256SUMS` and writes `SHA256SUMS.asc`, signs the update manifest with the
 owner Ed25519 key, then runs `release_verify.sh`. It never publishes. An empty
 policy allows `release_verify.sh --allow-unsigned` **only** for a tagless dry
-run: it verifies `SHA256SUMS` and labels the artifacts `UNSIGNED`.
+run: it verifies `SHA256SUMS` and labels the artifacts `UNSIGNED`. In
+`.github/workflows/release.yml`, the read-only `release` job validates and
+uploads artifacts without secrets; a tag-only `publish` job runs inside the
+protected `release-signing` environment, signs, verifies with
+`release_verify.sh --require-manifest --version`, attests provenance and
+publishes the GitHub Release.
+
+Owner-held OS signing (D-019/D-118) is prepared but NOT provisioned:
+
+- **Windows Authenticode:** `scripts/sign_windows_installer.ps1` signs an
+  installer with a certificate thumbprint or PFX (SHA-256, RFC 3161 timestamp
+  required for production modes) and verifies signer identity;
+  `scripts/verify_windows_installer.ps1` accepts `-SignatureMode
+  NotSigned|Signed|TestCertificate`, optional thumbprint/subject pinning and
+  `-SignatureOnly`. The default remains `NotSigned` for the unsigned dry run.
+  `-TestCertificate` creates an ephemeral self-signed certificate for
+  mechanics only; it is untrusted and never production trust.
+- **macOS Developer ID/notarization:** `scripts/build_macos_dmg.sh
+  --sign-identity <identity>` signs nested binaries and the app with
+  hardened runtime, timestamp and `packaging/macos/entitlements.plist` and
+  signs the DMG; `--notarize` submits with `notarytool submit --wait`,
+  staples, validates the staple and runs Gatekeeper `spctl` assessments.
+  Without those flags the script keeps its ad-hoc, non-distributable path.
+- **Update trust/feed:** `docs/engineering/UPDATE_TRUST_AND_FEED.md` documents
+  the root/online architecture, `feed_generator --test-only` (always
+  `TEST-ONLY-*`), `trust_root_tool`, and the `packaging/feed/` templates
+  (`NOT_ACTIVATED_TEMPLATE_ONLY`). `docs/engineering/OWNER_ACTIONS.md` lists
+  every owner-gated action.
 
 ## Windows
 

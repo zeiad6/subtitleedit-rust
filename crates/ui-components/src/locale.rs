@@ -3948,6 +3948,103 @@ impl Localization {
             ),
         );
         cat.insert(
+            MessageId::new("update.error.cancelled"),
+            LocalizedMessage::Simple("The update operation was cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_download_metadata"),
+            LocalizedMessage::Simple(
+                "The saved partial download metadata is invalid: {detail}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.corrupt_partial"),
+            LocalizedMessage::Simple("The partial download is corrupt: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_journal"),
+            LocalizedMessage::Simple("The update journal is invalid: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.update_in_progress"),
+            LocalizedMessage::Simple("Another update is already in progress ({path})".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.backup_corrupt"),
+            LocalizedMessage::Simple("The rollback backup at {path} is corrupt".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.backup_missing"),
+            LocalizedMessage::Simple("The rollback backup at {path} is missing".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.recovery_failed"),
+            LocalizedMessage::Simple("Update recovery failed: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.health_check_failed"),
+            LocalizedMessage::Simple(
+                "The installed update failed its health check: {detail}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.insufficient_disk_space"),
+            LocalizedMessage::Simple(
+                "Insufficient disk space: {required} bytes required, {available} available"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_resource_limits"),
+            LocalizedMessage::Simple(
+                "The update resource limits are invalid: {detail}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_trust_root"),
+            LocalizedMessage::Simple("The update trust root is invalid: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.key_expired"),
+            LocalizedMessage::Simple("The signing key {key_id} has expired".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.key_not_yet_valid"),
+            LocalizedMessage::Simple("The signing key {key_id} is not yet valid".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.trust_threshold"),
+            LocalizedMessage::Simple(
+                "The {role} signature threshold is not met: {verified} of {required} verified"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.key_revoked"),
+            LocalizedMessage::Simple("The signing key {key_id} has been revoked".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.unknown_key"),
+            LocalizedMessage::Simple(
+                "The signing key {key_id} is not in the verified trust root".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_replay_state"),
+            LocalizedMessage::Simple("The update replay state is invalid: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.replay"),
+            LocalizedMessage::Simple("Update replay or downgrade detected: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.retry_blocked"),
+            LocalizedMessage::Simple(
+                "Version {version} failed its health check recently; try again after {retry_after}"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
             MessageId::new("update.up_to_date"),
             LocalizedMessage::Simple("Version {version} is up to date".to_string()),
         );
@@ -3995,6 +4092,60 @@ impl Localization {
         cat.insert(
             MessageId::new("update.downloading"),
             LocalizedMessage::Simple("Downloading {version}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.pause"),
+            LocalizedMessage::Simple("Pause download".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.resume"),
+            LocalizedMessage::Simple("Resume download".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.discard"),
+            LocalizedMessage::Simple("Discard paused download".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.cancel"),
+            LocalizedMessage::Simple("Cancel update".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.pausing"),
+            LocalizedMessage::Simple(
+                "Pausing {version} after saving the downloaded part…".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.resuming"),
+            LocalizedMessage::Simple("Resuming {version}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.paused"),
+            LocalizedMessage::Simple(
+                "Paused {version} at {downloaded} bytes; resume when ready".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.cancelled"),
+            LocalizedMessage::Simple("Update cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_cancelled"),
+            LocalizedMessage::Simple("Update cancelled".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_paused"),
+            LocalizedMessage::Simple("Paused update {version}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.package_handoff_title"),
+            LocalizedMessage::Simple(
+                "Update this installation with its package manager".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.diagnostics_title"),
+            LocalizedMessage::Simple("Last update transaction".to_string()),
         );
         cat.insert(
             MessageId::new("update.installed"),
@@ -7861,6 +8012,99 @@ impl Localization {
             LocalizedMessage::Simple("تعذّر إكمال عملية الملف على {path}: {error}".to_string()),
         );
         cat.insert(
+            MessageId::new("update.error.cancelled"),
+            LocalizedMessage::Simple("تم إلغاء عملية التحديث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_download_metadata"),
+            LocalizedMessage::Simple(
+                "بيانات التنزيل الجزئي المحفوظة غير صالحة: {detail}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.corrupt_partial"),
+            LocalizedMessage::Simple("التنزيل الجزئي تالف: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_journal"),
+            LocalizedMessage::Simple("سجل التحديث غير صالح: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.update_in_progress"),
+            LocalizedMessage::Simple("هناك تحديث آخر قيد التنفيذ بالفعل ({path})".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.backup_corrupt"),
+            LocalizedMessage::Simple("النسخة الاحتياطية للاسترجاع في {path} تالفة".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.backup_missing"),
+            LocalizedMessage::Simple("النسخة الاحتياطية للاسترجاع مفقودة في {path}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.recovery_failed"),
+            LocalizedMessage::Simple("فشل استرجاع التحديث: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.health_check_failed"),
+            LocalizedMessage::Simple("فشل فحص سلامة التحديث المثبّت: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.insufficient_disk_space"),
+            LocalizedMessage::Simple(
+                "مساحة القرص غير كافية: المطلوب {required} بايت والمتاح {available}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_resource_limits"),
+            LocalizedMessage::Simple("حدود موارد التحديث غير صالحة: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_trust_root"),
+            LocalizedMessage::Simple("جذر الثقة للتحديث غير صالح: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.key_expired"),
+            LocalizedMessage::Simple("انتهت صلاحية مفتاح التوقيع {key_id}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.key_not_yet_valid"),
+            LocalizedMessage::Simple("مفتاح التوقيع {key_id} غير صالح بعد".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.trust_threshold"),
+            LocalizedMessage::Simple(
+                "لم تتحقق عتبة توقيع {role}: تم التحقق من {verified} من {required}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.key_revoked"),
+            LocalizedMessage::Simple("تم إبطال مفتاح التوقيع {key_id}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.unknown_key"),
+            LocalizedMessage::Simple(
+                "مفتاح التوقيع {key_id} غير موجود في جذر الثقة المتحقق منه".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.invalid_replay_state"),
+            LocalizedMessage::Simple("حالة إعادة التشغيل للتحديث غير صالحة: {detail}".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.error.replay"),
+            LocalizedMessage::Simple(
+                "تم اكتشاف إعادة تشغيل أو تخفيض للتحديث: {detail}".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.error.retry_blocked"),
+            LocalizedMessage::Simple(
+                "فشل الإصدار {version} في فحص السلامة مؤخرًا؛ أعد المحاولة بعد {retry_after}"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
             MessageId::new("update.up_to_date"),
             LocalizedMessage::Simple("الإصدار {version} محدّث".to_string()),
         );
@@ -7907,6 +8151,59 @@ impl Localization {
         cat.insert(
             MessageId::new("update.downloading"),
             LocalizedMessage::Simple("جارٍ تنزيل {version}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.pause"),
+            LocalizedMessage::Simple("إيقاف التنزيل مؤقتاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.resume"),
+            LocalizedMessage::Simple("استئناف التنزيل".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.discard"),
+            LocalizedMessage::Simple("التخلص من التنزيل الموقوف".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.cancel"),
+            LocalizedMessage::Simple("إلغاء التحديث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.pausing"),
+            LocalizedMessage::Simple(
+                "جارٍ إيقاف تنزيل {version} مؤقتاً بعد حفظ الجزء المنزَّل…".to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.resuming"),
+            LocalizedMessage::Simple("جارٍ استئناف تنزيل {version}…".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.paused"),
+            LocalizedMessage::Simple(
+                "تم إيقاف تنزيل {version} مؤقتاً عند {downloaded} بايت؛ استأنف عند الجاهزية"
+                    .to_string(),
+            ),
+        );
+        cat.insert(
+            MessageId::new("update.cancelled"),
+            LocalizedMessage::Simple("تم إلغاء التحديث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_cancelled"),
+            LocalizedMessage::Simple("تم إلغاء التحديث".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.history_paused"),
+            LocalizedMessage::Simple("تم إيقاف تحديث {version} مؤقتاً".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.package_handoff_title"),
+            LocalizedMessage::Simple("حدّث هذا التثبيت عبر مدير الحزم الخاص به".to_string()),
+        );
+        cat.insert(
+            MessageId::new("update.diagnostics_title"),
+            LocalizedMessage::Simple("آخر عملية تحديث".to_string()),
         );
         cat.insert(
             MessageId::new("update.installed"),

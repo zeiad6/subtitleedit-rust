@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
-# Build and verify an unsigned macOS .app bundle inside a .dmg.
+# Build and verify a macOS .app bundle inside a .dmg.
 #
 # The bundle contains the desktop binary and the CLI, Info.plist with common
 # subtitle document types, AppIcon.icns from the brand set, README.md and
-# LICENSE. The app is ad-hoc signed (`codesign --sign -`) so macOS can verify
-# bundle integrity locally; it has no Developer ID signature, no hardened
-# runtime and no notarization (D-019). Must run on macOS because it uses
-# hdiutil, codesign and the real binaries.
+# LICENSE. Must run on macOS because it uses hdiutil, codesign, notarytool and
+# the real binaries.
+#
+# Two signing modes:
+#   * default (no --sign-identity): ad-hoc `codesign --sign -` only, for
+#     integrity on the build machine. No Developer ID, no hardened runtime, no
+#     notarization; the artifact is NOT distributable to end users (D-019).
+#   * owner mode (--sign-identity "Developer ID Application: ... (TEAMID)"):
+#     hardened runtime (--options runtime), secure timestamp, the reviewed
+#     entitlements in packaging/macos/entitlements.plist, Developer ID signing
+#     of both helpers, the app and the DMG. Add --notarize to submit with
+#     xcrun notarytool, staple the ticket, validate with stapler and assess
+#     with Gatekeeper's spctl. Gatekeeper is never bypassed or disabled.
 #
 #   scripts/build_macos_dmg.sh --binary-dir target/release --output-dir .
+#   scripts/build_macos_dmg.sh --sign-identity "$MACOS_SIGN_IDENTITY" \
+#       --notary-profile "$MACOS_NOTARY_KEYCHAIN_PROFILE" --notarize
 #
 set -euo pipefail
 
@@ -18,18 +29,31 @@ OUTPUT_DIR="$ROOT/dist"
 VERSION=""
 ARCH=""
 SKIP_CODESIGN=0
+SIGN_IDENTITY="${MACOS_SIGN_IDENTITY:-}"
+NOTARIZE=0
+NOTARY_PROFILE="${MACOS_NOTARY_KEYCHAIN_PROFILE:-}"
+NOTARY_KEY_PATH="${MACOS_NOTARY_KEY_PATH:-}"
+NOTARY_KEY_ID="${MACOS_NOTARY_KEY_ID:-}"
+NOTARY_ISSUER_ID="${MACOS_NOTARY_ISSUER_ID:-}"
 
 usage() {
     cat <<'USAGE'
 usage: scripts/build_macos_dmg.sh [options]
 
 options:
-  --binary-dir <dir>   directory holding the release binaries (default: target/release)
-  --output-dir <dir>   directory to write the .dmg into (default: dist)
-  --version <version>  package version (default: workspace Cargo.toml version)
-  --arch <arch>        arm64 or x64 (default: host architecture)
-  --skip-codesign      do not run ad-hoc codesign (local syntax debugging)
-  --help               show this message
+  --binary-dir <dir>       directory holding the release binaries (default: target/release)
+  --output-dir <dir>       directory to write the .dmg into (default: dist)
+  --version <version>      package version (default: workspace Cargo.toml version)
+  --arch <arch>            arm64 or x64 (default: host architecture)
+  --skip-codesign          do not run any codesign step (local syntax debugging)
+  --sign-identity <id>     Developer ID Application identity (owner signing; default: ad-hoc)
+  --notary-profile <name>  notarytool keychain profile (or env MACOS_NOTARY_KEYCHAIN_PROFILE)
+  --notarize               submit with notarytool, staple, validate and assess (requires --sign-identity)
+  --help                   show this message
+
+Notarization credentials are read only from an existing keychain profile or
+the App Store Connect API key environment variables MACOS_NOTARY_KEY_PATH,
+MACOS_NOTARY_KEY_ID and MACOS_NOTARY_ISSUER_ID. Secrets are never echoed.
 USAGE
 }
 
@@ -57,6 +81,20 @@ while (($# > 0)); do
             ;;
         --skip-codesign)
             SKIP_CODESIGN=1
+            shift
+            ;;
+        --sign-identity)
+            [[ $# -ge 2 ]] || { echo "error: --sign-identity needs a value" >&2; exit 2; }
+            SIGN_IDENTITY="$2"
+            shift 2
+            ;;
+        --notary-profile)
+            [[ $# -ge 2 ]] || { echo "error: --notary-profile needs a value" >&2; exit 2; }
+            NOTARY_PROFILE="$2"
+            shift 2
+            ;;
+        --notarize)
+            NOTARIZE=1
             shift
             ;;
         --help | -h)
@@ -98,6 +136,15 @@ case "$ARCH" in
         exit 2
         ;;
 esac
+
+if [[ "$NOTARIZE" == "1" && -z "$SIGN_IDENTITY" ]]; then
+    echo "error: --notarize requires --sign-identity with a Developer ID Application identity" >&2
+    exit 2
+fi
+if [[ -n "$SIGN_IDENTITY" && "$SKIP_CODESIGN" == "1" ]]; then
+    echo "error: --sign-identity cannot be combined with --skip-codesign" >&2
+    exit 2
+fi
 
 BINARY_DIR="$(cd "$BINARY_DIR" 2>/dev/null && pwd)" || {
     echo "error: binary directory not found: $BINARY_DIR" >&2
@@ -207,16 +254,41 @@ cat >"$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-if [[ "$SKIP_CODESIGN" != "1" ]] && command -v codesign >/dev/null 2>&1; then
-    # Ad-hoc signature only: verifies bundle integrity on this machine. It is
-    # not a Developer ID signature and the app is not notarized (D-019). Sign
-    # each executable first, then the bundle, instead of the deprecated
-    # --deep signing flag.
-    codesign --force --sign - "$APP/Contents/MacOS/subtitle-edit-cli"
-    codesign --force --sign - "$APP/Contents/MacOS/subtitle-edit-desktop"
-    codesign --force --sign - "$APP"
-    codesign --verify --deep --strict "$APP"
-    echo "ad-hoc signed the app bundle (no Developer ID, no notarization)"
+if [[ "$SKIP_CODESIGN" != "1" ]]; then
+    if [[ -n "$SIGN_IDENTITY" ]]; then
+        command -v codesign >/dev/null 2>&1 || {
+            echo "error: codesign is required for Developer ID signing" >&2
+            exit 1
+        }
+        ENTITLEMENTS="$ROOT/packaging/macos/entitlements.plist"
+        [[ -f "$ENTITLEMENTS" ]] || {
+            echo "error: missing hardened-runtime entitlements: $ENTITLEMENTS" >&2
+            exit 1
+        }
+        # Owner mode: Developer ID Application with hardened runtime, secure
+        # timestamp and the reviewed entitlements. Sign each nested executable
+        # first, then the bundle, instead of the deprecated --deep flag.
+        for nested in "$APP/Contents/MacOS/subtitle-edit-cli" "$APP/Contents/MacOS/subtitle-edit-desktop"; do
+            codesign --force --options runtime --timestamp \
+                --entitlements "$ENTITLEMENTS" --sign "$SIGN_IDENTITY" "$nested"
+        done
+        codesign --force --options runtime --timestamp \
+            --entitlements "$ENTITLEMENTS" --sign "$SIGN_IDENTITY" "$APP"
+        codesign --verify --deep --strict --verbose=2 "$APP"
+        if ! codesign --display --verbose=4 "$APP" 2>&1 | grep -q 'flags=.*runtime'; then
+            echo "error: the app signature does not enable the hardened runtime" >&2
+            exit 1
+        fi
+        echo "Developer ID signed with hardened runtime (notarization: $([[ "$NOTARIZE" == "1" ]] && echo requested || echo not requested))"
+    elif command -v codesign >/dev/null 2>&1; then
+        # Ad-hoc signature only: verifies bundle integrity on this machine. It
+        # is not a Developer ID signature and the app is not notarized (D-019).
+        codesign --force --sign - "$APP/Contents/MacOS/subtitle-edit-cli"
+        codesign --force --sign - "$APP/Contents/MacOS/subtitle-edit-desktop"
+        codesign --force --sign - "$APP"
+        codesign --verify --deep --strict "$APP"
+        echo "WARNING: ad-hoc signed the app bundle; NOT a Developer ID signature, NOT notarized, NOT distributable"
+    fi
 fi
 
 ln -s /Applications "$WORK/dmg/Applications"
@@ -226,6 +298,38 @@ OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 DMG_NAME="subtitle-edit-${VERSION}-macos-${ARCH}.dmg"
 DMG_PATH="$OUTPUT_DIR/$DMG_NAME"
 hdiutil create -volname "Subtitle Edit ${VERSION}" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG_PATH" >/dev/null
+
+if [[ -n "$SIGN_IDENTITY" && "$SKIP_CODESIGN" != "1" ]]; then
+    codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG_PATH"
+    codesign --verify --verbose=2 "$DMG_PATH"
+fi
+
+if [[ "$NOTARIZE" == "1" ]]; then
+    command -v xcrun >/dev/null 2>&1 || {
+        echo "error: xcrun/notarytool is required for --notarize" >&2
+        exit 1
+    }
+    NOTARY_ARGS=(submit "$DMG_PATH" --wait)
+    if [[ -n "$NOTARY_PROFILE" ]]; then
+        NOTARY_ARGS+=(--keychain-profile "$NOTARY_PROFILE")
+    elif [[ -n "$NOTARY_KEY_PATH" && -n "$NOTARY_KEY_ID" && -n "$NOTARY_ISSUER_ID" ]]; then
+        [[ -f "$NOTARY_KEY_PATH" ]] || {
+            echo "error: MACOS_NOTARY_KEY_PATH does not exist: $NOTARY_KEY_PATH" >&2
+            exit 1
+        }
+        NOTARY_ARGS+=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+    else
+        echo "error: --notarize needs --notary-profile or MACOS_NOTARY_KEY_PATH/_KEY_ID/_ISSUER_ID" >&2
+        exit 1
+    fi
+    echo "== notarize with notarytool (waiting for Apple)"
+    xcrun notarytool "${NOTARY_ARGS[@]}"
+    echo "== staple and validate the notarization ticket"
+    xcrun stapler staple "$DMG_PATH"
+    xcrun stapler validate "$DMG_PATH"
+    spctl --assess --type open --context context:primary-signature -v "$DMG_PATH"
+    echo "notarized, stapled and Gatekeeper-assessed the disk image"
+fi
 
 echo "== verify disk image"
 hdiutil verify "$DMG_PATH" >/dev/null
@@ -259,6 +363,11 @@ grep -q "$VERSION" <<<"$DESKTOP_VERSION" || {
     echo "error: desktop version does not contain $VERSION" >&2
     exit 1
 }
+if [[ "$NOTARIZE" == "1" ]]; then
+    echo "== Gatekeeper distribution assessment of the app inside the disk image"
+    spctl --assess --type execute --verbose=2 "$MOUNT/Subtitle Edit.app"
+fi
+
 hdiutil detach -quiet "$MOUNT"
 rmdir "$MOUNT" 2>/dev/null || true
 

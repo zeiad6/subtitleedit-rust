@@ -14,9 +14,8 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use updater::{
-    MAX_ARTIFACT_BYTES, MAX_MANIFEST_BYTES, UpdateError, verify_artifact_bytes, verify_manifest,
-};
+use updater::download::verify_file_against_artifact;
+use updater::{MAX_MANIFEST_BYTES, UpdateError, verify_manifest};
 
 const USAGE: &str = "\
 verify_update_manifest - verify a signed update manifest envelope (no network)
@@ -115,8 +114,9 @@ fn verify_artifacts_in_dir(
                 artifact.size
             ));
         }
-        let bytes = read_bounded(&path, MAX_ARTIFACT_BYTES as usize, "artifact")?;
-        verify_artifact_bytes(artifact, &bytes)
+        // Hash the file with a bounded streaming buffer so verification memory
+        // does not grow with artifact size (D-124).
+        verify_file_against_artifact(&path, artifact)
             .map_err(|error| format!("artifact {} failed verification: {error}", path.display()))?;
     }
     Ok(())

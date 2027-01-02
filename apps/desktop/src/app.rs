@@ -65,13 +65,13 @@ type SpeechResultCues = (Vec<(String, f64, f64)>, usize);
 #[derive(Clone, Debug)]
 pub(crate) struct UpdateOffer {
     /// The release version.
-    version: String,
+    pub(crate) version: String,
     /// The release notes carried in the verified manifest.
-    notes: String,
+    pub(crate) notes: String,
     /// The artifact for this target.
-    artifact: updater::Artifact,
+    pub(crate) artifact: updater::Artifact,
     /// Whether the signed manifest marks this release mandatory.
-    mandatory: bool,
+    pub(crate) mandatory: bool,
 }
 
 /// A trial launch of an installed update awaiting health confirmation.
@@ -137,6 +137,44 @@ pub(crate) enum UpdateProblem {
     InvalidPendingUpdate,
     NoBackup(PathBuf),
     PackageManaged(PathBuf),
+    Cancelled,
+    InvalidDownloadMetadata(String),
+    CorruptPartial(String),
+    InvalidJournal(String),
+    UpdateInProgress(PathBuf),
+    BackupCorrupt(PathBuf),
+    BackupMissing(PathBuf),
+    RecoveryFailed(String),
+    HealthCheckFailed(String),
+    InsufficientDiskSpace {
+        required: u64,
+        available: u64,
+    },
+    InvalidResourceLimits(String),
+    InvalidTrustRoot(String),
+    KeyExpired {
+        key_id: String,
+    },
+    KeyNotYetValid {
+        key_id: String,
+    },
+    TrustThresholdNotMet {
+        role: String,
+        required: u32,
+        verified: u32,
+    },
+    KeyRevoked {
+        key_id: String,
+    },
+    UnknownKey {
+        key_id: String,
+    },
+    InvalidReplayState(String),
+    ReplayDetected(String),
+    RetryBlocked {
+        version: String,
+        retry_after_unix: i64,
+    },
     Io {
         path: PathBuf,
         error: String,
@@ -183,6 +221,50 @@ impl From<updater::UpdateError> for UpdateProblem {
             updater::UpdateError::InvalidPendingUpdate(_) => Self::InvalidPendingUpdate,
             updater::UpdateError::NoBackup(path) => Self::NoBackup(path),
             updater::UpdateError::PackageManaged(path) => Self::PackageManaged(path),
+            updater::UpdateError::Cancelled => Self::Cancelled,
+            updater::UpdateError::InvalidDownloadMetadata(detail) => {
+                Self::InvalidDownloadMetadata(detail)
+            }
+            updater::UpdateError::CorruptPartial(detail) => Self::CorruptPartial(detail),
+            updater::UpdateError::InvalidJournal(detail) => Self::InvalidJournal(detail),
+            updater::UpdateError::UpdateInProgress(path) => Self::UpdateInProgress(path),
+            updater::UpdateError::BackupCorrupt(path) => Self::BackupCorrupt(path),
+            updater::UpdateError::BackupMissing(path) => Self::BackupMissing(path),
+            updater::UpdateError::RecoveryFailed(detail) => Self::RecoveryFailed(detail),
+            updater::UpdateError::HealthCheckFailed(detail) => Self::HealthCheckFailed(detail),
+            updater::UpdateError::InsufficientDiskSpace {
+                required,
+                available,
+            } => Self::InsufficientDiskSpace {
+                required,
+                available,
+            },
+            updater::UpdateError::InvalidResourceLimits(detail) => {
+                Self::InvalidResourceLimits(detail)
+            }
+            updater::UpdateError::InvalidTrustRoot(detail) => Self::InvalidTrustRoot(detail),
+            updater::UpdateError::KeyExpired { key_id } => Self::KeyExpired { key_id },
+            updater::UpdateError::KeyNotYetValid { key_id } => Self::KeyNotYetValid { key_id },
+            updater::UpdateError::TrustThresholdNotMet {
+                role,
+                required,
+                verified,
+            } => Self::TrustThresholdNotMet {
+                role,
+                required,
+                verified,
+            },
+            updater::UpdateError::KeyRevoked { key_id } => Self::KeyRevoked { key_id },
+            updater::UpdateError::UnknownKey { key_id } => Self::UnknownKey { key_id },
+            updater::UpdateError::InvalidReplayState(detail) => Self::InvalidReplayState(detail),
+            updater::UpdateError::ReplayDetected(detail) => Self::ReplayDetected(detail),
+            updater::UpdateError::RetryBlocked {
+                version,
+                retry_after_unix,
+            } => Self::RetryBlocked {
+                version,
+                retry_after_unix,
+            },
             updater::UpdateError::Io { path, source, .. } => Self::Io {
                 path,
                 error: source.to_string(),
@@ -237,13 +319,25 @@ impl From<updater::UpdateError> for UpdateFlowError {
 /// What a background manifest check produced; `Ok(None)` is up to date.
 pub(crate) type UpdateCheckResult = Result<Option<UpdateOffer>, UpdateFlowError>;
 
-/// The backup path written by a background install.
-pub(crate) type UpdateInstallResult = Result<PathBuf, UpdateFlowError>;
+/// The result of the background download/install task.
+#[derive(Clone, Debug)]
+pub(crate) enum UpdateDownloadOutcome {
+    /// Installed and awaiting restart/trial launch; carries the backup path.
+    Installed(PathBuf),
+    /// Download paused with resumable state persisted on disk.
+    Paused { downloaded: u64 },
+    /// Operation cancelled before installation completed.
+    Cancelled,
+    /// Operation failed before installation completed. When a partial file is
+    /// still resumable on disk, `resumable_bytes` is its persisted length.
+    Failed {
+        error: UpdateFlowError,
+        resumable_bytes: u64,
+    },
+}
 
-/// Download phase: bytes are still arriving.
-const UPDATE_PHASE_DOWNLOAD: u8 = 0;
-/// Install phase: bytes are verified, staged and swapped into place.
-const UPDATE_PHASE_INSTALL: u8 = 1;
+use crate::update_task::{UPDATE_PHASE_DOWNLOAD, UPDATE_PHASE_INSTALL};
+
 /// Most session update-history entries kept in the update center.
 const UPDATE_HISTORY_CAP: usize = 8;
 /// How often the download progress label refreshes while an update runs.
@@ -736,8 +830,20 @@ pub struct DesktopApp {
     update_channel: updater::Channel,
     /// The base64 Ed25519 public key used as the trust anchor, as typed.
     update_trust_anchor: String,
-    /// Whether an update check or install is in flight.
-    update_busy: bool,
+    /// Generation-safe single-operation lifecycle machine.
+    update_machine: updater::state::UpdateStateMachine,
+    /// Cancellation token for the active check or download/install task.
+    update_cancel: Option<updater::download::CancellationToken>,
+    /// Cooperative pause flag for the active download task.
+    update_pause: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// Bytes already persisted when the last download paused.
+    update_paused_bytes: u64,
+    /// The `.part` file used by the current or paused download.
+    update_part_path: Option<PathBuf>,
+    /// Package-manager handoff guidance when in-place replacement is refused.
+    update_package_handoff: Option<updater::package::PackageHandoff>,
+    /// Structured diagnostics from the last transaction, if one ran.
+    update_diagnostics: Option<updater::transaction::UpdateDiagnostics>,
     /// Why the last update operation failed, or an empty string.
     update_error: String,
     /// What the last update operation answered.
@@ -746,8 +852,6 @@ pub struct DesktopApp {
     update_available: Option<UpdateOffer>,
     /// The backup path a verified install left behind, if one ran.
     update_backup: Option<PathBuf>,
-    /// A generation counter that makes a stale update result harmless.
-    update_generation: u64,
     /// Bytes downloaded so far for the artifact in flight.
     update_downloaded: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// Worker phase of the update in flight (download or verified install).
@@ -1114,10 +1218,14 @@ pub enum Message {
     CheckForUpdate,
     /// The background manifest check finished.
     UpdateCheckFinished(u64, UpdateCheckResult),
-    /// Download, verify and install the offered update.
+    /// Download, verify and install the offered update (or resume a pause).
     DownloadUpdate,
+    /// Pause the active artifact download after persisting its prefix.
+    PauseUpdate,
+    /// Cancel the active update operation or discard a paused download.
+    CancelUpdate,
     /// The background download finished.
-    UpdateDownloadFinished(u64, UpdateInstallResult),
+    UpdateDownloadFinished(u64, UpdateDownloadOutcome),
     /// Restore the previous binary from its backup.
     RollbackUpdate,
     /// The rollback finished.
@@ -1176,7 +1284,7 @@ pub enum Message {
 ///
 /// A panic inside the closure keeps its payload; a cancelled task keeps the
 /// existing generic message so cancellation semantics are unchanged.
-fn blocking_task_error(operation: &str, error: tokio::task::JoinError) -> String {
+pub(crate) fn blocking_task_error(operation: &str, error: tokio::task::JoinError) -> String {
     match error.try_into_panic() {
         Ok(payload) => {
             let text = if let Some(message) = payload.downcast_ref::<&str>() {
@@ -1190,123 +1298,6 @@ fn blocking_task_error(operation: &str, error: tokio::task::JoinError) -> String
         }
         Err(cancelled) => format!("{operation}: {cancelled}"),
     }
-}
-
-/// Fetch the signed manifest envelope from an HTTPS URL.
-///
-/// The manifest is fetched in bounded chunks so a hostile or misconfigured
-/// server cannot make the shell allocate more than
-/// [`updater::MAX_MANIFEST_BYTES`], and redirects are capped so a feed cannot
-/// bounce the client through an unbounded chain.
-async fn fetch_manifest_bytes(url: String) -> Result<Vec<u8>, UpdateFlowError> {
-    let response = https_client()?
-        .get(&url)
-        .send()
-        .await
-        .map_err(|error| UpdateFlowError::Body(error.to_string()))?;
-    if !response.status().is_success() {
-        return Err(UpdateFlowError::Request {
-            resource: UpdateResource::Manifest,
-            status: response.status().as_u16(),
-        });
-    }
-    if let Some(length) = response.content_length()
-        && length > updater::MAX_MANIFEST_BYTES as u64
-    {
-        return Err(UpdateFlowError::DeclaredTooLarge {
-            resource: UpdateResource::Manifest,
-            size: length,
-            limit: updater::MAX_MANIFEST_BYTES as u64,
-        });
-    }
-    read_bounded(
-        response,
-        updater::MAX_MANIFEST_BYTES as u64,
-        UpdateResource::Manifest,
-        None,
-    )
-    .await
-}
-
-/// Fetch the offered update artifact from an HTTPS URL.
-///
-/// The read is capped at the smaller of the declared artifact size and the
-/// crate's absolute artifact ceiling; the caller still verifies size and
-/// SHA-256 before staging, so a truncated or altered download never installs.
-async fn fetch_artifact_bytes(
-    url: String,
-    expected_size: u64,
-    progress: std::sync::Arc<std::sync::atomic::AtomicU64>,
-) -> Result<Vec<u8>, UpdateFlowError> {
-    if expected_size > updater::MAX_ARTIFACT_BYTES {
-        return Err(UpdateFlowError::DeclaredTooLarge {
-            resource: UpdateResource::Artifact,
-            size: expected_size,
-            limit: updater::MAX_ARTIFACT_BYTES,
-        });
-    }
-    let response = https_client()?
-        .get(&url)
-        .send()
-        .await
-        .map_err(|error| UpdateFlowError::Body(error.to_string()))?;
-    if !response.status().is_success() {
-        return Err(UpdateFlowError::Request {
-            resource: UpdateResource::Artifact,
-            status: response.status().as_u16(),
-        });
-    }
-    if let Some(length) = response.content_length()
-        && length > expected_size
-    {
-        return Err(UpdateFlowError::UnexpectedArtifactLength {
-            declared: length,
-            expected: expected_size,
-        });
-    }
-    read_bounded(
-        response,
-        expected_size,
-        UpdateResource::Artifact,
-        Some(&progress),
-    )
-    .await
-}
-
-/// An HTTPS-only HTTP client with bounded redirects and timeouts.
-fn https_client() -> Result<reqwest::Client, UpdateFlowError> {
-    reqwest::Client::builder()
-        .https_only(true)
-        .redirect(reqwest::redirect::Policy::limited(3))
-        .timeout(Duration::from_secs(60))
-        .connect_timeout(Duration::from_secs(10))
-        .build()
-        .map_err(|error| UpdateFlowError::Client(error.to_string()))
-}
-
-/// Read a response body while refusing to exceed `limit` bytes.
-async fn read_bounded(
-    mut response: reqwest::Response,
-    limit: u64,
-    resource: UpdateResource,
-    progress: Option<&std::sync::atomic::AtomicU64>,
-) -> Result<Vec<u8>, UpdateFlowError> {
-    let mut bytes: Vec<u8> = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| UpdateFlowError::Body(error.to_string()))?
-    {
-        let total = bytes.len() as u64 + chunk.len() as u64;
-        if total > limit {
-            return Err(UpdateFlowError::BodyTooLarge { resource, limit });
-        }
-        bytes.extend_from_slice(&chunk);
-        if let Some(progress) = progress {
-            progress.store(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
-        }
-    }
-    Ok(bytes)
 }
 
 impl DesktopApp {
@@ -1524,12 +1515,17 @@ impl DesktopApp {
             update_url,
             update_channel,
             update_trust_anchor,
-            update_busy: false,
+            update_machine: updater::state::UpdateStateMachine::new(),
+            update_cancel: None,
+            update_pause: None,
+            update_paused_bytes: 0,
+            update_part_path: None,
+            update_package_handoff: None,
+            update_diagnostics: None,
             update_error: String::new(),
             update_status: String::new(),
             update_available: None,
             update_backup: None,
-            update_generation: 0,
             update_downloaded: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             update_phase: std::sync::Arc::new(std::sync::atomic::AtomicU8::new(
                 UPDATE_PHASE_DOWNLOAD,
@@ -2824,6 +2820,14 @@ impl DesktopApp {
                 Task::none()
             }
             Message::DownloadUpdate => self.download_update(),
+            Message::PauseUpdate => {
+                self.pause_update();
+                Task::none()
+            }
+            Message::CancelUpdate => {
+                self.cancel_update();
+                Task::none()
+            }
             Message::UpdateDownloadFinished(generation, result) => {
                 self.update_download_finished(generation, result);
                 Task::none()
@@ -2859,7 +2863,7 @@ impl DesktopApp {
             }
             Message::PeriodicUpdateCheck => {
                 if self.offline_mode
-                    || self.update_busy
+                    || self.update_machine.is_busy()
                     || self.update_url.trim().is_empty()
                     || self.update_trust_anchor.trim().is_empty()
                 {
@@ -3022,7 +3026,7 @@ impl DesktopApp {
             "ai.translate-selected" => !self.ai_busy && self.selected.is_some(),
             "ai.cancel" => self.ai_busy,
             "window.dismiss-panel" => dismissal_target(self.panel_states()) != WhichPanel::None,
-            "help.check-for-updates" => !self.offline_mode && !self.update_busy,
+            "help.check-for-updates" => !self.offline_mode && !self.update_machine.is_busy(),
             _ => true,
         }
     }
@@ -3071,7 +3075,7 @@ impl DesktopApp {
     fn update_operation_refusal(&mut self) -> Option<String> {
         let refusal = if self.offline_mode {
             Some(self.t("update.offline_refused"))
-        } else if self.update_busy {
+        } else if self.update_machine.is_busy() {
             Some(self.t("update.already_busy"))
         } else {
             None
@@ -3081,6 +3085,12 @@ impl DesktopApp {
             self.status = reason.clone();
         }
         refusal
+    }
+
+    /// Record the "another update operation is already active" refusal.
+    fn refuse_busy_update(&mut self) {
+        self.update_error = self.t("update.already_busy");
+        self.status = self.update_error.clone();
     }
 
     /// Fetch, verify and compare the signed update manifest in the background.
@@ -3124,47 +3134,60 @@ impl DesktopApp {
         };
         let channel = self.update_channel;
         let current_version = env!("CARGO_PKG_VERSION").to_string();
-        self.update_busy = true;
+        let generation = match self
+            .update_machine
+            .begin(updater::state::UpdateOperation::Check)
+        {
+            Ok(generation) => generation,
+            Err(_) => {
+                self.refuse_busy_update();
+                return Task::none();
+            }
+        };
+        let cancel = updater::download::CancellationToken::new();
+        self.update_cancel = Some(cancel.clone());
         self.update_error.clear();
         self.update_available = None;
+        self.update_package_handoff = None;
         self.update_status = self.t("update.checking");
         self.status = self.update_status.clone();
-        self.update_generation = self.update_generation.wrapping_add(1);
-        let generation = self.update_generation;
         Task::perform(
-            async move {
-                let bytes = fetch_manifest_bytes(url).await?;
-                let verified = updater::verify_manifest(&bytes, &anchor)?;
-                let notes = verified.manifest.notes.clone();
-                match updater::check_for_update(
-                    &verified.manifest,
-                    &current_version,
-                    channel,
-                    platform,
-                    arch,
-                )? {
-                    updater::CheckOutcome::UpdateAvailable {
-                        version,
-                        artifact,
-                        mandatory,
-                    } => Ok(Some(UpdateOffer {
-                        version,
-                        notes,
-                        artifact,
-                        mandatory,
-                    })),
-                    updater::CheckOutcome::UpToDate { .. } => Ok(None),
-                }
-            },
+            crate::update_task::check_update(
+                url,
+                anchor,
+                current_version,
+                channel,
+                platform,
+                arch,
+                cancel,
+            ),
             move |result| Message::UpdateCheckFinished(generation, result),
         )
     }
 
     fn update_check_finished(&mut self, generation: u64, result: UpdateCheckResult) {
-        if generation != self.update_generation {
+        if !self.update_machine.is_current(generation) {
             return;
         }
-        self.update_busy = false;
+        let cancelled = matches!(
+            result,
+            Err(UpdateFlowError::Updater(UpdateProblem::Cancelled))
+        );
+        let outcome = if cancelled {
+            updater::state::UpdateOutcome::CheckCancelled
+        } else if result.is_ok() {
+            if matches!(result, Ok(Some(_))) {
+                updater::state::UpdateOutcome::CheckAvailable
+            } else {
+                updater::state::UpdateOutcome::CheckUpToDate
+            }
+        } else {
+            updater::state::UpdateOutcome::CheckFailed
+        };
+        if self.update_machine.finish(generation, outcome).is_err() {
+            return;
+        }
+        self.update_cancel = None;
         match result {
             Ok(Some(offer)) => {
                 let version = offer.version.clone();
@@ -3197,6 +3220,13 @@ impl DesktopApp {
                     &[("version", env!("CARGO_PKG_VERSION"))],
                 );
                 self.record_update_history(entry);
+            }
+            Err(UpdateFlowError::Updater(UpdateProblem::Cancelled)) => {
+                self.update_available = None;
+                self.update_error.clear();
+                self.update_status = self.t("update.cancelled");
+                self.status = self.update_status.clone();
+                self.record_update_history(self.t("update.history_cancelled"));
             }
             Err(error) => {
                 self.update_available = None;
@@ -3282,6 +3312,92 @@ impl DesktopApp {
                 let path = path.display().to_string();
                 self.tf("update.error.package_managed", &[("path", &path)])
             }
+            UpdateProblem::Cancelled => self.t("update.error.cancelled"),
+            UpdateProblem::InvalidDownloadMetadata(detail) => self.tf(
+                "update.error.invalid_download_metadata",
+                &[("detail", detail)],
+            ),
+            UpdateProblem::CorruptPartial(detail) => {
+                self.tf("update.error.corrupt_partial", &[("detail", detail)])
+            }
+            UpdateProblem::InvalidJournal(detail) => {
+                self.tf("update.error.invalid_journal", &[("detail", detail)])
+            }
+            UpdateProblem::UpdateInProgress(path) => {
+                let path = path.display().to_string();
+                self.tf("update.error.update_in_progress", &[("path", &path)])
+            }
+            UpdateProblem::BackupCorrupt(path) => {
+                let path = path.display().to_string();
+                self.tf("update.error.backup_corrupt", &[("path", &path)])
+            }
+            UpdateProblem::BackupMissing(path) => {
+                let path = path.display().to_string();
+                self.tf("update.error.backup_missing", &[("path", &path)])
+            }
+            UpdateProblem::RecoveryFailed(detail) => {
+                self.tf("update.error.recovery_failed", &[("detail", detail)])
+            }
+            UpdateProblem::HealthCheckFailed(detail) => {
+                self.tf("update.error.health_check_failed", &[("detail", detail)])
+            }
+            UpdateProblem::InsufficientDiskSpace {
+                required,
+                available,
+            } => self.tf(
+                "update.error.insufficient_disk_space",
+                &[
+                    ("required", &required.to_string()),
+                    ("available", &available.to_string()),
+                ],
+            ),
+            UpdateProblem::InvalidResourceLimits(detail) => self.tf(
+                "update.error.invalid_resource_limits",
+                &[("detail", detail)],
+            ),
+            UpdateProblem::InvalidTrustRoot(detail) => {
+                self.tf("update.error.invalid_trust_root", &[("detail", detail)])
+            }
+            UpdateProblem::KeyExpired { key_id } => {
+                self.tf("update.error.key_expired", &[("key_id", key_id)])
+            }
+            UpdateProblem::KeyNotYetValid { key_id } => {
+                self.tf("update.error.key_not_yet_valid", &[("key_id", key_id)])
+            }
+            UpdateProblem::TrustThresholdNotMet {
+                role,
+                required,
+                verified,
+            } => self.tf(
+                "update.error.trust_threshold",
+                &[
+                    ("role", role),
+                    ("required", &required.to_string()),
+                    ("verified", &verified.to_string()),
+                ],
+            ),
+            UpdateProblem::KeyRevoked { key_id } => {
+                self.tf("update.error.key_revoked", &[("key_id", key_id)])
+            }
+            UpdateProblem::UnknownKey { key_id } => {
+                self.tf("update.error.unknown_key", &[("key_id", key_id)])
+            }
+            UpdateProblem::InvalidReplayState(detail) => {
+                self.tf("update.error.invalid_replay_state", &[("detail", detail)])
+            }
+            UpdateProblem::ReplayDetected(detail) => {
+                self.tf("update.error.replay", &[("detail", detail)])
+            }
+            UpdateProblem::RetryBlocked {
+                version,
+                retry_after_unix,
+            } => self.tf(
+                "update.error.retry_blocked",
+                &[
+                    ("version", version),
+                    ("retry_after", &retry_after_unix.to_string()),
+                ],
+            ),
             UpdateProblem::Io { path, error } => {
                 let path = path.display().to_string();
                 self.tf("update.error.io", &[("path", &path), ("error", error)])
@@ -3363,22 +3479,41 @@ impl DesktopApp {
         pending: &updater::PendingUpdate,
         now: Instant,
     ) {
+        let _ = self.update_machine.adopt_trial();
         self.update_health = Some(UpdateHealth {
             version: pending.version.clone(),
             target: target.to_path_buf(),
             deadline: now + UPDATE_HEALTH_WINDOW,
         });
         self.update_backup = Some(updater::rollback_backup_path(target));
+        self.refresh_update_diagnostics(Some(target));
         self.update_error.clear();
         self.update_status = self.tf("update.health_trial", &[("version", &pending.version)]);
         self.status = self.update_status.clone();
     }
 
+    /// Read the durable journal diagnostics for `target` into the update
+    /// center and emit one structured, secret-free log line when present.
+    fn refresh_update_diagnostics(&mut self, target: Option<&Path>) {
+        let Some(target) = target else {
+            return;
+        };
+        match updater::transaction::collect_diagnostics(target) {
+            Ok(Some(diagnostics)) => {
+                eprintln!("{}", diagnostics.to_log_line());
+                self.update_diagnostics = Some(diagnostics);
+            }
+            Ok(None) => {}
+            Err(_) => {}
+        }
+    }
+
     /// Confirm a trial update once its health window has elapsed.
     ///
-    /// Confirmation discards the rollback backup and clears the pending
-    /// marker. A disk failure is reported through the localized update error
-    /// wrapper and retried after [`UPDATE_HEALTH_RETRY_INTERVAL`].
+    /// Confirmation checks the installed digest against the transaction
+    /// journal, discards the rollback backup and clears the pending marker. A
+    /// failure is reported through the localized update error wrapper and
+    /// retried after [`UPDATE_HEALTH_RETRY_INTERVAL`].
     fn update_health_tick_at(&mut self, now: Instant) {
         let Some(pending) = self.update_health.clone() else {
             return;
@@ -3386,11 +3521,30 @@ impl DesktopApp {
         if now < pending.deadline {
             return;
         }
-        match updater::confirm_pending_update(&pending.target) {
+        let legacy_marker = updater::pending_update_path(&pending.target).exists();
+        let confirmation = match updater::transaction::confirm_transactional(
+            &pending.target,
+            updater::now_unix_seconds(),
+        ) {
+            Ok(Some(journal)) if journal.phase == updater::transaction::JournalPhase::Committed => {
+                Ok(true)
+            }
+            Ok(Some(journal)) => Err(updater::UpdateError::RecoveryFailed(format!(
+                "update journal is in phase {} instead of awaiting confirmation",
+                journal.phase.as_str()
+            ))),
+            Ok(None) => {
+                Ok(legacy_marker && !updater::pending_update_path(&pending.target).exists())
+            }
+            Err(error) => Err(error),
+        };
+        match confirmation {
             Ok(confirmed) => {
                 self.update_health = None;
                 self.update_backup = None;
                 self.update_error.clear();
+                let _ = self.update_machine.health_confirmed();
+                self.refresh_update_diagnostics(Some(&pending.target));
                 if confirmed {
                     self.update_status =
                         self.tf("update.health_confirmed", &[("version", &pending.version)]);
@@ -3409,6 +3563,7 @@ impl DesktopApp {
                     "update.health_error",
                     &[("error", &self.update_problem_text(&problem))],
                 );
+                self.refresh_update_diagnostics(Some(&pending.target));
                 self.status = self.update_error.clone();
                 if let Some(state) = self.update_health.as_mut() {
                     state.deadline = now + UPDATE_HEALTH_RETRY_INTERVAL;
@@ -3428,7 +3583,10 @@ impl DesktopApp {
     /// Refresh the status line from the download counters shared with the
     /// background task, and report the install phase once bytes are complete.
     fn refresh_update_progress(&mut self) {
-        if !self.update_busy || self.update_pending_total == 0 {
+        if !self.update_machine.is_busy() || self.update_pending_total == 0 {
+            return;
+        }
+        if self.update_machine.state() == updater::state::UpdateState::Cancelling {
             return;
         }
         let phase = self.update_phase.load(std::sync::atomic::Ordering::Relaxed);
@@ -3457,8 +3615,10 @@ impl DesktopApp {
         }
     }
 
-    /// Download the offered artifact, re-verify it, and install it atomically
-    /// beside the running binary after keeping a rollback backup.
+    /// Download the offered artifact with bounded streaming into a resumable
+    /// `.part` file, re-verify it, and install it transactionally beside the
+    /// running binary after keeping a rollback backup. When a valid partial
+    /// download is paused on disk, this resumes it with a Range request.
     fn download_update(&mut self) -> Task<Message> {
         if self.update_operation_refusal().is_some() {
             return Task::none();
@@ -3493,60 +3653,165 @@ impl DesktopApp {
                 return Task::none();
             }
         };
-        let install_version = version.clone();
-        self.update_busy = true;
+        // Package-manager and installer-owned installs are never replaced in
+        // place, even before the download begins: hand the user the mechanism
+        // that actually owns the installation.
+        let manager = updater::package::detect_package_manager(&target);
+        if let Some(handoff) = updater::package::package_handoff(manager, &target) {
+            self.update_package_handoff = Some(handoff);
+            self.update_status.clear();
+            self.update_error = self.tf(
+                "update.install_error",
+                &[(
+                    "error",
+                    &self.update_problem_text(&UpdateProblem::PackageManaged(target)),
+                )],
+            );
+            self.status = self.update_error.clone();
+            return Task::none();
+        }
+        let generation = match self
+            .update_machine
+            .begin(updater::state::UpdateOperation::Download)
+        {
+            Ok(generation) => generation,
+            Err(_) => {
+                self.refuse_busy_update();
+                return Task::none();
+            }
+        };
+        let cancel = updater::download::CancellationToken::new();
+        let pause = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.update_cancel = Some(cancel.clone());
+        self.update_pause = Some(pause.clone());
+        let part = crate::update_task::update_part_path(&target);
+        self.update_part_path = Some(part);
+        self.update_package_handoff = None;
         self.update_error.clear();
-        self.update_downloaded
-            .store(0, std::sync::atomic::Ordering::Relaxed);
+        let resumed = self.update_paused_bytes > 0;
+        self.update_downloaded.store(
+            self.update_paused_bytes.min(artifact.size),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         self.update_phase
             .store(UPDATE_PHASE_DOWNLOAD, std::sync::atomic::Ordering::Relaxed);
         self.update_pending_version = version.clone();
         self.update_pending_total = artifact.size;
-        self.update_status = self.tf("update.downloading", &[("version", &version)]);
+        let status_key = if resumed {
+            "update.resuming"
+        } else {
+            "update.downloading"
+        };
+        self.update_status = self.tf(status_key, &[("version", &version)]);
         self.status = self.update_status.clone();
-        self.update_generation = self.update_generation.wrapping_add(1);
-        let generation = self.update_generation;
         let task_error = self.t("error.task_update_download");
-        let progress = self.update_downloaded.clone();
-        let phase = self.update_phase.clone();
+        let task = crate::update_task::DownloadTask {
+            target,
+            version,
+            artifact,
+            generation,
+            cancel,
+            pause,
+            progress: self.update_downloaded.clone(),
+            phase: self.update_phase.clone(),
+            task_error,
+        };
         Task::perform(
-            async move {
-                let bytes =
-                    fetch_artifact_bytes(artifact.url.clone(), artifact.size, progress).await?;
-                phase.store(UPDATE_PHASE_INSTALL, std::sync::atomic::Ordering::Relaxed);
-                tokio::task::spawn_blocking(move || {
-                    updater::install_verified_update(&artifact, &bytes, &target, &install_version)
-                        .map_err(UpdateFlowError::from)
-                })
-                .await
-                .unwrap_or_else(|error| {
-                    Err(UpdateFlowError::Task(blocking_task_error(
-                        &task_error,
-                        error,
-                    )))
-                })
-            },
-            move |result| Message::UpdateDownloadFinished(generation, result),
+            crate::update_task::download_and_install(task),
+            move |outcome| Message::UpdateDownloadFinished(generation, outcome),
         )
     }
 
-    fn update_download_finished(&mut self, generation: u64, result: UpdateInstallResult) {
-        if generation != self.update_generation {
+    /// Ask the active download to pause after persisting its current prefix.
+    /// Pause is cooperative: the task reports `Paused` only after the partial
+    /// file and its resumable metadata are durable on disk.
+    fn pause_update(&mut self) {
+        if self.update_machine.state() != updater::state::UpdateState::Downloading {
             return;
         }
-        self.update_busy = false;
+        if let Some(pause) = &self.update_pause {
+            pause.store(true, std::sync::atomic::Ordering::Relaxed);
+            self.update_status = self.tf(
+                "update.pausing",
+                &[("version", &self.update_pending_version)],
+            );
+            self.status = self.update_status.clone();
+        }
+    }
+
+    /// Cancel the active check/download, or discard a paused download after
+    /// removing its partial data.
+    fn cancel_update(&mut self) {
+        match self.update_machine.state() {
+            updater::state::UpdateState::Checking | updater::state::UpdateState::Downloading => {
+                let generation = self.update_machine.generation();
+                if self.update_machine.request_cancel(generation).is_ok() {
+                    if let Some(cancel) = &self.update_cancel {
+                        cancel.cancel();
+                    }
+                    self.update_error.clear();
+                    self.update_status = self.t("update.cancelling");
+                    self.status = self.update_status.clone();
+                }
+            }
+            updater::state::UpdateState::Paused => self.discard_paused_update(),
+            _ => {}
+        }
+    }
+
+    /// Cancel a paused download, remove its partial artifact and reset the
+    /// paused-download bookkeeping.
+    fn discard_paused_update(&mut self) {
+        if self.update_machine.cancel_paused().is_err() {
+            return;
+        }
+        if let Some(part) = self.update_part_path.take() {
+            let _ = updater::download::discard_download(&part);
+        }
+        self.update_paused_bytes = 0;
+        self.update_cancel = None;
+        self.update_pause = None;
         self.update_pending_version.clear();
         self.update_pending_total = 0;
+        self.update_downloaded
+            .store(0, std::sync::atomic::Ordering::Relaxed);
+        self.update_error.clear();
+        self.update_status = self.t("update.cancelled");
+        self.status = self.update_status.clone();
+        self.record_update_history(self.t("update.history_cancelled"));
+    }
+
+    fn update_download_finished(&mut self, generation: u64, result: UpdateDownloadOutcome) {
+        if !self.update_machine.is_current(generation) {
+            return;
+        }
+        let outcome = match &result {
+            UpdateDownloadOutcome::Installed(_) => updater::state::UpdateOutcome::DownloadInstalled,
+            UpdateDownloadOutcome::Paused { .. } => updater::state::UpdateOutcome::DownloadPaused,
+            UpdateDownloadOutcome::Cancelled => updater::state::UpdateOutcome::DownloadCancelled,
+            UpdateDownloadOutcome::Failed { .. } => updater::state::UpdateOutcome::DownloadFailed,
+        };
+        if self.update_machine.finish(generation, outcome).is_err() {
+            return;
+        }
+        self.update_cancel = None;
+        self.update_pause = None;
         self.update_phase
             .store(UPDATE_PHASE_DOWNLOAD, std::sync::atomic::Ordering::Relaxed);
+        let target = std::env::current_exe().ok();
         match result {
-            Ok(backup) => {
+            UpdateDownloadOutcome::Installed(backup) => {
                 let version = self
                     .update_available
                     .take()
                     .map(|offer| offer.version)
                     .unwrap_or_default();
                 self.update_backup = Some(backup);
+                self.update_paused_bytes = 0;
+                self.update_part_path = None;
+                self.update_package_handoff = None;
+                self.update_pending_version.clear();
+                self.update_pending_total = 0;
                 self.update_error.clear();
                 self.update_status = self.tf("update.installed", &[("version", &version)]);
                 self.status = self.update_status.clone();
@@ -3554,21 +3819,75 @@ impl DesktopApp {
                     let entry = self.tf("update.history_installed", &[("version", &version)]);
                     self.record_update_history(entry);
                 }
+                self.refresh_update_diagnostics(target.as_deref());
             }
-            Err(error) => {
+            UpdateDownloadOutcome::Paused { downloaded } => {
+                let version = if self.update_pending_version.is_empty() {
+                    self.update_available
+                        .as_ref()
+                        .map(|offer| offer.version.clone())
+                        .unwrap_or_default()
+                } else {
+                    self.update_pending_version.clone()
+                };
+                self.update_paused_bytes = downloaded;
+                self.update_pending_version.clear();
+                self.update_pending_total = 0;
+                self.update_error.clear();
+                self.update_status = self.tf(
+                    "update.paused",
+                    &[
+                        ("version", &version),
+                        ("downloaded", &downloaded.to_string()),
+                    ],
+                );
+                self.status = self.update_status.clone();
+                self.record_update_history(
+                    self.tf("update.history_paused", &[("version", &version)]),
+                );
+            }
+            UpdateDownloadOutcome::Cancelled => {
+                self.update_paused_bytes = 0;
+                self.update_part_path = None;
+                self.update_pending_version.clear();
+                self.update_pending_total = 0;
+                self.update_downloaded
+                    .store(0, std::sync::atomic::Ordering::Relaxed);
+                self.update_error.clear();
+                self.update_status = self.t("update.cancelled");
+                self.status = self.update_status.clone();
+                self.record_update_history(self.t("update.history_cancelled"));
+            }
+            UpdateDownloadOutcome::Failed {
+                error,
+                resumable_bytes,
+            } => {
+                self.update_paused_bytes = resumable_bytes;
+                self.update_pending_version.clear();
+                self.update_pending_total = 0;
+                if matches!(
+                    error,
+                    UpdateFlowError::Updater(UpdateProblem::PackageManaged(_))
+                ) && let Some(target) = target.as_deref()
+                {
+                    let manager = updater::package::detect_package_manager(target);
+                    self.update_package_handoff =
+                        updater::package::package_handoff(manager, target);
+                }
                 self.update_status.clear();
                 self.update_error = self.tf(
                     "update.install_error",
                     &[("error", &self.update_flow_error_text(&error))],
                 );
                 self.status = self.update_error.clone();
+                self.refresh_update_diagnostics(target.as_deref());
             }
         }
     }
 
     /// Restore the previous binary from the backup kept by the last install.
     fn rollback_update(&mut self) -> Task<Message> {
-        if self.update_busy {
+        if self.update_machine.is_busy() {
             return Task::none();
         }
         let Some(backup) = self.update_backup.clone() else {
@@ -3588,7 +3907,16 @@ impl DesktopApp {
                 return Task::none();
             }
         };
-        self.update_busy = true;
+        let generation = match self
+            .update_machine
+            .begin(updater::state::UpdateOperation::Rollback)
+        {
+            Ok(generation) => generation,
+            Err(_) => {
+                self.refuse_busy_update();
+                return Task::none();
+            }
+        };
         self.update_error.clear();
         self.update_status = self.t("update.rolling_back");
         self.status = self.update_status.clone();
@@ -3596,8 +3924,25 @@ impl DesktopApp {
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    updater::rollback(&target, &backup).map_err(UpdateFlowError::from)?;
-                    updater::clear_pending_update(&target).map_err(UpdateFlowError::from)
+                    let journal_phase = updater::transaction::read_update_journal(&target)
+                        .map(|journal| journal.map(|journal| journal.phase))
+                        .map_err(UpdateFlowError::from)?;
+                    match journal_phase {
+                        Some(_) => updater::transaction::rollback_transactional(
+                            &target,
+                            generation,
+                            "explicit rollback requested from the update center",
+                            updater::now_unix_seconds(),
+                        )
+                        .map(|_| ())
+                        .map_err(UpdateFlowError::from),
+                        None => {
+                            // Pre-journal installs only have the pending marker
+                            // and backup; restore them without a journal.
+                            updater::rollback(&target, &backup).map_err(UpdateFlowError::from)?;
+                            updater::clear_pending_update(&target).map_err(UpdateFlowError::from)
+                        }
+                    }
                 })
                 .await
                 .unwrap_or_else(|error| {
@@ -3612,7 +3957,20 @@ impl DesktopApp {
     }
 
     fn update_rollback_finished(&mut self, result: Result<(), UpdateFlowError>) {
-        self.update_busy = false;
+        if self
+            .update_machine
+            .active_operation()
+            .is_some_and(|operation| operation == updater::state::UpdateOperation::Rollback)
+        {
+            let generation = self.update_machine.generation();
+            let outcome = if result.is_ok() {
+                updater::state::UpdateOutcome::RollbackFinished
+            } else {
+                updater::state::UpdateOutcome::RollbackFailed
+            };
+            let _ = self.update_machine.finish(generation, outcome);
+        }
+        let target = std::env::current_exe().ok();
         match result {
             Ok(()) => {
                 self.update_backup = None;
@@ -3621,6 +3979,7 @@ impl DesktopApp {
                 self.update_status = self.t("update.rolled_back");
                 self.status = self.update_status.clone();
                 self.record_update_history(self.t("update.history_rollback"));
+                self.refresh_update_diagnostics(target.as_deref());
             }
             Err(error) => {
                 self.update_status.clear();
@@ -3629,6 +3988,7 @@ impl DesktopApp {
                     &[("error", &self.update_flow_error_text(&error))],
                 );
                 self.status = self.update_error.clone();
+                self.refresh_update_diagnostics(target.as_deref());
             }
         }
     }
@@ -7645,7 +8005,7 @@ impl DesktopApp {
             subscriptions
                 .push(iced::time::every(Duration::from_millis(33)).map(|_| Message::PlaybackTick));
         }
-        if self.update_busy {
+        if self.update_machine.is_busy() {
             // Progress polling stops as soon as the update operation ends.
             subscriptions.push(
                 iced::time::every(UPDATE_PROGRESS_INTERVAL).map(|_| Message::UpdateProgressTick),
@@ -11160,8 +11520,19 @@ impl DesktopApp {
             ],
         ));
 
-        let actions_blocked = self.update_busy || self.offline_mode;
-        let check_label = if self.update_busy {
+        let state = self.update_machine.state();
+        let busy = self.update_machine.is_busy();
+        let paused = state == updater::state::UpdateState::Paused;
+        let actions_blocked = busy || self.offline_mode;
+        let check_blocked = actions_blocked
+            || !matches!(
+                state,
+                updater::state::UpdateState::Idle
+                    | updater::state::UpdateState::OfferReady
+                    | updater::state::UpdateState::Cancelled
+                    | updater::state::UpdateState::Failed
+            );
+        let check_label = if busy {
             self.t("update.working")
         } else {
             self.t("update.check")
@@ -11174,7 +11545,7 @@ impl DesktopApp {
             )
             .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
             .style(theme::btn_primary)
-            .on_press_maybe(if actions_blocked {
+            .on_press_maybe(if check_blocked {
                 None
             } else {
                 Some(Message::CheckForUpdate)
@@ -11195,6 +11566,58 @@ impl DesktopApp {
                     .padding(theme::SPACE_SM)
                     .width(Length::Fill)
                     .style(theme::callout_danger),
+            );
+        }
+        if state == updater::state::UpdateState::Downloading
+            || state == updater::state::UpdateState::Cancelling
+            || state == updater::state::UpdateState::Checking
+            || paused
+        {
+            let mut controls: Vec<Element<'_, Message>> = Vec::new();
+            if state == updater::state::UpdateState::Downloading
+                && self.update_phase.load(std::sync::atomic::Ordering::Relaxed)
+                    == UPDATE_PHASE_DOWNLOAD
+            {
+                controls.push(
+                    button(text(self.t("update.pause")).size(theme::TEXT_BODY))
+                        .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                        .style(theme::btn_secondary)
+                        .on_press(Message::PauseUpdate)
+                        .into(),
+                );
+            }
+            if state != updater::state::UpdateState::Cancelling {
+                let cancel_label = if paused {
+                    self.t("update.discard")
+                } else {
+                    self.t("update.cancel")
+                };
+                controls.push(
+                    button(text(cancel_label).size(theme::TEXT_BODY))
+                        .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
+                        .style(theme::btn_ghost)
+                        .on_press(Message::CancelUpdate)
+                        .into(),
+                );
+            }
+            if !controls.is_empty() {
+                body = body.push(rtl_row(direction, theme::SPACE_SM, controls));
+            }
+        }
+        if let Some(handoff) = &self.update_package_handoff {
+            body = body.push(
+                container(
+                    column![
+                        text(self.t("update.package_handoff_title"))
+                            .size(theme::TEXT_SMALL)
+                            .font(theme::ui_medium_font()),
+                        text(handoff.summary()).size(theme::TEXT_SMALL),
+                    ]
+                    .spacing(theme::SPACE_XS),
+                )
+                .padding(theme::SPACE_SM)
+                .width(Length::Fill)
+                .style(theme::callout_warning),
             );
         }
 
@@ -11237,8 +11660,10 @@ impl DesktopApp {
                         .style(theme::callout_warning),
                 );
             }
-            let download_label = if self.update_busy {
+            let download_label = if busy {
                 self.t("update.working")
+            } else if paused {
+                self.t("update.resume")
             } else {
                 self.t("update.download")
             };
@@ -11262,7 +11687,7 @@ impl DesktopApp {
                     button(text(self.t("update.remind_later")).size(theme::TEXT_BODY))
                         .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
                         .style(theme::btn_ghost)
-                        .on_press_maybe(if self.update_busy {
+                        .on_press_maybe(if busy || paused {
                             None
                         } else {
                             Some(Message::RemindUpdateLater)
@@ -11280,7 +11705,7 @@ impl DesktopApp {
         }
 
         if self.update_backup.is_some() {
-            let rollback_label = if self.update_busy {
+            let rollback_label = if busy {
                 self.t("update.rolling_back")
             } else {
                 self.t("update.rollback")
@@ -11289,7 +11714,7 @@ impl DesktopApp {
                 button(text(rollback_label).size(theme::TEXT_BODY))
                     .padding([theme::CONTROL_PAD_Y, theme::CONTROL_PAD_X])
                     .style(theme::btn_warning)
-                    .on_press_maybe(if self.update_busy {
+                    .on_press_maybe(if busy {
                         None
                     } else {
                         Some(Message::RollbackUpdate)
@@ -11317,6 +11742,24 @@ impl DesktopApp {
                     .padding(theme::SPACE_SM)
                     .width(Length::Fill)
                     .style(theme::subpanel),
+            );
+        }
+        if let Some(diagnostics) = &self.update_diagnostics {
+            body = body.push(
+                container(
+                    column![
+                        text(self.t("update.diagnostics_title"))
+                            .size(theme::TEXT_SMALL)
+                            .font(theme::ui_medium_font()),
+                        text(diagnostics.to_log_line())
+                            .size(theme::TEXT_HINT)
+                            .style(muted_text_style),
+                    ]
+                    .spacing(theme::SPACE_XS),
+                )
+                .padding(theme::SPACE_SM)
+                .width(Length::Fill)
+                .style(theme::subpanel),
             );
         }
         body = body.push(
@@ -15961,7 +16404,9 @@ mod tests {
 
         app.offline_mode = false;
         assert!(app.command_available("help.check-for-updates"));
-        app.update_busy = true;
+        app.update_machine
+            .begin(updater::state::UpdateOperation::Check)
+            .expect("begin check");
         assert!(!app.command_available("help.check-for-updates"));
     }
 
@@ -16110,14 +16555,14 @@ mod tests {
         assert!(app.offline_mode, "offline mode defaults on");
 
         let _ = app.update(Message::CheckForUpdate);
-        assert!(!app.update_busy);
+        assert!(!app.update_machine.is_busy());
         assert_eq!(app.update_error, app.t("update.offline_refused"));
         assert_eq!(app.status, app.t("update.offline_refused"));
 
         app.offline_mode = false;
         app.update_url = "http://insecure.example/manifest.json".to_string();
         let _ = app.update(Message::CheckForUpdate);
-        assert!(!app.update_busy);
+        assert!(!app.update_machine.is_busy());
         assert!(
             app.update_error.starts_with("Invalid manifest URL"),
             "{}",
@@ -16127,7 +16572,7 @@ mod tests {
         app.update_url = "https://example.com/manifest.json".to_string();
         app.update_trust_anchor = "not a key".to_string();
         let _ = app.update(Message::CheckForUpdate);
-        assert!(!app.update_busy);
+        assert!(!app.update_machine.is_busy());
         assert!(
             app.update_error.starts_with("Invalid trust anchor"),
             "{}",
@@ -16139,21 +16584,26 @@ mod tests {
 
         let _ = app.update(Message::RollbackUpdate);
         assert_eq!(app.update_error, app.t("update.no_backup"));
-        assert!(!app.update_busy);
+        assert!(!app.update_machine.is_busy());
     }
 
     #[test]
     fn update_state_transitions_guard_generations_and_clear_the_offer() {
         let mut app = DesktopApp::new();
         app.offline_mode = false;
-        app.update_generation = 4;
-        app.update_busy = true;
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Check)
+            .expect("begin check");
 
-        let _ = app.update(Message::UpdateCheckFinished(3, Ok(None)));
-        assert!(app.update_busy, "a stale result is ignored");
+        let _ = app.update(Message::UpdateCheckFinished(
+            generation.wrapping_sub(1),
+            Ok(None),
+        ));
+        assert!(app.update_machine.is_busy(), "a stale result is ignored");
 
-        let _ = app.update(Message::UpdateCheckFinished(4, Ok(None)));
-        assert!(!app.update_busy);
+        let _ = app.update(Message::UpdateCheckFinished(generation, Ok(None)));
+        assert!(!app.update_machine.is_busy());
         assert_eq!(
             app.update_status,
             app.tf(
@@ -16171,8 +16621,12 @@ mod tests {
             size: 1024,
             archive: String::new(),
         };
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Check)
+            .expect("begin check");
         let _ = app.update(Message::UpdateCheckFinished(
-            4,
+            generation,
             Ok(Some(UpdateOffer {
                 version: "9.9.9".to_string(),
                 notes: "Test notes".to_string(),
@@ -16182,6 +16636,10 @@ mod tests {
         ));
         assert_eq!(app.update_status, "Version 9.9.9 is available");
         assert!(app.update_available.is_some());
+        assert_eq!(
+            app.update_machine.state(),
+            updater::state::UpdateState::OfferReady
+        );
 
         let _ = app.update(Message::UpdateChannelPicked(updater::Channel::Beta));
         assert_eq!(app.update_channel, updater::Channel::Beta);
@@ -16191,12 +16649,19 @@ mod tests {
         );
         assert!(app.update_status.is_empty());
 
-        app.update_busy = true;
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Download)
+            .expect("begin download");
         let _ = app.update(Message::UpdateDownloadFinished(
-            4,
-            Ok(PathBuf::from("/tmp/backup")),
+            generation,
+            UpdateDownloadOutcome::Installed(PathBuf::from("/tmp/backup")),
         ));
-        assert!(!app.update_busy);
+        assert!(!app.update_machine.is_busy());
+        assert_eq!(
+            app.update_machine.state(),
+            updater::state::UpdateState::Installed
+        );
         assert_eq!(app.update_backup, Some(PathBuf::from("/tmp/backup")));
         assert!(
             app.update_status.contains("installed"),
@@ -16814,7 +17279,9 @@ mod tests {
     #[test]
     fn update_progress_and_install_phase_refresh_the_status_line() {
         let mut app = DesktopApp::new();
-        app.update_busy = true;
+        app.update_machine
+            .begin(updater::state::UpdateOperation::Download)
+            .expect("begin download");
         app.update_pending_version = "9.9.9".to_string();
         app.update_pending_total = 1000;
         app.update_downloaded
@@ -16849,7 +17316,10 @@ mod tests {
         );
         app.update_phase
             .store(UPDATE_PHASE_DOWNLOAD, std::sync::atomic::Ordering::Relaxed);
-        app.update_busy = false;
+        let generation = app.update_machine.generation();
+        app.update_machine
+            .finish(generation, updater::state::UpdateOutcome::DownloadCancelled)
+            .expect("finish download");
         app.update_pending_total = 0;
         app.update_status.clear();
         let _ = app.update(Message::UpdateProgressTick);
@@ -16883,13 +17353,13 @@ mod tests {
         app.update_url.clear();
         app.update_trust_anchor.clear();
         let _ = app.update(Message::PeriodicUpdateCheck);
-        assert!(!app.update_busy);
+        assert!(!app.update_machine.is_busy());
         assert!(app.update_error.is_empty());
 
         app.update_url = "https://example.com/manifest.json".to_string();
         app.update_trust_anchor = "not a key".to_string();
         let _ = app.update(Message::PeriodicUpdateCheck);
-        assert!(!app.update_busy);
+        assert!(!app.update_machine.is_busy());
         assert!(
             app.update_error.starts_with("Invalid trust anchor"),
             "{}",
@@ -16899,7 +17369,7 @@ mod tests {
         app.offline_mode = true;
         app.update_error.clear();
         let _ = app.update(Message::PeriodicUpdateCheck);
-        assert!(!app.update_busy);
+        assert!(!app.update_machine.is_busy());
         assert!(
             app.update_error.is_empty(),
             "offline mode suppresses periodic checks"
@@ -16911,8 +17381,6 @@ mod tests {
     fn mandatory_updates_cannot_be_postponed_and_client_floor_is_localized() {
         let mut app = DesktopApp::new();
         app.offline_mode = false;
-        app.update_busy = true;
-        app.update_generation = 11;
         let artifact = updater::Artifact {
             platform: updater::Platform::Linux,
             arch: updater::Arch::X8664,
@@ -16921,8 +17389,12 @@ mod tests {
             size: 1024,
             archive: String::new(),
         };
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Check)
+            .expect("begin check");
         let _ = app.update(Message::UpdateCheckFinished(
-            11,
+            generation,
             Ok(Some(UpdateOffer {
                 version: "9.9.9".to_string(),
                 notes: "Security fix".to_string(),
@@ -16951,12 +17423,15 @@ mod tests {
         );
         assert_eq!(app.update_status, app.t("update.mandatory_required"));
 
-        app.update_busy = true;
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Check)
+            .expect("begin check");
         let error = UpdateFlowError::from(updater::UpdateError::ClientTooOld {
             current: "0.1.0".to_string(),
             min_supported: "0.2.0".to_string(),
         });
-        let _ = app.update(Message::UpdateCheckFinished(11, Err(error)));
+        let _ = app.update(Message::UpdateCheckFinished(generation, Err(error)));
         let detail = app.tf(
             "update.error.client_too_old",
             &[("current", "0.1.0"), ("min_supported", "0.2.0")],
@@ -16971,7 +17446,6 @@ mod tests {
     fn update_history_keeps_the_newest_entries_and_records_outcomes() {
         let mut app = two_cue_app();
         app.offline_mode = false;
-        app.update_generation = 7;
         let artifact = updater::Artifact {
             platform: updater::Platform::Linux,
             arch: updater::Arch::X8664,
@@ -16980,9 +17454,12 @@ mod tests {
             size: 1024,
             archive: String::new(),
         };
-        app.update_busy = true;
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Check)
+            .expect("begin check");
         let _ = app.update(Message::UpdateCheckFinished(
-            7,
+            generation,
             Ok(Some(UpdateOffer {
                 version: "9.9.9".to_string(),
                 notes: "Test notes".to_string(),
@@ -16997,8 +17474,11 @@ mod tests {
                     .as_str()
             )
         );
-        app.update_busy = true;
-        let _ = app.update(Message::UpdateCheckFinished(7, Ok(None)));
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Check)
+            .expect("begin check");
+        let _ = app.update(Message::UpdateCheckFinished(generation, Ok(None)));
         assert_eq!(
             app.update_history.last().map(String::as_str),
             Some(
@@ -17009,9 +17489,12 @@ mod tests {
                 .as_str()
             )
         );
-        app.update_busy = true;
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Check)
+            .expect("begin check");
         let _ = app.update(Message::UpdateCheckFinished(
-            7,
+            generation,
             Err(UpdateFlowError::Updater(UpdateProblem::InvalidSignature)),
         ));
         assert_eq!(
@@ -17019,7 +17502,10 @@ mod tests {
             Some(app.t("update.history_error").as_str())
         );
 
-        app.update_busy = true;
+        let generation = app
+            .update_machine
+            .begin(updater::state::UpdateOperation::Download)
+            .expect("begin download");
         app.update_available = Some(UpdateOffer {
             version: "9.9.9".to_string(),
             notes: "Test notes".to_string(),
@@ -17034,8 +17520,8 @@ mod tests {
             mandatory: false,
         });
         let _ = app.update(Message::UpdateDownloadFinished(
-            7,
-            Ok(PathBuf::from("/tmp/backup")),
+            generation,
+            UpdateDownloadOutcome::Installed(PathBuf::from("/tmp/backup")),
         ));
         assert_eq!(
             app.update_history.last().map(String::as_str),

@@ -29,7 +29,11 @@ mod speech;
 mod spell;
 mod theme;
 mod translate;
+mod update_task;
 mod workspace;
+
+#[cfg(test)]
+mod update_e2e;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -54,6 +58,18 @@ fn main() -> iced::Result {
     }
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         print_help();
+        return Ok(());
+    }
+    if args.iter().any(|arg| arg == "--update-health-check") {
+        // Bounded post-install probe used by the updater transaction. It must
+        // not open a window or touch the network; it only proves the binary
+        // starts, reports its version matches, and can load configuration.
+        let config_loaded =
+            health_check_config_loaded_at(preferences::preferences_path().as_deref());
+        println!("{}", update_health_check_json(config_loaded));
+        if !config_loaded {
+            return exit_health_check_failed();
+        }
         return Ok(());
     }
 
@@ -112,8 +128,49 @@ fn main() -> iced::Result {
     .run()
 }
 
+/// Report a failed `--update-health-check` through a non-zero process exit
+/// before any window starts, which is the contract the updater's bounded
+/// health probe reads alongside stdout.
+#[allow(clippy::disallowed_methods)] // The health-probe CLI must return a non-zero exit code; no UI or parser runs here.
+fn exit_health_check_failed() -> iced::Result {
+    std::process::exit(1);
+}
+
+/// The JSON report printed by `--update-health-check` and validated by the
+/// updater's bounded post-install health probe.
+fn update_health_check_json(config_loaded: bool) -> String {
+    serde_json::json!({
+        "status": if config_loaded { "ok" } else { "error" },
+        "version": env!("CARGO_PKG_VERSION"),
+        "config_loaded": config_loaded,
+    })
+    .to_string()
+}
+
+/// Whether the preferences at `path` can be loaded for the health probe.
+///
+/// A missing file is a fresh profile and still counts as loaded defaults; a
+/// present but unreadable or malformed file fails the probe closed.
+fn health_check_config_loaded_at(path: Option<&Path>) -> bool {
+    let Some(path) = path else {
+        return false;
+    };
+    match fsutil::read_capped(path, fsutil::MAX_SIDECAR_BYTES) {
+        Ok(bytes) => serde_json::from_slice::<preferences::Preferences>(&bytes).is_ok(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+        Err(_) => false,
+    }
+}
+
 /// Classify the pending-update marker at start-up, counting a trial launch.
+///
+/// The durable transaction journal is recovered first so a crash between the
+/// two renames, before the marker, or during a rollback is completed before
+/// the trial-launch counter runs.
 fn startup_state(target: &Path) -> StartupState {
+    if updater::transaction::recover_interrupted_update(target).is_err() {
+        return StartupState::Boot(None);
+    }
     match updater::begin_pending_update_launch(target) {
         Ok(updater::PendingUpdateLaunch::None) => StartupState::Boot(None),
         Ok(updater::PendingUpdateLaunch::Trial(pending)) => StartupState::Boot(Some(pending)),
@@ -131,9 +188,31 @@ fn rollback_and_relaunch(target: &Path) -> bool {
     rollback_and_relaunch_with(target, &args)
 }
 
+/// Restore the previous executable for an unconfirmed trial launch.
+///
+/// A journaled transaction is rolled back through the digest-verified
+/// transactional path; a legacy install that only wrote the pending marker
+/// falls back to the pre-journal rollback.
+fn rollback_previous_installation(target: &Path) -> bool {
+    let journal = match updater::transaction::read_update_journal(target) {
+        Ok(journal) => journal,
+        Err(_) => return false,
+    };
+    match journal {
+        Some(journal) => updater::transaction::rollback_transactional(
+            target,
+            journal.generation,
+            "trial launch was not confirmed before the next start",
+            updater::now_unix_seconds(),
+        )
+        .is_ok(),
+        None => updater::rollback_pending_update(target).is_ok(),
+    }
+}
+
 /// [`rollback_and_relaunch`] with explicit arguments, for tests.
 fn rollback_and_relaunch_with(target: &Path, args: &[OsString]) -> bool {
-    if updater::rollback_pending_update(target).is_err() {
+    if !rollback_previous_installation(target) {
         return false;
     }
     std::process::Command::new(target)
@@ -165,7 +244,7 @@ fn first_file_argument(args: &[OsString]) -> Option<PathBuf> {
 
 fn print_help() {
     println!(
-        "ZeidexSoft Subtitle Edit {}\n\nUsage: subtitle-edit-desktop [FILE]\n\nOpens FILE in the editor, or the empty editor when no file is given.\n\nEnvironment:\n  SUBTITLE_RUST_OPEN_FILE  file to open when no FILE argument is given\n\nOptions:\n  -h, --help     print this help\n  -V, --version  print the version",
+        "ZeidexSoft Subtitle Edit {}\n\nUsage: subtitle-edit-desktop [FILE]\n\nOpens FILE in the editor, or the empty editor when no file is given.\n\nEnvironment:\n  SUBTITLE_RUST_OPEN_FILE  file to open when no FILE argument is given\n\nOptions:\n  -h, --help                 print this help\n  -V, --version              print the version\n  --update-health-check      print a JSON startup health report and exit",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -255,6 +334,110 @@ mod tests {
             StartupState::Rollback(pending) => assert_eq!(pending.version, "0.2.0"),
             other => panic!("expected a rollback request, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn health_check_reports_version_and_config_load_result() {
+        let ok = update_health_check_json(true);
+        let report = updater::transaction::parse_health_report(&ok, env!("CARGO_PKG_VERSION"))
+            .expect("the ok report parses");
+        assert_eq!(report.status, "ok");
+        assert!(report.config_loaded);
+        let failed = update_health_check_json(false);
+        assert!(
+            updater::transaction::parse_health_report(&failed, env!("CARGO_PKG_VERSION")).is_err(),
+            "a failed config load must not satisfy the health contract"
+        );
+
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let path = directory.path().join("preferences.json");
+        assert!(
+            health_check_config_loaded_at(Some(&path)),
+            "a fresh profile without a config file loads defaults"
+        );
+        assert!(
+            !health_check_config_loaded_at(None),
+            "an unresolved config directory fails the probe"
+        );
+        std::fs::write(&path, b"{ not json").expect("malformed config");
+        assert!(
+            !health_check_config_loaded_at(Some(&path)),
+            "a malformed config file fails the probe"
+        );
+        let preferences = preferences::Preferences::default();
+        preferences.save(&path).expect("save preferences");
+        assert!(health_check_config_loaded_at(Some(&path)));
+    }
+
+    #[test]
+    fn journaled_install_is_adopted_as_a_trial_and_rolled_back_transactionally() {
+        let directory = tempfile::tempdir().expect("a temp directory");
+        let target = directory.path().join("subtitle-edit-desktop");
+        let source = directory.path().join("artifact.bin");
+        let old_binary = b"old binary".to_vec();
+        let new_binary = b"new binary with new behaviour".to_vec();
+        std::fs::write(&target, &old_binary).expect("old binary");
+        std::fs::write(&source, &new_binary).expect("new artifact");
+        let artifact = updater::Artifact {
+            platform: updater::Platform::current().expect("platform"),
+            arch: updater::Arch::current().expect("arch"),
+            url: "https://example.com/subtitle-edit-desktop".to_string(),
+            sha256: updater::sha256_hex(&new_binary),
+            size: new_binary.len() as u64,
+            archive: String::new(),
+        };
+        let options = updater::transaction::InstallOptions {
+            now_unix: 100,
+            verify_health: false,
+            ..updater::transaction::InstallOptions::default()
+        };
+        let journal = updater::transaction::install_transactional(
+            &target,
+            &source,
+            &artifact,
+            "0.2.0",
+            7,
+            &updater::download::CancellationToken::new(),
+            &options,
+        )
+        .expect("transactional install");
+        assert_eq!(
+            journal.phase,
+            updater::transaction::JournalPhase::AwaitingHealth
+        );
+        assert_eq!(
+            fsutil::read_capped(&target, fsutil::MAX_SIDECAR_BYTES).expect("installed"),
+            new_binary
+        );
+
+        match startup_state(&target) {
+            StartupState::Boot(Some(pending)) => {
+                assert_eq!(pending.version, "0.2.0");
+                assert_eq!(pending.launch_attempts, 1);
+            }
+            other => panic!("expected a trial boot, got {other:?}"),
+        }
+        match startup_state(&target) {
+            StartupState::Rollback(pending) => assert_eq!(pending.version, "0.2.0"),
+            other => panic!("expected a rollback request, got {other:?}"),
+        }
+        assert!(
+            rollback_previous_installation(&target),
+            "the journaled rollback restores the backup"
+        );
+        assert_eq!(
+            fsutil::read_capped(&target, fsutil::MAX_SIDECAR_BYTES).expect("restored"),
+            old_binary
+        );
+        assert!(!updater::pending_update_path(&target).exists());
+        let recovered = updater::transaction::read_update_journal(&target)
+            .expect("read journal")
+            .expect("journal");
+        assert_eq!(
+            recovered.phase,
+            updater::transaction::JournalPhase::RolledBack
+        );
+        assert_eq!(recovered.rollback_result.as_deref(), Some("ok"));
     }
 
     #[cfg(unix)]

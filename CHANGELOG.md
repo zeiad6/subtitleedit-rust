@@ -5,6 +5,60 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 28 updater lifecycle, recovery, trust and release hardening — 2027-01-02
+
+#### Added
+
+- `updater` download module: cancellable, pausable streaming download
+  (`DownloadWriter`, `CancellationToken`, `ResourceLimits`, persisted
+  `.part.meta` with URL, size, SHA-256 and validators), incremental SHA-256,
+  fixed 64 KiB I/O buffers and an 8 MiB per-operation memory budget; the whole
+  artifact is never buffered in memory (`MAX_ARTIFACT_BYTES` is a 2 GiB sanity
+  ceiling). A 576 MiB streaming stress test runs in the `updater-stress` CI
+  job.
+- `updater` state machine (`state.rs`): single-install generation tokens,
+  explicit transitions, idempotent cancellation and deterministic concurrency
+  rules.
+- `updater` transactional lifecycle (`transaction.rs`): exclusive lock,
+  crash-recovery journal, verified `.previous` backup, bounded post-install
+  health probe, idempotent confirm/rollback, failed-version retry window and
+  structured diagnostics.
+- `updater` package detection (`package.rs`): apt/dnf/rpm/pacman/flatpak/snap,
+  Homebrew/macOS bundle and Windows installer detection with user handoff
+  guidance; portable installs keep writability/disk/rollback handling.
+- `updater` trust module (`trust.rs`): TUF-style Ed25519 root/online keys,
+  thresholds, cross-signed rotation, revocation, expiry, replay and downgrade
+  protection.
+- Test-only signed-feed generator (`feed_generator --test-only`), offline owner
+  `trust_root_tool` and template-only feed configuration in `packaging/feed/`.
+- Desktop update transport (`update_task.rs`): cancellable HTTPS Range download
+  with ETag/Last-Modified resume validation, safe restart fallback, persisted
+  pause metadata and transactional install; 20 signed-feed E2E tests
+  (`update_e2e.rs`) using ephemeral test keys and a local TLS server.
+- D-019/D-118 preparation: `scripts/sign_windows_installer.ps1`, extended
+  `scripts/verify_windows_installer.ps1`, macOS `packaging/macos/entitlements.plist`
+  and `build_macos_dmg.sh --sign-identity/--notarize`; the release workflow is
+  split into a read-only `release` validation job and a tag-only `publish` job
+  in the protected `release-signing` environment.
+- Engineering docs: `OWNER_ACTIONS.md`, `UPDATE_TRUST_AND_FEED.md`,
+  `GOOGLE_LENS_CREDENTIAL_ROTATION.md`, `NATIVE_GUI_VALIDATION.md`,
+  `AUDIO_VALIDATION.md`, `DEPENDENCY_ADVISORIES.md`,
+  `RELEASE_DRY_RUN_AND_APPROVAL.md`; `UPDATE_SYSTEM.md` sections 16-20.
+
+#### Changed
+
+- Release manifest verification and dry-run tooling stream artifact hashing
+  with bounded buffers.
+- `.github/workflows/ci.yml` adds `updater-stress`; `.github/workflows/release.yml`
+  no longer exposes signing secrets to the validation job.
+
+#### Security
+
+- Production trust material remains owner-gated (`NOT_ACTIVATED_TEMPLATE_ONLY`);
+  no production key, feed, tag or release was created.
+- Dependency advisories re-verified (RUSTSEC-2026-0192 `ttf-parser 0.25.1`,
+  RUSTSEC-2026-0253 `lru 0.16.4`) without forced overrides.
+
 ### Wave 27 updater — manifest client policy enforcement (D-124) — 2027-01-02
 
 #### Added

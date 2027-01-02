@@ -50,6 +50,13 @@ Rust reengineering of the C# Subtitle Edit, not an official upstream build.
 > emulator tests (Wine for the Windows archive/installer and clean pinned
 > Ubuntu/Fedora containers for `.deb`/`.rpm`), and stops building macOS
 > packages in the `Release` workflow; macOS still compiles and tests in CI.
+> The 2027-01-02 updater wave adds streaming cancellable download with
+> pause/resume and bounded memory, a single-install generation state machine,
+> transactional install with health probe, journal, rollback and retry window,
+> package-manager detection with handoff guidance, TUF-style root/online trust
+> with cross-signed rotation/revocation and a signed-feed E2E suite; production
+> trust keys, feed activation and OS signing certificates remain owner-gated
+> (`docs/engineering/OWNER_ACTIONS.md`).
 
 ## Requirements
 

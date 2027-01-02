@@ -1,0 +1,35 @@
+{
+  "_comment": "TEMPLATE ONLY - NOT A PRODUCTION TRUST ROOT. Replace every REPLACE_* placeholder with owner-generated public values, then sign with trust_root_tool using owner-held root key files outside the repository. Never commit private keys. See docs/engineering/UPDATE_TRUST_AND_FEED.md and docs/engineering/OWNER_ACTIONS.md.",
+  "schema": 1,
+  "root_version": 1,
+  "issued_at": "REPLACE_WITH_YYYY-MM-DDTHH:MM:SSZ",
+  "expires_at": "REPLACE_WITH_YYYY-MM-DDTHH:MM:SSZ",
+  "threshold": 2,
+  "online_threshold": 1,
+  "keys": [
+    {
+      "key_id": "root-REPLACE-A",
+      "public_key": "REPLACE_WITH_BASE64_32_BYTE_ED25519_ROOT_PUBLIC_KEY_A",
+      "role": "root",
+      "not_before": "REPLACE_WITH_YYYY-MM-DDTHH:MM:SSZ",
+      "not_after": "REPLACE_WITH_YYYY-MM-DDTHH:MM:SSZ"
+    },
+    {
+      "key_id": "root-REPLACE-B",
+      "public_key": "REPLACE_WITH_BASE64_32_BYTE_ED25519_ROOT_PUBLIC_KEY_B",
+      "role": "root",
+      "not_before": "REPLACE_WITH_YYYY-MM-DDTHH:MM:SSZ",
+      "not_after": "REPLACE_WITH_YYYY-MM-DDTHH:MM:SSZ"
+    },
+    {
+      "key_id": "online-REPLACE-2027",
+      "public_key": "REPLACE_WITH_BASE64_32_BYTE_ED25519_ONLINE_PUBLIC_KEY",
+      "role": "online",
+      "not_before": "REPLACE_WITH_YYYY-MM-DDTHH:MM:SSZ",
+      "not_after": "REPLACE_WITH_YYYY-MM-DDTHH:MM:SSZ"
+    }
+  ],
+  "revoked_key_ids": [],
+  "revoked_fingerprints": [],
+  "notes": "Subtitle Edit Rust trust root - owner provisioned (replace placeholders)"
+}

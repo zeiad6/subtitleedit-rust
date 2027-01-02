@@ -39,12 +39,25 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
+pub mod download;
+pub mod package;
+pub mod state;
+pub mod transaction;
+pub mod trust;
+
 /// The only manifest schema this crate accepts.
 pub const SCHEMA_VERSION: u32 = 1;
 /// Maximum envelope size accepted for parsing, in bytes.
 pub const MAX_MANIFEST_BYTES: usize = 256 * 1024;
-/// Maximum artifact size accepted, in bytes.
-pub const MAX_ARTIFACT_BYTES: u64 = 512 * 1024 * 1024;
+/// Maximum artifact size accepted, in bytes (2 GiB).
+///
+/// The historical 512 MiB cap came from buffering the whole artifact in memory
+/// during verification and release tooling (D-124). Downloads, hashing,
+/// staging and installation are now streamed with fixed-size I/O buffers, so
+/// artifact size no longer determines memory use. This limit is therefore a
+/// sanity ceiling on a single executable payload, independent of the
+/// per-operation memory budget in `download::UPDATE_MEMORY_BUDGET_BYTES`.
+pub const MAX_ARTIFACT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// Maximum decoded signature size, in bytes.
 pub const MAX_SIGNATURE_BYTES: usize = 64;
 /// Maximum lifetime a manifest may declare between `published_at` and
@@ -481,6 +494,11 @@ pub struct VerifiedManifest {
     pub payload_sha256: String,
     /// SHA-256 of the trust anchor bytes, as lowercase hex.
     pub key_fingerprint: String,
+    /// Verified root-registry key identifier that signed the manifest.
+    ///
+    /// Empty when verified through the single-anchor [`verify_manifest`] path,
+    /// which has no key registry. Set by [`trust::verify_manifest_with_root`].
+    pub verified_key_id: String,
     /// Fingerprint of the manifest's announced next trust anchor, when it
     /// carries a valid `next_trust_anchor` key.
     pub next_key_fingerprint: Option<String>,
@@ -662,6 +680,97 @@ pub enum UpdateError {
         #[source]
         source: io::Error,
     },
+    /// Cancellation was requested; no further work was done.
+    #[error("the update operation was cancelled")]
+    Cancelled,
+    /// Persisted partial-download metadata was malformed or belonged to a
+    /// different manifest/artifact.
+    #[error("invalid partial download metadata: {0}")]
+    InvalidDownloadMetadata(String),
+    /// A partial file did not match its persisted metadata.
+    #[error("the partial download is corrupt: {0}")]
+    CorruptPartial(String),
+    /// Configured updater resource limits are inconsistent or out of range.
+    #[error("invalid updater resource limits: {0}")]
+    InvalidResourceLimits(String),
+    /// A durable update journal could not be parsed or failed validation.
+    #[error("invalid update journal: {0}")]
+    InvalidJournal(String),
+    /// Another install or recovery holds the exclusive update lock.
+    #[error("another update is already in progress ({0})")]
+    UpdateInProgress(PathBuf),
+    /// The rollback backup did not match its recorded digest.
+    #[error("the rollback backup at {0} is corrupt")]
+    BackupCorrupt(PathBuf),
+    /// The rollback backup required by the journal is missing.
+    #[error("the required rollback backup is missing at {0}")]
+    BackupMissing(PathBuf),
+    /// Crash recovery could not restore a consistent installation.
+    #[error("update recovery failed: {0}")]
+    RecoveryFailed(String),
+    /// The installed executable failed its post-install health check.
+    #[error("installed update health check failed: {0}")]
+    HealthCheckFailed(String),
+    /// The target filesystem lacks room for the update artifacts.
+    #[error("insufficient disk space: {required} bytes required, {available} available")]
+    InsufficientDiskSpace {
+        /// Bytes needed for the operation.
+        required: u64,
+        /// Bytes reported free.
+        available: u64,
+    },
+    /// Trust-root metadata or signatures failed validation.
+    #[error("invalid trust root: {0}")]
+    InvalidTrustRoot(String),
+    /// A signing key is outside its validity window.
+    #[error("signing key {key_id} has expired")]
+    KeyExpired {
+        /// Key identifier.
+        key_id: String,
+    },
+    /// A signing key is not yet valid.
+    #[error("signing key {key_id} is not yet valid")]
+    KeyNotYetValid {
+        /// Key identifier.
+        key_id: String,
+    },
+    /// Not enough distinct trusted signatures satisfied the threshold.
+    #[error("{role} threshold not met: {verified} of {required} required signatures verified")]
+    TrustThresholdNotMet {
+        /// Which role/threshold was checked.
+        role: String,
+        /// Required distinct signatures.
+        required: u32,
+        /// Verified distinct signatures.
+        verified: u32,
+    },
+    /// The signing key was explicitly revoked by verified root metadata.
+    #[error("signing key {key_id} was revoked")]
+    KeyRevoked {
+        /// Key identifier.
+        key_id: String,
+    },
+    /// The signing key identifier is not present in the verified trust root.
+    #[error("signing key {key_id} is not in the verified trust root")]
+    UnknownKey {
+        /// Key identifier.
+        key_id: String,
+    },
+    /// Persisted replay-protection state was malformed.
+    #[error("invalid replay state: {0}")]
+    InvalidReplayState(String),
+    /// A manifest older than or conflicting with an accepted one was served.
+    #[error("update replay or downgrade detected: {0}")]
+    ReplayDetected(String),
+    /// The version failed its health check recently and automatic retries are
+    /// suppressed until the recorded retry time.
+    #[error("version {version} is blocked from retry until unix time {retry_after_unix}")]
+    RetryBlocked {
+        /// Version that recently failed.
+        version: String,
+        /// Unix seconds when a retry becomes allowed again.
+        retry_after_unix: i64,
+    },
 }
 
 impl UpdateError {
@@ -679,6 +788,55 @@ impl UpdateError {
 struct Envelope {
     payload: String,
     signature: String,
+}
+
+/// A manifest envelope that may carry either the legacy single `signature`
+/// field or a `signatures` array for threshold online signing.
+#[derive(Debug, Serialize, Deserialize)]
+struct MultiEnvelope {
+    payload: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    signatures: Vec<String>,
+}
+
+/// Decode a manifest envelope into its exact payload bytes and raw signatures.
+pub(crate) fn decode_manifest_envelope(
+    bytes: &[u8],
+) -> Result<(Vec<u8>, Vec<Vec<u8>>), UpdateError> {
+    if bytes.len() > MAX_MANIFEST_BYTES {
+        return Err(UpdateError::ManifestTooLarge);
+    }
+    let envelope: MultiEnvelope = serde_json::from_slice(bytes)
+        .map_err(|error| UpdateError::MalformedEnvelope(error.to_string()))?;
+    let payload = BASE64
+        .decode(envelope.payload.trim())
+        .map_err(|_| UpdateError::InvalidEncoding { field: "payload" })?;
+    if payload.len() > MAX_MANIFEST_BYTES {
+        return Err(UpdateError::ManifestTooLarge);
+    }
+    let encoded_signatures = envelope
+        .signature
+        .into_iter()
+        .chain(envelope.signatures)
+        .collect::<Vec<_>>();
+    if encoded_signatures.is_empty() {
+        return Err(UpdateError::MalformedEnvelope(
+            "the envelope carries no signature".to_string(),
+        ));
+    }
+    let mut signatures = Vec::with_capacity(encoded_signatures.len());
+    for encoded in encoded_signatures {
+        let signature = BASE64
+            .decode(encoded.trim())
+            .map_err(|_| UpdateError::InvalidEncoding { field: "signature" })?;
+        if signature.len() != MAX_SIGNATURE_BYTES {
+            return Err(UpdateError::InvalidSignature);
+        }
+        signatures.push(signature);
+    }
+    Ok((payload, signatures))
 }
 
 fn decode_public_key(public_key_base64: &str) -> Result<Vec<u8>, UpdateError> {
@@ -708,27 +866,15 @@ pub fn verify_manifest(
     bytes: &[u8],
     public_key_base64: &str,
 ) -> Result<VerifiedManifest, UpdateError> {
-    if bytes.len() > MAX_MANIFEST_BYTES {
-        return Err(UpdateError::ManifestTooLarge);
-    }
     let public_key = decode_public_key(public_key_base64)?;
-    let envelope: Envelope = serde_json::from_slice(bytes)
-        .map_err(|error| UpdateError::MalformedEnvelope(error.to_string()))?;
-    let payload = BASE64
-        .decode(envelope.payload.trim())
-        .map_err(|_| UpdateError::InvalidEncoding { field: "payload" })?;
-    let signature = BASE64
-        .decode(envelope.signature.trim())
-        .map_err(|_| UpdateError::InvalidEncoding { field: "signature" })?;
-    if signature.len() != MAX_SIGNATURE_BYTES {
+    let (payload, signatures) = decode_manifest_envelope(bytes)?;
+    if !signatures.iter().any(|signature| {
+        UnparsedPublicKey::new(&ED25519, &public_key)
+            .verify(&payload, signature)
+            .is_ok()
+    }) {
         return Err(UpdateError::InvalidSignature);
     }
-    if payload.len() > MAX_MANIFEST_BYTES {
-        return Err(UpdateError::ManifestTooLarge);
-    }
-    UnparsedPublicKey::new(&ED25519, &public_key)
-        .verify(&payload, &signature)
-        .map_err(|_| UpdateError::InvalidSignature)?;
     let manifest: UpdateManifest = serde_json::from_slice(&payload)
         .map_err(|error| UpdateError::InvalidManifest(error.to_string()))?;
     validate_manifest(&manifest)?;
@@ -753,6 +899,7 @@ pub fn verify_manifest(
         manifest,
         payload_sha256,
         key_fingerprint,
+        verified_key_id: String::new(),
         next_key_fingerprint,
     })
 }
@@ -781,6 +928,36 @@ pub fn sign_envelope(payload: &[u8], pkcs8_der: &[u8]) -> Result<Vec<u8>, Update
     let envelope = Envelope {
         payload: BASE64.encode(payload),
         signature: BASE64.encode(signature.as_ref()),
+    };
+    serde_json::to_vec_pretty(&envelope)
+        .map_err(|error| UpdateError::MalformedEnvelope(error.to_string()))
+}
+
+/// Create a multi-signature envelope over one payload from several PKCS#8
+/// Ed25519 keys, for threshold online signing and tests.
+pub fn sign_envelope_multi(
+    payload: &[u8],
+    pkcs8_der_keys: &[&[u8]],
+) -> Result<Vec<u8>, UpdateError> {
+    if payload.len() > MAX_MANIFEST_BYTES {
+        return Err(UpdateError::ManifestTooLarge);
+    }
+    if pkcs8_der_keys.is_empty() {
+        return Err(UpdateError::MalformedEnvelope(
+            "at least one signing key is required".to_string(),
+        ));
+    }
+    let mut signatures = Vec::with_capacity(pkcs8_der_keys.len());
+    for pkcs8_der in pkcs8_der_keys {
+        let key_pair =
+            Ed25519KeyPair::from_pkcs8(pkcs8_der).map_err(|_| UpdateError::InvalidPublicKey)?;
+        let signature = key_pair.sign(payload);
+        signatures.push(BASE64.encode(signature.as_ref()));
+    }
+    let envelope = MultiEnvelope {
+        payload: BASE64.encode(payload),
+        signature: None,
+        signatures,
     };
     serde_json::to_vec_pretty(&envelope)
         .map_err(|error| UpdateError::MalformedEnvelope(error.to_string()))
@@ -1271,7 +1448,7 @@ pub fn discard_backup(backup: &Path) -> Result<(), UpdateError> {
     }
 }
 
-fn sibling_with_suffix(target: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn sibling_with_suffix(target: &Path, suffix: &str) -> PathBuf {
     let name = target
         .file_name()
         .map(|name| name.to_string_lossy().to_string())

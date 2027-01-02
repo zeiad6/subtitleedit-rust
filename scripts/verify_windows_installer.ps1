@@ -4,12 +4,30 @@
   run the installed binaries, then silently uninstall and check nothing remains.
 
 .DESCRIPTION
-  Runs on a Windows host. The installer is expected to be unsigned (D-019), so
-  the Authenticode status must be NotSigned; a signed installer would mean this
-  check is out of date and should be updated deliberately.
+  Runs on a Windows host. By default the installer is expected to be unsigned,
+  so the Authenticode status must be NotSigned (the tagless dry-run path).
+  Opt in with -SignatureMode Signed to require a valid, timestamped production
+  Authenticode signature (optionally pinned by -ExpectedSignerThumbprint
+  and/or -ExpectedSignerSubject), or -SignatureMode TestCertificate to verify
+  an ephemeral test-certificate signature by thumbprint. A test certificate is
+  never production publisher trust.
 
 .PARAMETER Installer
   Path to subtitle-edit-<version>-windows-x64-setup.exe.
+
+.PARAMETER SignatureMode
+  NotSigned (default), Signed (production Valid signature) or TestCertificate.
+
+.PARAMETER ExpectedSignerThumbprint
+  SHA-1 thumbprint the signer certificate must have. Required with
+  TestCertificate; optional with Signed.
+
+.PARAMETER ExpectedSignerSubject
+  Substring the signer certificate subject must contain (optional).
+
+.PARAMETER SignatureOnly
+  Check the PE header, version and Authenticode policy only, then exit without
+  installing (useful for pre-install signature verification).
 
 .PARAMETER Version
   Expected version. Defaults to the workspace version in Cargo.toml.
@@ -25,7 +43,12 @@
 param(
     [Parameter(Mandatory = $true)][string]$Installer,
     [string]$Version = "",
-    [string]$InstallDir = ""
+    [string]$InstallDir = "",
+    [ValidateSet("NotSigned", "Signed", "TestCertificate")]
+    [string]$SignatureMode = "NotSigned",
+    [string]$ExpectedSignerThumbprint = "",
+    [string]$ExpectedSignerSubject = "",
+    [switch]$SignatureOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -47,9 +70,42 @@ if ($header.Length -lt 2 -or $header[0] -ne 0x4D -or $header[1] -ne 0x5A) {
 }
 
 $signature = Get-AuthenticodeSignature -LiteralPath $installerPath
-Write-Host "signature status: $([string]$signature.Status)"
-if ([string]$signature.Status -ne "NotSigned") {
-    throw "expected an unsigned installer (D-019), got $([string]$signature.Status)"
+$signatureStatus = [string]$signature.Status
+Write-Host "signature status: $signatureStatus"
+if ($SignatureMode -eq "NotSigned") {
+    if ($signatureStatus -ne "NotSigned") {
+        throw "expected an unsigned installer (D-019), got $signatureStatus; pass -SignatureMode Signed or TestCertificate for a signed installer"
+    }
+} elseif ($SignatureMode -eq "Signed") {
+    if ($signatureStatus -ne "Valid") {
+        throw "expected a Valid production Authenticode signature, got $signatureStatus ($($signature.StatusMessage))"
+    }
+    if (-not $signature.SignerCertificate) { throw "signed installer has no signer certificate" }
+    if ($ExpectedSignerThumbprint -and ($signature.SignerCertificate.Thumbprint -ne $ExpectedSignerThumbprint.ToUpperInvariant())) {
+        throw "signer thumbprint $($signature.SignerCertificate.Thumbprint) does not match expected $($ExpectedSignerThumbprint.ToUpperInvariant())"
+    }
+    if ($ExpectedSignerSubject -and ($signature.SignerCertificate.Subject -notlike "*$ExpectedSignerSubject*")) {
+        throw "signer subject '$($signature.SignerCertificate.Subject)' does not contain '$ExpectedSignerSubject'"
+    }
+    if (-not $signature.TimeStamperCertificate) {
+        throw "production Authenticode signature is not timestamped"
+    }
+    Write-Host "signer: $($signature.SignerCertificate.Subject) [$($signature.SignerCertificate.Thumbprint)]"
+    Write-Host "timestamp authority: $($signature.TimeStamperCertificate.Subject)"
+} else {
+    if (-not $ExpectedSignerThumbprint) {
+        throw "-ExpectedSignerThumbprint is required with -SignatureMode TestCertificate"
+    }
+    if (-not $signature.SignerCertificate) {
+        throw "expected a test-certificate signature, got $signatureStatus"
+    }
+    if ($signature.SignerCertificate.Thumbprint -ne $ExpectedSignerThumbprint.ToUpperInvariant()) {
+        throw "test signer thumbprint $($signature.SignerCertificate.Thumbprint) does not match expected $($ExpectedSignerThumbprint.ToUpperInvariant())"
+    }
+    if ($ExpectedSignerSubject -and ($signature.SignerCertificate.Subject -notlike "*$ExpectedSignerSubject*")) {
+        throw "signer subject '$($signature.SignerCertificate.Subject)' does not contain '$ExpectedSignerSubject'"
+    }
+    Write-Host "WARNING: test-certificate signature status '$signatureStatus' verified by thumbprint only; this is NOT production publisher trust"
 }
 
 $productVersion = [string]$item.VersionInfo.ProductVersion
@@ -58,6 +114,10 @@ if ($productVersion -notlike "$Version*") {
     throw "installer product version '$productVersion' does not start with $Version"
 }
 Write-Host "sha256 $((Get-FileHash -Algorithm SHA256 -LiteralPath $installerPath).Hash.ToLowerInvariant())"
+if ($SignatureOnly) {
+    Write-Host "signature-only verification passed ($SignatureMode); skipping install"
+    exit 0
+}
 
 if (-not $InstallDir) { $InstallDir = Join-Path $env:RUNNER_TEMP "subtitle-edit-install" }
 if (Test-Path -LiteralPath $InstallDir) { Remove-Item -LiteralPath $InstallDir -Recurse -Force }
