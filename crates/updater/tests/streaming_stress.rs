@@ -12,6 +12,7 @@
 //! hosted `updater-stress` job with `--release -- --ignored --nocapture`.
 
 use std::fs;
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -65,7 +66,11 @@ fn expected_sha256(size: u64) -> String {
 
 #[cfg(target_os = "linux")]
 fn linux_status_bytes(field: &str) -> Option<u64> {
-    let status = fs::read_to_string("/proc/self/status").ok()?;
+    use std::io::Read as _;
+    // /proc/self/status is small; cap the read like other proc/config reads.
+    let file = fs::File::open("/proc/self/status").ok()?;
+    let mut status = String::new();
+    file.take(64 * 1024).read_to_string(&mut status).ok()?;
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix(field) {
             let kib: u64 = rest.split_whitespace().next()?.parse().ok()?;
@@ -75,6 +80,7 @@ fn linux_status_bytes(field: &str) -> Option<u64> {
     None
 }
 
+#[cfg(target_os = "windows")]
 fn powershell_memory_bytes(field: &str) -> Option<u64> {
     let pid = std::process::id();
     let script = format!("(Get-Process -Id {pid}).{field}");
