@@ -2067,7 +2067,11 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `AUDIT/FINAL_TEST_EVIDENCE.md` §17,
   `AUDIT/FINAL_RELEASE_READINESS.md` §14 and
   `AUDIT/AGENT_TASK_REGISTRY.md` W25-05.
-- **Sync/push:** the main worktree is committed and pushed to `origin/main`
-  in this operation; hosted CI/Arabic/Security/Fuzz and the tagless Release
-  dry run are triggered after push and recorded in `AUDIT/FINAL_TEST_EVIDENCE.md`
-  §17. Signing keys, tag and public release remain owner-gated (D-019, D-033).
+- **Sync/push:** committed as `26fb137` and pushed to `origin/main`; Windows
+  CI then failed one test for using `:` in a temp file name, fixed in
+  `de28ee7` (`out-<index>.srt`, error-memory row
+  `ece490e6-ba0d-4e3f-9bb5-71c6c42b364e`). On `de28ee7` all five hosted
+  workflows passed: CI `53236049214` 11/11, Arabic ASR `53236049230` 1/1,
+  Security `53236076337` 5/5, Fuzz `53236083881` 1/1, Release dry run
+  `53236068645` 6/6 (`AUDIT/FINAL_TEST_EVIDENCE.md` §17.3). Signing keys,
+  tag and public release remain owner-gated (D-019, D-033).

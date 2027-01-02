@@ -1027,3 +1027,21 @@ dry run `53234603976` success (6/6), Security `53234610344` was still in
 progress when the fix commit superseded it; all five workflows are re-run on
 the fixed commit and recorded in §17.3. No tag, release, signing key or
 publication was created.
+
+### 17.3 Hosted runs on fixed commit `de28ee7` (verified 2027-01-02)
+
+All five hosted workflows were run on `de28ee7` (CI and Arabic ASR triggered
+by the push; Security, Fuzz and the tagless Release dry run dispatched with
+`dry_run=true`) and passed:
+
+| Workflow | Run ID | Result on `de28ee7` | Jobs |
+|---|---|---|---|
+| CI | `53236049214` | success **11/11** | `desktop`, `test (windows-latest)`, `clippy (windows-latest)`, `macos`, `check (ubuntu-latest)`, `clippy (ubuntu-latest)`, `media-ocr`, `benchmark`, `test (ubuntu-latest)`, `check (windows-latest)`, `fmt` |
+| Arabic ASR benchmark | `53236049230` | success **1/1** | `arabic-benchmark` |
+| Security | `53236076337` | success **5/5** | `codeql`, `audit`, `deny`, `sbom`, `gitleaks` |
+| Fuzz | `53236083881` | success **1/1** | `fuzz-smoke` |
+| Release (tagless dry run) | `53236068645` | success **6/6** | `build (x86_64-pc-windows-msvc)`, `build (x86_64-unknown-linux-gnu)`, `sbom`, `emulator test (Wine, Windows x64)`, `emulator test (clean distro containers, Linux x64)`, `release` |
+
+No tag, release, signing key or publication was created. The follow-up
+audit-docs commit is documentation-only; its push-triggered CI and Arabic ASR
+runs are checked after push.

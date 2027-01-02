@@ -418,9 +418,11 @@ package build or publication was performed.
   `-D warnings`, rustdoc `-D warnings`, and workspace tests **3177 passed /
   0 failed / 0 ignored** across 72 result lines (CLI 86 unit + 48
   integration) recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §17.1; log
-  `/tmp/opencode/gates-20270102-wave25cli-sync-final.log`. Hosted CI, Arabic
-  ASR, Security, Fuzz and tagless Release dry run on the pushed commit are
-  recorded after push in §17.3.
+  `/tmp/opencode/gates-20270102-wave25cli-sync-final.log`. Hosted runs on
+  `de28ee7` (after the Windows temp-file-name fix): CI `53236049214` 11/11,
+  Arabic ASR `53236049230` 1/1, Security `53236076337` 5/5, Fuzz
+  `53236083881` 1/1, tagless Release dry run `53236068645` 6/6
+  (`AUDIT/FINAL_TEST_EVIDENCE.md` §17.3).
 - **Mapping to release criteria:** the slice reduces CLI parity debt but does
   not change the signing, feed/trust-anchor, installer-signing or
   tag-authorization gates in §7–§8; the §8.3 remediation list stays in force.
