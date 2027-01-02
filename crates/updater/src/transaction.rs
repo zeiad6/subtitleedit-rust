@@ -813,7 +813,7 @@ fn available_space(directory: &Path) -> Result<u64, UpdateError> {
             return Err(UpdateError::io(
                 "stat filesystem",
                 directory,
-                std::io::Error::new(std::io::ErrorKind::Other, "df failed"),
+                std::io::Error::other("df failed"),
             ));
         }
         let text = String::from_utf8_lossy(&output.stdout);
@@ -821,7 +821,7 @@ fn available_space(directory: &Path) -> Result<u64, UpdateError> {
             UpdateError::io(
                 "stat filesystem",
                 directory,
-                std::io::Error::new(std::io::ErrorKind::Other, "df returned no data"),
+                std::io::Error::other("df returned no data"),
             )
         })?;
         let available_kb = line
@@ -832,7 +832,7 @@ fn available_space(directory: &Path) -> Result<u64, UpdateError> {
                 UpdateError::io(
                     "stat filesystem",
                     directory,
-                    std::io::Error::new(std::io::ErrorKind::Other, "df output is unreadable"),
+                    std::io::Error::other("df output is unreadable"),
                 )
             })?;
         Ok(available_kb.saturating_mul(1024))

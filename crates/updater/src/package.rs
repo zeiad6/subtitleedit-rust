@@ -94,7 +94,16 @@ impl PackageHandoff {
 fn os_release_contents() -> Option<String> {
     #[cfg(target_os = "linux")]
     {
-        std::fs::read_to_string("/etc/os-release").ok()
+        use std::io::Read as _;
+        // `/etc/os-release` is tiny in practice; cap the read so a hostile or
+        // misconfigured file cannot make detection allocate without bound.
+        const MAX_OS_RELEASE_BYTES: u64 = 64 * 1024;
+        let file = std::fs::File::open("/etc/os-release").ok()?;
+        let mut contents = String::new();
+        file.take(MAX_OS_RELEASE_BYTES)
+            .read_to_string(&mut contents)
+            .ok()?;
+        Some(contents)
     }
     #[cfg(not(target_os = "linux"))]
     {
