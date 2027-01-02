@@ -1013,5 +1013,17 @@ in the workspace lockfile; Security workflow runs on push).
 
 ### 17.2 Hosted verification
 
-Pending push; recorded after push in §17.3. No tag, release, signing key or
+First push `26fb137` (`main`): CI run `53234556437` failed only
+`test (windows-latest)` on `convert_encoding_variants_control_the_bom`:
+the test derived its output file name from the raw flag string and passed
+`out---encoding:utf-8-bom.srt`, which Windows rejects (`os error 87`); Linux
+accepts `:` in file names so local runs passed. The test now names outputs by
+index (`out-0.srt`, ...), with `cargo fmt --all -- --check` and
+`cargo test --locked -p subtitle-edit-cli` (86 unit + 48 integration) re-run
+green. Error-memory row `ece490e6-ba0d-4e3f-9bb5-71c6c42b364e` records the
+Windows file-name failure. Other workflows on `26fb137`: Arabic ASR
+`53234556427` success (1/1), Fuzz `53234616909` success (1/1), Release
+dry run `53234603976` success (6/6), Security `53234610344` was still in
+progress when the fix commit superseded it; all five workflows are re-run on
+the fixed commit and recorded in §17.3. No tag, release, signing key or
 publication was created.

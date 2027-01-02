@@ -1158,12 +1158,17 @@ fn convert_encoding_variants_control_the_bom() {
     let input = directory.path().join("in.srt");
     write(&input, SRT);
 
-    for (flag, encoded) in [
+    // The output file names avoid the colon in the colon-form flag: Windows
+    // rejects `:` in file names (os error 87).
+    for (index, (flag, encoded)) in [
         ("--encoding=utf-8", true),
         ("--encoding:utf-8-bom", true),
         ("--encoding", false),
-    ] {
-        let output = directory.path().join(format!("out-{flag}.srt"));
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let output = directory.path().join(format!("out-{index}.srt"));
         let mut args = vec![
             "convert",
             input.to_str().expect("a UTF-8 path"),
