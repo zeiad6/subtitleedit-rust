@@ -1250,9 +1250,18 @@ verification on `main` is recorded in §20.
 | Fuzz | `53260199945` | success **1/1** | `fuzz-smoke` |
 | Release (tagless dry run) | `53260202541` | success **6/6** | `build (x86_64-pc-windows-msvc)`, `build (x86_64-unknown-linux-gnu)`, `emulator test (clean distro containers, Linux x64)`, `emulator test (Wine, Windows x64)`, `release`, `sbom` |
 
-- **Final state:** `fb087fb` was `origin/main` immediately before this
-  evidence addendum; the addendum is a subsequent docs-only commit on `main`
-  that does not change source, tests, dependency graph or manifests. `main`
-  push workflows (CI and Arabic ASR benchmark) run on the final docs commit,
-  while the complete five-workflow suite above was executed on `fb087fb`,
-  whose code tree is identical to the merged code tree.
+- **Evidence addendum commit `01e9377`:** committed and pushed to `main`; it
+  changes audit docs only and does not touch source, tests, dependency graph
+  or manifests. The push-triggered hosted workflows on `01e9377` both passed
+  (verified 2027-01-02, authenticated GitHub API):
+  - CI `53261995669` — success **11/11** (`benchmark`, `check (ubuntu-latest)`,
+    `check (windows-latest)`, `clippy (ubuntu-latest)`,
+    `clippy (windows-latest)`, `desktop`, `fmt`, `macos`, `media-ocr`,
+    `test (ubuntu-latest)`, `test (windows-latest)`).
+  - Arabic ASR benchmark `53261995908` — success **1/1** (`arabic-benchmark`).
+- **Final state:** the complete five-workflow suite (CI, Arabic ASR, Security,
+  Fuzz, tagless Release dry run) was executed on `fb087fb`; the two
+  push-triggered `main` workflows were separately re-verified on `01e9377`.
+  Both commits have the same code tree, identical to `a56b9e6`. This further
+  docs-only evidence edit does not itself run hosted CI; the authoritative
+  hosted evidence remains `fb087fb` (full suite) and `01e9377` (CI + Arabic).

@@ -520,7 +520,11 @@ publication was created.
   Security `53260197256` 5/5, Fuzz `53260199945` 1/1, tagless Release dry run
   `53260202541` 6/6 — all success, recorded in
   `AUDIT/FINAL_TEST_EVIDENCE.md` §20; this supersedes the branch-head-only
-  view in §16. The merge does not change the D-124 `PARTIAL` status, the
-  remaining D-122/D-123/D-125/D-126 blockers, or the owner-gated
+  view in §16.
+- **Evidence addendum commit `01e9377` (docs-only):** push-triggered hosted
+  runs on `01e9377` passed — CI `53261995669` 11/11 and Arabic ASR
+  `53261995908` 1/1 (verified 2027-01-02); code tree identical to `fb087fb`.
+  The merge and merge-integration docs do not change the D-124 `PARTIAL`
+  status, the remaining D-122/D-123/D-125/D-126 blockers, or the owner-gated
   release/signing gates; overall posture remains NOT READY TO PUBLISH and
   `PARTIALLY COMPLETE`.

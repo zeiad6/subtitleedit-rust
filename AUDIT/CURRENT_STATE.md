@@ -2172,4 +2172,7 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   hosted workflows passed (verified 2027-01-02): CI `53260160293` 11/11,
   Arabic ASR `53260160280` 1/1, Security `53260197256` 5/5, Fuzz
   `53260199945` 1/1, Release tagless dry run `53260202541` 6/6
-  (`AUDIT/FINAL_TEST_EVIDENCE.md` §20).
+  (`AUDIT/FINAL_TEST_EVIDENCE.md` §20). The subsequent docs-only commit
+  `01e9377` on `main` was separately verified by push-triggered runs:
+  CI `53261995669` 11/11 and Arabic ASR `53261995908` 1/1 (both success,
+  verified 2027-01-02).
