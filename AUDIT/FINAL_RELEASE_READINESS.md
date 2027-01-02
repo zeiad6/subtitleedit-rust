@@ -462,3 +462,40 @@ audit-docs `8bce53d`); `main` was not modified.
 - **Mapping to release criteria:** the slice reduces CLI parity debt; it does
   not change the signing, feed/trust-anchor, installer-signing, tag or
   hosted-CI gates in §7–§8. The §8.3 remediation list stays in force.
+
+## 16. Continuation addendum — Wave 27 updater client policy (2027-01-02, base `308302b`, code commit `a56b9e6`)
+
+**Posture: still NOT READY TO PUBLISH.** No tag, release, signing key, feed,
+package publication or `main` change was made. Branch
+`wave27/updater-policy` carries the work.
+
+- **What changed:** the policy part of D-124 / audit F-09 is enforced.
+  `validate_manifest` rejects a `min_supported_version` newer than the
+  release `version`; `check_for_update_at` returns
+  `UpdateError::ClientTooOld { current, min_supported }` when the client is
+  below the declared floor and carries `mandatory` in
+  `CheckOutcome::UpdateAvailable`. The desktop stores `mandatory` on the
+  offer, refuses to postpone mandatory offers (`update.mandatory_required`),
+  hides **Remind later**, shows `update.mandatory_notice`, uses mandatory
+  badge/status/history labels, and localizes the client-floor error
+  (`update.error.client_too_old`, EN/AR). `release_dryrun` reports mandatory
+  updates and fails on a client below the floor.
+- **Verification:** local `cargo fmt --all -- --check`, `git diff --check`,
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` all
+  exit 0; `cargo test --workspace --locked --no-fail-fast` **3156 passed /
+  0 failed / 0 ignored** across 72 result lines (base `308302b`: 3154;
+  +2 tests), recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §19.1. Logs:
+  `C:\Users\Enterprise07\AppData\Local\Temp\opencode\wave27-*.log`.
+- **Hosted CI:** dispatch and results on the pushed branch head are recorded
+  in `AUDIT/FINAL_TEST_EVIDENCE.md` §19.3.
+- **Remaining D-124 scope:** no download cancellation/resume and 512 MiB
+  in-memory buffering, stale-generation install race, package-managed
+  detection gaps and installer handoff. Policy applies to direct in-app
+  updates only and is not a forced-install daemon; `ClientTooOld` directs
+  manual installation because the manifest has no download-page field.
+- **Unchanged release blockers:** D-122 owner-provisioned pinned trust
+  anchor/feed, D-123 update recovery gaps, D-125 signing/notarization
+  (`D-019`), D-033 tag/release authorization, D-126 updater E2E/workflow
+  hardening, and the external resource items in §3. The §7–§8 release gates
+  stay in force.

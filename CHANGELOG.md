@@ -5,6 +5,45 @@ Keep a Changelog; the project is pre-1.0, so nothing is guaranteed stable yet.
 
 ## [Unreleased]
 
+### Wave 27 updater — manifest client policy enforcement (D-124) — 2027-01-02
+
+#### Added
+
+- `update` crate: `UpdateError::ClientTooOld { current, min_supported }` and
+  `CheckOutcome::UpdateAvailable { version, artifact, mandatory }`.
+  `validate_manifest` now rejects a `min_supported_version` that is newer than
+  the release `version`; `check_for_update_at` refuses a running client below
+  the declared floor instead of offering an unsupported direct update, and
+  carries `mandatory` from the manifest into the outcome.
+- Desktop update center: `UpdateOffer.mandatory`; mandatory offers cannot be
+  postponed (`RemindUpdateLater` keeps the offer and sets
+  `update.mandatory_required`), the panel shows `update.mandatory_notice` and
+  omits **Remind later**, the collapsed badge uses `update.badge_mandatory`,
+  check status/history use `update.available_mandatory` /
+  `update.history_available_mandatory`, and `UpdateProblem::ClientTooOld`
+  shows a localized message (`update.error.client_too_old`) telling the user
+  to install the latest release manually. New English and Arabic catalogue
+  entries with placeholder parity.
+
+#### Changed
+
+- `release_dryrun` reports `mandatory update available` for mandatory
+  manifests and fails verification when `--current` is below the declared
+  `min_supported_version`.
+- D-124 moves from `OPEN` to `PARTIAL`: the policy gap is fixed; download
+  cancellation/resume, the 512 MiB in-memory download buffer, the
+  stale-generation install race and package-managed detection/installer
+  handoff remain open. No production feed, key, tag or release was created.
+
+#### Tests
+
+- Updater: `mandatory_flag_and_min_supported_version_are_enforced` (below
+  floor, at floor, floor equal to release, floor newer than release rejected,
+  unset floor); 22 -> 23 tests. Desktop:
+  `mandatory_updates_cannot_be_postponed_and_client_floor_is_localized`;
+  376 -> 377 tests. Workspace: 3156 passed, 0 failed, 0 ignored across 72
+  result lines.
+
 ### Wave 26 CLI — `seconv` convert timing and cleanup transforms — 2027-01-02
 
 #### Added

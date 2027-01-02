@@ -285,10 +285,10 @@ owner-blocked and follow-up gaps.
   rollback, single-instance rollback race, rename/marker crash window and
   liveness-only health check remain unfixed; the existing `D-116` residual is
   extended by these findings.
-- **F-04/F-05/F-09 / D-124 — OPEN.** No cancel/resume (512 MiB in-memory
+- **F-04/F-05/F-09 / D-124 — PARTIAL.** No cancel/resume (512 MiB in-memory
   cap), stale-generation callback race, incomplete package-managed detection
-  and no installer handoff for per-machine NSIS/deb/rpm installs, and
-  `mandatory`/`min_supported_version` are not enforced.
+  and no installer handoff for per-machine NSIS/deb/rpm installs remain open.
+  The `mandatory`/`min_supported_version` policy gap is fixed in §13.
 - **F-06 / D-125 — owner-blocked.** No Authenticode/notarization keys,
   Windows verifier asserts `NotSigned`, macOS packages stopped, no tag/release.
 - **F-07/F-08 / D-126 — OPEN.** Missing loopback/mock-feed, pinned-key vector,
@@ -298,5 +298,27 @@ owner-blocked and follow-up gaps.
 
 Local verification is recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §16. The
 update feature remains **NOT READY TO ENABLE** until F-02 owner provisioning
-and the F-03/F-04/F-05/F-09 fixes land; no tag, release or feed publication
+and the F-03/F-04/F-05 fixes land; no tag, release or feed publication
 was performed.
+
+## 13. Client policy enforcement — D-124 policy part (2027-01-02, wave 27)
+
+Reviewed files (read directly before editing): `crates/updater/src/lib.rs`,
+`crates/updater/examples/release_dryrun.rs`, `apps/desktop/src/app.rs`,
+`crates/ui-components/src/locale.rs`.
+
+| Control | Implementation | Evidence |
+|---|---|---|
+| Consistent manifest policy | `validate_manifest` parses `min_supported_version` and rejects a value newer than the release `version` (`min_supported_version ... is newer than release version ...`). | `crates/updater/src/lib.rs`; updater test `mandatory_flag_and_min_supported_version_are_enforced`. |
+| Minimum supported client floor | `check_for_update_at` compares the running version with the declared floor after `candidate > current`; a client below the floor is refused with `UpdateError::ClientTooOld { current, min_supported }` instead of being offered a direct update. | `crates/updater/src/lib.rs`; updater test `mandatory_flag_and_min_supported_version_are_enforced` (below floor, at floor, equal-to-release floor, unset floor). |
+| Mandatory release flag | `check_for_update_at` copies `manifest.mandatory` into `CheckOutcome::UpdateAvailable { version, artifact, mandatory }`. `release_dryrun` reports `mandatory update available`. | `crates/updater/src/lib.rs`; `crates/updater/examples/release_dryrun.rs`. |
+| Desktop enforcement | `UpdateOffer` carries `mandatory`; `UpdateCheckFinished` selects `update.available_mandatory` and `update.history_available_mandatory`; `RemindUpdateLater` keeps a mandatory offer and sets `update.mandatory_required`; the panel omits the remind button and shows `update.mandatory_notice`; the collapsed badge uses `update.badge_mandatory`; `UpdateProblem::ClientTooOld` is localized via `update.error.client_too_old`. | `apps/desktop/src/app.rs`; `crates/ui-components/src/locale.rs`; desktop test `mandatory_updates_cannot_be_postponed_and_client_floor_is_localized`; EN/AR key and placeholder parity tests. |
+
+Residual risks after this change: the policy applies to direct in-app updates
+only and does not force installation on a user (closing the app or staying
+offline is not blocked); `ClientTooOld` directs the user to install manually
+because the manifest has no download-page field; D-124's download cancellation,
+in-memory buffering, stale-generation install race and package-managed
+detection/handoff gaps remain open; D-122 owner provisioning is still required
+before a production feed can be enabled. Local gate results are recorded in
+`AUDIT/FINAL_TEST_EVIDENCE.md` §19.

@@ -1129,3 +1129,78 @@ No tag, release, signing key or publication was created. `main` was not
 modified; the work stays on `wave26/cli-timing-transforms`. Any subsequent
 docs-only commit on the branch changes audit records only, not the verified
 code tree `16b72ba`.
+
+## 19. Wave 27 updater manifest client policy — mandatory and minimum-supported enforcement (2027-01-02, base `308302b`, code commit `a56b9e6`)
+
+Branch `wave27/updater-policy`, created from `wave26/cli-timing-transforms`
+at `308302b` (no change to `main`; no tag, release, signing key, feed or
+publication). This slice closes the policy part of D-124 / audit F-09:
+`mandatory` and `min_supported_version` were parsed and validated but never
+enforced at check time or in the desktop UI.
+
+### 19.1 Local gates on the final code tree (`a56b9e6`)
+
+| Check | Command | Result |
+|---|---|---|
+| Formatting | `cargo fmt --all -- --check` | exit 0 |
+| Whitespace | `git diff --check` | exit 0 |
+| Clippy | `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0 |
+| Tests | `cargo test --workspace --locked --no-fail-fast` | **3156 passed, 0 failed, 0 ignored** across 72 result lines (`EXIT=0`) |
+| Rustdoc | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | exit 0 |
+| Focused (updater, ui-components, desktop) | `cargo clippy -p updater -p ui-components -p subtitle-edit-desktop --all-targets --locked -- -D warnings` | exit 0 |
+
+Logs (local Windows host):
+`C:\Users\Enterprise07\AppData\Local\Temp\opencode\wave27-fmt.log`,
+`wave27-clippy.log`, `wave27-test.log`, `wave27-doc.log`; focused logs
+`wave27-focused-clippy.log`, `wave27-ui-test.log`, `wave27-desktop-test.log`.
+
+Test delta over the base tree `308302b` (3154 passed, 0 failed, 72 result
+lines): +2 tests. `updater` 23 runnable tests on this host (22 -> 23; 24
+`#[test]` functions in source, one is `#[cfg(unix)]`), `ui-components` 43
+(unchanged, including EN/AR catalogue id and placeholder-parity tests),
+desktop 377 (376 -> 377). The new locale keys are covered by the existing
+`no_unused_message_ids` and `every_message_keeps_placeholder_parity_across_languages`
+tests.
+
+### 19.2 Coverage of the slice
+
+- `crates/updater/src/lib.rs`:
+  - `validate_manifest` rejects a `min_supported_version` newer than the
+    release `version` (`min_supported_version ... is newer than release
+    version ...`).
+  - `check_for_update_at` returns `UpdateError::ClientTooOld { current,
+    min_supported }` when the candidate is newer but the client is below the
+    declared floor; returns `UpdateAvailable` at or above the floor and
+    carries `mandatory` from the manifest; equal-to-release floor and unset
+    floor cases covered; `UpToDate` still wins when the client is already at
+    or above the candidate.
+  - Test `mandatory_flag_and_min_supported_version_are_enforced`.
+- `apps/desktop/src/app.rs`:
+  - `UpdateOffer.mandatory` populated from `CheckOutcome::UpdateAvailable`.
+  - Check completion selects `update.available_mandatory` status and
+    `update.history_available_mandatory` history entry.
+  - `RemindUpdateLater` keeps a mandatory offer and sets
+    `update.mandatory_required`; the offer panel shows
+    `update.mandatory_notice` and omits **Remind later**; the collapsed badge
+    uses `update.badge_mandatory`.
+  - `UpdateProblem::ClientTooOld` maps from `UpdateError::ClientTooOld` and
+    localizes through `update.error.client_too_old` with `{min_supported}` and
+    `{current}`.
+  - Test `mandatory_updates_cannot_be_postponed_and_client_floor_is_localized`.
+- `crates/ui-components/src/locale.rs`: six new message ids in English and
+  Arabic with identical placeholders — `update.error.client_too_old`,
+  `update.available_mandatory`, `update.mandatory_notice`,
+  `update.mandatory_required`, `update.badge_mandatory`,
+  `update.history_available_mandatory`.
+- `crates/updater/examples/release_dryrun.rs`: reports `mandatory update
+  available` for mandatory manifests; a `ClientTooOld` failure from
+  `check_for_update` propagates through the existing `verify_artifacts` error
+  path (no separate test harness for the example).
+
+Known residual scope (unchanged, D-124 stays `PARTIAL`): download
+cancellation/resume and the 512 MiB in-memory download cap, stale-generation
+install race, package-managed detection gaps and installer handoff; policy
+applies to direct in-app updates only (closing the app or staying offline is
+not blocked across launches), and `ClientTooOld` tells the user to install
+manually because the manifest has no download-page field. No production
+signed-feed end-to-end test was added; D-122 remains owner-blocked.

@@ -247,12 +247,18 @@ and TTML writers.
   Checks require an HTTPS manifest URL and a valid base64 Ed25519 public key
   and are refused while offline mode is on or another update task runs. The
   `updater` crate verifies the signature over the exact manifest bytes, checks
-  schema/version/channel/platform, requires HTTPS artifact URLs, verifies the
-  artifact's SHA-256 and exact size, then stages and replaces the executable;
-  package-managed locations such as `/usr/bin` are refused. **Roll back**
-  restores the previous executable saved during install. No production feed
-  or key is embedded and no signed feed has been exercised end to end
-  (D-019, D-033). See [`docs/engineering/UPDATE_SYSTEM.md`](engineering/UPDATE_SYSTEM.md).
+  schema/version/channel/platform and any `min_supported_version` floor,
+  requires HTTPS artifact URLs, verifies the artifact's SHA-256 and exact
+  size, then stages and replaces the executable; package-managed locations
+  such as `/usr/bin` are refused. A client older than the manifest's declared
+  minimum version is not offered a direct update and is told to install the
+  latest release manually. When a verified manifest marks a release
+  **mandatory**, the update center explains that it cannot be postponed and
+  omits **Remind later**; a normal offer can still be dismissed for the
+  session. **Roll back** restores the previous executable saved during
+  install. No production feed or key is embedded and no signed feed has been
+  exercised end to end (D-019, D-033). See
+  [`docs/engineering/UPDATE_SYSTEM.md`](engineering/UPDATE_SYSTEM.md).
 
 ## Preferences, settings and files on disk
 

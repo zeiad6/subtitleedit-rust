@@ -2118,3 +2118,42 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   hosted gates; overall product readiness remains `PARTIALLY COMPLETE`
   because of the remaining `seconv`/UI parity gaps and owner-gated release
   items (D-033, D-019, D-117, etc.).
+
+## Wave 27 updater policy slice — mandatory and minimum-supported enforcement (2027-01-02, base `308302b`)
+
+- **Branch/commit:** `wave27/updater-policy`, created from
+  `wave26/cli-timing-transforms@308302b`; code commit `a56b9e6` (no change to
+  `main`, no tag, release, signing key, feed or publication).
+- **What changed:** `validate_manifest` now rejects a `min_supported_version`
+  newer than the release `version`; `check_for_update_at` refuses a running
+  client below the declared floor with
+  `UpdateError::ClientTooOld { current, min_supported }` before selecting an
+  artifact, and carries `mandatory` into
+  `CheckOutcome::UpdateAvailable { version, artifact, mandatory }`. Desktop
+  `UpdateOffer` stores `mandatory`; mandatory offers use
+  `update.available_mandatory` / `update.history_available_mandatory`, show
+  `update.mandatory_notice` without **Remind later**, refuse
+  `RemindUpdateLater` with `update.mandatory_required`, and label the
+  collapsed badge `update.badge_mandatory`. `UpdateProblem::ClientTooOld` is
+  localized via `update.error.client_too_old`; all six new ids exist in
+  English and Arabic with matching placeholders. `release_dryrun` reports
+  mandatory updates and propagates a client-floor refusal.
+- **Defect status:** D-124 moves `OPEN` -> `PARTIAL` (policy gap closed;
+  cancel/resume, 512 MiB in-memory buffering, stale-generation install race,
+  package-managed detection and installer handoff remain open). D-122
+  owner-gated feed/trust anchor and D-123 recovery gaps are unchanged.
+- **Local gates (`a56b9e6`):** `cargo fmt --all -- --check`,
+  `git diff --check`, `cargo clippy --workspace --all-targets --locked -- -D
+  warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+  --locked` all exit 0; `cargo test --workspace --locked --no-fail-fast`
+  **3156 passed / 0 failed / 0 ignored** across 72 result lines (base
+  `308302b`: 3154; +2 tests). Updater 23 passed on this host (24 `#[test]`
+  functions, one `#[cfg(unix)]`), `ui-components` 43, desktop 377.
+  Logs: `C:\Users\Enterprise07\AppData\Local\Temp\opencode\wave27-*.log`.
+- **Docs:** `CHANGELOG.md`, `docs/USER_GUIDE.md`,
+  `docs/engineering/UPDATE_SYSTEM.md` §15, `AUDIT/DEFECT_REGISTER.md` D-124,
+  `AUDIT/UPDATE_SECURITY_REVIEW.md` §13, `AUDIT/FINAL_TEST_EVIDENCE.md` §19,
+  `AUDIT/FINAL_RELEASE_READINESS.md` §16,
+  `AUDIT/AGENT_TASK_REGISTRY.md` W27-01..W27-04.
+- **Hosted verification:** recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §19.3
+  after dispatch on the pushed branch head.
