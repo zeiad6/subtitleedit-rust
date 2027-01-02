@@ -487,8 +487,12 @@ package publication or `main` change was made. Branch
   0 failed / 0 ignored** across 72 result lines (base `308302b`: 3154;
   +2 tests), recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §19.1. Logs:
   `C:\Users\Enterprise07\AppData\Local\Temp\opencode\wave27-*.log`.
-- **Hosted CI:** dispatch and results on the pushed branch head are recorded
-  in `AUDIT/FINAL_TEST_EVIDENCE.md` §19.3.
+- **Hosted CI (verified 2027-01-02 on branch head `72f5eca`; code identical to
+  `a56b9e6`, docs-only delta):** CI `53258030563` 11/11, Arabic ASR
+  `53258032777` 1/1, Security `53258035087` 5/5, Fuzz `53258037389` 1/1,
+  tagless Release dry run `53258040644` 6/6 — all success, recorded in
+  `AUDIT/FINAL_TEST_EVIDENCE.md` §19.3. The slice satisfies its local and
+  hosted gates; overall project readiness remains `PARTIALLY COMPLETE`.
 - **Remaining D-124 scope:** no download cancellation/resume and 512 MiB
   in-memory buffering, stale-generation install race, package-managed
   detection gaps and installer handoff. Policy applies to direct in-app

@@ -1204,3 +1204,22 @@ applies to direct in-app updates only (closing the app or staying offline is
 not blocked across launches), and `ClientTooOld` tells the user to install
 manually because the manifest has no download-page field. No production
 signed-feed end-to-end test was added; D-122 remains owner-blocked.
+
+### 19.3 Hosted verification on `72f5eca` (branch head: code `a56b9e6` + audit docs)
+
+Branch `wave27/updater-policy` was pushed to `origin` and all five workflows
+were manually dispatched on the branch head `72f5eca` and passed (verified
+2027-01-02, authenticated GitHub API):
+
+| Workflow | Run ID | Result on `72f5eca` | Jobs |
+|---|---|---|---|
+| CI | `53258030563` | success **11/11** | `benchmark`, `check (ubuntu-latest)`, `check (windows-latest)`, `clippy (ubuntu-latest)`, `clippy (windows-latest)`, `desktop`, `fmt`, `macos`, `media-ocr`, `test (ubuntu-latest)`, `test (windows-latest)` |
+| Arabic ASR benchmark | `53258032777` | success **1/1** | `arabic-benchmark` |
+| Security | `53258035087` | success **5/5** | `audit`, `codeql`, `deny`, `gitleaks`, `sbom` |
+| Fuzz | `53258037389` | success **1/1** | `fuzz-smoke` |
+| Release (tagless dry run) | `53258040644` | success **6/6** | `build (x86_64-pc-windows-msvc)`, `build (x86_64-unknown-linux-gnu)`, `emulator test (clean distro containers, Linux x64)`, `emulator test (Wine, Windows x64)`, `release`, `sbom` |
+
+No tag, release, signing key or publication was created. `main` was not
+modified; the work stays on `wave27/updater-policy`. Any subsequent docs-only
+commit on the branch changes audit records only, not the verified tree
+`72f5eca` (code identical to `a56b9e6`).

@@ -321,4 +321,6 @@ because the manifest has no download-page field; D-124's download cancellation,
 in-memory buffering, stale-generation install race and package-managed
 detection/handoff gaps remain open; D-122 owner provisioning is still required
 before a production feed can be enabled. Local gate results are recorded in
-`AUDIT/FINAL_TEST_EVIDENCE.md` §19.
+`AUDIT/FINAL_TEST_EVIDENCE.md` §19; hosted runs on `72f5eca` (code `a56b9e6`
+plus docs) passed, including Security `53258035087` 5/5 (`audit`, `codeql`,
+`deny`, `gitleaks`, `sbom`).

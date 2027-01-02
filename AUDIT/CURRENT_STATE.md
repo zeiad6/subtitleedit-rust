@@ -2155,5 +2155,11 @@ in `CI_PIPELINE.md`. The EBU-TT-D head `45ca6d6` does too.
   `AUDIT/UPDATE_SECURITY_REVIEW.md` §13, `AUDIT/FINAL_TEST_EVIDENCE.md` §19,
   `AUDIT/FINAL_RELEASE_READINESS.md` §16,
   `AUDIT/AGENT_TASK_REGISTRY.md` W27-01..W27-04.
-- **Hosted verification:** recorded in `AUDIT/FINAL_TEST_EVIDENCE.md` §19.3
-  after dispatch on the pushed branch head.
+- **Hosted runs on `72f5eca` (code `a56b9e6` + audit docs; verified
+  2027-01-02):** CI `53258030563` 11/11, Arabic ASR `53258032777` 1/1,
+  Security `53258035087` 5/5, Fuzz `53258037389` 1/1, Release tagless dry run
+  `53258040644` 6/6 (`AUDIT/FINAL_TEST_EVIDENCE.md` §19.3). The slice
+  satisfies its local and hosted gates; overall product readiness remains
+  `PARTIALLY COMPLETE` because of the remaining updater D-124/D-126 gaps,
+  owner-gated release/signing/feed items (D-033, D-019, D-122, D-125) and
+  broader parity items.
