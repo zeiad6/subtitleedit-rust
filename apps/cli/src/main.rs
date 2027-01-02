@@ -10,14 +10,16 @@ use clap::{Arg, ArgAction, ArgGroup, Command, value_parser};
 use subtitle_edit_cli::encoding::{self, ConvertOptions};
 use subtitle_edit_cli::settings::{self};
 use subtitle_edit_cli::spell_check::SpellCheckOptions;
+use subtitle_edit_cli::transform::{self, ConvertTiming, ConvertTransforms};
 use subtitle_edit_cli::{
-    AlignOptions, EditOptions, TranslateOptions, align_audio, compare_files, convert_with_options,
-    edit_file, extract_subtitle_track, format_time, inspect, lint, plan_jobs, repair_file,
-    spell_check, stream_list, translate_file, writer_for,
+    AlignOptions, EditOptions, TranslateOptions, align_audio, compare_files,
+    convert_with_transforms, edit_file, extract_subtitle_track, format_time, inspect, lint,
+    plan_jobs, repair_file, spell_check, stream_list, translate_file, writer_for,
 };
 use subtitle_engine::Casing;
 use subtitle_engine::compare::{CompareOptions, CompareVisual};
 use subtitle_formats::{BinaryFormatRegistry, FormatRegistry};
+use subtitle_timing::DisplayTimeLimits;
 
 // The workspace lint forbids `process::exit` in libraries and parsers. The CLI
 // binary's `main` is the documented exception in `clippy.toml`/SECURITY_BASELINE.
@@ -217,8 +219,81 @@ fn run() -> i32 {
                         .value_parser(value_parser!(String))
                         .help("Encoding to assume when input is not UTF-8 / has no BOM. Ignored when --encoding is set."),
                 )
+                .arg(
+                    Arg::new("offset")
+                        .long("offset")
+                        .value_name("OFFSET")
+                        .allow_hyphen_values(true)
+                        .help("Shift every cue by OFFSET: milliseconds, or ':', ',' or '.' separated parts (ss:ms, mm:ss:ms or hh:mm:ss:ms); repeated leading +/- toggle the sign"),
+                )
+                .arg(
+                    Arg::new("fps")
+                        .long("fps")
+                        .value_name("FPS")
+                        .allow_hyphen_values(true)
+                        .value_parser(value_parser!(f64))
+                        .requires("target-fps")
+                        .help("Source frame rate for --target-fps (defaults to general.currentFrameRate from --settings, or 23.976)"),
+                )
+                .arg(
+                    Arg::new("target-fps")
+                        .long("target-fps")
+                        .value_name("FPS")
+                        .alias("targetfps")
+                        .allow_hyphen_values(true)
+                        .value_parser(value_parser!(f64))
+                        .help("Convert all cue times from the source frame rate to FPS, rounding to whole milliseconds"),
+                )
+                .arg(
+                    Arg::new("change-speed")
+                        .long("change-speed")
+                        .value_name("PERCENT")
+                        .allow_hyphen_values(true)
+                        .value_parser(value_parser!(f64))
+                        .help("Scale all cue times by 100/PERCENT (125 makes cues faster/shorter; must be greater than 0)"),
+                )
+                .arg(
+                    Arg::new("adjust-duration")
+                        .long("adjust-duration")
+                        .value_name("MS")
+                        .alias("adjustduration")
+                        .allow_hyphen_values(true)
+                        .value_parser(value_parser!(i32))
+                        .help("Add MS milliseconds to every cue's end time (negative shortens), keeping duration limits and the gap to the next cue"),
+                )
+                .arg(
+                    Arg::new("delete-first")
+                        .long("delete-first")
+                        .value_name("COUNT")
+                        .allow_hyphen_values(true)
+                        .value_parser(value_parser!(i32))
+                        .help("Remove the first COUNT cues, then renumber from 1 (ignored when COUNT is 0 or less)"),
+                )
+                .arg(
+                    Arg::new("delete-last")
+                        .long("delete-last")
+                        .value_name("COUNT")
+                        .allow_hyphen_values(true)
+                        .value_parser(value_parser!(i32))
+                        .help("Remove the last COUNT cues, then renumber from 1 (ignored when COUNT is 0 or less)"),
+                )
+                .arg(
+                    Arg::new("delete-contains")
+                        .long("delete-contains")
+                        .value_name("TEXT")
+                        .allow_hyphen_values(true)
+                        .help("Remove every cue whose text contains TEXT (case-sensitive), then renumber from 1"),
+                )
+                .arg(
+                    Arg::new("renumber")
+                        .long("renumber")
+                        .value_name("START")
+                        .allow_hyphen_values(true)
+                        .value_parser(value_parser!(i32))
+                        .help("Number the cues sequentially from START; applied after every transform that deletes or renumbers"),
+                )
                 .after_help(
-                    "Examples:\n  subtitle-edit-cli convert movie.srt --to vtt -o movie.vtt\n  subtitle-edit-cli convert *.srt --to \"Avid STL\" -o converted/\n  subtitle-edit-cli convert movie.srt --to srt -o out.srt --encoding utf-8\n  subtitle-edit-cli convert movie.srt --to srt -o out.srt --input-encoding-fallback windows-1252\n\nExit codes: 0 written, 1 partial failure, 2 nothing written.",
+                    "Timing transforms run in seconv order: --offset, --target-fps, --change-speed, --adjust-duration, then deletions, then --renumber.\n\nExamples:\n  subtitle-edit-cli convert movie.srt --to vtt -o movie.vtt\n  subtitle-edit-cli convert *.srt --to \"Avid STL\" -o converted/\n  subtitle-edit-cli convert movie.srt --to srt -o out.srt --encoding utf-8\n  subtitle-edit-cli convert movie.srt --to srt -o out.srt --input-encoding-fallback windows-1252\n  subtitle-edit-cli convert in.srt --to srt -o out.srt --offset:00:00:01:500 --renumber:10\n  subtitle-edit-cli convert in.srt --to srt -o out.srt --fps 25 --target-fps 23.976\n  subtitle-edit-cli convert in.srt --to srt -o out.srt --change-speed 125 --adjust-duration:-100\n  subtitle-edit-cli convert in.srt --to srt -o out.srt --delete-first 1 --delete-contains:\"drop me\"\n\nExit codes: 0 written, 1 partial failure, 2 nothing written.",
                 ),
         )
         .subcommand(
@@ -696,6 +771,10 @@ fn run() -> i32 {
             }
 
             // Load --settings file fail-fast before planning/writing anything.
+            // Its general.* thresholds feed --adjust-duration limits and
+            // general.currentFrameRate is the default source for --target-fps.
+            let mut display_limits = DisplayTimeLimits::default();
+            let mut settings_frame_rate = None;
             if let Some(settings_path) = settings_path {
                 match settings::load_settings_for_profile(
                     settings_path,
@@ -708,6 +787,12 @@ fn run() -> i32 {
                                 "warning: Ignoring unknown key(s) in --settings file: {keys}. Check for typos, or update seconv if the key was added in a newer version."
                             );
                         }
+                        display_limits = DisplayTimeLimits {
+                            minimum_display_ms: settings.lint_thresholds.min_display_ms as f64,
+                            maximum_display_ms: settings.lint_thresholds.max_display_ms as f64,
+                            minimum_gap_ms: settings.lint_thresholds.min_gap_ms as f64,
+                        };
+                        settings_frame_rate = settings.current_frame_rate;
                     }
                     Err(error) => {
                         eprintln!("error: Loading --settings file: {error}");
@@ -746,7 +831,49 @@ fn run() -> i32 {
                 }
             }
 
-            convert_files(&inputs, to, output, force, &options)
+            // Build and validate the timing/cleanup transforms fail-fast before
+            // planning or writing anything.
+            let offset_ms = match submatches
+                .get_one::<String>("offset")
+                .filter(|value| !value.trim().is_empty())
+            {
+                Some(raw) => match transform::parse_offset(raw) {
+                    Ok(offset) => Some(offset),
+                    Err(error) => {
+                        eprintln!("error: {error}");
+                        return 2;
+                    }
+                },
+                None => None,
+            };
+            let transforms = ConvertTransforms {
+                offset_ms,
+                source_fps: submatches.get_one::<f64>("fps").copied(),
+                target_fps: submatches.get_one::<f64>("target-fps").copied(),
+                change_speed_percent: submatches.get_one::<f64>("change-speed").copied(),
+                adjust_duration_ms: submatches
+                    .get_one::<i32>("adjust-duration")
+                    .map(|value| i64::from(*value)),
+                delete_first: submatches
+                    .get_one::<i32>("delete-first")
+                    .map(|value| i64::from(*value)),
+                delete_last: submatches
+                    .get_one::<i32>("delete-last")
+                    .map(|value| i64::from(*value)),
+                delete_contains: submatches.get_one::<String>("delete-contains").cloned(),
+                renumber: submatches.get_one::<i32>("renumber").copied(),
+            };
+            if let Err(error) = transforms.validate(settings_frame_rate) {
+                eprintln!("error: {error}");
+                return 2;
+            }
+
+            let timing = ConvertTiming {
+                transforms: &transforms,
+                limits: &display_limits,
+                settings_frame_rate,
+            };
+            convert_files(&inputs, to, output, force, &options, &timing)
         }
         Some(("edit", submatches)) => {
             let input = submatches
@@ -1047,6 +1174,7 @@ fn convert_files(
     output: &Path,
     force: bool,
     options: &ConvertOptions,
+    timing: &ConvertTiming<'_>,
 ) -> i32 {
     let writer = match writer_for(to) {
         Ok(writer) => writer,
@@ -1067,7 +1195,7 @@ fn convert_files(
     let mut failed = 0;
     let mut cues = 0;
     for job in jobs {
-        match convert_with_options(&job.input, &writer, &job.output, force, options) {
+        match convert_with_transforms(&job.input, &writer, &job.output, force, options, timing) {
             Ok(conversion) => {
                 cues += conversion.cues;
                 println!(
@@ -1105,13 +1233,26 @@ const COLON_OPTIONS: &[(&str, &str)] = &[
     ("--encoding:", "--encoding"),
     ("--input-encoding-fallback:", "--input-encoding-fallback"),
     ("--inputencodingfallback:", "--input-encoding-fallback"),
+    ("--offset:", "--offset"),
+    ("--fps:", "--fps"),
+    ("--target-fps:", "--target-fps"),
+    ("--targetfps:", "--target-fps"),
+    ("--change-speed:", "--change-speed"),
+    ("--adjust-duration:", "--adjust-duration"),
+    ("--adjustduration:", "--adjust-duration"),
+    ("--delete-first:", "--delete-first"),
+    ("--delete-last:", "--delete-last"),
+    ("--delete-contains:", "--delete-contains"),
+    ("--renumber:", "--renumber"),
 ];
 
 /// Rewrite colon-syntax tokens (`--settings:<path>`, `--encoding:<name>`,
-/// `--input-encoding-fallback:<name>`, `--inputencodingfallback:<name>`)
+/// `--input-encoding-fallback:<name>`, `--inputencodingfallback:<name>`, and
+/// the convert timing/cleanup options such as `--offset:00:00:01:500`)
 /// into `--opt` `<value>` pairs before clap parsing, so the seconv colon
 /// syntax works anywhere on the command line. The value is everything after
-/// the first colon, so paths containing colons survive intact.
+/// the first colon, so paths and hh:mm:ss:ms offsets containing colons
+/// survive intact.
 ///
 /// Does not rewrite after a `--` end-of-options marker. Empty values for
 /// `--encoding`/`--input-encoding-fallback` pass through as empty tokens
@@ -1244,5 +1385,45 @@ mod tests {
             preprocess(&["--", "--encoding:utf-8"]),
             ["--", "--encoding:utf-8"]
         );
+    }
+
+    #[test]
+    fn colon_forms_cover_convert_transform_options() {
+        assert_eq!(
+            preprocess(&["convert", "--offset:-00:00:01:500"]),
+            ["convert", "--offset", "-00:00:01:500"]
+        );
+        assert_eq!(preprocess(&["--fps:25"]), ["--fps", "25"]);
+        assert_eq!(
+            preprocess(&["--target-fps:23.976"]),
+            ["--target-fps", "23.976"]
+        );
+        assert_eq!(
+            preprocess(&["--targetfps:23.976"]),
+            ["--target-fps", "23.976"]
+        );
+        assert_eq!(
+            preprocess(&["--change-speed:125"]),
+            ["--change-speed", "125"]
+        );
+        assert_eq!(
+            preprocess(&["--adjust-duration:-500"]),
+            ["--adjust-duration", "-500"]
+        );
+        assert_eq!(
+            preprocess(&["--adjustduration:250"]),
+            ["--adjust-duration", "250"]
+        );
+        assert_eq!(preprocess(&["--delete-first:2"]), ["--delete-first", "2"]);
+        assert_eq!(preprocess(&["--delete-last:3"]), ["--delete-last", "3"]);
+        assert_eq!(
+            preprocess(&["--delete-contains:- "]),
+            ["--delete-contains", "- "]
+        );
+        assert_eq!(
+            preprocess(&["--delete-contains:"]),
+            ["--delete-contains", ""]
+        );
+        assert_eq!(preprocess(&["--renumber:10"]), ["--renumber", "10"]);
     }
 }

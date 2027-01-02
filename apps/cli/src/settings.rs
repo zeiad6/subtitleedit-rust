@@ -5,7 +5,9 @@
 //! nullable properties, and unknown-key reporting.
 //!
 //! Only the keys the Rust CLI consumes are applied (the `general.*` lint
-//! thresholds). Every other recognised key is accepted but not acted on, and
+//! thresholds and `general.currentFrameRate`, the source rate for
+//! `convert --target-fps` when `--fps` is absent). Every other recognised key
+//! is accepted but not acted on, and
 //! any key this build does not recognise is collected as a dotted path with its
 //! original spelling so the CLI can warn about typos instead of silently
 //! producing default output (upstream issue #12437).
@@ -146,6 +148,9 @@ pub struct Settings {
     /// Lint thresholds with the `general.*` overrides applied; anything the
     /// file leaves unset keeps [`LintThresholds::default`].
     pub lint_thresholds: LintThresholds,
+    /// `general.currentFrameRate` when set: the source frame rate for
+    /// `convert --target-fps` when `--fps` is absent.
+    pub current_frame_rate: Option<f64>,
     /// Dotted unknown-key paths with original spelling, in deterministic order.
     pub unknown_keys: Vec<String>,
 }
@@ -313,6 +318,7 @@ pub fn load_settings_for_profile(
             // overlay walk discards its own copy.
             let mut overlay = Settings {
                 lint_thresholds: settings.lint_thresholds,
+                current_frame_rate: settings.current_frame_rate,
                 unknown_keys: Vec::new(),
             };
             walk_object(
@@ -324,6 +330,7 @@ pub fn load_settings_for_profile(
                 &mut overlay,
             )?;
             settings.lint_thresholds = overlay.lint_thresholds;
+            settings.current_frame_rate = overlay.current_frame_rate;
         }
     }
     Ok(settings)
@@ -506,6 +513,12 @@ fn walk_object(
                             settings.lint_thresholds.min_gap_ms = value;
                         }
                     }
+                    "currentFrameRate" => {
+                        let value = parse_double_gt0(value, key)?;
+                        if apply_thresholds {
+                            settings.current_frame_rate = Some(value);
+                        }
+                    }
                     // Known but not consumed by the Rust CLI yet: accepted, no
                     // warning.
                     _ => {}
@@ -570,6 +583,18 @@ fn parse_int_ge0(value: &Value, key: &str) -> Result<i64, SettingsError> {
         });
     }
     Ok(n)
+}
+
+/// Parse `value` as a JSON number, requiring a finite value greater than zero.
+fn parse_double_gt0(value: &Value, key: &str) -> Result<f64, SettingsError> {
+    let number = value.as_f64().filter(|number| number.is_finite());
+    match number {
+        Some(number) if number > 0.0 => Ok(number),
+        _ => Err(SettingsError::Field {
+            key: key.to_string(),
+            detail: format!("must be a number greater than 0, got {value}"),
+        }),
+    }
 }
 
 /// Interpret `value` as a JSON integer, reporting `key` on a type error.
@@ -1137,5 +1162,37 @@ mod tests {
             settings.lint_thresholds.min_display_ms,
             LintThresholds::default().min_display_ms
         );
+        assert_eq!(settings.current_frame_rate, None);
+    }
+
+    #[test]
+    fn current_frame_rate_is_loaded_and_overlaid_by_profile() {
+        let dir = tempdir().expect("dir");
+        let contents = r#"{
+            "general": {"currentFrameRate": 25.0},
+            "profiles": {"ntsc": {"general": {"currentFrameRate": 23.976}}}
+        }"#;
+        let path = write_temp(&dir, "fps.json", contents);
+        let base = load_settings(&path).expect("base loads");
+        assert_eq!(base.current_frame_rate, Some(25.0));
+        let ntsc = load_settings_for_profile(&path, Some("ntsc")).expect("profile loads");
+        assert_eq!(ntsc.current_frame_rate, Some(23.976));
+    }
+
+    #[test]
+    fn bad_current_frame_rate_is_rejected() {
+        let dir = tempdir().expect("dir");
+        for contents in [
+            r#"{"general": {"currentFrameRate": "25"}}"#,
+            r#"{"general": {"currentFrameRate": 0}}"#,
+            r#"{"general": {"currentFrameRate": -25}}"#,
+        ] {
+            let path = write_temp(&dir, "bad-fps.json", contents);
+            let err = load_settings(&path).unwrap_err();
+            assert!(
+                err.to_string().contains("currentFrameRate"),
+                "{err} for {contents}"
+            );
+        }
     }
 }

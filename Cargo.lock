@@ -3789,6 +3789,7 @@ dependencies = [
  "spellcheck",
  "subtitle-engine",
  "subtitle-formats",
+ "subtitle-timing",
  "tempfile",
  "test-support",
  "thiserror 2.0.21",

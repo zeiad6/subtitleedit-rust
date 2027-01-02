@@ -1509,3 +1509,501 @@ fn convert_profile_selects_an_overlay_and_rejects_unknown_names() {
     );
     assert!(!missing_output.exists());
 }
+
+const FPS_FIXTURE: &str = "1\n00:00:01,000 --> 00:00:04,000\nHello, World!\n\n2\n00:00:05,000 --> 00:00:08,000\nThis is a test subtitle.\n";
+
+const CUE_FIXTURE: &str = "1\n00:00:00,000 --> 00:00:01,000\nfirst\n\n2\n00:00:01,000 --> 00:00:02,000\n- drop me\n\n3\n00:00:02,000 --> 00:00:03,000\nkeep one\n\n4\n00:00:03,000 --> 00:00:04,000\nkeep two\n\n5\n00:00:04,000 --> 00:00:05,000\nlast\n";
+
+#[test]
+fn convert_offset_accepts_space_colon_and_negative_forms() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(
+        &input,
+        "1\n00:00:01,000 --> 00:00:03,000\nHello\n\n2\n00:00:05,000 --> 00:00:07,000\nWorld\n",
+    );
+
+    // Colon seconv form with hh:mm:ss:ms parts.
+    let shifted = directory.path().join("shifted.srt");
+    let output = run(&[
+        "convert",
+        input.to_str().expect("a UTF-8 path"),
+        "--to",
+        "srt",
+        "--output",
+        shifted.to_str().expect("a UTF-8 path"),
+        "--offset:00:00:01:500",
+    ]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let contents = text(&shifted).replace("\r\n", "\n");
+    assert!(
+        contents.contains("00:00:02,500 --> 00:00:04,500"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("00:00:06,500 --> 00:00:08,500"),
+        "{contents}"
+    );
+
+    // Space form with a negative value: allow_hyphen_values must take -500.
+    let earlier = directory.path().join("earlier.srt");
+    let output = run(&[
+        "convert",
+        input.to_str().expect("a UTF-8 path"),
+        "--to",
+        "srt",
+        "--output",
+        earlier.to_str().expect("a UTF-8 path"),
+        "--offset",
+        "-500",
+    ]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let contents = text(&earlier).replace("\r\n", "\n");
+    assert!(
+        contents.contains("00:00:00,500 --> 00:00:02,500"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("00:00:04,500 --> 00:00:06,500"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn convert_frame_rate_rounds_to_whole_milliseconds_like_upstream() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, FPS_FIXTURE);
+    let output_path = directory.path().join("out.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--fps:25",
+            "--targetfps:23.976",
+        ],
+        &output_path,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+
+    // The exact timestamps asserted by upstream FrameRateConversionTest.
+    assert!(
+        contents.contains("00:00:01,043 --> 00:00:04,171"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("00:00:05,214 --> 00:00:08,342"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn convert_target_fps_uses_settings_rate_and_profile_overlay() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, "1\n00:00:01,000 --> 00:00:03,000\nHello\n");
+    let settings = directory.path().join("settings.json");
+    write(
+        &settings,
+        r#"{
+            "general": {"currentFrameRate": 25},
+            "profiles": {"film": {"general": {"currentFrameRate": 50}}}
+        }"#,
+    );
+
+    // No --fps: the source rate is general.currentFrameRate (25), so 25 -> 50 halves.
+    let base_out = directory.path().join("base.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--settings",
+            settings.to_str().expect("a UTF-8 path"),
+            "--target-fps",
+            "50",
+        ],
+        &base_out,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+    assert!(
+        contents.contains("00:00:00,500 --> 00:00:01,500"),
+        "{contents}"
+    );
+
+    // The selected profile overlays currentFrameRate 50, so 50 -> 50 is unchanged.
+    let profile_out = directory.path().join("profile.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--settings",
+            settings.to_str().expect("a UTF-8 path"),
+            "--profile",
+            "film",
+            "--target-fps:50",
+        ],
+        &profile_out,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+    assert!(
+        contents.contains("00:00:01,000 --> 00:00:03,000"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn convert_target_fps_without_settings_uses_default_23_976() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, "1\n00:00:01,000 --> 00:00:03,000\nHello\n");
+    let output_path = directory.path().join("out.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--targetfps=25",
+        ],
+        &output_path,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+    // Source 23.976 -> target 25 multiplies by 23.976/25: 1000 ms becomes
+    // 959.04 (959) and 3000 ms becomes 2877.12 (2877).
+    assert!(
+        contents.contains("00:00:00,959 --> 00:00:02,877"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn convert_batch_applies_timing_transforms_to_every_file() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let first = directory.path().join("first.srt");
+    let second = directory.path().join("second.srt");
+    write(&first, SRT);
+    write(&second, &SRT.replace("Hello", "World"));
+    let output_dir = directory.path().join("converted");
+
+    let output = run(&[
+        "convert",
+        first.to_str().expect("a UTF-8 path"),
+        second.to_str().expect("a UTF-8 path"),
+        "--to",
+        "srt",
+        "--output",
+        output_dir.to_str().expect("a UTF-8 path"),
+        "--offset:00:00:00:500",
+        "--renumber:7",
+    ]);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    for (name, body) in [("first.srt", "Hello"), ("second.srt", "World")] {
+        let contents = text(&output_dir.join(name)).replace("\r\n", "\n");
+        let contents = contents.trim_start_matches('\u{feff}');
+        assert!(
+            contents.starts_with(&format!("7\n00:00:01,000 --> 00:00:02,500\n{body}")),
+            "{name}: {contents}"
+        );
+    }
+}
+
+#[test]
+fn convert_change_speed_rounds_each_time_away_from_zero() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(
+        &input,
+        "1\n00:00:01,500 --> 00:00:03,500\nFirst.\n\n2\n00:00:03,500 --> 00:00:05,000\nSecond.\n",
+    );
+    let output_path = directory.path().join("out.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--change-speed",
+            "100.1001",
+        ],
+        &output_path,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+
+    // The exact timestamps asserted by upstream ChangeSpeedTest.
+    assert!(
+        contents.contains("00:00:01,499 --> 00:00:03,497"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("00:00:03,497 --> 00:00:04,995"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn convert_adjust_duration_honours_gap_and_settings_limits() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(
+        &input,
+        "1\n00:00:00,000 --> 00:00:01,000\nFirst\n\n2\n00:00:02,000 --> 00:00:03,000\nSecond\n",
+    );
+
+    // Defaults: cue 1 stops 24 ms before cue 2 (1976); cue 2 extends to 4500.
+    let default_out = directory.path().join("default.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--adjust-duration:1500",
+        ],
+        &default_out,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+    assert!(
+        contents.contains("00:00:00,000 --> 00:00:01,976"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("00:00:02,000 --> 00:00:04,500"),
+        "{contents}"
+    );
+
+    // --settings minimum gap 100 ms and maximum display 2000 ms:
+    // cue 1 stops at 1900, cue 2 is capped at 2000 ms of display time (4000).
+    let settings = directory.path().join("limits.json");
+    write(
+        &settings,
+        r#"{"general": {"minimumMillisecondsBetweenLines": 100, "subtitleMaximumDisplayMilliseconds": 2000}}"#,
+    );
+    let settings_out = directory.path().join("settings.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--settings",
+            settings.to_str().expect("a UTF-8 path"),
+            "--adjustduration:1500",
+        ],
+        &settings_out,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+    assert!(
+        contents.contains("00:00:00,000 --> 00:00:01,900"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("00:00:02,000 --> 00:00:04,000"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn convert_delete_transforms_renumber_and_renumber_runs_last() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, CUE_FIXTURE);
+
+    // --delete-contains:-  passes a hyphen-leading text value through the colon
+    // form; --renumber runs after all deletions so start 10 is preserved.
+    let output_path = directory.path().join("out.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--delete-first:1",
+            "--delete-last",
+            "1",
+            "--delete-contains:- ",
+            "--renumber=10",
+        ],
+        &output_path,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+    assert!(
+        contents.contains("10\n00:00:02,000 --> 00:00:03,000\nkeep one"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("11\n00:00:03,000 --> 00:00:04,000\nkeep two"),
+        "{contents}"
+    );
+    assert!(!contents.contains("drop me"), "{contents}");
+    assert!(!contents.contains("first"), "{contents}");
+    assert!(!contents.contains("last"), "{contents}");
+
+    // Without --renumber, a deletion renumbers the survivors from 1.
+    let renumbered_out = directory.path().join("renumbered.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--delete-first",
+            "2",
+        ],
+        &renumbered_out,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+    // Default SRT output carries a UTF-8 BOM; drop it before prefix checks.
+    let contents = contents.trim_start_matches('\u{feff}');
+    assert!(
+        contents.starts_with("1\n00:00:02,000 --> 00:00:03,000\nkeep one"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("2\n00:00:03,000 --> 00:00:04,000\nkeep two"),
+        "{contents}"
+    );
+    assert!(
+        contents.contains("3\n00:00:04,000 --> 00:00:05,000\nlast"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn convert_blank_offset_and_empty_delete_contains_are_no_ops() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+    let output_path = directory.path().join("out.srt");
+    let contents = String::from_utf8(convert_bytes(
+        &[
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            "{OUT}",
+            "--offset",
+            "   ",
+            "--delete-contains",
+            "",
+        ],
+        &output_path,
+    ))
+    .expect("UTF-8")
+    .replace("\r\n", "\n");
+    assert!(
+        contents.contains("00:00:00,500 --> 00:00:02,000\nHello"),
+        "{contents}"
+    );
+}
+
+#[test]
+fn convert_invalid_timing_transform_flags_fail_fast_without_writing() {
+    let directory = tempfile::tempdir().expect("a temp directory");
+    let input = directory.path().join("in.srt");
+    write(&input, SRT);
+
+    let cases: &[(&[&str], &str)] = &[
+        (
+            &["--change-speed", "0"],
+            "--change-speed must be greater than 0 (got 0).",
+        ),
+        (
+            &["--change-speed", "-5"],
+            "--change-speed must be greater than 0 (got -5).",
+        ),
+        (&["--offset:abc"], "The offset value 'abc' is invalid."),
+        (
+            &["--offset", "1:2:3:4:5"],
+            "The offset value '1:2:3:4:5' is invalid.",
+        ),
+        (
+            &["--fps", "0", "--target-fps", "25"],
+            "must be a finite number greater than 0 (got 0)",
+        ),
+        (
+            &["--target-fps", "0"],
+            "must be a finite number greater than 0 (got 0)",
+        ),
+        (
+            &["--target-fps", "NaN"],
+            "must be a finite number greater than 0",
+        ),
+        (&["--fps", "25"], "--target-fps"),
+    ];
+
+    for (index, (flags, expected)) in cases.iter().enumerate() {
+        let output_path = directory.path().join(format!("existing-{index}.srt"));
+        // Pre-existing output with --force: a rejected option must leave the
+        // file untouched, not truncate or replace it.
+        write(&output_path, "SENTINEL");
+        let mut args: Vec<&str> = vec![
+            "convert",
+            input.to_str().expect("a UTF-8 path"),
+            "--to",
+            "srt",
+            "--output",
+            output_path.to_str().expect("a UTF-8 path"),
+            "--force",
+        ];
+        args.extend(flags.iter().copied());
+        let result = run(&args);
+        assert_eq!(result.status.code(), Some(2), "flags {flags:?}");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            stderr.contains(expected),
+            "flags {flags:?}: expected {expected:?} in {stderr:?}"
+        );
+        assert_eq!(
+            text(&output_path),
+            "SENTINEL",
+            "flags {flags:?} must not touch the existing output"
+        );
+    }
+}

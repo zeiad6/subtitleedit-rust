@@ -27,6 +27,7 @@ pub mod encoding;
 pub mod lint;
 pub mod settings;
 pub mod spell_check;
+pub mod transform;
 
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -34,6 +35,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::encoding::ConvertOptions;
+use crate::transform::{ConvertTiming, ConvertTransforms};
 use asr_engine::runtime::WhisperCli;
 use cloud_providers::{CloudAi, cloud_error};
 use local_providers::{LlamaCompletion, LocalTranslation};
@@ -669,14 +671,22 @@ impl Writer {
     }
 }
 
-/// Load `input` with `options`, serialize it with `writer`, and write
-/// `output` atomically.
-pub fn convert_with_options(
+/// Load `input`, apply `timing` (transforms plus `--settings` overlay values),
+/// serialize it with `writer`, and write `output` atomically.
+///
+/// The transforms run after decoding and before serialization, in C# `seconv`
+/// order (see [`ConvertTransforms::apply`]); [`ConvertTiming::limits`] and
+/// [`ConvertTiming::settings_frame_rate`] carry the `--settings` overlay
+/// values for `--adjust-duration` and as the default source rate for
+/// `--target-fps`. Callers validate the transforms with
+/// [`ConvertTransforms::validate`] first.
+pub fn convert_with_transforms(
     input: &Path,
     writer: &Writer,
     output: &Path,
     force: bool,
     options: &ConvertOptions,
+    timing: &ConvertTiming<'_>,
 ) -> Result<Conversion, CliError> {
     if same_file(input, output) {
         return Err(CliError::SameFile(output.to_path_buf()));
@@ -685,7 +695,12 @@ pub fn convert_with_options(
         return Err(CliError::Exists(output.to_path_buf()));
     }
 
-    let loaded = load_with_encoding(input, options)?;
+    let mut loaded = load_with_encoding(input, options)?;
+    timing.transforms.apply(
+        &mut loaded.subtitle,
+        timing.limits,
+        timing.settings_frame_rate,
+    );
     let bytes =
         writer.serialize_with_encoding_for_path(&loaded.subtitle, options, &loaded, output)?;
     if output.exists() && !force {
@@ -699,6 +714,27 @@ pub fn convert_with_options(
         cues: loaded.subtitle.paragraphs.len(),
         bytes: bytes.len(),
     })
+}
+
+/// Load `input` with `options`, serialize it with `writer`, and write
+/// `output` atomically.
+///
+/// This is [`convert_with_transforms`] with no timing or cleanup transforms.
+pub fn convert_with_options(
+    input: &Path,
+    writer: &Writer,
+    output: &Path,
+    force: bool,
+    options: &ConvertOptions,
+) -> Result<Conversion, CliError> {
+    let transforms = ConvertTransforms::default();
+    let limits = subtitle_timing::DisplayTimeLimits::default();
+    let timing = ConvertTiming {
+        transforms: &transforms,
+        limits: &limits,
+        settings_frame_rate: None,
+    };
+    convert_with_transforms(input, writer, output, force, options, &timing)
 }
 
 /// Load `input`, serialize it with `writer`, and write `output` atomically.
